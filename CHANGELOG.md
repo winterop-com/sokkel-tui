@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.3.3 (2026-11-28)
+
 ### Added
 
 - `PaletteWidth` (`Sm` 384 px, the default, `Md` 512 or `Lg` 672) and `CommandPalette::width`;
