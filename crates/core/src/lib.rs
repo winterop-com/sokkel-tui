@@ -78,7 +78,8 @@ pub use menu::{DropdownMenu, MenuEvent, MenuState};
 pub use page_header::{HeaderLayout, PageHeader, PageHeaderWords};
 pub use page_state::{Outcome, PageState, PageStateWords, StateTone};
 pub use palette::{
-    Command, CommandGroup, CommandPalette, CommandTone, PaletteEvent, PaletteHit, PaletteState, PaletteWords,
+    Command, CommandGroup, CommandPalette, CommandTone, PaletteEvent, PaletteHit, PaletteState, PaletteWidth,
+    PaletteWords,
 };
 pub use popup::{Item, PopupRow};
 pub use prompt::{Prompt, PromptEvent, PromptFocus, PromptState, PromptWords};

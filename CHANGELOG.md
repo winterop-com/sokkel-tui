@@ -10,6 +10,21 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- `PaletteWidth` (`Sm` 384 px, the default, `Md` 512 or `Lg` 672) and `CommandPalette::width`;
+  `CommandPalette::width_px` still works but is deprecated in its favor. And `ShellApp::palette_width`, which the runtime passes to its
+  palette (patterns/shell's `paletteWidth`, contract 0.37.2).
+
+### Changed
+
+- Draws sokkel-design contract 0.37.3 (7b33c19), from 0.35.0. No paint or cell the terminal draws
+  moved. A rail entry may be a press in place of a place (`onSelect`, 0.37.2), with the same face,
+  pressed while active. Here every entry is already a press the app answers in `ShellApp::entry`,
+  and the runtime's palette lists no places, so nothing changes. The rail's `trafficLights` (0.36.0)
+  have no window buttons to stand beside; the chip and markdown-view changes (0.37.0) are for parts
+  not built yet. The parts new in 0.37.2, all in preview, are not built yet.
+
 ## 0.3.2 (2026-11-26)
 
 ### Changed

@@ -1,6 +1,6 @@
 {
     "$description": "The sokkel-design contract: its version, which moves in lockstep with sokkel-ui before 1.0, the foundations every part refers to, and every part and pattern with its status. A part is stable, held as sokkel-ui draws it, or preview: new in its round, specified in full, its sizes, paints and layout still free to move; and a renderer's state and drift say what is built and compared. How far each renderer has built a part is its own field, `renderers`, in the part's file. CHANGELOG.md says what each version changed.",
-    "version": "0.35.0",
+    "version": "0.37.3",
     "renderers": [
         {
             "id": "sokkel-ui",
@@ -292,6 +292,19 @@
         {"id": "track-card", "file": "parts/track-card.json", "status": "preview"},
         {"id": "track-glyph", "file": "parts/track-glyph.json", "status": "preview"},
         {"id": "track-roster", "file": "parts/track-roster.json", "status": "preview"},
+        {"id": "detection-overlay", "file": "parts/detection-overlay.json", "status": "preview"},
+        {"id": "video-follow", "file": "parts/video-follow.json", "status": "preview"},
+        {"id": "camera-wall", "file": "parts/camera-wall.json", "status": "preview"},
+        {"id": "detection-timeline", "file": "parts/detection-timeline.json", "status": "preview"},
+        {"id": "detection-gallery", "file": "parts/detection-gallery.json", "status": "preview"},
+        {"id": "picture-zones", "file": "parts/picture-zones.json", "status": "preview"},
+        {"id": "camera-control", "file": "parts/camera-control.json", "status": "preview"},
+        {"id": "color-field", "file": "parts/color-field.json", "status": "preview"},
+        {"id": "tags-field", "file": "parts/tags-field.json", "status": "preview"},
+        {"id": "meter", "file": "parts/meter.json", "status": "preview"},
+        {"id": "rating", "file": "parts/rating.json", "status": "preview"},
+        {"id": "tour", "file": "parts/tour.json", "status": "preview"},
+        {"id": "notification-inbox", "file": "parts/notification-inbox.json", "status": "preview"},
         {"id": "zone-layer", "file": "parts/zone-layer.json", "status": "preview"},
         {"id": "letter", "file": "parts/letter.json", "status": "stable"},
         {"id": "detail-pane", "file": "parts/detail-pane.json", "status": "stable"},
