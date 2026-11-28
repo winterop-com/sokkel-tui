@@ -3,8 +3,9 @@ use ratatui::layout::Rect;
 use sokkel_tui::cells::Width;
 use sokkel_tui::palette::score;
 use sokkel_tui::{
-    Command, CommandGroup, CommandPalette, Key, KeyPress, Keys, Look, PaletteEvent, PaletteState, PaletteWords, Scheme,
-    Setting, SettingsDialog, SettingsEvent, SettingsFocus, SettingsGroup, SettingsSection, SettingsState, snapshot,
+    Command, CommandGroup, CommandPalette, Key, KeyPress, Keys, Look, PaletteEvent, PaletteState, PaletteWidth,
+    PaletteWords, Scheme, Setting, SettingsDialog, SettingsEvent, SettingsFocus, SettingsGroup, SettingsSection,
+    SettingsState, snapshot,
 };
 
 fn look() -> Look {
@@ -223,7 +224,7 @@ fn a_two_line_row_says_its_detail_and_the_foot_its_verb() {
             ],
         )],
     )
-    .width_px(672.0)
+    .width(PaletteWidth::Lg)
     .foot("Tidevann", Some(Keys::Mod('k')));
     let window = Rect::new(0, 0, 120, 30);
     let mut st = PaletteState::default();
@@ -317,4 +318,22 @@ fn the_palette_fits_its_widest_row_and_its_foot_says_a_cut_one_whole() {
     let text = snapshot::text(&buf);
     let foot = text.lines().rev().find(|l| l.contains("Open Chap")).expect("the foot");
     assert!(foot.contains("climate-demo-ni"), "{text}");
+}
+
+#[test]
+fn its_width_opens_it_at_sm_md_or_lg() {
+    let look = Look::new("tidevann", Scheme::Dark).unwrap();
+    let window = Rect::new(0, 0, 160, 40);
+    let st = PaletteState::default();
+    let w = |width| {
+        CommandPalette::new(
+            &look,
+            [CommandGroup::new("Runs", [Command::new("a", "nightly-export")])],
+        )
+        .width(width)
+        .area(window, &st)
+        .width
+    };
+    assert_eq!(w(PaletteWidth::default()), w(PaletteWidth::Sm));
+    assert!(w(PaletteWidth::Sm) < w(PaletteWidth::Md) && w(PaletteWidth::Md) < w(PaletteWidth::Lg));
 }

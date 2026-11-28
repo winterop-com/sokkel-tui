@@ -16,7 +16,7 @@ use crate::glyphs::Charset;
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look};
 use crate::menu::{DropdownMenu, MenuEvent, MenuState};
-use crate::palette::{Command, CommandGroup, CommandPalette, PaletteEvent, PaletteState, PaletteWords};
+use crate::palette::{Command, CommandGroup, CommandPalette, PaletteEvent, PaletteState, PaletteWidth, PaletteWords};
 use crate::popup::{Item, PopupRow};
 use crate::rail::Rail;
 use crate::settings::{
@@ -330,6 +330,11 @@ pub trait ShellApp {
     /// runtime lays what is under it under the scrim first.
     fn layer_scrim(&self) -> bool {
         false
+    }
+    /// How wide the command palette opens from md (`paletteWidth`): wider for rows that say more
+    /// than a command's name. [`PaletteWidth::Sm`] by default.
+    fn palette_width(&self) -> PaletteWidth {
+        PaletteWidth::Sm
     }
     /// The app's commands, shown in the palette before the runtime's own.
     fn commands(&self) -> Vec<CommandGroup> {
@@ -1105,6 +1110,7 @@ impl<A: ShellApp> Host<A> {
         let mut groups = self.groups();
         groups.extend(results);
         CommandPalette::new(&self.look, groups)
+            .width(self.app.palette_width())
             .window(self.width)
             .foot(name, Some(Keys::Mod('k')))
             .search_status(waiting, failed)

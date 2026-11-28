@@ -298,6 +298,26 @@ enum Line {
     Failed,
 }
 
+/// How wide the palette opens from md (its `width`): `sm` 384 px, `md` 512 or `lg` 672, for a
+/// chooser whose rows say more than a command's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PaletteWidth {
+    #[default]
+    Sm,
+    Md,
+    Lg,
+}
+
+impl PaletteWidth {
+    fn px(self) -> f64 {
+        match self {
+            PaletteWidth::Sm => 384.0,
+            PaletteWidth::Md => 512.0,
+            PaletteWidth::Lg => 672.0,
+        }
+    }
+}
+
 /// The command palette. Build it each frame; draw it last, over the frame.
 #[derive(Debug, Clone)]
 pub struct CommandPalette<'a> {
@@ -319,7 +339,7 @@ impl<'a> CommandPalette<'a> {
             look,
             groups: groups.into_iter().collect(),
             sheet: false,
-            width_px: 384.0,
+            width_px: PaletteWidth::Sm.px(),
             words: PaletteWords::default(),
             foot: None,
             waiting: None,
@@ -362,7 +382,7 @@ impl<'a> CommandPalette<'a> {
 
     /// Its width in a window `window` columns wide: as wide as its widest command's row (not the
     /// app's search results, so it holds while they come and go, nor while the query filters),
-    /// from its own width (`sm` 384 px) to 60 percent of the window, at most 96 columns.
+    /// from its own width (`sm` 384 px by default) to 60 percent of the window, at most 96 columns.
     fn fitted(&self, window: u16) -> u16 {
         let own = cols(self.width_px);
         let widest = self
@@ -393,7 +413,14 @@ impl<'a> CommandPalette<'a> {
         self
     }
 
-    /// From md: 384 px (`sm`, the default), 512 (`md`) or 672 (`lg`).
+    /// How wide it opens from md: [`PaletteWidth::Sm`] (384 px) by default.
+    pub fn width(mut self, width: PaletteWidth) -> Self {
+        self.width_px = width.px();
+        self
+    }
+
+    /// From md: `px` wide, as [`CommandPalette::width`] says it by name.
+    #[deprecated(since = "0.3.3", note = "use `width` with a `PaletteWidth`")]
     pub fn width_px(mut self, px: f64) -> Self {
         self.width_px = px;
         self
