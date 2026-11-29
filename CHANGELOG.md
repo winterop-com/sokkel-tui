@@ -10,6 +10,19 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- Four parts in preview, from contract 0.37.2, drawn as sokkel-tui's reading while their specs have
+  no `cells` note (proposal c9): `Meter` (a value on a scale, its bar in a tone against its
+  bounds), `Rating` (stars, shown or chosen), `TagsField` (several values as chips in one field,
+  with suggestions and refusals) and `NotificationInbox` (a bell counting the unread and a panel of
+  notices). On the gallery's new `values` sheet.
+
+### Fixed
+
+- Without color, a focused icon-only button (a dialog's close, the settings' back) is reversed; its
+  glyph was drawn plain, so its focus did not show.
+
 ## 0.3.3 (2026-11-28)
 
 ### Added
