@@ -12,7 +12,7 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Changed
 
-- Draws sokkel-design 4309a15, which answers proposal c9: the meter, rating, tags field and
+- Draws sokkel-design 5910b99, which answers proposal c9: the meter, rating, tags field and
   notification inbox have `cells` notes from sokkel-tui's reading. The star, the empty star, the
   bell and the bell struck through (the empty inbox) come from glyphs.json in place of sokkel-tui's
   own. The tags field edges a refused tag in its own `refused` paint (a warning paints nothing on

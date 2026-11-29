@@ -219,8 +219,9 @@ holds the star, star-empty, bell and bell-off, the tags field paints its refused
 frame and marked option, the chip stands on a field (`alsoStandsOn`), the notice stands on
 `popover`, and `full` is a plural. The chip remove's 0.7 opacity and its hover as solid colors are
 answered in 4309a15 (#155): the remove is keyed by tone (`chip.<tone>.rest.remove`,
-`chip.<tone>.hover.remove`) with a `solid` and `solidOn` form that folds the opacity in. Not
-covered: a selected chip's remove (sokkel-tui's chips are never selected).
+`chip.<tone>.hover.remove`) with a `solid` and `solidOn` form that folds the opacity in; 5910b99
+(#156) adds the remove over a selected chip (`chip.<tone>.selected.remove`, `selected+hover`),
+which sokkel-tui does not draw yet: its chips are never selected.
 
 Four preview parts of contract 0.37.2 with no `cells` note yet. sokkel-tui drew this reading of
 them, and asked for it, or a better one, as their notes:
