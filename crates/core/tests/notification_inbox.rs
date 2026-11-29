@@ -175,9 +175,10 @@ fn unread_and_read_notices() {
     let end = &buf[(xr - 3, 4)];
     assert_eq!(end.symbol(), "●", "the unread dot at the title row's end");
     assert_eq!(end.fg, look.token("primary"));
+    // An unread title is medium (450, contract 0.37.5): not bold in a cell.
     assert!(
-        buf[(x0 + 4, 4)].modifier.contains(Modifier::BOLD),
-        "unread: the label role"
+        !buf[(x0 + 4, 4)].modifier.contains(Modifier::BOLD),
+        "unread: the body role"
     );
     assert_eq!(buf[(x0 + 4, 5)].fg, look.token("muted-foreground"), "the line");
     assert_eq!(buf[(x0 + 4, 6)].fg, look.token("muted-foreground"), "when");
@@ -235,7 +236,9 @@ fn tab_moves_between_mark_all_and_the_notices_and_enter_opens() {
     let x0 = state.panel().x + 1;
     for y in 7..10 {
         assert_eq!(buf[(x0 + 1, y)].symbol(), "▌", "the focus mark down the notice");
-        assert_eq!(buf[(x0 + 1, y)].fg, look.token("ring"));
+        // ring/50 (contract 0.37.5), in its flat form.
+        let ring = look.ring("notification-inbox.base.focus.notice", "ring").unwrap();
+        assert_eq!(buf[(x0 + 1, y)].fg, look.terminal(ring));
     }
     assert_eq!(buf[(x0 + 1, 4)].symbol(), " ");
     assert_eq!(
@@ -431,7 +434,10 @@ fn ascii_and_no_color_still_read() {
         "the unread dot: {first}"
     );
     let x0 = state.panel().x + 1;
-    assert!(buf[(x0 + 4, 4)].modifier.contains(Modifier::BOLD), "unread still bold");
+    assert!(
+        !buf[(x0 + 4, 4)].modifier.contains(Modifier::BOLD),
+        "medium is not bold"
+    );
     assert!(
         buf[(x0 + 4, 4)].modifier.contains(Modifier::REVERSED),
         "focus without color"

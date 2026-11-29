@@ -10,6 +10,15 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Changed
+
+- Draws sokkel-design contract 0.37.5 (b5ac679), from 0.37.3. Its preview parts are now stable,
+  among them the four sokkel-tui draws. The meter's label is in the action role. The meter's
+  critical value and the notification inbox's unread title are medium (450), which a cell does
+  not draw bold: the unread title is said by its wash and its dot. The rating's and the inbox's
+  focus is ring at 50 percent, drawn in its flat form. Nothing else the terminal draws moved; the
+  0.37.4 markdown view and the other parts made stable are not built yet.
+
 ## 0.4.0 (2026-11-29)
 
 ### Added

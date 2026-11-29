@@ -57,10 +57,8 @@ fn bounds_give_the_meter_its_tone() {
     let buf = draw(30, 2, |f| f.render_widget(m(90.0), f.area()));
     assert_eq!(buf[(0, 1)].fg, look.fill("meter.base.critical.indicator", "ground"));
     assert_eq!(buf[(29, 0)].fg, look.fill("meter.base.critical.value", "ink"));
-    assert!(
-        buf[(29, 0)].modifier.contains(Modifier::BOLD),
-        "critical's value at 500"
-    );
+    // Critical's value is medium (450, contract 0.37.5): not bold in a cell.
+    assert!(!buf[(29, 0)].modifier.contains(Modifier::BOLD));
     let buf = draw(30, 2, |f| f.render_widget(m(70.0), f.area()));
     assert_eq!(buf[(29, 0)].fg, look.fill("meter.base.warning.value", "ink"));
 }
@@ -150,7 +148,10 @@ fn focus_rings_the_star_given_and_the_status_line_names_it() {
     assert_eq!(buf[(3, 0)].symbol(), g.star);
     assert_eq!(buf[(2, 0)].symbol(), g.ring_start);
     assert_eq!(buf[(4, 0)].symbol(), g.ring_end);
-    assert_eq!(buf[(2, 0)].fg, look.terminal(look.color("ring")));
+    // ring/50 at the focus ring's width (contract 0.37.5), in its flat form.
+    let ring = look.ring("rating.base.focus.star", "ring").unwrap();
+    assert_ne!(ring, look.color("ring"));
+    assert_eq!(buf[(2, 0)].fg, look.terminal(ring));
     // With nothing given, focus stands on the first star.
     let none = Rating::new(&look, "x", 0.0).choice(true).focused(true);
     assert_eq!(none.tip().as_deref(), Some("x, 1 of 5 star"));
