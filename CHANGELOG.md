@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.5.0 (2026-11-30)
+
 ### Changed
 
 - Draws sokkel-design 5910b99, which answers proposal c9: the meter, rating, tags field and
