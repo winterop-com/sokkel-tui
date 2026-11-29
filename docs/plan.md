@@ -166,6 +166,13 @@ the contract say so that it does?
   hits (a row, its box, the head's box, a head, a card) and acts on a press; the menu, the select's
   list and the palette say which row is under it; every part already reports where its controls
   landed. The wheel moves the active row; hover highlights. A press focuses without the ring.
+- `meter`, `rating`, `tags_field`, `notification_inbox`: four parts in preview (contract 0.37.2),
+  drawn as sokkel-tui's reading of them (proposal c9) while their specs have no `cells` note. The
+  meter's label, value and `rule-heavy` track in its tone; the rating's stars, shown (a fraction
+  rounded, its figure kept in words) or a choice (arrows, presses, the ring in the gaps); the tags
+  field's chips, wrapping control, suggestions and refusals in the field frame; the inbox's bell with
+  its count, and its panel of notices (unread on a wash, Mark all as read, scrolling past 21 rows,
+  the empty words). On the `values` sheet. Not yet: the other preview parts of 0.37.2.
 - `crates/core/examples/07_runs.rs` (step 7, `cargo run --example 07_runs`): Tidevann's runs in a real
   terminal: the shell, the runs and jobs pages, the table sorting and selecting by keys, a filter
   menu, a New run dialog whose confirm stays busy a moment, the palette (Ctrl+K), the shortcuts
@@ -174,7 +181,7 @@ the contract say so that it does?
   after scripted keys, for `make specimens`.
 - `crates/core/examples/06_shell.rs`: the shell and the runs page, every part from the core, in every theme and
   scheme, below and above the md line, collapsed and as a drawer.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

@@ -434,3 +434,12 @@ fn a_busy_field_holds_its_text_and_spins_at_its_end() {
     assert!(control.contains(look.spinner_frame(0)), "{control}");
     assert!(state.cursor_position().is_some(), "focus kept");
 }
+
+#[test]
+fn without_color_a_focused_icon_button_is_reversed() {
+    let look = look().with_depth(sokkel_tui::Depth::None);
+    let buf = draw(5, 1, |f| {
+        f.render_widget(Button::icon(&look, "x", "Close").focused(true), f.area())
+    });
+    assert!(buf[(1, 0)].modifier.contains(Modifier::REVERSED), "{:?}", buf[(1, 0)]);
+}

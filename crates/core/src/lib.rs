@@ -28,6 +28,8 @@
 //! - [`dashboard`]: the dashboard grid, [`DashboardPanel`] and [`StatPanel`].
 //! - [`prompt`]: [`Prompt`], a dialog asking for one value.
 //! - [`palette`]: the command palette; [`settings`]: the settings dialog.
+//! - In preview: [`meter`] ([`Meter`]), [`rating`] ([`Rating`]), [`tags_field`] ([`TagsField`]) and
+//!   [`notification_inbox`] ([`NotificationInbox`]).
 
 pub mod app;
 pub mod banner;
@@ -41,12 +43,15 @@ pub mod glyphs;
 pub mod keys;
 pub mod look;
 pub mod menu;
+pub mod meter;
+pub mod notification_inbox;
 pub mod page_header;
 pub mod page_state;
 pub mod palette;
 pub mod popup;
 pub mod prompt;
 pub mod rail;
+pub mod rating;
 pub mod scroll;
 pub mod section;
 pub mod select;
@@ -57,6 +62,7 @@ pub mod snapshot;
 pub mod status;
 pub mod status_line;
 pub mod table;
+pub mod tags_field;
 pub mod text;
 pub mod text_field;
 pub mod tokens;
@@ -75,6 +81,8 @@ pub use glyphs::Charset;
 pub use keys::{Key, KeyPress, Pointer, PointerKind};
 pub use look::{Depth, Look, Rgba};
 pub use menu::{DropdownMenu, MenuEvent, MenuState};
+pub use meter::{Meter, MeterState, Optimum};
+pub use notification_inbox::{InboxEvent, InboxFocus, InboxState, InboxWords, Notice, NotificationInbox};
 pub use page_header::{HeaderLayout, PageHeader, PageHeaderWords};
 pub use page_state::{Outcome, PageState, PageStateWords, StateTone};
 pub use palette::{
@@ -84,6 +92,7 @@ pub use palette::{
 pub use popup::{Item, PopupRow};
 pub use prompt::{Prompt, PromptEvent, PromptFocus, PromptState, PromptWords};
 pub use rail::{Rail, RailEntry, RailFoot, RailGroup, RailLayout, RailWords};
+pub use rating::{Rating, RatingWords};
 pub use scroll::Scroll;
 pub use section::{Section, SectionTone, SectionVariant};
 pub use select::{Select, SelectEvent, SelectOption, SelectState, SelectVariant};
@@ -99,6 +108,7 @@ pub use table::{
     Align, Cell, CellValue, Column, ColumnWidth, Row, RowTone, SortDir, StatusTone, Table, TableBar, TableEvent,
     TableHit, TableState, TableVariant, TableWords,
 };
+pub use tags_field::{Refusal, SuggestionList, TagsEvent, TagsField, TagsState, TagsWords};
 pub use text::{Cut, Plural, TextRole};
 pub use text_field::{FieldEvent, FieldFocus, FieldState, FieldWords, Issue, RequiredMark, TextField, Tone};
 pub use tokens::{Density, Scheme};

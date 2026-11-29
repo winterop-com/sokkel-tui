@@ -408,7 +408,11 @@ impl Widget for &Button<'_> {
         let room = end.saturating_sub(x + 1) as usize;
         let spinner = self.busy.then(|| look.spinner_frame(self.busy_ms));
         let mut content: Vec<(String, Style)> = Vec::new();
-        let icon_style = bg(Style::new().fg(t(ink)));
+        let mut icon_style = bg(Style::new().fg(t(ink)));
+        // An icon alone is the whole face: without color, its focus is reversed too.
+        if bare && self.focused && self.icon_only {
+            icon_style = icon_style.add_modifier(Modifier::REVERSED);
+        }
         if self.icon_only {
             content.push((spinner.or(self.icon).unwrap_or(" ").to_string(), icon_style));
         } else {

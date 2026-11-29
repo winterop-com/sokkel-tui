@@ -130,6 +130,11 @@ pub struct Glyphs {
     pub arrow_down: &'static str,
     /// A banner's mark in the info tone (`info`).
     pub info: &'static str,
+    /// A rating's star given and not given, and the notification inbox's bell: sokkel-tui's own
+    /// until glyphs.json holds them (proposal c9).
+    pub star: &'static str,
+    pub star_empty: &'static str,
+    pub bell: &'static str,
 }
 
 fn leak(s: &str) -> &'static str {
@@ -229,6 +234,9 @@ impl Glyphs {
             arrow_up: icon("arrow-up"),
             arrow_down: icon("arrow-down"),
             info: icon("info"),
+            star: if form == "unicode" { "\u{2605}" } else { "*" },
+            star_empty: if form == "unicode" { "\u{2606}" } else { "." },
+            bell: if form == "unicode" { "\u{237e}" } else { "!" },
         }
     }
 }

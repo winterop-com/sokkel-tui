@@ -212,6 +212,57 @@ Asked by an app on sokkel-tui 0.2.0; read against contract 0.32.2 and sokkel-ui.
    window. Asked for: whether a detail pane may stand in a dialog's body, and if so whether its
    sections keep their 16 of padding inside the body's own 16, or drop it.
 
+## (c9) Meter, rating, tags field, notification inbox
+
+Four preview parts of contract 0.37.2 with no `cells` note yet. sokkel-tui draws this reading of
+them, and asks for it, or a better one, as their notes:
+
+1. **Meter.** Two rows: the label (label role) at the start and the value at the end, a column at
+   least between them, the label cut first; then the track across the whole width in
+   `rule-heavy`, as the stat tile's meter is drawn (c4): the indicator's ground from the start
+   over the share, rounded to whole columns, the track's ground past it. Without color the track
+   past the value is the light `rule`, so the share still reads. The critical value's weight 500 is
+   the label role's bold.
+2. **Rating.** One row of stars a column apart (2 px rounds up to one column), `sm` and `md` alike.
+   A star not given is the empty star in `muted-foreground`, opaque: 40 percent cannot be drawn, and
+   the glyph's shape carries the difference. Shown, a fraction rounds to the nearest whole star (a
+   cell holds no part of a star); the words keep the figure (`Rated 3.6 of 5`). As a choice, a star
+   is a one-row control: keyboard focus is `focus-ring-start` and `focus-ring-end` in the gaps
+   beside it (T4), reverse video without color; the pointer's preview (70 percent in the web) is
+   the given glyph in `muted-foreground`, as is a disabled star given, since the star paint has no
+   `faded` form. The focused star's name (`2 of 5 stars`, after the label) is the status line's tip.
+3. **Tags field.** The field frame every field shares; the control one row while the chips and the
+   input fit, wrapping to more rows when they do not (the 4 px between rows is no blank row), each
+   row with the frame's edge at its ends as a text area's rows. Chips a column apart (4 px rounds
+   up to one); a chip is its label and the remove `x` a column after it, padded a column each
+   side. The input takes the rest of the last row, never narrower than 96 px (11 columns), else a
+   row of its own; the placeholder only while there are no tags. The remove button is a pointer
+   target, not a stop: Backspace takes tags off from the keyboard, and the button's name is the
+   status line's tip under the pointer. The issue mark takes its columns from the input, so an issue
+   never changes the rows. The suggestions are a box under the control at its width (the 4 px above
+   it is no row), the marked row taking `focus-mark` in ring. Asked for: a `field` surface in the
+   chip's `flatOn` (the chip stands on the field's ground, which is neither the page nor the card;
+   sokkel-tui uses `flat`); the remove's rest opacity 0.7 as a color, and its hover ground flattened
+   over the chip; `tags-field` paints for invalid, warning, disabled and a marked suggestion (it
+   borrows `text-field.base.*.control` and the focus mark today); and `full` as a plural (`Up to 1
+   tags` reads wrong).
+4. **Notification inbox.** The bell a ghost icon button; while any is unread, the count stands in
+   its end pad (badge role, `critical-foreground` on `critical`, `99+` past 99), since a cell cannot
+   hang a badge over a glyph's corner. The panel a box 320 px (38 columns, at most the window less 4)
+   on `popover`, its end level with the bell's, under it or over it where there is more room. The
+   head one row, padded a column, Mark all as read at its end, over a rule teed into the box. A
+   notice padded a column: the tone dot, a gap, then title, line and when, a row each (a title and a
+   time side by side in about 28 columns cut the title); unread on its wash, the title in the label
+   role, a `status-dot` in `primary` at the title row's end. 384 px is read as 21 rows, then the list
+   scrolls. Keyboard focus `focus-mark` in ring down the notice's rows. Empty: the bell over the
+   words, centered, a blank row above and below at regular. Asked for: the notice paints over
+   `popover` (they carry only `flat` over `background`); a paint for the count (it uses the
+   `critical` tokens); a struck-through bell; whether opening a notice keeps the inbox open (it
+   does here, as sokkel-ui's popover does).
+5. **Glyphs asked for.** A star given and not given (`★` `☆`, ASCII `*` `.`) and a bell (`⍾`, ASCII
+   `!`), drawn as sokkel-tui's own until glyphs.json holds them, with a Nerd Font form where one
+   exists (`nf-cod-bell`).
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
