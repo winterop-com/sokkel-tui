@@ -3,7 +3,7 @@
 //! How much of something there is on a known scale, as a bar: a disk filled, a quota used. With
 //! bounds the bar takes a tone: good, warning or critical.
 //!
-//! In cells (the part carries no `cells` note yet; sokkel-tui's reading, in its proposal, c9) it is
+//! In cells (its spec's `cells` note, from sokkel-tui's proposal c9) it is
 //! two rows: the label in the action role at the start and the value at the end, a column at least
 //! between them, then the track across the whole width. The track is `rule-heavy`, as the stat
 //! tile's meter is: the indicator's ground from the start as far as the value goes, the track's

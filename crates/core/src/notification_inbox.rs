@@ -5,7 +5,7 @@
 //! is drawn where the app puts it (the top bar's end, a page's head); the panel is a layer the app
 //! draws last, over what is under it ([`crate::app::ShellApp::layer`]), with no scrim.
 //!
-//! In cells (the part carries no `cells` note yet; sokkel-tui's reading, in its proposal, c9):
+//! In cells (its spec's `cells` note, from sokkel-tui's proposal c9):
 //! - The bell is a ghost icon button ([`crate::Button::icon`]), three columns. With any unread,
 //!   parts' Count stands in its end pad: the digits (`99+` past 99) in the badge role, in
 //!   `critical-foreground` on `critical`, then the pad, so the bell grows by the count's width. A
@@ -30,16 +30,13 @@
 //!   dialog reads (704 px, 39 rows): 21 rows, then it scrolls ([`crate::Scroll`]).
 //! - Keyboard focus on a notice is `focus-mark` in `ring` at its start, down its rows; hover is
 //!   the hover ground. Without color the focus mark and the unread dot still say which is which.
-//! - Empty, the bell (no struck-through bell glyph yet) over the empty words, both in
+//! - Empty, the bell struck through (`bell-off`) over the empty words, both in
 //!   `muted-foreground`, centered, with a blank row above and below at regular (32 px), none at
 //!   compact.
 //!
-//! What the contract does not settle here: the notice paints carry only `flat` over `background`,
-//! but the panel stands on `popover` (`standsOn.panel`) and the contract has no `flatOn.popover`
-//! for them; sokkel-tui draws the `flat` form as it is, never mixing its own. The neutral dot is
+//! The notice stands on `popover`, so its paints' `flat` forms are flattened over it. The neutral dot is
 //! `muted-foreground` at 50 percent, which a cell cannot draw: it is drawn in the opaque token. A
-//! read title is `foreground` at 90 percent: drawn in `popover-foreground`. The bell struck through
-//! has no glyph in glyphs.json; the bell is sokkel-tui's own stand-in until it holds one.
+//! read title is `foreground` at 90 percent: drawn in `popover-foreground`.
 //!
 //! Keys (the spec's `keyboard`): Enter or Space on the bell opens the inbox, Escape closes it.
 //! Open, it is a layer: Tab and Shift+Tab move between Mark all as read and the notices, round;
@@ -687,7 +684,7 @@ impl<'a> NotificationInbox<'a> {
             let center = |s: &str| view.x + view.width.saturating_sub(text::width(s) as u16) / 2;
             let by = view.y + pad;
             if by < view.bottom() {
-                buf.set_string(center(glyphs.bell), by, glyphs.bell, st);
+                buf.set_string(center(glyphs.bell_off), by, glyphs.bell_off, st);
             }
             if by + 1 < view.bottom() {
                 let words = text::truncate(&self.words.empty, view.width as usize, glyphs.ellipsis);

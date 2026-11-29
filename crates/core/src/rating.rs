@@ -2,7 +2,7 @@
 //!
 //! A rating in stars: chosen as a radio group, or shown.
 //!
-//! In cells (the part carries no `cells` note yet; sokkel-tui's reading, in its proposal, c9) it is
+//! In cells (its spec's `cells` note, from sokkel-tui's proposal c9) it is
 //! one row of `max` stars a column apart (2 px rounds up to one), `sm` and `md` alike. A star given
 //! is the star glyph in the star's ink (`warning`); one not given is the empty star in
 //! `muted-foreground`, opaque, since a cell cannot draw it at 40 percent. Shown, a fraction is

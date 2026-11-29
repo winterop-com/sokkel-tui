@@ -10,6 +10,19 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Changed
+
+- Draws sokkel-design 5910b99, which answers proposal c9: the meter, rating, tags field and
+  notification inbox have `cells` notes from sokkel-tui's reading. The star, the empty star, the
+  bell and the bell struck through (the empty inbox) come from glyphs.json in place of sokkel-tui's
+  own. The tags field edges a refused tag in its own `refused` paint (a warning paints nothing on
+  the frame), puts a marked suggestion on the option's `marked` ground in place of the focus mark,
+  and draws its chips flattened over the field (`Look::paint_on`, a paint's `flatOn` surface). The
+  inbox's notices are flattened over the popover. A chip's remove button is the chip tone's own
+  remove paint, its 70 percent folded over the chip (`Look::solid_on`, a paint's `solid` and
+  `solidOn` forms), and its hover ink is the hover remove's.
+- `TagsWords::full` is a `Plural`: "Up to 1 tag", "Up to 3 tags".
+
 ## 0.4.1 (2026-11-29)
 
 ### Changed
