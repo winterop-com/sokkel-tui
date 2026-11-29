@@ -215,7 +215,10 @@ fn the_empty_inbox_says_so() {
     assert!(words.contains("You are all caught up"), "{words}");
     let at = row(&buf, 6).chars().position(|c| c == 'Y').unwrap() as u16;
     assert_eq!(buf[(at, 6)].fg, look.token("muted-foreground"));
-    assert!(row(&buf, 5).contains(look.glyphs().bell), "the bell over the words");
+    assert!(
+        row(&buf, 5).contains(look.glyphs().bell_off),
+        "the bell struck through over the words"
+    );
     let inner = state.panel().width - 2;
     let start = at - state.panel().x - 1;
     let after = inner - start - "You are all caught up".len() as u16;

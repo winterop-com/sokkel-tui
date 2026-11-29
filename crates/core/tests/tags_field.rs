@@ -124,8 +124,8 @@ fn a_duplicate_is_refused_and_said_by_the_mark() {
     );
     assert_eq!(
         buf[(1, 1)].fg,
-        look.fill("text-field.base.invalid+focus.control", "edge"),
-        "edged as an invalid field"
+        look.fill("tags-field.base.refused.frame", "edge"),
+        "edged in the frame's refused paint"
     );
     // The next edit takes the refusal back.
     f.handle(&mut state, Key::Backspace.into());
@@ -218,8 +218,9 @@ fn down_then_enter_adds_the_marked_one() {
     let f = field(&look, &t);
     assert_eq!(f.tip(&state).as_deref(), Some("Suggestions, larkspur"));
     let buf = draw(42, 8, &f, &mut state);
-    assert_eq!(buf[(2, 4)].symbol(), look.glyphs().focus_mark, "the marked row's mark");
-    assert_eq!(buf[(2, 4)].fg, look.token("ring"));
+    let marked = look.fill("tags-field.base.marked.option", "ground");
+    assert_eq!(buf[(3, 4)].bg, marked, "the marked row on the option's marked ground");
+    assert_ne!(buf[(3, 3)].bg, marked, "the row above not");
     let evs = run(&look, &mut t, &mut state, &[Key::Enter.into()]);
     assert_eq!(evs, vec![TagsEvent::Added("larkspur".into())]);
     assert_eq!(t, tags(&["larkspur"]));
@@ -254,7 +255,13 @@ fn chips_and_the_input_share_a_row_and_the_frame_is_drawn() {
     assert_eq!(row(&buf, 0).trim_end(), " Projects");
     assert_eq!(row(&buf, 1), " ▏ harbor ×   juniper ×                 ▕ ");
     let chip = "chip.neutral.rest.container";
-    assert_eq!(buf[(2, 1)].bg, look.fill(chip, "ground"), "the chip on its flat ground");
+    let on_field = look.paint_on(chip, "ground", "field").unwrap();
+    assert_ne!(Some(on_field), look.paint(chip, "ground"));
+    assert_eq!(
+        buf[(2, 1)].bg,
+        look.terminal(on_field),
+        "the chip flattened over the field"
+    );
     assert_eq!(buf[(3, 1)].fg, look.fill(chip, "ink"));
     assert_eq!(
         buf[(12, 1)].bg,
@@ -333,6 +340,19 @@ fn disabled_draws_no_input_and_no_remove_buttons() {
 }
 
 #[test]
+fn a_remove_button_at_rest_is_its_ink_at_70_percent_folded_over_the_chip() {
+    let look = look();
+    let t = tags(&["harbor"]);
+    let f = field(&look, &t);
+    let mut state = TagsState::new();
+    let buf = draw(42, 2, &f, &mut state);
+    let (_, at) = state.remove_areas()[0];
+    let ink = look.solid_on("chip.neutral.rest.remove", "ink", "field").unwrap();
+    assert_ne!(Some(ink), look.paint("chip.neutral.rest.container", "ink"));
+    assert_eq!(buf[(at.x, at.y)].fg, look.terminal(ink));
+}
+
+#[test]
 fn a_press_on_a_remove_button_takes_its_tag_off() {
     let look = look();
     let t = tags(&["harbor", "juniper"]);
@@ -348,7 +368,10 @@ fn a_press_on_a_remove_button_takes_its_tag_off() {
     assert_eq!(f.pointer(&mut state, window, p(PointerKind::Move)), TagsEvent::Hovered);
     assert_eq!(f.tip(&state).as_deref(), Some("Remove juniper"));
     let buf = draw(42, 2, &f, &mut state);
-    assert_eq!(buf[(at.x, at.y)].bg, look.fill("chip.base.hover.remove", "ground"));
+    let hover = look.paint_on("chip.neutral.hover.remove", "ground", "field").unwrap();
+    assert_eq!(buf[(at.x, at.y)].bg, look.terminal(hover), "over the field");
+    let ink = look.solid_on("chip.neutral.hover.remove", "ink", "field").unwrap();
+    assert_eq!(buf[(at.x, at.y)].fg, look.terminal(ink));
     assert_eq!(
         f.pointer(&mut state, window, p(PointerKind::Press)),
         TagsEvent::Removed(k)
@@ -394,9 +417,24 @@ fn ascii_and_no_color_stay_readable() {
     assert!(row(&buf, 3).contains("juniper"));
     f.handle(&mut state, Key::Down.into());
     let buf = draw(32, 6, &f, &mut state);
-    assert_eq!(buf[(2, 3)].symbol(), ">", "the marked row's mark in ASCII");
     assert!(
         buf[(4, 3)].modifier.contains(Modifier::REVERSED),
         "the marked row without color"
     );
+}
+
+#[test]
+fn full_is_said_as_a_plural() {
+    let words = sokkel_tui::TagsWords::default();
+    assert_eq!(words.full.say(1), "Up to 1 tag");
+    assert_eq!(words.full.say(3), "Up to 3 tags");
+}
+
+#[test]
+fn a_warning_paints_nothing_on_the_frame() {
+    let look = Look::new("tidevann", Scheme::Dark).unwrap();
+    let f = TagsField::new(&look, "Projects", ["harbor"]).issues([sokkel_tui::Issue::warning("harbor is archived")]);
+    let mut state = TagsState::new();
+    let buf = draw(42, 2, &f, &mut state);
+    assert_eq!(buf[(1, 1)].fg, look.fill("tags-field.base.rest.frame", "edge"));
 }

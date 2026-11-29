@@ -282,6 +282,25 @@ impl Look {
         own(key).or_else(|| own(&rest_of(key)))
     }
 
+    /// A paint's field on another surface than its own (`flatOn.<surface>`, where its spec names
+    /// the surface in `alsoStandsOn`: a chip on a field), opaque; else its own [`Look::paint`].
+    pub fn paint_on(&self, key: &str, field: &str, surface: &str) -> Option<Rgba> {
+        self.paint_of(key)
+            .and_then(|p| p.get("flatOn")?.get(surface)?.get(field)?.as_str())
+            .and_then(Rgba::parse)
+            .or_else(|| self.paint(key, field))
+    }
+
+    /// A paint's field with its opacity folded in, for a renderer that cannot blend: `solidOn.<surface>`,
+    /// else `solid`, else [`Look::paint_on`]. The chip's remove button at 70 percent is one.
+    pub fn solid_on(&self, key: &str, field: &str, surface: &str) -> Option<Rgba> {
+        let p = self.paint_of(key);
+        p.and_then(|p| p.get("solidOn")?.get(surface)?.get(field)?.as_str())
+            .or_else(|| p.and_then(|p| p.get("solid")?.get(field)?.as_str()))
+            .and_then(Rgba::parse)
+            .or_else(|| self.paint_on(key, field, surface))
+    }
+
     /// A paint's field as a disabled control shows it: its `faded` form, opaque.
     pub fn faded(&self, key: &str, field: &str) -> Option<Rgba> {
         let own = |k: &str| -> Option<Rgba> {

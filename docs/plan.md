@@ -167,7 +167,7 @@ the contract say so that it does?
   list and the palette say which row is under it; every part already reports where its controls
   landed. The wheel moves the active row; hover highlights. A press focuses without the ring.
 - `meter`, `rating`, `tags_field`, `notification_inbox`: four parts in preview (contract 0.37.2),
-  drawn as sokkel-tui's reading of them (proposal c9) while their specs have no `cells` note. The
+  drawn by their specs' `cells` notes (from proposal c9, in sokkel-design fda381b and 4309a15). The
   meter's label, value and `rule-heavy` track in its tone; the rating's stars, shown (a fraction
   rounded, its figure kept in words) or a choice (arrows, presses, the ring in the gaps); the tags
   field's chips, wrapping control, suggestions and refusals in the field frame; the inbox's bell with

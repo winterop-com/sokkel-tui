@@ -214,8 +214,16 @@ Asked by an app on sokkel-tui 0.2.0; read against contract 0.32.2 and sokkel-ui.
 
 ## (c9) Meter, rating, tags field, notification inbox
 
-Four preview parts of contract 0.37.2 with no `cells` note yet. sokkel-tui draws this reading of
-them, and asks for it, or a better one, as their notes:
+Answered in sokkel-design fda381b (#154): each part now has `cells` from this reading, glyphs.json
+holds the star, star-empty, bell and bell-off, the tags field paints its refused frame, disabled
+frame and marked option, the chip stands on a field (`alsoStandsOn`), the notice stands on
+`popover`, and `full` is a plural. The chip remove's 0.7 opacity and its hover as solid colors are
+answered in 4309a15 (#155): the remove is keyed by tone (`chip.<tone>.rest.remove`,
+`chip.<tone>.hover.remove`) with a `solid` and `solidOn` form that folds the opacity in. Not
+covered: a selected chip's remove (sokkel-tui's chips are never selected).
+
+Four preview parts of contract 0.37.2 with no `cells` note yet. sokkel-tui drew this reading of
+them, and asked for it, or a better one, as their notes:
 
 1. **Meter.** Two rows: the label (action role, contract 0.37.5) at the start and the value at the end, a column at
    least between them, the label cut first; then the track across the whole width in

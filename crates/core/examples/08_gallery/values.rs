@@ -114,6 +114,7 @@ fn tags(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     };
     let mut typed = TagsState::new().focused(true);
     typed.set_input("in");
+    field("Jobs", &["send-digest"]).handle(&mut typed, KeyPress::new(Key::Down));
     let mut refused = TagsState::new().focused(true);
     refused.set_input("harbor");
     let refusing = TagsField::new(look, "Projects", projects).max(4);
@@ -125,7 +126,11 @@ fn tags(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
             TagsState::new(),
         ),
         ("empty, its placeholder", field("Jobs", &[]), TagsState::new()),
-        ("focus, typing: the suggestions", field("Jobs", &["send-digest"]), typed),
+        (
+            "focus, typing: the first marked",
+            field("Jobs", &["send-digest"]),
+            typed,
+        ),
         ("a duplicate refused", refusing, refused),
         (
             "disabled",

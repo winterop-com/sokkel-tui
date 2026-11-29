@@ -6,28 +6,30 @@
 //! pieces in the field's paints (`text-field.base.*`); a refused tag is said by the mark, never by
 //! a line inserted under the control.
 //!
-//! In cells (the part carries no `cells` note yet; sokkel-tui's reading, in its proposal, c9) the
+//! In cells (its spec's `cells` note, from sokkel-tui's proposal c9) the
 //! control is one row while the chips and the input fit, wrapping to more rows when they do not;
 //! the 4 px between rows is no blank row. Each row draws the frame's edge at its ends, in its pad
 //! cells, as a text area's rows do. The chips stand a column apart (4 px rounds up to one) and the
 //! input takes the rest of the last row, never narrower than 96 px (11 columns); its own 4 px
 //! padding is no cell, as a popup's is. A chip is its label and the remove button (`x`) a column
-//! after it, padded a column each side, on the neutral chip's `flat` ground: the contract's
-//! `flatOn` holds no `field` surface, and `flat` (over the page) is the nearest. The remove button
+//! after it, padded a column each side, on the neutral chip's ground flattened over the field
+//! (`flatOn.field`, the chip's `alsoStandsOn`). The remove button
 //! takes no stop of its own: Backspace takes tags off from the keyboard, and a press on the `x`
-//! takes that one; under the pointer it wears the remove's hover `flat` ground, and its name is
+//! takes that one. Its ink is the chip tone's remove at 70 percent, folded over the chip
+//! (`solidOn.field`); under the pointer it wears the remove's hover ground over the field, and its name is
 //! said in the status line ([`TagsField::tip`]). Keyboard focus is the focus edge and the ring
 //! beside each row's ends; without color, the control in reverse video. The issue mark is a column
 //! at the last row's end and takes its room from the input, so an issue never changes the rows.
 //! The suggestions are a box under the control (the 4 px above it is no row), at the control's
-//! width, rounded by `radius-control`, without its shadow; the marked one takes the focus mark in
-//! ring at its start, since no opaque paint holds the marked row's hover ground. Draw them last,
+//! width, rounded by `radius-control`, without its shadow; the marked one (by the arrows or under the
+//! pointer) on the option's `marked` ground, reversed without color. A refused tag edges the frame
+//! in its `refused` paint; a warning paints nothing on the frame. Draw them last,
 //! over what lies below, with [`TagsField::list`].
 
 use crate::cells;
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
-use crate::text::{self, TextRole};
+use crate::text::{self, Plural, TextRole};
 use crate::text_field::{FieldWords, Issue, RequiredMark, Tone};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
@@ -46,7 +48,8 @@ pub struct TagsWords {
     /// A tag refused as in already, `{tag}` written in.
     pub duplicate: String,
     /// A tag refused past `max`, `{count}` written in.
-    pub full: String,
+    /// `{count}` written in: one or several.
+    pub full: Plural,
     /// The suggestions list's name.
     pub suggestions: String,
 }
@@ -56,7 +59,7 @@ impl Default for TagsWords {
         TagsWords {
             remove: "Remove {tag}".into(),
             duplicate: "{tag} is in already".into(),
-            full: "Up to {count} tags".into(),
+            full: Plural::new("Up to {count} tag", "Up to {count} tags"),
             suggestions: "Suggestions".into(),
         }
     }
@@ -474,7 +477,7 @@ impl<'a> TagsField<'a> {
             return TagsEvent::Refused(Refusal::Duplicate(tag));
         }
         if let Some(max) = self.max.filter(|&m| self.tags.len() >= m) {
-            state.refusal = Some(self.words.full.replace("{count}", &max.to_string()));
+            state.refusal = Some(self.words.full.say(max));
             return TagsEvent::Refused(Refusal::Full(max));
         }
         state.input.clear();
@@ -644,8 +647,9 @@ impl<'a> TagsField<'a> {
         c.unwrap_or_else(|| self.look.color("foreground"))
     }
 
-    /// The control's ground and edge: the tags field's frame at rest or focused; with an issue the
-    /// field's invalid or warning edge; faded as a field's control while disabled.
+    /// The control's ground and edge: the tags field's frame at rest or focused, its refused edge
+    /// with a critical issue; faded as a field's control while disabled (the frame's disabled paint
+    /// is an opacity, which has no faded form yet).
     fn frame_colors(&self, focus: bool, worst: Option<Tone>) -> (Rgba, Rgba) {
         let look = self.look;
         let page = look.color("background");
@@ -667,13 +671,13 @@ impl<'a> TagsField<'a> {
         let ground = look.paint(frame, "ground").unwrap_or(page);
         let edge = match worst {
             Some(tone) => {
-                let state = match (tone, focus) {
-                    (Tone::Critical, true) => "invalid+focus",
-                    (Tone::Critical, false) => "invalid",
-                    (Tone::Warning, true) => "warning+focus",
-                    (Tone::Warning, false) => "warning",
-                };
-                look.paint(&format!("text-field.base.{state}.control"), "edge")
+                // Refused (a critical issue): the frame's own refused edge. A warning paints
+                // nothing on the frame; the issue mark carries it.
+                if tone == Tone::Critical {
+                    look.paint("tags-field.base.refused.frame", "edge")
+                } else {
+                    look.paint(frame, "edge")
+                }
             }
             None => look.paint(frame, "edge"),
         }
@@ -770,7 +774,8 @@ impl StatefulWidget for &TagsField<'_> {
 
             // The chips: the label, the remove button a column after it, a pad column each side.
             let chip_key = "chip.neutral.rest.container";
-            let chip_ground = look.paint(chip_key, "ground").unwrap_or(ground);
+            // The chip stands on the field (its `alsoStandsOn`): its ground flattened over it.
+            let chip_ground = look.paint_on(chip_key, "ground", "field").unwrap_or(ground);
             let chip_ink = if self.disabled {
                 look.faded(chip_key, "ink")
                     .or_else(|| look.faded("text-field.base.disabled.control", "ink"))
@@ -779,7 +784,17 @@ impl StatefulWidget for &TagsField<'_> {
                 look.paint(chip_key, "ink")
             }
             .unwrap_or_else(|| look.color("foreground"));
-            let hover_ground = look.paint("chip.base.hover.remove", "ground").unwrap_or(chip_ground);
+            // The remove button in the chip tone's own paints: at rest its ink with the 70 percent
+            // folded in over the chip (`solidOn.field`), under the pointer its hover ground and ink.
+            let remove_ink = look
+                .solid_on("chip.neutral.rest.remove", "ink", "field")
+                .unwrap_or(chip_ink);
+            let hover_ground = look
+                .paint_on("chip.neutral.hover.remove", "ground", "field")
+                .unwrap_or(chip_ground);
+            let hover_ink = look
+                .solid_on("chip.neutral.hover.remove", "ink", "field")
+                .unwrap_or(chip_ink);
             let chip_style = TextRole::Body.style(look).bg(t(chip_ground)).fg(t(chip_ink));
             for (k, (&(row, cx, w), tag)) in placed.chips.iter().zip(&self.tags).enumerate() {
                 if row >= rows {
@@ -793,9 +808,9 @@ impl StatefulWidget for &TagsField<'_> {
                 if !self.disabled && w >= 3 {
                     let rx = x + w - 2;
                     let st = if state.hover_remove == Some(k) {
-                        chip_style.bg(t(hover_ground))
+                        chip_style.bg(t(hover_ground)).fg(t(hover_ink))
                     } else {
-                        chip_style
+                        chip_style.fg(t(remove_ink))
                     };
                     buf[(rx, cy)].set_symbol(glyphs.close).set_style(st);
                     state.removes.push((k, Rect::new(rx, cy, 2, 1)));
@@ -954,7 +969,7 @@ impl Widget for SuggestionList<'_, '_> {
         let ground = look.paint(key, "ground").unwrap_or_else(|| look.color("popover"));
         let edge = look.paint(key, "edge").unwrap_or_else(|| look.color("border"));
         let ink = look.color("popover-foreground");
-        let ring = look.color("ring");
+        let marked_ground = look.paint("tags-field.base.marked.option", "ground").unwrap_or(ground);
         let page = look.color("background");
         let bare = look.depth() == Depth::None;
         Clear.render(area, buf);
@@ -972,17 +987,19 @@ impl Widget for SuggestionList<'_, '_> {
             if y >= inner.bottom() {
                 break;
             }
+            // The marked option (by the arrows or under the pointer) on the option's marked ground,
+            // the row across; without color, reversed.
             let marked = self.marked == Some(k);
-            if marked {
-                buf[(inner.x, y)]
-                    .set_symbol(glyphs.focus_mark)
-                    .set_style(Style::new().bg(t(ground)).fg(t(ring)));
-            }
             let st = if marked && bare {
                 body.add_modifier(Modifier::REVERSED)
+            } else if marked {
+                body.bg(t(marked_ground))
             } else {
                 body
             };
+            if marked && !bare {
+                buf.set_style(Rect::new(inner.x, y, inner.width, 1), st);
+            }
             buf.set_stringn(inner.x + 1, y, text::truncate(s, room, glyphs.ellipsis), room, st);
         }
     }
