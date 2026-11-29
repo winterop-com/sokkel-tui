@@ -23,13 +23,13 @@
 //!   one column), a column, then its title, its line and when it came, each a row of its own. When
 //!   does not share the title's row: with 30 columns left for words a title and a time side by side
 //!   cut the title, and the spec stacks them in one column. An unread notice is on the unread ground
-//!   with the status dot in `primary` at its title row's end, its title in the label role (500); a
-//!   read one's title in the body role. The line and when are in the help role in
+//!   with the status dot in `primary` at its title row's end, its title in the body role (450, medium,
+//!   is not bold in a cell), as a read one's is. The line and when are in the help role in
 //!   `muted-foreground`.
 //! - No taller than 384 px is read as the list's room in rows at the 18 px a row the settings
 //!   dialog reads (704 px, 39 rows): 21 rows, then it scrolls ([`crate::Scroll`]).
 //! - Keyboard focus on a notice is `focus-mark` in `ring` at its start, down its rows; hover is
-//!   the hover ground. Without color the mark and the bold title still say which is which.
+//!   the hover ground. Without color the focus mark and the unread dot still say which is which.
 //! - Empty, the bell (no struck-through bell glyph yet) over the empty words, both in
 //!   `muted-foreground`, centered, with a blank row above and below at regular (32 px), none at
 //!   compact.
@@ -752,7 +752,9 @@ impl<'a> NotificationInbox<'a> {
         let dot = look.color(n.tone.tokens().0);
         buf[(room.x + 2, y0)].set_symbol(glyphs.status_dot).set_fg(t(dot));
         let x = room.x + 4;
-        let role = if n.unread { TextRole::Label } else { TextRole::Body };
+        // An unread title is medium (450, contract 0.37.5), which a cell does not draw bold: its
+        // wash and the dot at its end say it.
+        let role = TextRole::Body;
         let mut title_st = role.style(look).fg(t(ink));
         if bare && focused {
             title_st = title_st.add_modifier(Modifier::REVERSED);

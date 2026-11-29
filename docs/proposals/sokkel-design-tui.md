@@ -217,12 +217,11 @@ Asked by an app on sokkel-tui 0.2.0; read against contract 0.32.2 and sokkel-ui.
 Four preview parts of contract 0.37.2 with no `cells` note yet. sokkel-tui draws this reading of
 them, and asks for it, or a better one, as their notes:
 
-1. **Meter.** Two rows: the label (label role) at the start and the value at the end, a column at
+1. **Meter.** Two rows: the label (action role, contract 0.37.5) at the start and the value at the end, a column at
    least between them, the label cut first; then the track across the whole width in
    `rule-heavy`, as the stat tile's meter is drawn (c4): the indicator's ground from the start
    over the share, rounded to whole columns, the track's ground past it. Without color the track
-   past the value is the light `rule`, so the share still reads. The critical value's weight 500 is
-   the label role's bold.
+   past the value is the light `rule`, so the share still reads. The critical value's medium (450) is not bold in a cell.
 2. **Rating.** One row of stars a column apart (2 px rounds up to one column), `sm` and `md` alike.
    A star not given is the empty star in `muted-foreground`, opaque: 40 percent cannot be drawn, and
    the glyph's shape carries the difference. Shown, a fraction rounds to the nearest whole star (a
@@ -252,8 +251,8 @@ them, and asks for it, or a better one, as their notes:
    on `popover`, its end level with the bell's, under it or over it where there is more room. The
    head one row, padded a column, Mark all as read at its end, over a rule teed into the box. A
    notice padded a column: the tone dot, a gap, then title, line and when, a row each (a title and a
-   time side by side in about 28 columns cut the title); unread on its wash, the title in the label
-   role, a `status-dot` in `primary` at the title row's end. 384 px is read as 21 rows, then the list
+   time side by side in about 28 columns cut the title); unread on its wash, the title in the body
+   role (450 is not bold in a cell), a `status-dot` in `primary` at the title row's end. 384 px is read as 21 rows, then the list
    scrolls. Keyboard focus `focus-mark` in ring down the notice's rows. Empty: the bell over the
    words, centered, a blank row above and below at regular. Asked for: the notice paints over
    `popover` (they carry only `flat` over `background`); a paint for the count (it uses the

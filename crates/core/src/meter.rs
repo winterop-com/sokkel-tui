@@ -4,7 +4,7 @@
 //! bounds the bar takes a tone: good, warning or critical.
 //!
 //! In cells (the part carries no `cells` note yet; sokkel-tui's reading, in its proposal, c9) it is
-//! two rows: the label in the label role at the start and the value at the end, a column at least
+//! two rows: the label in the action role at the start and the value at the end, a column at least
 //! between them, then the track across the whole width. The track is `rule-heavy`, as the stat
 //! tile's meter is: the indicator's ground from the start as far as the value goes, the track's
 //! `muted` ground past it. Without color the track past the value is the light `rule`, so the
@@ -172,11 +172,8 @@ impl Widget for Meter<'_> {
         let value_ink = paint("value", state, "ink")
             .or_else(|| paint("value", MeterState::Rest, "ink"))
             .unwrap_or_else(|| look.color("muted-foreground"));
-        let value_role = if state == MeterState::Critical {
-            TextRole::Label
-        } else {
-            TextRole::Body
-        };
+        // Critical's value is medium (450, contract 0.37.5), which a cell does not draw bold.
+        let value_role = TextRole::Body;
         let vw = (text::width(&value) as u16).min(area.width);
         let label_room = area.width.saturating_sub(vw + 1);
         let label = text::truncate(&self.label, label_room as usize, glyphs.ellipsis);
@@ -184,7 +181,7 @@ impl Widget for Meter<'_> {
             area.x,
             area.y,
             label,
-            TextRole::Label.style(look).fg(look.token("foreground")),
+            TextRole::Action.style(look).fg(look.token("foreground")),
         );
         buf.set_string(
             area.right() - vw,
