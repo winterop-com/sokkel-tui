@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.6.0 (2026-11-30)
+
 ### Changed
 
 - The top bar's search hands keys on (#10). Enter ends it with `ShellEvent::Submit` and the
