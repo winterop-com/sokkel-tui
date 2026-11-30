@@ -987,6 +987,62 @@ the foreground. A block glyph keeps its ink, which is its fill. Asked for: a rul
 `colorDepth.ansi16` for an ink on an index ground (this one, or `paints` naming an ink per ground),
 and whether the 3:1 floor is the contract's.
 
+## (c19) Transit parts in cells
+
+Three parts new in preview in contract 0.38.0 (7fd955e): line badge, departure board and service
+notice. None has a `cells` note; this is the reading sokkel-tui drew, asked for as their notes.
+
+1. **Line badge.** One row at every size (16, 20 and 32 px are each a row), a pad column at each
+   end (4, 6 and 8 px round to one), the code centered in the badge role (semibold; `text.2xs` and
+   `text.base` change nothing in a cell), so `sm`, `md` and `lg` differ only in their least width:
+   sokkel-ui's `min-w` of 28, 36 and 56 px, 3, 4 and 7 columns. The spec's sizes give no least
+   width, and without one a column of badges does not line up; the board and the notice set every
+   badge in a column as wide as the widest. `radius-mini` has no corner in a one-row block. The
+   paints are opaque and drawn as they are. A line's own color is the app's and drawn as given; in
+   sixteen colors it has no index, and neither has `foreground` (the `none` badge), so a ground
+   the terminal cannot show is reverse video on its own colors. Without color the ends are typed
+   brackets. The name is the status line's tip while the pointer is over it. Asked for: `minWidth`
+   in the sizes; whether `sm` and `lg` keep their roles' weight or the anatomy's semibold; a word
+   in `colorDepth.ansi16` on an app's own color.
+2. **Departure board.** A box in `radius-surface`'s corners, its edge `border` (the container has
+   a ground and no edge; a cell grid needs the edge to show the card without color), on the
+   container's ground. The head one row on `primary` inside it: the title in the section-title
+   role (`lg` page-title), the subtitle a column after it in the body role (80 percent is a blend,
+   so it is lighter by weight only), the track column's head centered over it in the help role,
+   the clock at the end. Each departure one row (40 and 56 px), padded a column across and its
+   columns a column apart (12 px), lined up down the board: time, badge, destination, the status
+   word and its mark, the track (bold, centered), the stops or note, the operator. The destination
+   and the stops share what is left 1 to 1.2, or the destination takes it all when no row has
+   either. Departures are a rule apart: a row of the box's tees and `rule` in the row's rule color.
+   A late departure takes a second row, its planned time struck through in `muted-foreground` over
+   its new time in `warning-ink`, as the anatomy says "over". The mark is one cell on `warning` in
+   the `background` ink: `triangle-alert` cancelled, the info icon a changed track, and for a
+   replacement bus sokkel-tui's own `B` (glyphs.json has no bus). Narrow below 80 columns of the
+   board's own width (42rem, 672 px): the stops or note on a second row under the destination, the
+   mark and the track at the row's end, the status word left out as the web leaves it to a screen
+   reader; a terminal has none, so the mark, the strike and the note carry it. Empty: the words
+   centered between two blank rows (24 px). The stops' middle dot is sokkel-tui's own separator
+   (`·`, ASCII `-`, as the map's). Asked for: a `bus` icon and a separator glyph in glyphs.json;
+   whether the rules between departures are rows in a cell or left out on a short screen; whether
+   the board's edge is `border` or none; whether a late time's two rows, or the new time beside the
+   struck one, is the cell reading.
+3. **Service notice.** An unfoldable (proposal c11, 5) whose row is the kind's mark, `status-dot`
+   in the mark paint (10 px is a cell), a column, then the stretch; `Unfoldable::mark` draws it.
+   While folded the times stand under it at the indent: each its word in `muted-foreground`, a
+   column, its value in the foreground, a column between times (12 px), wrapping whole. Unfolded,
+   what it holds starts at the indent: the times in the help role, what happens wrapped at 65
+   columns (65ch), then the lines, the stations and the links, each under its head in the help role
+   and `muted-foreground` (6 px under a head is no row), sections a blank row apart at regular and
+   none at compact (12 px). A line is its `md` badge (as wide as the widest) a column before where
+   it runs; the stations joined by commas and wrapped; the links in a row two columns apart (16
+   px), wrapping, each its label in `primary-ink`, a column, the external mark (sokkel-tui's own
+   `↗`, ASCII `^`), underlined under the pointer. Tab reaches the row, then each link while open;
+   focus on a link is the ring in the cells beside it. The kind's name, said to a screen reader
+   before the stretch, is the row's tip; a link's tip says its address and that it opens another
+   site. Asked for: a focus paint for the links (sokkel-tui borrows the unfoldable row's ring);
+   `arrow-up-right` (asked in c11 too); whether the times' 12 px gap may be two columns where one
+   reads as a plain space between word and value.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

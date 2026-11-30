@@ -10,6 +10,29 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- Three transit parts in preview, from contract 0.38.0, drawn as sokkel-tui's reading while their
+  specs have no `cells` note (proposal c19), on a new `transit` gallery sheet: `LineBadge` (a
+  line's code in a chart or kind hue as a chip's `ChipHue`, in the foreground without one, or in
+  the line's own color and ink; `sm`, `md` and `lg`; a least width so badges line up; its name as
+  the tip), `DepartureBoard` (`Departure`, `DepartureStatus`, `BoardSize`, `DepartureBoardWords`:
+  the head with title, subtitle, track head and clock; each departure's time, a late one struck
+  over its new time, badge, destination, status word and mark, track, stops or note, operator;
+  narrow under 80 columns of its own width; empty; `lg`) and `ServiceNotice` (`NoticeKind`,
+  `NoticeLink`, `NoticePart`, `NoticeEvent`, `NoticeLayout`, `ServiceNoticeWords`: an unfoldable
+  with the kind's mark and the times, unfolding into what happens, the lines, the stations and the
+  links out, its row and links as stops). `TransitLine` names a line for both.
+- `Unfoldable::mark`: a glyph in a color before the heading.
+- `Glyphs::separator` and `Glyphs::bus`, sokkel-tui's own until glyphs.json holds them.
+
+### Changed
+
+- Draws sokkel-design contract 0.38.0 (7fd955e), from 0.37.6 (e2ecabf). No paint, cell or glyph of
+  a part sokkel-tui already draws moved: the new paints are the three transit parts' and the camera
+  wall's. The camera wall's facts and asleep state (0.38.0's breaking change) are left out, as the
+  video parts are out of scope here (proposal c10).
+
 ## 0.7.0 (2026-11-30)
 
 ### Added
