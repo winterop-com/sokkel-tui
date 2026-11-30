@@ -24,10 +24,12 @@
 //!   unframed card, two rows on the row's ground, a column in; the picked track on the chosen
 //!   row's ground; the active row `focus-mark` in `ring` at its start while the list has focus.
 //!
-//! The freshness is drawn privately, as its words (the app's, `12 s ago`) in the freshness's
-//! rest ink: [`crate`] holds no freshness part yet. The chips are drawn privately too, the minimum
-//! of `parts/chip`: a column of padding each side on the chip's flat ground (`flatOn.card` on a
-//! card), an outline chip's edge in its pad cells.
+//! The freshness is the app's words (`12 s ago`, [`TrackEntry::updated`]) in the freshness's rest
+//! ink: [`crate::Freshness`] counts from a clock the card is not handed. The chips are drawn with
+//! [`crate::Chip`]'s ground and ends (a column of padding each side on the chip's flat ground,
+//! `flatOn.card` on a card, an outline chip's edge in its pad cells, typed brackets without color,
+//! no wash in sixteen colors where it would take its word's index), the dot before the word in
+//! the affiliation's color, which a chip's icon cannot take.
 
 use crate::button::{Button, ButtonVariant, IconPlace};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
@@ -300,15 +302,10 @@ fn draw_chip(
         Some(StatusTone::Info) => "chip.info.rest.container",
         Some(StatusTone::Quiet) => "chip.neutral.rest.container",
     };
-    // In sixteen colors a chip's wash takes the index of its ink's token (`muted-foreground` is
-    // `ansi-bright-black` for both), so the word would vanish into it: the chip keeps the ground it
-    // stands on, its word and dot carrying it.
-    let ground = if look.depth() == Depth::Ansi16 {
-        None
-    } else {
-        chip_ground(look, key, on_card)
-    };
     let ink = look.paint(key, "ink").unwrap_or_else(|| look.color("foreground"));
+    // In sixteen colors a wash on its ink's index is left out ([`crate::chip`]'s rule): the chip
+    // keeps the ground it stands on, its word and dot carrying it.
+    let ground = crate::chip::wash(look, chip_ground(look, key, on_card), ink);
     let edge = look.shows(key, "edge").then(|| look.paint(key, "edge")).flatten();
     let w = text::width(word) as u16 + 2 + if dot.is_some() { 2 } else { 0 } + if trail.is_some() { 2 } else { 0 };
     if x + w > end {
@@ -318,14 +315,7 @@ fn draw_chip(
     if let Some(gr) = ground {
         st = st.bg(t(gr));
     }
-    let bare = look.depth() == Depth::None;
-    let (a, b) = match edge {
-        Some(_) if bare => (g.bare_start, g.bare_end),
-        Some(_) => (g.edge_start, g.edge_end),
-        None => (" ", " "),
-    };
-    let edge_ink = edge.unwrap_or(ink);
-    buf[(x, y)].set_symbol(a).set_style(st.fg(t(edge_ink)));
+    crate::chip::ends(look, buf, Rect::new(x, y, w, 1), ground, edge);
     let mut cx = x + 1;
     if let Some(d) = dot {
         buf[(cx, y)].set_symbol(g.status_dot).set_style(st.fg(t(d)));
@@ -339,7 +329,7 @@ fn draw_chip(
         buf[(cx + 1, y)].set_symbol(tr).set_style(st.fg(t(ink)));
         cx += 2;
     }
-    buf[(cx, y)].set_symbol(b).set_style(st.fg(t(edge_ink)));
+    debug_assert_eq!(cx + 1, x + w);
     w
 }
 
@@ -669,7 +659,8 @@ impl Widget for &TrackCard<'_> {
             && x + 2 < end
         {
             let dink = look.paint("track-card.base.rest.detail", "ink").unwrap_or(quiet);
-            let d = text::truncate(d, (end - x) as usize, g.ellipsis);
+            // A speed and a course (`12 kn, 040°`) in the look's glyphs, as the map writes them.
+            let d = text::truncate(&crate::map::map_words(look, d), (end - x) as usize, g.ellipsis);
             buf.set_string(x, y, d, TextRole::Help.style(look).fg(t(dink)));
         }
     }

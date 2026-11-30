@@ -18,16 +18,24 @@
 //!   fill is drawn in any tone, `╱` in the tone's ink in every third diagonal of the inside's blank
 //!   cells. A cone's fade by distance is not drawn: one flat color cannot fade.
 //! - **Tracks** are one cell each: the kind's glyph in `track-<affiliation>` over the cell's ground
-//!   ([`TrackKind::glyph`]: an aircraft's triangle turned to its heading in eight ways). Any other
-//!   moving track (not a sensor) has a leader, one line glyph in the cell
-//!   its heading points to. The trail is a `grid-dot` a cell along its past positions, in the
-//!   track's color (its fade is a blend). Under the pointer the cells beside it take the edge
-//!   glyphs (`▏◆▕`) in the hover ring's color; selected, in `map-selection`, the symbol on the
-//!   selected ring's flat ground. The label is a chip two columns after the symbol, on the label's
-//!   flat ground; one that would crowd another label or symbol is left out, the selected placed
-//!   first. Clustered tracks are a chip of their count. Glow, halo, ripple and pulse are not drawn.
+//!   ([`TrackKind::glyph`]: an aircraft's triangle turned to its heading in eight ways; in sixteen
+//!   colors the affiliation's role color, [`Affiliation::color`]). Any other moving track (not a
+//!   sensor) has a leader, one line glyph in the cell its heading points to. The trail is a
+//!   `grid-dot` a cell along its past positions, in the track's color (its fade is a blend). Under
+//!   the pointer the cells beside it take the edge glyphs (`▏◆▕`) in the hover ring's color;
+//!   selected, in `map-selection`, the symbol on the selected ring's flat ground. The label is a
+//!   chip two columns after the symbol, or before it where that crowds, on the label's flat ground;
+//!   one that would crowd another label, a symbol or words already drawn is left out, the selected
+//!   placed first. Clustered tracks are a chip of their count. Glow, halo, ripple and pulse are not
+//!   drawn.
 //! - **Labels and measures** are one-row chips: a column of padding each side, the ring of a
-//!   selected label in those cells as a one-row control's edge.
+//!   selected label in those cells as a one-row control's edge. A measure stands on the row above
+//!   its line's middle, or below it where words are already drawn there.
+//! - **Words over lines.** The layers are drawn one after another (zones, coverage, links, tracks,
+//!   then the controls), and a later layer's lines, trails and edges keep off the cells that hold
+//!   words already drawn ([`crate::map`]'s rule: letters, digits, the cells beside them and the
+//!   gaps between them), so a zone's name stays whole under a link, as the web map draws its
+//!   labels over its lines. A track's symbol stands where its position is, on words or not.
 
 use crate::keys::{Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
@@ -308,6 +316,7 @@ impl Widget for &TrackLayer<'_> {
                         && cy >= clip.y as i64
                         && cx < clip.right() as i64
                         && cy < clip.bottom() as i64
+                        && !map::holds_words(buf, Position::new(cx as u16, cy as u16))
                     {
                         buf[(cx as u16, cy as u16)].set_symbol(g.dot).set_fg(t(ink));
                     }
@@ -347,6 +356,10 @@ impl Widget for &TrackLayer<'_> {
             }
             let selected = self.selected.as_deref() == Some(tr.id.as_str());
             let hovered = self.hovered.as_deref() == Some(tr.id.as_str());
+            // The edges keep off words an earlier layer drew (a link's measure), read before the
+            // symbol takes its cell.
+            let start_free = c.x > clip.x && !map::holds_words(buf, Position::new(c.x - 1, c.y));
+            let end_free = c.x + 1 < clip.right() && !map::holds_words(buf, Position::new(c.x + 1, c.y));
             let cell = &mut buf[(c.x, c.y)];
             cell.set_symbol(tr.kind.glyph(look, tr.heading))
                 .set_fg(t(tr.affiliation.color(look)));
@@ -365,10 +378,10 @@ impl Widget for &TrackLayer<'_> {
                 let ring = look
                     .paint(&format!("track-layer.base.{st}.ring"), "edge")
                     .unwrap_or_else(|| look.color("map-selection"));
-                if c.x > clip.x {
+                if start_free {
                     buf[(c.x - 1, c.y)].set_symbol(g.edge_start).set_fg(t(ring));
                 }
-                if c.x + 1 < clip.right() {
+                if end_free {
                     buf[(c.x + 1, c.y)].set_symbol(g.edge_end).set_fg(t(ring));
                 }
             }
@@ -403,8 +416,9 @@ impl Widget for &TrackLayer<'_> {
             symbols.push(r);
         }
 
-        // The labels: the selected's first, then in the order given, each left out where it would
-        // crowd a label or a symbol.
+        // The labels: the selected's first, then in the order given, each two columns after its
+        // symbol, or before it where that crowds a label, a symbol or words an earlier layer drew;
+        // left out where both do (the selected's is drawn after its symbol all the same).
         if !self.labels {
             return;
         }
@@ -418,18 +432,23 @@ impl Widget for &TrackLayer<'_> {
                 continue;
             }
             let selected = self.selected.as_deref() == Some(tr.id.as_str());
-            let x = c.x + 2;
-            if x + 2 >= clip.right() {
-                continue;
-            }
-            let w = (crate::text::width(label) as u16 + 2).min(clip.right() - x);
-            let r = Rect::new(x, c.y, w, 1);
             let own = Rect::new(c.x, c.y, 1, 1);
-            let crowded =
-                placed.iter().any(|p| map::crowds(*p, r)) || symbols.iter().any(|s| *s != own && s.intersects(r));
-            if crowded && !selected {
-                continue;
-            }
+            let lw = crate::text::width(label) as u16 + 2;
+            let after = (c.x + 4 < clip.right()).then(|| Rect::new(c.x + 2, c.y, lw.min(clip.right() - c.x - 2), 1));
+            let before = (c.x > clip.x + lw).then(|| Rect::new(c.x - 1 - lw, c.y, lw, 1));
+            let crowded = |r: &Rect| {
+                placed.iter().any(|p| map::crowds(*p, *r))
+                    || symbols.iter().any(|s| *s != own && s.intersects(*r))
+                    || map::covers_words(buf, *r)
+            };
+            let r = match [after, before].into_iter().flatten().find(|r| !crowded(r)) {
+                Some(r) => r,
+                None if selected => match after.or(before) {
+                    Some(r) => r,
+                    None => continue,
+                },
+                None => continue,
+            };
             map::chip(look, buf, r, label, &label_paint(look, "track-layer", selected));
             placed.push(r);
         }
@@ -966,10 +985,14 @@ impl<'a> LinkLayer<'a> {
             LinkPath::GreatCircle => (map::distance(l.from, l.to), map::bearing(l.from, l.to)),
             LinkPath::Straight => map::rhumb(l.from, l.to),
         };
-        self.words
-            .measured
-            .replace("{distance}", &distance_words(d, self.unit))
-            .replace("{bearing}", &map::bearing_words(b))
+        map::map_words(
+            self.look,
+            &self
+                .words
+                .measured
+                .replace("{distance}", &distance_words(d, self.unit))
+                .replace("{bearing}", &map::bearing_words(b)),
+        )
     }
 
     /// The link whose line passes `at`, the last given first.
@@ -1038,13 +1061,19 @@ impl Widget for &LinkLayer<'_> {
             if mx < clip.x as f64 || mx >= clip.right() as f64 || my < clip.y as f64 || my >= clip.bottom() as f64 {
                 continue;
             }
-            let y = (my as u16).saturating_sub(1).max(clip.y);
+            // On the row above the line's middle (the 8 px lift), or below it where that crowds
+            // another measure or words an earlier layer drew (a zone's name, a ring's distance).
             let words = self.measured(l);
-            let r = map::chip_rect(clip, mx as i64, y, &words);
             let selected = self.selected.as_deref() == Some(l.id.as_str());
-            if placed.iter().any(|p| map::crowds(*p, r)) && !selected {
-                continue;
-            }
+            let above = (my as u16).saturating_sub(1).max(clip.y);
+            let below = (my as u16 + 1).min(clip.bottom() - 1);
+            let rect = |y: u16| map::chip_rect(clip, mx as i64, y, &words);
+            let crowded = |r: &Rect| placed.iter().any(|p| map::crowds(*p, *r)) || map::covers_words(buf, *r);
+            let r = match [rect(above), rect(below)].into_iter().find(|r| !crowded(r)) {
+                Some(r) => r,
+                None if selected => rect(above),
+                None => continue,
+            };
             map::chip(look, buf, r, &words, &paint);
             placed.push(r);
         }

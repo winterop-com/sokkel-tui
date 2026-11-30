@@ -121,6 +121,15 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 - The time series legend table's heads are the spec's words (Series, Min, Max, Avg, Current).
 - Breaking for struct literals: `CommandGroup`, `Column`, `PaneSection` and `RailLayout` have new
   public fields, and `PanelTool` a new variant.
+- Breaking: `markdown_tree::wiki_words` takes the glyph set's chevron, so a link between notes says
+  `>` in ASCII; `plain_in` beside `plain` does the same for drawn text.
+
+### Fixed
+
+- In sixteen colors a letter on a colored ground that reads below 3:1 against it takes the
+  terminal's own ink or ground, whichever reads (`Look::finish`, proposal c18). A tint took its
+  token's full color, so a destructive button's label, the palette's search row, tree select's
+  matches and words on a warning ground were drawn in their ground's own color.
 
 ## 0.6.0 (2026-11-30)
 

@@ -356,10 +356,20 @@ impl Look {
 
     /// What the frame needs after it is drawn: in sixteen colors, a cell a `reverse` paint grounds
     /// is drawn in reverse video on the terminal's own colors. The runtime calls it each frame.
+    ///
+    /// A ground in an index takes it whole, a role's wash too (`destructive/20` is ansi-red), so
+    /// the ink on it can fall to the same index (a destructive button's label, a tone's words on
+    /// its wash), or be one that barely shows on it: the terminal's own foreground on a bright
+    /// index, quiet bright-black on yellow. An ink the theme's `ansi-*` tokens show at less than
+    /// 3:1 on its ground is drawn in whichever of the terminal's two own colors reads farther from
+    /// the index: its foreground, or its ground by reverse video (the index as the ground). A
+    /// block glyph is left as it is, its ink being its fill. Not settled by the contract (T1);
+    /// proposed in `docs/proposals/sokkel-design-tui.md` (c18).
     pub fn finish(&self, buf: &mut Buffer) {
         if self.depth != Depth::Ansi16 {
             return;
         }
+        let shade = Sixteen::new(self);
         let area = buf.area;
         for y in area.top()..area.bottom() {
             for x in area.left()..area.right() {
@@ -367,6 +377,26 @@ impl Look {
                 if cell.bg == REVERSE || cell.fg == REVERSE {
                     cell.set_bg(Color::Reset).set_fg(Color::Reset);
                     cell.modifier.insert(Modifier::REVERSED);
+                    continue;
+                }
+                let Color::Indexed(g) = cell.bg else { continue };
+                if g >= 16 || cell.modifier.contains(Modifier::REVERSED) || is_block(cell.symbol()) {
+                    continue;
+                }
+                let ink = match cell.fg {
+                    Color::Indexed(i) if i < 16 => shade.ansi[i as usize],
+                    Color::Indexed(_) => continue,
+                    _ => shade.ink,
+                };
+                let on = shade.ansi[g as usize];
+                if contrast(ink, on) >= LEGIBLE {
+                    continue;
+                }
+                if contrast(shade.ground, on) > contrast(shade.ink, on) {
+                    cell.set_fg(Color::Indexed(g)).set_bg(Color::Reset);
+                    cell.modifier.insert(Modifier::REVERSED);
+                } else {
+                    cell.set_fg(Color::Reset);
                 }
             }
         }
@@ -613,4 +643,48 @@ pub fn nearest_256(c: Rgba) -> u8 {
         }
     }
     best
+}
+
+/// The least contrast an ink needs on a sixteen-color ground ([`Look::finish`]).
+const LEGIBLE: f64 = 3.0;
+
+/// The sixteen indices and the terminal's own two colors as the theme's tokens draw them.
+struct Sixteen {
+    ansi: [Rgba; 16],
+    ink: Rgba,
+    ground: Rgba,
+}
+
+impl Sixteen {
+    fn new(look: &Look) -> Sixteen {
+        Sixteen {
+            ansi: std::array::from_fn(|i| look.ansi(i as u8)),
+            ink: look.color("foreground"),
+            ground: look.color("background"),
+        }
+    }
+}
+
+/// WCAG relative luminance of an opaque sRGB color.
+fn luminance(c: Rgba) -> f64 {
+    let lin = |v: u8| {
+        let v = v as f64 / 255.0;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c.0) + 0.7152 * lin(c.1) + 0.0722 * lin(c.2)
+}
+
+/// WCAG contrast ratio of two opaque colors.
+fn contrast(a: Rgba, b: Rgba) -> f64 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// Whether a cell's symbol is a block element (U+2580 to U+259F), whose ink is the fill.
+fn is_block(symbol: &str) -> bool {
+    symbol.chars().any(|c| ('\u{2580}'..='\u{259f}').contains(&c))
 }

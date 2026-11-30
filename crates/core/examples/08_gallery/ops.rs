@@ -7,7 +7,7 @@ use sokkel_tui::{
     Alert, AlertTicker, Button, ButtonVariant, Freshness, Item, Key, KeyPress, Look, OwnState, RunTimeline,
     ServerCheck, ServerMenu, ServerMenuState, ServerState, StatusTile, StatusTone, StatusWall, TextRole, TickerState,
     TileSize, TimelineFocus, TimelineLane, TimelineRun, TimelineState, Tour, TourState, TourStep, WallState,
-    WallStatus,
+    WallStatus, text,
 };
 
 /// The sheet's clock: Nov 17, 14:00 UTC.
@@ -20,6 +20,15 @@ fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
         let style = TextRole::Help.style(look).fg(look.token("muted-foreground"));
         f.buffer_mut().set_string(x, y, words, style);
     }
+}
+
+/// A note wrapped to `w` columns: the rows it took.
+fn note_in(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16, words: &str) -> u16 {
+    let lines = text::wrap(words, w as usize);
+    for (k, line) in lines.iter().enumerate() {
+        note(f, look, x, y + k as u16, line);
+    }
+    lines.len() as u16
 }
 
 fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -168,14 +177,14 @@ fn server_menu(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
             ServerCheck::new("api", ServerState::Up),
             ServerCheck::new("queue", ServerState::Own("degraded".into())).detail("412 waiting"),
         ]);
-    note(
+    y += note_in(
         f,
         look,
         x,
         y,
+        w,
         &format!("tip: {}", focused.tip(&ServerMenuState::default()).unwrap_or_default()),
-    );
-    y += 2;
+    ) + 1;
 
     // Open, with its facts, checks, Check again and an item of the app's, the highlight moved.
     note(f, look, x, y, "open, the highlight on the app's item");
@@ -253,14 +262,14 @@ fn wall(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     let mut st = WallState::default();
     wall.handle(&mut st, KeyPress::new(Key::Tab));
     wall.handle(&mut st, KeyPress::new(Key::Tab));
-    note(
+    y += note_in(
         f,
         look,
         x,
         y,
+        w,
         &format!("focus on the second: {}", wall.tip(&st).unwrap_or_default()),
     );
-    y += 1;
     let h = wall.height(w);
     if y + h <= f.area().bottom() {
         f.render_stateful_widget(&wall, Rect::new(x, y, w, h), &mut st);

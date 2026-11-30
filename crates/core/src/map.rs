@@ -232,8 +232,29 @@ impl Affiliation {
     }
 
     /// Its color token, opaque: `track-friend` and the rest.
+    ///
+    /// In sixteen colors the track tokens take the terminal's default (`colorDepth.ansi16.paints`
+    /// leaves them out), so all five would draw alike and the affiliation would be lost. Until the
+    /// contract maps them (proposal c17, 3), each takes the role token whose index reads as it:
+    /// friend `info` (`ansi-blue`), hostile `critical` (`ansi-red`), neutral `good`
+    /// (`ansi-green`), unknown `warning` (`ansi-yellow`), pending `muted-foreground`
+    /// (`ansi-bright-black`).
     pub fn color(self, look: &Look) -> Rgba {
+        if look.depth() == Depth::Ansi16 {
+            return look.color(self.sixteen());
+        }
         look.color(&format!("track-{}", self.key()))
+    }
+
+    /// The role token it takes in sixteen colors (sokkel-tui's own, proposal c17, 3).
+    fn sixteen(self) -> &'static str {
+        match self {
+            Affiliation::Friend => "info",
+            Affiliation::Hostile => "critical",
+            Affiliation::Neutral => "good",
+            Affiliation::Unknown => "warning",
+            Affiliation::Pending => "muted-foreground",
+        }
     }
 }
 
@@ -424,6 +445,31 @@ pub fn bearing_words(bearing: f64) -> String {
     format!("{:03}°", (bearing.rem_euclid(360.0).round() as i64) % 360)
 }
 
+/// Words the map writes, in the look's glyphs: with ASCII glyphs the marks a measure and a position
+/// are written with have typed forms. glyphs.json holds no separator or degree sign yet (proposal
+/// c17, 10), so these are sokkel-tui's own: the middle dot `·` is `-`; the degree sign is left out
+/// (`60.39 N`, a bearing's three digits `047`, as a chart writes them), before minutes (`60°23′`)
+/// a space; the prime and double prime are `'` and `"`. The words keep their width or lose a
+/// column, so a chip placed for them still fits.
+pub fn map_words(look: &Look, words: &str) -> String {
+    if look.charset() != crate::glyphs::Charset::Ascii {
+        return words.to_string();
+    }
+    let chars: Vec<char> = words.chars().collect();
+    let mut out = String::with_capacity(words.len());
+    for (k, &c) in chars.iter().enumerate() {
+        match c {
+            '\u{b7}' => out.push('-'),
+            '\u{2032}' => out.push('\''),
+            '\u{2033}' => out.push('"'),
+            '\u{b0}' if chars.get(k + 1).is_some_and(|n| n.is_ascii_digit()) => out.push(' '),
+            '\u{b0}' => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// The distance along the great circle, in meters.
 pub fn distance(a: LonLat, b: LonLat) -> f64 {
     let (p1, p2) = (a.lat.to_radians(), b.lat.to_radians());
@@ -568,8 +614,41 @@ pub(crate) fn passes(pts: &[(f64, f64)], at: Position) -> bool {
         .any(|&(x, y, _, _)| x == at.x as i64 && y == at.y as i64)
 }
 
+/// Whether a cell's glyph is part of words: a letter, a digit, or a mark a measure or a position
+/// is written with.
+fn wordy(buf: &Buffer, x: i64, y: i64) -> bool {
+    let a = buf.area;
+    if x < a.x as i64 || y < a.y as i64 || x >= a.right() as i64 || y >= a.bottom() as i64 {
+        return false;
+    }
+    buf[(x as u16, y as u16)]
+        .symbol()
+        .chars()
+        .any(|c| c.is_alphanumeric() || matches!(c, '\u{b0}' | '\u{2032}' | '\u{2033}' | '%' | '\'' | '"'))
+}
+
+/// Whether the cell at `at` holds words already drawn, or the cells that frame them: a letter or a
+/// digit, a cell beside one (a chip's pad or edge), and a gap of up to three cells between two
+/// (the ` · ` of a measure). A line, a trail and a track's edges keep off these cells, so a label
+/// drawn by an earlier layer (a zone's name under a link, a ring's distance) or the app's own words
+/// stay whole: in a cell the words are over the lines, as the web map's labels are.
+pub(crate) fn holds_words(buf: &Buffer, at: Position) -> bool {
+    let (x, y) = (at.x as i64, at.y as i64);
+    if wordy(buf, x, y) || wordy(buf, x - 1, y) || wordy(buf, x + 1, y) {
+        return true;
+    }
+    (1..=2).any(|d| wordy(buf, x - d, y)) && (1..=2).any(|d| wordy(buf, x + d, y))
+}
+
+/// Whether any cell of `r` holds words already drawn ([`holds_words`]).
+pub(crate) fn covers_words(buf: &Buffer, r: Rect) -> bool {
+    let r = r.intersection(buf.area);
+    r.positions().any(|p| holds_words(buf, p))
+}
+
 /// Step a line through the points `pts` (columns and rows) in `ink`, inside `clip`, keeping each
-/// cell's ground; dashed draws two cells of three. The cells it drew, in order.
+/// cell's ground and the cells that hold words ([`holds_words`]); dashed draws two cells of three.
+/// The cells it drew, in order.
 pub(crate) fn stroke(
     look: &Look,
     buf: &mut Buffer,
@@ -589,6 +668,9 @@ pub(crate) fn stroke(
             continue;
         }
         let at = Position::new(cx as u16, cy as u16);
+        if holds_words(buf, at) {
+            continue;
+        }
         buf[(at.x, at.y)]
             .set_symbol(step_glyph(look, pen, dx, dy))
             .set_fg(look.terminal(ink));
@@ -651,7 +733,7 @@ pub(crate) fn chip(look: &Look, buf: &mut Buffer, r: Rect, words: &str, p: &Chip
         buf[(r.right() - 1, r.y)].set_symbol(b).set_fg(t(ring));
     }
     let room = r.width.saturating_sub(2) as usize;
-    let words = text::truncate(words, room, g.ellipsis);
+    let words = text::truncate(&map_words(look, words), room, g.ellipsis);
     buf.set_stringn(
         r.x + 1,
         r.y,

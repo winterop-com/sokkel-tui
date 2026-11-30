@@ -2,8 +2,8 @@
 //!
 //! A time to look back at, such as a map's tracks an hour ago: an axis with day and hour ticks on
 //! the zone's clock, the live edge marked, a strip of activity over it, and a playhead moved with
-//! the keys, a press or a drag. Its axis is the run timeline's (`parts/run-timeline`), drawn here
-//! privately: sokkel-tui holds no run timeline yet.
+//! the keys, a press or a drag. Its axis is the run timeline's (`parts/run-timeline`), drawn here:
+//! [`crate::RunTimeline`]'s ruler is laid out with its lanes and is not a part of its own.
 //!
 //! The spec has no `cells` note yet; this is sokkel-tui's reading (proposal c17). Seven rows in a
 //! box on `card` in `border`, its corners by `radius-surface`:
@@ -554,8 +554,14 @@ impl StatefulWidget for &PlaybackTimeline<'_> {
         let lw = live_btn.width();
         let geom_live = Rect::new(inner.right().saturating_sub(lw + 1), y, lw, 1);
         live_btn.render(geom_live, buf);
-        let dot = if live { look.color("good") } else { look.color("faint") };
-        buf[(geom_live.x + 1, y)].set_fg(t(dot));
+        // The dot in `good` while live, `faint` otherwise; where that is the button's own ground
+        // (sixteen colors give `faint` and an outline button's ground both `ansi-bright-black`),
+        // the dot keeps the button's ink.
+        let dot = t(if live { look.color("good") } else { look.color("faint") });
+        let cell = &mut buf[(geom_live.x + 1, y)];
+        if cell.bg != dot {
+            cell.set_fg(dot);
+        }
         let rx = x0 + 13;
         let readout = self.readout(state);
         let rink = paint("readout", if live { "live" } else { "rest" }, "ink").unwrap_or(ink);

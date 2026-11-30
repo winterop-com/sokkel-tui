@@ -831,6 +831,45 @@ fn editor_runs_and_the_line_variant_takes_one_row() {
 }
 
 #[test]
+fn a_cut_line_shows_the_ellipsis_where_it_goes_on() {
+    let query = "select job, state from runs where state = 'failed'";
+    for charset in [Charset::Unicode, Charset::Ascii] {
+        let look = look().with_charset(charset);
+        let ell = look.glyphs().ellipsis;
+        let line = CodeEditor::new(&look).variant(EditorVariant::Line);
+        // At rest, the caret at the start: the line runs on past its end.
+        let mut st = EditorState::new(query);
+        let buf = buffer(30, 1, |fr| {
+            fr.render_stateful_widget(&line, Rect::new(0, 0, 30, 1), &mut st)
+        });
+        let r = row(&buf, 0);
+        assert!(r.starts_with(&format!("{} select", look.glyphs().edge_start)), "{r}");
+        assert!(
+            r.ends_with(&format!("{ell}{}", look.glyphs().edge_end)),
+            "{charset:?}: {r}"
+        );
+        // Focused at the end: it scrolls to the caret and the start is cut.
+        let mut st = EditorState::new(query).focused(true);
+        st.set_caret(1, query.len() + 1);
+        let buf = buffer(30, 1, |fr| {
+            fr.render_stateful_widget(&line, Rect::new(0, 0, 30, 1), &mut st)
+        });
+        let r = row(&buf, 0);
+        assert!(
+            r.starts_with(&format!("{}{ell}", look.glyphs().edge_start)),
+            "{charset:?}: {r}"
+        );
+        assert!(r.contains("'failed'"), "{r}");
+        let caret = st.cursor_position().expect("the caret shows");
+        assert_eq!(
+            buf[(caret.x - 1, 0)].symbol(),
+            "'",
+            "the caret just after the line's end, {charset:?}: {r}"
+        );
+    }
+}
+
+#[test]
 fn editor_marks_wash_underline_and_say_their_message() {
     let look = look();
     let e = CodeEditor::new(&look).active_line(ActiveLine::Off).marks([

@@ -378,13 +378,16 @@ impl<'a> Composer<'a> {
         }
     }
 
-    /// A file's detail as its chip says it: Uploading and its share while it uploads.
+    /// A file's detail as its chip says it: Uploading and its share while it uploads, apart by a
+    /// dot (`Uploading · 40%`): the `grid-dot` glyph, `.` in ASCII, until glyphs.json has a
+    /// separator of its own.
     fn detail(&self, a: &Attachment) -> Option<String> {
         if a.uploading {
             return Some(match a.progress {
                 Some(p) => format!(
-                    "{} \u{b7} {}%",
+                    "{} {} {}%",
                     self.words.uploading,
+                    self.look.glyphs().dot,
                     (p.clamp(0.0, 1.0) * 100.0).round()
                 ),
                 None => self.words.uploading.clone(),

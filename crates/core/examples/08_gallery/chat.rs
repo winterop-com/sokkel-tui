@@ -7,7 +7,7 @@ use sokkel_tui::{
     Attachment, CallBar, CallBarItem, CallBarState, CallControl, CallPlacement, CallTile, ChipsState, CodeLanguage,
     Composer, ComposerFocus, ComposerLayout, ComposerMode, ComposerState, Device, DeviceList, Emoji, EmojiGroup,
     EmojiGroupKind, EmojiPicker, Key, KeyPress, Look, MessageComposer, MessageState, MessageStop, PickerFocus,
-    PickerState, ReactionBar, ReactionChip, ReactionChips, ReactionState, ScheduleTime, TextRole,
+    PickerState, ReactionBar, ReactionChip, ReactionChips, ReactionState, ScheduleTime, TextRole, text,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -113,12 +113,18 @@ fn pickers(f: &mut Frame, look: &Look, x0: u16, y0: u16) -> u16 {
         ("searching \"sea\"".to_string(), search),
         ("the tone choice open".to_string(), tones),
     ];
-    for (k, (what, mut st)) in cases.into_iter().take(fits as usize).enumerate() {
+    // Each note wrapped to its picker's width, the pickers level under the longest.
+    let shown: Vec<_> = cases.into_iter().take(fits as usize).collect();
+    let notes: Vec<Vec<String>> = shown.iter().map(|(what, _)| text::wrap(what, w as usize)).collect();
+    let rows = notes.iter().map(Vec::len).max().unwrap_or(1) as u16;
+    for (k, ((_, mut st), lines)) in shown.into_iter().zip(notes).enumerate() {
         let x = x0 + k as u16 * (w + 2);
-        note_in(f, look, x, y, &what, w);
-        f.render_stateful_widget(&picker, Rect::new(x, y + 1, w, h), &mut st);
+        for (r, line) in lines.iter().enumerate() {
+            note_in(f, look, x, y + r as u16, line, w);
+        }
+        f.render_stateful_widget(&picker, Rect::new(x, y + rows, w, h), &mut st);
     }
-    y += 1 + h + 1;
+    y += rows + h + 1;
     if fits < 3 {
         // Narrow: loading and failed under them.
         let loading = EmojiPicker::new(look, Vec::new()).loading(true, 600);

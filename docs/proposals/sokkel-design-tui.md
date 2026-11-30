@@ -879,7 +879,12 @@ sokkel-tui's reading, asked for as their notes.
    or selected the heavier `━` `┃` (the diagonals have no heavy form). Dashed draws two cells of
    three. Braille was tried and left: its dots draw unevenly from font to font and fight the app's
    own glyphs. Casings, glows, halos, blurs, a trail's fade and an edge's px widths are blends or
-   below a cell and are not drawn. A great circle is 48 steps, as the ruler's.
+   below a cell and are not drawn. A great circle is 48 steps, as the ruler's. The layers are
+   separate parts drawn one after another, so a later layer's line would cut an earlier layer's
+   label; a line, a trail and a track's edges keep off cells that already hold words (a letter or
+   a digit, the cells beside one, a gap of up to three between two), as the web map draws its
+   labels over its lines. A track's symbol and the ruler's ends stand at their positions all the
+   same. Asked for: a line in the layers' specs on whether labels are over every layer's lines.
 2. **Areas** (zones, cones): the outline is a line (1). The inside is a ground only where the
    spec's fill has a flat color: the plain tone's (`zone-layer` `fill` per state, `coverage-layer`
    `cone`, resolved over `card`), and only in 24-bit and 256 colors (in sixteen a ground would take
@@ -895,14 +900,20 @@ sokkel-tui's reading, asked for as their notes.
    The trail is a `grid-dot` a cell along the past positions in the track's color. Hover puts the
    edge glyphs beside the symbol (`▏◆▕`) in the hover ring's color; selected, in `map-selection`, the
    symbol on the selected ring's flat ground. The label is a chip two columns after the symbol (0.75
-   of 24 px plus 4 is about two), on the label's flat ground, padded a column; one that would crowd
-   a label or a symbol is left out, the selected placed first. A cluster is a chip of its count on
+   of 24 px plus 4 is about two), on the label's flat ground, padded a column, or two columns
+   before it where that crowds; one that would crowd a label, a symbol or words already drawn on
+   both sides is left out, the selected placed first. A cluster is a chip of its count on
    the cluster's ground, its ring in `card` or `track-hostile` as the chip's edge glyphs. Glow,
    ripple, pulse, halo and motion between reports (coasting, gliding) are frames and blends the app
-   may run; the layer draws each track where it is given. Asked for: the track tokens in
-   `colorDepth.ansi16.paints` (today they take `default`, so sixteen colors lose the affiliation:
-   friend `ansi-blue`, hostile `ansi-red`, neutral `ansi-green`, unknown `ansi-yellow`, pending
-   `ansi-bright-black` would read), and `map-selection`.
+   may run; the layer draws each track where it is given. The kind's glyph does not change with
+   the affiliation (the contract gives no affiliation shapes), so the affiliation rests on color.
+   In sixteen colors the track tokens take `default` and all five would draw alike; until the
+   contract maps them sokkel-tui draws each in the role token whose index reads as it: friend
+   `info` (`ansi-blue`), hostile `critical` (`ansi-red`), neutral `good` (`ansi-green`), unknown
+   `warning` (`ansi-yellow`), pending `muted-foreground` (`ansi-bright-black`). Asked for: the
+   track tokens in `colorDepth.ansi16.paints` with those indices, and `map-selection`; and whether
+   an affiliation should also have a shape (a frame round the glyph, as the web's symbology
+   does), so it does not rest on color alone, without color at all least.
 4. **Chips on the map** (a label, a measure, a ring's distance, the coordinates, the follow banner)
    are one row on their flat ground, padded a column each side (4 to 8 px round to one); a 1 px ring
    is the edge of a one-row control in the pad cells, in the ring's flat color. The 8 px lift of a
@@ -940,10 +951,11 @@ sokkel-tui's reading, asked for as their notes.
    terminal reports Shift only with a typed character. Asked for: a key for a tick that a terminal
    can send, and the day and month names as words.
 9. **Words and borrowed parts.** The spec's keys with their English defaults. A track card's
-   freshness is drawn as its words in the freshness's rest ink until sokkel-tui holds the freshness
-   part; its chips are the minimum of `parts/chip`, and in sixteen colors keep the ground they stand
-   on (a neutral chip's wash and its word both take `ansi-bright-black`). The playback's axis is
-   drawn privately until the run timeline lands. Asked for: whether a chip's wash in sixteen colors
+   freshness is the app's words in the freshness's rest ink (the freshness part counts from a clock
+   the card is not handed); its chips take the chip part's ground and ends, and in sixteen colors
+   keep the ground they stand on where the wash would take their word's index (a neutral chip's
+   wash and its word both take `ansi-bright-black`). The playback's axis follows the run
+   timeline's, drawn by the playback since the run timeline's ruler is laid out with its lanes. Asked for: whether a chip's wash in sixteen colors
    is left out, as here.
 10. **Glyphs asked for.** Drawn as sokkel-tui's own until glyphs.json holds them: the line steps
     `╱` `╲` and heavy `┃` (ASCII `/` `\` `|`); the arrows `↗ → ↘ ↙ ← ↖` (ASCII `/ > \ / < \`); the
@@ -951,7 +963,29 @@ sokkel-tui's reading, asked for as their notes.
     sensor `⊙` `o`, satellite `⊞` `%`, other `○` `*`; crosshair `⌖` `+`; ruler `⟷` `=`; go
     (corner-down-left) `↵` `>`; play `►` `>`, pause `‖` `=`, step back `◂` `-`, step forward `▸`
     `+`, with Nerd Font forms where they exist. The diagonal arrows have emoji forms with a
-    variation selector; drawn without one they are one cell.
+    variation selector; drawn without one they are one cell. The marks a measure and a position
+    are written with have no ASCII form in glyphs.json: sokkel-tui writes the middle dot `·` as `-`,
+    leaves the degree sign out (`60.39 N`, a bearing `047`; a space before minutes), and the prime
+    and double prime as `'` and `"`. Asked for: a separator and a degree sign in glyphs.json.
+
+## (c18) An ink on a sixteen-color ground
+
+`colorDepth.ansi16.paints` gives a wash its token's index whole (`destructive/20` is ansi-red, a
+tone's `/8` to `/15` wash its tone), and the ink on it often names the same token (a destructive
+button's label in `destructive`, a banner's words in its tone's ink, a tree select's match in
+`primary-ink` on `primary/15`), so the words vanish; or the ink is `default`, the terminal's own
+foreground, which on a bright index in a dark terminal reads at under 2:1 (`foreground` on
+ansi-yellow is 1.5:1 in tidevann dark). Parts had answered it each their own way (the chip leaves
+the wash out, the banner swaps in `foreground`).
+
+sokkel-tui now answers it once, after the frame is drawn (`Look::finish`): an ink the theme's
+`ansi-*` tokens show at under 3:1 on its ground is drawn in whichever of the terminal's two own
+colors reads farther from the index, its foreground or its ground by reverse video (the index as
+the ground). In a dark scheme that is the terminal's ground on every chromatic index, which is how
+the solid fills read in truecolor (`primary-foreground` is near black there); in a light one mostly
+the foreground. A block glyph keeps its ink, which is its fill. Asked for: a rule in
+`colorDepth.ansi16` for an ink on an index ground (this one, or `paints` naming an ink per ground),
+and whether the 3:1 floor is the contract's.
 
 ## (d) Where it lives
 

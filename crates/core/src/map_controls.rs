@@ -152,9 +152,13 @@ impl<'a> MapCompass<'a> {
 
     /// Its name and tooltip: `Reset to north (bearing 047°)`.
     pub fn label(&self) -> String {
-        self.words
-            .reset_north
-            .replace("{bearing}", &bearing_words(self.bearing))
+        map::map_words(
+            self.look,
+            &self
+                .words
+                .reset_north
+                .replace("{bearing}", &bearing_words(self.bearing)),
+        )
     }
 
     /// The needle: north on the screen, which is against the map's bearing.
@@ -311,7 +315,7 @@ impl<'a> MapCoordinates<'a> {
                 format!("{}°{:02}′{:02}″ {h}", total / 3600, total / 60 % 60, total % 60)
             }
         };
-        format!("{}, {}", one(p.lat, ns), one(p.lon, ew))
+        map::map_words(self.look, &format!("{}, {}", one(p.lat, ns), one(p.lon, ew)))
     }
 
     /// The scale bar's round length (1, 2 or 5 times a power of ten) that fits in 96 px, and its
@@ -1152,10 +1156,14 @@ impl<'a> MapRuler<'a> {
 
     /// `57.7 km · 308°`.
     pub fn measured(&self, m: &Measure) -> String {
-        self.words
-            .measured
-            .replace("{distance}", &distance_words(m.meters, self.unit))
-            .replace("{bearing}", &bearing_words(m.bearing))
+        map::map_words(
+            self.look,
+            &self
+                .words
+                .measured
+                .replace("{distance}", &distance_words(m.meters, self.unit))
+                .replace("{bearing}", &bearing_words(m.bearing)),
+        )
     }
 
     pub fn tip(&self) -> Option<String> {

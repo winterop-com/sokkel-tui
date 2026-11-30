@@ -12,7 +12,8 @@
 //! each side (12 and 8 px), at least five columns (40 px), on the gutter's flat ground; the caret's
 //! number in its focused ink. The lint gutter, while a mark carries a message, is two columns
 //! (16 px) with the status dot in the mark's tone. The text is padded a column each side and
-//! scrolls both ways to keep the caret in view. A range mark is underlined in its tone; a line mark
+//! scrolls both ways to keep the caret in view; a line cut at a side shows the `ellipsis` there, in
+//! `muted-foreground`, from the padding inward. A range mark is underlined in its tone; a line mark
 //! washes the line. Built in: JSON, YAML, SQL and shell, colored by a small scanner (strings,
 //! numbers, constants, keywords, comments, keys, punctuation, operators); any other language draws
 //! in the text's ink. Not yet: the selection, brackets matched, the schema checks, completion,
@@ -772,11 +773,15 @@ impl StatefulWidget for &CodeEditor<'_> {
         } else if state.line >= state.top + rows {
             state.top = state.line + 1 - rows;
         }
+        // A line cut at either side shows the ellipsis there, from its padding column inward; the
+        // caret keeps clear of it (ASCII's is three columns).
+        let ell = glyphs.ellipsis;
+        let ell_in = text::width(ell).saturating_sub(1);
         let caret_col = text::width(&state.lines[state.line][..state.col]);
-        if caret_col < state.left {
-            state.left = caret_col;
-        } else if text_room > 0 && caret_col >= state.left + text_room {
-            state.left = caret_col + 1 - text_room;
+        if caret_col < state.left + if state.left > 0 { ell_in } else { 0 } {
+            state.left = caret_col.saturating_sub(ell_in);
+        } else if text_room > ell_in && caret_col >= state.left + text_room - ell_in {
+            state.left = caret_col + 1 - (text_room - ell_in);
         }
 
         let gk = |s: &str| format!("code-editor.base.{s}.gutter");
@@ -878,6 +883,22 @@ impl StatefulWidget for &CodeEditor<'_> {
                 .iter()
                 .filter(|m| m.line == k + 1 && m.range.is_some())
                 .collect();
+            let cut_start = state.left > 0;
+            let cut_end = text::width(line) > state.left + text_room;
+            let from = state.left + if cut_start { ell_in } else { 0 };
+            let to = (state.left + text_room).saturating_sub(if cut_end { ell_in } else { 0 });
+            let quiet = look.color("muted-foreground");
+            if cut_start {
+                buf.set_string(text_x - 1, y, ell, Style::new().bg(t(lg)).fg(t(quiet)));
+            }
+            if cut_end {
+                buf.set_string(
+                    text_x + (to - state.left) as u16,
+                    y,
+                    ell,
+                    Style::new().bg(t(lg)).fg(t(quiet)),
+                );
+            }
             let mut col = 0usize;
             for (a, b, kind) in scan(self.language, line) {
                 let ink = kind
@@ -892,7 +913,7 @@ impl StatefulWidget for &CodeEditor<'_> {
                     let w = text::char_width(ch);
                     let at = col;
                     col += w;
-                    if at < state.left || at + w > state.left + text_room {
+                    if at < from || at + w > to {
                         continue;
                     }
                     let mut cs = st;

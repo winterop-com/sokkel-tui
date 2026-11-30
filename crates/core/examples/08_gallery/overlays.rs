@@ -63,7 +63,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
             Item::new("Notify on failure").check(true).into(),
             Item::new("Notify on success").check(false).into(),
             PopupRow::Separator,
-            Item::new("Delete").icon("×").destructive().into(),
+            Item::new("Delete").icon(look.glyphs().close).destructive().into(),
         ],
     )
     .submenu(
@@ -164,9 +164,10 @@ pub fn draw(f: &mut Frame, look: &Look) {
     );
     y += 10;
 
-    // Dialogs, each in a room of its own.
+    // Dialogs, each in a room of its own: its note on the row above, what the status line says
+    // on the row under, and a blank row before the next.
     heading(f, look, x0, y, "Dialog");
-    y += 2;
+    y += 3;
     let two = area.width >= 100;
     let room_w = if two { (area.width - 6) / 2 } else { area.width - 4 };
     let room_h = 15;
@@ -175,7 +176,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
             let (c, r) = if two { (i % 2, i / 2) } else { (0, i) };
             Rect::new(
                 x0 + c as u16 * (room_w + 2),
-                y + r as u16 * (room_h + 1),
+                y + r as u16 * (room_h + 3),
                 room_w,
                 room_h,
             )

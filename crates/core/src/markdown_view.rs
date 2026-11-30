@@ -48,7 +48,9 @@
 use crate::glyphs::Glyphs;
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
-use crate::markdown_tree::{Block, CalloutKind, EmbedKind, Inline, ListItem, MarkdownTree, plain, wiki_words};
+use crate::markdown_tree::{
+    Block, CalloutKind, EmbedKind, Inline, ListItem, MarkdownTree, plain, plain_in, wiki_words,
+};
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
@@ -695,7 +697,7 @@ impl<'a> MarkdownView<'a> {
                     ));
                 } else {
                     // The note's link in a frame.
-                    let words = wiki_words(target, heading.as_deref(), None);
+                    let words = wiki_words(target, heading.as_deref(), None, self.glyphs().chevron);
                     let w = (text::width(&words) as u16 + 4).min(ctx.w);
                     let edge = self.paint("base.rest.embedFrame", "edge", "border");
                     let b = look.box_glyphs("radius-surface");
@@ -862,7 +864,7 @@ impl<'a> MarkdownView<'a> {
             Some(t) => t.to_vec(),
             None => vec![Inline::Text(self.words.kind(kind).to_string())],
         };
-        let words = text::truncate(&plain(&title_inl), tw as usize, glyphs.ellipsis);
+        let words = text::truncate(&plain_in(&title_inl, glyphs.chevron), tw as usize, glyphs.ellipsis);
         let title_st = TextRole::Label.style(look).fg(t(ink));
         c.put(row, tx, words.clone(), title_st);
         if let Some(open) = open {
@@ -1047,7 +1049,9 @@ impl<'a> MarkdownView<'a> {
                 };
                 let mut runs = Vec::new();
                 let cell = if is_head {
-                    vec![Inline::Text(TextRole::ColumnHead.transform(look, &plain(&cell)))]
+                    vec![Inline::Text(
+                        TextRole::ColumnHead.transform(look, &plain_in(&cell, look.glyphs().chevron)),
+                    )]
                 } else {
                     cell
                 };
@@ -1175,7 +1179,7 @@ impl<'a> MarkdownView<'a> {
                     self.text_runs(&s, quiet, None, out);
                 }
                 Inline::WikiLink { target, heading, label } => {
-                    let words = wiki_words(target, heading.as_deref(), label.as_deref());
+                    let words = wiki_words(target, heading.as_deref(), label.as_deref(), self.glyphs().chevron);
                     if self.live {
                         let k = c.stops.len();
                         c.stops.push(Stop {
@@ -1308,7 +1312,7 @@ impl<'a> MarkdownView<'a> {
         let s = c.stops.get(state.focus?)?;
         Some(match &s.act {
             Act::Link(url) => url.clone(),
-            Act::Open(t, h) => wiki_words(t, h.as_deref(), None),
+            Act::Open(t, h) => wiki_words(t, h.as_deref(), None, self.glyphs().chevron),
             Act::Tag(t) => format!("#{t}"),
             Act::Copy(..) => self.words.copy.clone(),
             Act::Fold(..) => return None,

@@ -769,3 +769,21 @@ fn markdown_in_ascii_and_sixteen_colors() {
     let (tx, ty) = find(&buf, "Warning").unwrap();
     assert_ne!(buf[(tx, ty)].fg, buf[(tx, ty)].bg);
 }
+
+#[test]
+fn a_link_between_notes_takes_the_glyph_sets_chevron() {
+    let tree = MarkdownTree::parse("See [[Runbook#Retries]].\n");
+    for (charset, words) in [
+        (Charset::Unicode, "Runbook \u{203a} Retries"),
+        (Charset::Ascii, "Runbook > Retries"),
+    ] {
+        let look = look().with_charset(charset);
+        let view = MarkdownView::new(&look, &tree);
+        let mut st = MarkdownState::new();
+        let buf = draw_md(&view, &mut st, 40, 3);
+        assert!(row(&buf, 0).contains(words), "{charset:?}: {}", row(&buf, 0));
+        if charset == Charset::Ascii {
+            assert!(snapshot::text(&buf).is_ascii(), "{}", snapshot::text(&buf));
+        }
+    }
+}

@@ -111,8 +111,8 @@ pub fn draw(f: &mut Frame, look: &Look) {
                 .lead("failed")
                 .words_only(true)
                 .items([
-                    Button::new(look, "Retry").with_icon("↻", IconPlace::Start),
-                    Button::new(look, "Logs").with_icon("≡", IconPlace::Start),
+                    Button::new(look, "Retry").with_icon(look.glyphs().retry, IconPlace::Start),
+                    Button::new(look, "Logs").with_icon(look.glyphs().menu, IconPlace::Start),
                 ])
                 .primary(Button::new(look, "Open job").with_icon("→", IconPlace::End)),
         ),

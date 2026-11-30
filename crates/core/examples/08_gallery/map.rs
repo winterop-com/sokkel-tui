@@ -132,7 +132,7 @@ fn map(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
         look,
         x,
         y,
-        "over a stand-in for the app's map: zones, coverage, links, tracks, the ruler measuring",
+        "over a stand-in for the app's map: zones, coverage, links, tracks, a ruler",
     );
     y += 2;
     let h = 22u16;

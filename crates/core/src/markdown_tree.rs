@@ -258,18 +258,28 @@ impl MarkdownTree {
     }
 }
 
-/// The words of a run of inlines, as plain text.
+/// The words of a run of inlines, as plain text: the data's words (a heading's id, a link's label),
+/// a link between notes with glyphs.json's Unicode `chevron-right`. What a part draws goes through
+/// [`plain_in`] with its glyph set's chevron.
 pub fn plain(inlines: &[Inline]) -> String {
+    plain_in(inlines, crate::Charset::Unicode.glyphs().chevron)
+}
+
+/// The words of a run of inlines, as plain text, a link between notes with `chevron` between its
+/// note and its heading.
+pub fn plain_in(inlines: &[Inline], chevron: &str) -> String {
     let mut s = String::new();
     for i in inlines {
         match i {
             Inline::Text(t) | Inline::Code(t) | Inline::Math(t) | Inline::Html(t) => s += t,
             Inline::SoftBreak | Inline::Break => s.push(' '),
-            Inline::Emphasis(c) | Inline::Strong(c) | Inline::Delete(c) | Inline::Highlight(c) => s += &plain(c),
-            Inline::Link { children, .. } => s += &plain(children),
+            Inline::Emphasis(c) | Inline::Strong(c) | Inline::Delete(c) | Inline::Highlight(c) => {
+                s += &plain_in(c, chevron)
+            }
+            Inline::Link { children, .. } => s += &plain_in(children, chevron),
             Inline::Image { alt, .. } => s += alt,
             Inline::WikiLink { target, heading, label } => {
-                s += &wiki_words(target, heading.as_deref(), label.as_deref())
+                s += &wiki_words(target, heading.as_deref(), label.as_deref(), chevron)
             }
             Inline::Embed { target, .. } => s += target,
             Inline::Tag(t) => {
@@ -282,13 +292,14 @@ pub fn plain(inlines: &[Inline]) -> String {
     s
 }
 
-/// The words a link between notes shows: its label, else its target with ` › ` and the heading.
-pub fn wiki_words(target: &str, heading: Option<&str>, label: Option<&str>) -> String {
+/// The words a link between notes shows: its label, else its target with `chevron` (the glyph set's
+/// `chevron-right`: `›`, ASCII `>`) and the heading.
+pub fn wiki_words(target: &str, heading: Option<&str>, label: Option<&str>, chevron: &str) -> String {
     if let Some(l) = label {
         return l.to_string();
     }
     match heading {
-        Some(h) => format!("{target} \u{203a} {h}"),
+        Some(h) => format!("{target} {chevron} {h}"),
         None => target.to_string(),
     }
 }

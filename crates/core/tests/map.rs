@@ -235,7 +235,18 @@ fn a_crowded_label_is_left_out_but_the_selected_never() {
     let buf = draw(40, 20, |f| {
         f.render_widget(&TrackLayer::new(&look, v, &tracks), f.area())
     });
-    assert!(!row(&buf, 10).contains("Ada"), "Ada's label would cover Linus");
+    assert!(
+        row(&buf, 10).contains("Ada  ◆ ◆"),
+        "Ada's label would cover Linus: it goes before"
+    );
+    // With a track on each side, it is left out.
+    let west = v.position(Position::new(18, 10)).unwrap();
+    let mut tracks = tracks.to_vec();
+    tracks.push(Track::new("c", west, Affiliation::Friend, TrackKind::Vessel));
+    let buf = draw(40, 20, |f| {
+        f.render_widget(&TrackLayer::new(&look, v, &tracks), f.area())
+    });
+    assert!(!row(&buf, 10).contains("Ada"), "crowded on both sides");
     let buf = draw(40, 20, |f| {
         f.render_widget(&TrackLayer::new(&look, v, &tracks).selected(Some("a")), f.area())
     });
@@ -465,4 +476,119 @@ fn the_playhead_steps_returns_to_live_and_plays() {
     assert!(row(&buf, 1).contains("Live"));
     assert!(row(&buf, 5).contains("LIVE"));
     assert_eq!(buf.area.height, tl.height());
+}
+
+#[test]
+fn the_live_dot_shows_on_an_outline_button_in_sixteen_colors() {
+    for scheme in [Scheme::Dark, Scheme::Light] {
+        let look = Look::new("tidevann", scheme).unwrap().with_depth(Depth::Ansi16);
+        let to = 6 * 3_600_000;
+        let tl = PlaybackTimeline::new(&look, 0, to);
+        let mut st = PlaybackState::at(Some(to - 3_600_000));
+        let buf = draw(60, 7, |f| f.render_stateful_widget(&tl, f.area(), &mut st));
+        let dot = (0..60)
+            .map(|x| &buf[(x, 1)])
+            .find(|c| c.symbol() == "●")
+            .expect("the Live button's dot");
+        assert_ne!(
+            dot.fg, dot.bg,
+            "{scheme:?}: the dot is not drawn in its own ground's color"
+        );
+    }
+}
+
+#[test]
+fn affiliations_keep_their_colors_apart_in_sixteen_colors() {
+    for scheme in [Scheme::Dark, Scheme::Light] {
+        let look = Look::new("tidevann", scheme).unwrap().with_depth(Depth::Ansi16);
+        let inks: Vec<Color> = Affiliation::ALL.iter().map(|a| look.terminal(a.color(&look))).collect();
+        for (i, a) in inks.iter().enumerate() {
+            assert!(matches!(a, Color::Indexed(_)), "{scheme:?}: an index, not the default");
+            assert!(
+                !inks[i + 1..].contains(a),
+                "{scheme:?}: {:?} is its own color",
+                Affiliation::ALL[i]
+            );
+        }
+        // Friend, hostile, neutral, unknown, pending: blue, red, green, yellow, bright black.
+        assert_eq!(
+            inks,
+            [4, 1, 2, 3, 8].map(Color::Indexed).to_vec(),
+            "{scheme:?}: the role colors"
+        );
+        // Away from sixteen colors the track tokens stand.
+        let full = Look::new("tidevann", scheme).unwrap();
+        assert_eq!(Affiliation::Hostile.color(&full), full.color("track-hostile"));
+    }
+}
+
+#[test]
+fn ascii_writes_the_measures_and_positions_in_typed_marks() {
+    let ascii = look().with_charset(sokkel_tui::Charset::Ascii);
+    let links = [Link::new("l", HARBOR, LonLat::new(10.6, 60.0))];
+    let measured = LinkLayer::new(&ascii, view(), &links).measured(&links[0]);
+    assert!(measured.is_ascii(), "{measured}");
+    assert!(measured.contains(" km - "), "{measured}");
+    assert!(!measured.contains("deg"));
+    let unicode = LinkLayer::new(&look(), view(), &links).measured(&links[0]);
+    assert!(unicode.contains(" · ") && unicode.ends_with('°'), "{unicode}");
+    assert_eq!(
+        unicode.chars().count(),
+        measured.chars().count() + 1,
+        "a column less, never more"
+    );
+    let coords = MapCoordinates::new(&ascii, view(), Some(HARBOR));
+    assert_eq!(coords.position_words(), "59.9000 N, 10.4000 E");
+    let compass = MapCompass::new(&ascii, 47.0);
+    assert!(compass.label().is_ascii(), "{}", compass.label());
+    let ruler = MapRuler::new(&ascii, view());
+    let mut st = RulerState::measuring(HARBOR, LonLat::new(10.6, 60.0));
+    let m = ruler.measure(&st).unwrap();
+    assert!(ruler.measured(&m).is_ascii());
+    let buf = draw(40, 20, |f| f.render_stateful_widget(&ruler, f.area(), &mut st));
+    assert!(snapshot::text(&buf).is_ascii(), "the whole ruler in ASCII");
+    assert_eq!(sokkel_tui::map::map_words(&ascii, "60°23′29″ N"), "60 23'29\" N");
+}
+
+#[test]
+fn a_later_layer_keeps_a_zone_name_whole() {
+    let look = look();
+    let v = view();
+    let zones = [Zone::new(
+        "harbor",
+        [
+            LonLat::new(10.3, 59.85),
+            LonLat::new(10.5, 59.85),
+            LonLat::new(10.5, 59.95),
+            LonLat::new(10.3, 59.95),
+        ],
+    )
+    .label("harbor")];
+    // A link straight across the zone's middle, where its name stands.
+    let links = [Link::new("across", LonLat::new(10.25, 59.9), LonLat::new(10.55, 59.9))];
+    let buf = draw(40, 20, |f| {
+        f.render_widget(&ZoneLayer::new(&look, v, &zones), f.area());
+        f.render_widget(&LinkLayer::new(&look, v, &links), f.area());
+    });
+    let text = snapshot::text(&buf);
+    assert!(text.contains(" harbor "), "the name and its pads stay:\n{text}");
+    assert!(text.contains('─'), "the line is drawn up to it:\n{text}");
+}
+
+#[test]
+fn a_track_label_moves_before_its_symbol_off_earlier_words() {
+    let look = look();
+    let v = view();
+    let at = LonLat::new(10.4, 59.9);
+    let c = v.cell(at).unwrap();
+    let tracks = [Track::new("t", at, Affiliation::Friend, TrackKind::Vessel).label("Ada")];
+    let buf = draw(40, 20, |f| {
+        // Words an earlier layer drew just after the symbol.
+        f.buffer_mut()
+            .set_string(c.x + 2, c.y, "harbor", ratatui::style::Style::new());
+        f.render_widget(&TrackLayer::new(&look, v, &tracks), f.area());
+    });
+    let line = row(&buf, c.y);
+    assert!(line.contains("harbor"), "{line}");
+    assert!(line.contains("Ada  ◆"), "the label stands before the symbol: {line}");
 }

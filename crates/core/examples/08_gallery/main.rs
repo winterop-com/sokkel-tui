@@ -135,7 +135,7 @@ fn draw_controls(f: &mut Frame, look: &Look) {
         (
             "end",
             Button::new(look, "Open")
-                .with_icon("›", IconPlace::End)
+                .with_icon(look.glyphs().chevron, IconPlace::End)
                 .variant(ButtonVariant::Ghost),
         ),
     ];
@@ -152,10 +152,16 @@ fn draw_controls(f: &mut Frame, look: &Look) {
     }
     y += 3;
     let row: Vec<(&str, Button)> = vec![
-        ("icon button", Button::icon(look, "⋯", "More actions")),
-        ("focus", Button::icon(look, "⋯", "More actions").focused(true)),
-        ("pressed", Button::icon(look, "★", "Pin").pressed(true)),
-        ("busy", Button::icon(look, "⟳", "Refresh").busy(true, 600)),
+        ("icon button", Button::icon(look, look.glyphs().more, "More actions")),
+        (
+            "focus",
+            Button::icon(look, look.glyphs().more, "More actions").focused(true),
+        ),
+        ("pressed", Button::icon(look, look.glyphs().star, "Pin").pressed(true)),
+        (
+            "busy",
+            Button::icon(look, look.glyphs().retry, "Refresh").busy(true, 600),
+        ),
         (
             "destructive hover",
             Button::new(look, "Cancel run")
@@ -315,14 +321,14 @@ const SHEETS: [(&str, u16, u16); 12] = [
     ("controls", 48, 70),
     ("page", 131, 182),
     ("table", 149, 149),
-    ("overlays", 67, 101),
+    ("overlays", 68, 104),
     ("palette", 98, 168),
     ("values", 58, 102),
     ("simple", 135, 189),
-    ("fields", 140, 250),
+    ("fields", 140, 251),
     ("content", 100, 162),
-    ("ops", 94, 126),
-    ("chat", 121, 150),
+    ("ops", 94, 127),
+    ("chat", 123, 152),
     ("map", 76, 119),
 ];
 

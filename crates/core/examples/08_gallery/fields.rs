@@ -8,6 +8,7 @@ use sokkel_tui::{
     EditorVariant, Key, KeyPress, Language, Look, Mark, MarkTone, PeriodFocus, PeriodPicker, PeriodState, PeriodType,
     RepeatedFocus, RepeatedGroup, RepeatedState, RequiredMark, SecretField, SecretFocus, SecretState, TextRole,
     TimeField, TimeFocus, TimeState, TreeFocus, TreeNode, TreeSelect, TreeState, YesNoField, YesNoFocus, YesNoState,
+    text,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -32,9 +33,12 @@ struct Column {
 }
 
 impl Column {
+    /// A note over the next part, wrapped to the column.
     fn note(&mut self, f: &mut Frame, look: &Look, words: &str) {
-        note(f, look, self.x, self.y, words);
-        self.y += 1;
+        for line in text::wrap(words, self.w as usize) {
+            note(f, look, self.x, self.y, &line);
+            self.y += 1;
+        }
     }
 
     fn heading(&mut self, f: &mut Frame, look: &Look, words: &str) {

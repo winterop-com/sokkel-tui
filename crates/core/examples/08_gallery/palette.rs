@@ -4,8 +4,8 @@
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::cells::Width;
 use sokkel_tui::{
-    Command, CommandGroup, CommandPalette, CommandTone, Keys, Look, PaletteState, PaletteWords, Setting,
-    SettingsDialog, SettingsFocus, SettingsGroup, SettingsSection, SettingsState, TextRole,
+    Command, CommandGroup, CommandPalette, CommandTone, Keys, Look, PaletteState, PaletteWords, Select, SelectOption,
+    SelectState, Setting, SettingsDialog, SettingsFocus, SettingsGroup, SettingsSection, SettingsState, TextRole,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -69,6 +69,7 @@ fn settings(look: &Look) -> SettingsDialog<'_> {
                             Setting::new("density", "Density", 14).description("Regular, or compact rows and padding."),
                             Setting::new("motion", "Reduce motion", 5)
                                 .description("Spinners stand still; nothing slides.")
+                                .choice(["Off", "On"], 0)
                                 .note("Follows the system setting until you change it."),
                         ],
                     )
@@ -246,20 +247,24 @@ pub fn draw(f: &mut Frame, look: &Look) {
     }
     let da = dialog.area(room);
     dialog.render(da, f.buffer_mut(), &mut state);
-    // The app's controls, where the layout puts them: here the words a select would show.
+    // The app's controls, where the layout puts them: a select for the theme and the density (the
+    // motion is a choice the dialog draws itself).
     let layout = dialog.layout(da, &state);
-    let shows = ["Tidevann ▾", "Regular ▾", "Off"];
     for (k, r) in layout.controls {
-        let style = TextRole::Body
-            .style(look)
-            .fg(look.token("foreground"))
-            .bg(look.token("field"));
-        f.buffer_mut().set_stringn(
-            r.x,
-            r.y,
-            format!(" {}", shows.get(k).unwrap_or(&"")),
-            r.width as usize,
-            style,
-        );
+        let select = match k {
+            0 => Select::new(look, [SelectOption::new("Tidevann"), SelectOption::new("Terminal")]),
+            1 => Select::new(look, [SelectOption::new("Regular"), SelectOption::new("Compact")]),
+            _ => continue,
+        }
+        .value(Some(0))
+        .focused(state.focus == SettingsFocus::Control(k));
+        let w = select.width().min(r.width);
+        // At the row's end, as the dialog sets its own choices.
+        let at = Rect {
+            x: r.right() - w,
+            width: w,
+            ..r
+        };
+        select.render_trigger(at, f.buffer_mut(), &SelectState::default());
     }
 }

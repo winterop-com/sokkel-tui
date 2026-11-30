@@ -74,7 +74,7 @@ pub enum SecretEvent {
     Ignored,
     Moved,
     Hovered,
-    /// What is typed changed: the value is [`SecretState::value`].
+    /// What is typed changed: the value is [`SecretState::typed`].
     Edited,
     /// The reveal: the secret typed shows (true) or is masked again.
     Shown(bool),

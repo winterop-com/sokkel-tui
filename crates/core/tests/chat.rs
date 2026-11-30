@@ -3,7 +3,7 @@ use ratatui::layout::{Position, Rect};
 use ratatui::style::Color;
 use ratatui::widgets::{StatefulWidget, Widget};
 use sokkel_tui::{
-    Attachment, CallBar, CallBarItem, CallBarState, CallControl, CallEvent, CallTile, ChipsEvent, ChipsState,
+    Attachment, CallBar, CallBarItem, CallBarState, CallControl, CallEvent, CallTile, Charset, ChipsEvent, ChipsState,
     CodeLanguage, Composer, ComposerEvent, ComposerFocus, ComposerLayout, ComposerMode, ComposerState, Depth, Device,
     DeviceKind, DeviceList, Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, Key, KeyPress, Look, MessageComposer,
     MessageEvent, MessageFormat, MessageState, MessageStop, PickerEvent, PickerFocus, PickerState, Pointer,
@@ -652,4 +652,23 @@ fn with_video_the_tile_leaves_the_picture_to_the_app() {
     (&tile).render(Rect::new(0, 0, 40, 11), &mut buf);
     assert_eq!(buf[(10, 3)].symbol(), "v", "the app's picture stays");
     assert!(row(&buf, 10).contains("linus"));
+}
+
+#[test]
+fn an_uploading_file_says_its_share_apart_by_the_glyph_sets_dot() {
+    let st = {
+        let mut st = ComposerState::new("");
+        st.focus = ComposerFocus::File(0);
+        st
+    };
+    let files = [Attachment::new("a", "orders.csv").uploading(Some(0.4))];
+    let unicode = look();
+    let tip = Composer::new(&unicode)
+        .focused(true)
+        .attachments(files.clone())
+        .tip(&st);
+    assert_eq!(tip.as_deref(), Some("Cancel upload orders.csv  Uploading \u{b7} 40%"));
+    let ascii = look().with_charset(Charset::Ascii);
+    let tip = Composer::new(&ascii).focused(true).attachments(files).tip(&st);
+    assert_eq!(tip.as_deref(), Some("Cancel upload orders.csv  Uploading . 40%"));
 }
