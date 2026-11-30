@@ -234,6 +234,15 @@ the contract say so that it does?
   arcs; zones solid, hatched or none), `track` (glyph, card, roster) and `playback_timeline`. On the
   `map` sheet. Not yet: motion (a track's coasting and gliding, the ripple, pulse, halo and the
   flow are the app's frames or blends), a toned area's fill, the roster's filter bar.
+- `line_badge`, `departure_board`, `service_notice`: the transit parts in preview from contract
+  0.38.0 (7fd955e), as proposal c19 reads them (no `cells` note yet). The line badge in a hue, the
+  foreground or the line's own color, a least width by size so a column lines up; the departure
+  board's head, its departures lined up in columns a rule apart (a late one two rows, struck over
+  its new time), the status said with its mark, narrow under 80 columns of its own width, empty,
+  `lg`; the service notice as an unfoldable with the kind's mark and its times, unfolding into what
+  happens, the lines as badges, the stations and the links out as stops. On the `transit` sheet.
+  Not yet: the camera wall's facts and asleep state of the same contract (the video parts are out
+  of scope).
 - `crates/core/examples/07_runs.rs` (step 7, `cargo run --example 07_runs`): Tidevann's runs in a real
   terminal: the shell, the runs and jobs pages, the table sorting and selecting by keys, a filter
   menu, a New run dialog whose confirm stays busy a moment, the palette (Ctrl+K), the shortcuts
@@ -242,7 +251,7 @@ the contract say so that it does?
   after scripted keys, for `make specimens`.
 - `crates/core/examples/06_shell.rs`: the shell and the runs page, every part from the core, in every theme and
   scheme, below and above the md line, collapsed and as a drawer.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `transit`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

@@ -36,6 +36,7 @@ pub struct Unfoldable<'a> {
     look: &'a Look,
     heading: String,
     aside: Option<String>,
+    mark: Option<(&'a str, Rgba)>,
     summary: Option<String>,
     open: bool,
     forced: bool,
@@ -53,6 +54,7 @@ impl<'a> Unfoldable<'a> {
             look,
             heading: heading.into(),
             aside: None,
+            mark: None,
             summary: None,
             open: false,
             forced: false,
@@ -67,6 +69,13 @@ impl<'a> Unfoldable<'a> {
 
     pub fn aside(mut self, aside: impl Into<String>) -> Self {
         self.aside = Some(aside.into());
+        self
+    }
+
+    /// A mark before the heading, a glyph in an opaque color (a service notice's kind dot), a
+    /// column from it.
+    pub fn mark(mut self, glyph: &'a str, color: Rgba) -> Self {
+        self.mark = Some((glyph, color));
         self
     }
 
@@ -238,7 +247,10 @@ impl Widget for &Unfoldable<'_> {
             .paint("unfoldable.base.rest.aside", "ink")
             .unwrap_or_else(|| look.color("muted-foreground"));
         let aside_w = self.aside.as_ref().map_or(0, |a| text::width(a) as u16);
-        let heading_x = row.x + INDENT;
+        let mut heading_x = row.x + INDENT;
+        if let Some((g, c)) = self.mark {
+            heading_x = put(buf, heading_x, y, end, g, base.fg(t(c))) + 1;
+        }
         let mut heading_end = end;
         if let Some(a) = &self.aside
             && heading_x + aside_w + 2 <= end
@@ -285,7 +297,7 @@ impl Widget for &Unfoldable<'_> {
             if ly >= area.bottom() {
                 break;
             }
-            put(buf, heading_x, ly, area.right(), line, st);
+            put(buf, row.x + INDENT, ly, area.right(), line, st);
         }
     }
 }

@@ -1,0 +1,307 @@
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Position, Rect};
+use ratatui::style::Modifier;
+use ratatui::widgets::Widget;
+use sokkel_tui::{
+    BoardSize, Charset, ChipHue, Departure, DepartureBoard, DepartureStatus, Depth, Key, KeyPress, Kind, LineBadge,
+    LineSize, Look, NoticeEvent, NoticeKind, NoticeLink, NoticePart, Pointer, PointerKind, Rgba, Scheme, ServiceNotice,
+    TransitLine, snapshot,
+};
+
+fn look() -> Look {
+    Look::new("tidevann", Scheme::Dark).unwrap()
+}
+
+fn row(buf: &Buffer, y: u16) -> String {
+    snapshot::text(buf)
+        .lines()
+        .nth(y as usize)
+        .unwrap_or("")
+        .trim_end()
+        .to_string()
+}
+
+fn draw(w: u16, h: u16, f: impl FnOnce(Rect, &mut Buffer)) -> Buffer {
+    let area = Rect::new(0, 0, w, h);
+    let mut buf = Buffer::empty(area);
+    f(area, &mut buf);
+    buf
+}
+
+// Line badge.
+
+#[test]
+fn a_line_badge_is_its_code_centered_on_its_hue() {
+    let look = look();
+    let b = LineBadge::new(&look, "R10").hue(ChipHue::Chart(1));
+    assert_eq!(b.width(), 5);
+    assert_eq!(b.key(), "line-badge.hue-1.rest.container");
+    let buf = draw(8, 1, |a, buf| (&b).render(a, buf));
+    assert_eq!(row(&buf, 0), " R10");
+    let ground = look.paint("line-badge.hue-1.rest.container", "ground").unwrap();
+    let ink = look.paint("line-badge.hue-1.rest.container", "ink").unwrap();
+    assert_eq!(buf[(0, 0)].bg, look.terminal(ground));
+    assert_eq!(buf[(1, 0)].fg, look.terminal(ink));
+    assert_eq!(ink, look.color("background"));
+    assert!(buf[(1, 0)].modifier.contains(Modifier::BOLD));
+
+    // At least its size's width, the code centered in it.
+    let short = LineBadge::new(&look, "X3");
+    assert_eq!(short.width(), 4);
+    assert_eq!(short.key(), "line-badge.none.rest.container");
+    assert_eq!(LineBadge::new(&look, "H1").size(LineSize::Lg).width(), 7);
+    assert_eq!(LineBadge::new(&look, "H1").size(LineSize::Sm).width(), 4);
+    let wide = LineBadge::new(&look, "X3").min_width(6);
+    let buf = draw(8, 1, |a, buf| (&wide).render(a, buf));
+    assert_eq!(row(&buf, 0), "  X3");
+    let kind = LineBadge::new(&look, "T5").hue(ChipHue::Kind(Kind::Teal));
+    assert_eq!(kind.key(), "line-badge.hue-teal.rest.container");
+}
+
+#[test]
+fn a_line_badge_in_its_own_color_and_its_name_as_a_tip() {
+    let look = look();
+    let own = Rgba(0x8a, 0x2b, 0x5c, 255);
+    let b = LineBadge::new(&look, "F4").color(own);
+    assert_eq!(b.colors(), (own, look.color("on-fill")));
+    let inked = LineBadge::new(&look, "F4").color(own).ink(look.color("foreground"));
+    assert_eq!(inked.colors().1, look.color("foreground"));
+    let named = LineBadge::new(&look, "R10").name("Harbor to Larkspur");
+    assert_eq!(named.tip(), None);
+    assert_eq!(named.hovered(true).tip().as_deref(), Some("R10 Harbor to Larkspur"));
+}
+
+#[test]
+fn a_line_badge_without_an_index_is_reverse_video_and_bracketed_without_color() {
+    let sixteen = look().with_depth(Depth::Ansi16);
+    let b = LineBadge::new(&sixteen, "F4").color(Rgba(0x8a, 0x2b, 0x5c, 255));
+    let buf = draw(6, 1, |a, buf| (&b).render(a, buf));
+    assert!(buf[(1, 0)].modifier.contains(Modifier::REVERSED));
+    let bare = look().with_depth(Depth::None).with_charset(Charset::Ascii);
+    let b = LineBadge::new(&bare, "R10").hue(ChipHue::Chart(1));
+    let buf = draw(6, 1, |a, buf| (&b).render(a, buf));
+    assert_eq!(row(&buf, 0), "[R10]");
+}
+
+// Departure board.
+
+fn departures() -> Vec<Departure> {
+    vec![
+        Departure::new("12:05", "Larkspur")
+            .line(TransitLine::new("R10").hue(ChipHue::Chart(1)))
+            .via(["Harbor Quay", "Juniper"])
+            .track("2"),
+        Departure::new("12:09", "Juniper")
+            .expected("12:16")
+            .line(TransitLine::new("L2"))
+            .track("4"),
+        Departure::new("12:12", "Harbor Quay")
+            .line(TransitLine::new("F4"))
+            .status(DepartureStatus::Cancelled)
+            .note("Cancelled at Juniper")
+            .track("1"),
+    ]
+}
+
+#[test]
+fn a_board_says_its_statuses_in_the_specs_words() {
+    let look = look();
+    let board = DepartureBoard::new(&look, departures());
+    let ds = departures();
+    assert_eq!(board.status_text(&ds[0]), None);
+    assert_eq!(board.status_text(&ds[1]).as_deref(), Some("New time 12:16"));
+    assert_eq!(board.status_text(&ds[2]).as_deref(), Some("Cancelled"));
+    assert_eq!(
+        board.aside_text(&ds[0]),
+        Some(("via Harbor Quay \u{b7} Juniper".to_string(), false))
+    );
+    assert_eq!(
+        board.aside_text(&ds[2]),
+        Some(("Cancelled at Juniper".to_string(), true))
+    );
+    assert_eq!(board.clone().show_via(false).aside_text(&ds[0]), None);
+    let replaced = Departure::new("12:20", "North Pier").status(DepartureStatus::Replaced);
+    assert_eq!(board.status_text(&replaced).as_deref(), Some("Replacement bus"));
+    let changed = Departure::new("12:24", "Larkspur").status(DepartureStatus::Changed);
+    assert_eq!(board.status_text(&changed).as_deref(), Some("New track"));
+}
+
+#[test]
+fn a_wide_board_lines_its_columns_up_under_its_head() {
+    let look = look();
+    let board = DepartureBoard::new(&look, departures())
+        .subtitle("Avganger")
+        .clock("12:04");
+    // Box, head, three departures (the late one two rows), two rules.
+    assert_eq!(board.height(100), 2 + 1 + 4 + 2);
+    let buf = draw(100, 9, |a, buf| (&board).render(a, buf));
+    let head = row(&buf, 1);
+    assert!(head.starts_with("\u{2502} Departures Avganger"), "{head}");
+    assert!(head.contains("Track"));
+    assert!(head.ends_with("12:04 \u{2502}"), "{head}");
+    let first = row(&buf, 2);
+    assert!(first.starts_with("\u{2502} 12:05  R10  Larkspur"), "{first}");
+    assert!(first.contains("via Harbor Quay"));
+    assert!(row(&buf, 3).starts_with("\u{251c}\u{2500}"));
+    let late = row(&buf, 4);
+    assert!(late.contains("New time 12:16"), "{late}");
+    assert!(row(&buf, 5).starts_with("\u{2502} 12:16"));
+    let cancelled = row(&buf, 7);
+    assert!(cancelled.contains("Cancelled \u{25b2}"), "{cancelled}");
+    // Each track under the head's Track.
+    let track_x = head.chars().position(|c| c == 'T').unwrap();
+    let under = |y: u16| row(&buf, y).chars().skip(track_x).take(5).collect::<String>();
+    assert_eq!(under(2).trim(), "2");
+    assert_eq!(under(4).trim(), "4");
+    // The head on primary, the planned time struck through in muted, the new one in warning-ink.
+    assert_eq!(buf[(3, 1)].bg, look.terminal(look.color("primary")));
+    assert!(buf[(2, 4)].modifier.contains(Modifier::CROSSED_OUT));
+    assert_eq!(buf[(2, 4)].fg, look.terminal(look.color("muted-foreground")));
+    assert_eq!(buf[(2, 5)].fg, look.terminal(look.color("warning-ink")));
+    // The cancelled destination struck through; the mark on warning.
+    let dx = cancelled.find("Harbor").unwrap() as u16;
+    let dx = row(&buf, 7)[..dx as usize].chars().count() as u16;
+    assert!(buf[(dx, 7)].modifier.contains(Modifier::CROSSED_OUT));
+    let mx = row(&buf, 7).chars().position(|c| c == '\u{25b2}').unwrap() as u16;
+    assert_eq!(buf[(mx, 7)].bg, look.terminal(look.color("warning")));
+}
+
+#[test]
+fn a_narrow_board_puts_the_stops_under_the_destination_and_leaves_the_word_out() {
+    let look = look();
+    let board = DepartureBoard::new(&look, departures()).clock("12:04");
+    assert!(DepartureBoard::narrow(60));
+    assert!(!DepartureBoard::narrow(80));
+    // Every departure two rows: the stops, the late time, the note.
+    assert_eq!(board.height(60), 2 + 1 + 6 + 2);
+    let buf = draw(60, 11, |a, buf| (&board).render(a, buf));
+    assert!(!row(&buf, 1).contains("Track"));
+    assert!(row(&buf, 2).ends_with("2 \u{2502}"));
+    assert!(row(&buf, 3).contains("via Harbor Quay"));
+    let cancelled = row(&buf, 8);
+    assert!(cancelled.ends_with("\u{25b2} 1 \u{2502}"), "{cancelled}");
+    assert!(!cancelled.contains("Cancelled"));
+    assert!(row(&buf, 9).contains("Cancelled at Juniper"));
+}
+
+#[test]
+fn an_empty_board_says_so_and_lg_draws_its_badges_large() {
+    let look = look();
+    let empty = DepartureBoard::new(&look, Vec::new());
+    assert_eq!(empty.height(40), 6);
+    let buf = draw(40, 6, |a, buf| (&empty).render(a, buf));
+    let words = row(&buf, 3);
+    let at = words.chars().position(|c| c == 'N').unwrap();
+    assert_eq!(at, (40 - "No departures".len()) / 2);
+    let lg = DepartureBoard::new(&look, departures().into_iter().take(1)).size(BoardSize::Lg);
+    let buf = draw(100, 4, |a, buf| (&lg).render(a, buf));
+    assert!(row(&buf, 2).contains("  R10  "), "{}", row(&buf, 2));
+    assert!(buf[(2, 2)].modifier.contains(Modifier::BOLD));
+}
+
+// Service notice.
+
+fn notice(look: &Look) -> ServiceNotice<'_> {
+    ServiceNotice::new(look, "Mill Road to Larkspur", NoticeKind::Planned)
+        .from("06:00")
+        .to("14:00")
+        .updated("05:41")
+        .body("Buses replace the trains.")
+        .lines([TransitLine::new("R10")
+            .hue(ChipHue::Chart(1))
+            .name("Harbor to Larkspur")])
+        .stations(["Mill Road", "Larkspur"])
+        .links([
+            NoticeLink::new("Buses", "https://example.org/buses"),
+            NoticeLink::new("Plan", "https://example.org/plan"),
+        ])
+}
+
+#[test]
+fn a_folded_notice_is_its_mark_stretch_and_times() {
+    let look = look();
+    let n = notice(&look);
+    assert_eq!(n.height(60), 2);
+    let buf = draw(60, 2, |a, buf| (&n).render(a, buf));
+    let g = look.glyphs();
+    assert_eq!(
+        row(&buf, 0),
+        format!(" {} {} Mill Road to Larkspur", g.chevron, g.status_dot)
+    );
+    assert_eq!(row(&buf, 1), "   From 06:00 To 14:00 Updated 05:41");
+    assert_eq!(buf[(3, 0)].fg, look.terminal(look.color("info")));
+    assert_eq!(buf[(3, 1)].fg, look.terminal(look.color("muted-foreground")));
+    assert_eq!(buf[(8, 1)].fg, look.terminal(look.color("foreground")));
+    let incident = ServiceNotice::new(&look, "Harbor", NoticeKind::Incident);
+    assert_eq!(incident.mark_color(), look.color("critical"));
+    assert_eq!(
+        ServiceNotice::new(&look, "Harbor", NoticeKind::Work).mark_color(),
+        look.color("warning")
+    );
+    // The times wrap, each whole, in a narrow room.
+    assert_eq!(n.height(24), 3);
+}
+
+#[test]
+fn an_open_notice_lays_out_its_sections_and_links() {
+    let look = look();
+    let n = notice(&look).open(true);
+    // Times, gap, body, gap, lines head and one line, gap, stations head and row, gap, links head
+    // and row.
+    assert_eq!(n.height(60), 1 + 1 + 1 + 1 + 1 + 2 + 1 + 2 + 1 + 2);
+    let buf = draw(60, 14, |a, buf| (&n).render(a, buf));
+    assert_eq!(row(&buf, 1), "   From 06:00 To 14:00 Updated 05:41");
+    assert_eq!(row(&buf, 3), "   Buses replace the trains.");
+    assert_eq!(row(&buf, 5), "   Lines that may be affected");
+    assert_eq!(row(&buf, 6), "    R10  Harbor to Larkspur");
+    assert_eq!(row(&buf, 9), "   Mill Road, Larkspur");
+    let ext = look.glyphs().external;
+    assert_eq!(row(&buf, 12), format!("   Buses {ext}  Plan {ext}"));
+    let l = n.layout(Rect::new(0, 0, 60, 14));
+    assert_eq!(l.links[0], Rect::new(3, 12, 7, 1));
+    assert_eq!(l.links[1], Rect::new(12, 12, 6, 1));
+    assert_eq!(buf[(3, 12)].fg, look.terminal(look.color("primary-ink")));
+}
+
+#[test]
+fn a_notice_unfolds_by_keys_and_presses_and_follows_its_links() {
+    let look = look();
+    let shut = notice(&look);
+    assert_eq!(shut.stops(), vec![NoticePart::Row]);
+    assert_eq!(
+        shut.handle(NoticePart::Row, KeyPress::new(Key::Enter)),
+        Some(NoticeEvent::Open(true))
+    );
+    assert_eq!(
+        shut.handle(NoticePart::Row, KeyPress::new(Key::Char(' '))),
+        Some(NoticeEvent::Open(true))
+    );
+    let open = notice(&look).open(true);
+    assert_eq!(
+        open.stops(),
+        vec![NoticePart::Row, NoticePart::Link(0), NoticePart::Link(1)]
+    );
+    assert_eq!(
+        open.handle(NoticePart::Link(1), KeyPress::new(Key::Enter)),
+        Some(NoticeEvent::Follow(1))
+    );
+    let area = Rect::new(0, 0, 60, 14);
+    let press = |x, y| Pointer {
+        kind: PointerKind::Press,
+        at: Position::new(x, y),
+    };
+    assert_eq!(open.pointer(area, press(5, 0)), Some(NoticeEvent::Open(false)));
+    assert_eq!(open.pointer(area, press(13, 12)), Some(NoticeEvent::Follow(1)));
+    assert_eq!(open.pointer(area, press(40, 12)), None);
+    let focused = notice(&look).open(true).focused(Some(NoticePart::Link(0)));
+    assert_eq!(
+        focused.tip().as_deref(),
+        Some("Buses, https://example.org/buses (Opens another site)")
+    );
+    let row_focus = notice(&look).focused(Some(NoticePart::Row));
+    assert_eq!(row_focus.tip().as_deref(), Some("Planned work: Mill Road to Larkspur"));
+    let buf = draw(60, 14, |a, buf| (&focused).render(a, buf));
+    let g = look.glyphs();
+    assert_eq!(buf[(2, 12)].symbol(), g.ring_start);
+    assert_eq!(buf[(10, 12)].symbol(), g.ring_end);
+}

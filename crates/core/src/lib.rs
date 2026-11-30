@@ -71,6 +71,7 @@ pub mod composer;
 pub mod computed_field;
 pub mod dashboard;
 pub mod date_field;
+pub mod departure_board;
 pub mod description_list;
 pub mod detail_pane;
 pub mod dialog;
@@ -85,6 +86,7 @@ pub mod item_card;
 pub mod json_tree;
 pub mod keys;
 pub mod letter;
+pub mod line_badge;
 pub mod look;
 pub mod map;
 pub mod map_controls;
@@ -113,6 +115,7 @@ pub mod secret_field;
 pub mod section;
 pub mod select;
 pub mod server_menu;
+pub mod service_notice;
 pub mod settings;
 pub mod shell;
 pub mod shortcuts;
@@ -162,6 +165,7 @@ pub use dashboard::{
     PanelWords, Series, Span, StatPanel, Threshold, TimeSeriesPanel,
 };
 pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, DateState, DateWords, Day};
+pub use departure_board::{BoardSize, Departure, DepartureBoard, DepartureBoardWords, DepartureStatus};
 pub use description_list::{DescriptionItem, DescriptionList, ListLayout, ListSize, TermWidth};
 pub use detail_pane::{DetailLayout, DetailPane, PaneSection};
 pub use dialog::{Confirm, Dialog, DialogEvent, DialogFocus, DialogLayout, DialogWidth, DialogWords};
@@ -177,6 +181,7 @@ pub use item_card::{CardEvent, CardFocus, CardLayout, CardStatus, ItemCard, Item
 pub use json_tree::{JsonPath, JsonTree, JsonTreeEvent, JsonTreeState, JsonTreeWords};
 pub use keys::{Key, KeyPress, Pointer, PointerKind};
 pub use letter::{Letter, LetterLayout, LetterWords};
+pub use line_badge::{LineBadge, LineSize, TransitLine};
 pub use look::{Depth, Look, Rgba};
 pub use map::{Affiliation, Corner, LonLat, MapView, TrackKind, TrackWords, Unit};
 pub use map_controls::{
@@ -228,6 +233,9 @@ pub use secret_field::{SecretEvent, SecretField, SecretFocus, SecretState, Secre
 pub use section::{Section, SectionTone, SectionVariant};
 pub use select::{Select, SelectEvent, SelectOption, SelectState, SelectVariant};
 pub use server_menu::{OwnState, ServerCheck, ServerEvent, ServerMenu, ServerMenuState, ServerState, ServerWords};
+pub use service_notice::{
+    NoticeEvent, NoticeKind, NoticeLayout, NoticeLink, NoticePart, ServiceNotice, ServiceNoticeWords,
+};
 pub use settings::{
     Choice, Setting, SettingsDialog, SettingsEvent, SettingsFocus, SettingsGroup, SettingsLayout, SettingsSection,
     SettingsState, SettingsWords,

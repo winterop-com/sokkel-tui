@@ -207,6 +207,11 @@ pub struct Glyphs {
     pub pause: &'static str,
     pub step_back: &'static str,
     pub step_forward: &'static str,
+    /// The transit parts' glyphs, sokkel-tui's own until glyphs.json holds them (proposal c19): a
+    /// separator between names in a run of text (`·`, ASCII `-`: a departure's stops), and a
+    /// replacement bus's mark (`B`).
+    pub separator: &'static str,
+    pub bus: &'static str,
 }
 
 fn leak(s: &str) -> &'static str {
@@ -386,6 +391,8 @@ impl Glyphs {
             pause: own("‖", "="),
             step_back: own("◂", "-"),
             step_forward: own("▸", "+"),
+            separator: own("\u{B7}", "-"),
+            bus: "B",
         }
     }
 }
