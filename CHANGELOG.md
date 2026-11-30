@@ -10,6 +10,11 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Changed
+
+- Draws sokkel-design contract 0.37.6 (e2ecabf), the release of what 0.5.0 drew from 5910b99. No
+  paint, cell or glyph sokkel-tui draws changed.
+
 ## 0.5.0 (2026-11-30)
 
 ### Changed
