@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.5.2 (2026-11-30)
+
 ### Changed
 
 - Needs Rust 1.100 or later (`rust-version`).
