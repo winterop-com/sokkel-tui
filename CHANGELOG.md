@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.7.0 (2026-11-30)
+
 ### Added
 
 - Ten simple parts from their specs, read in cells as proposal c11 says: `Badge` (variants, the six
