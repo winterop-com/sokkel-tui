@@ -271,6 +271,101 @@ them, and asked for it, or a better one, as their notes:
    `!`), drawn as sokkel-tui's own until glyphs.json holds them, with a Nerd Font form where one
    exists (`nf-cod-bell`).
 
+## (c10) The video parts in cells
+
+Six parts stable in contract 0.37.6 that sokkel-tui does not draw yet, none with a `cells` note:
+detection-timeline, camera-control, detection-overlay, video-follow, camera-wall and
+detection-gallery. sokkel-ui has built them; sokkel-egui is porting them. This is sokkel-tui's
+reading, asked for as their notes, before it draws them.
+
+0. **The picture is the app's.** A cell holds no picture. A terminal can show one only through a
+   graphics protocol (kitty, sixel, iTerm2) that many terminals, tmux and SSH sessions lack, or as
+   half blocks (`▀` with a ground and an ink, two pixels a cell) that an app draws itself. sokkel-tui
+   reads every picture in these specs (a feed, a poster, a crop, a preview clip, the followed view)
+   as the app's: the part leaves the picture's cells to the app (`Picture` hands back the area, in
+   cells and in the picture's shares) and draws everything else around and over them. With no
+   picture the area is the `terminal` ground, as a camera offline is. Asked for: a line in each
+   spec that a renderer that cannot draw the picture leaves it to the app, and draws the rest.
+1. **Cell shape.** A picture of a shape (16:9, a square) needs the cell's own shape: a cell is
+   about 1 wide to 2 tall (8.4 by about 17 px at a 14 px glyph). A 16:9 tile `w` columns wide is
+   `round(w * 9 / 32)` rows; a square crop `w` columns wide is `round(w / 2)` rows. Asked for:
+   `cells.pxPerRow` (or the ratio) beside `pxPerColumn`, so every renderer in cells rounds the same.
+2. **Detection timeline.** A grid: the lanes' names (cut with an ellipsis, at most 16 columns,
+   12 px apart reads as one column) then their tracks; each lane one row (20 px tall is a bar), no
+   blank row between lanes (4 px). The track is the lane's `flat` ground across its columns; a span
+   covers the columns from its start to its end, rounded outward so a span never vanishes (no
+   narrower than 1 column, as 4 px is), in its color: the alerts lane's in `critical`, else
+   `track-<affiliation>`, or `primary`. The 4 px inset top and bottom is no cell: a span fills its
+   row. The playhead is the column at the moment, a vertical box line (`│`) in `foreground` over the
+   lane's and the span's ground; the 2 px past the track is no cell. The axis is one row under the
+   tracks, the ticks' times in `muted-foreground`, each at its column, the last held inside the end;
+   fewer ticks where the times would touch (a tick's words and one column apart). Seeking: Tab to
+   each span, Enter seeks to its start; a press on a lane seeks to that column's moment. Focus is
+   `focus-ring-start` and `focus-ring-end` beside the span where the lane has the room, else reverse
+   video. Asked for: the span's 85 percent as a `flat` over the lane's ground (the span paint has
+   only `ground` today), and its hover (full strength) as the resolved color.
+3. **Camera control.** The pad is three rows of three icon buttons, each 3 columns (the glyph padded
+   a column each side), a column apart (4 px), on the pad's `flat` ground padded a column across
+   and no row down (6 px); home `ghost`. The zoom is a column of two icon buttons a column right of
+   the pad (12 px), zoom in over zoom out, in its first two rows. The presets a row of small outline
+   buttons under the pad, the one it stands at `secondary`, wrapping. **Held** is the hard one: a
+   terminal reports a key down, and its own repeats, but no key up, except under the kitty keyboard
+   protocol with release events. sokkel-tui reads held as: a direction or zoom from the keyboard
+   moves while presses keep coming (the terminal's repeat), and stops `hold` ms after the last one
+   (about 500, past a terminal's first repeat delay); a pointer press holds until its release, which
+   mouse reporting does carry. Where the kitty protocol reports release, release stops it at once.
+   Arrows on the pad move; diagonals only by the pad's buttons, since two arrows held at once never
+   arrive. Asked for: a renderer note for a held control without a key-up event, and the glyphs below.
+4. **Detection overlay.** Each box in shares of the picture's cells, snapped outward to whole cells
+   (a box narrower than 2 columns or shorter than 2 rows is drawn as the marker). `box` is the box
+   drawing outline (rounded corners at `radius-mini`, as the radius ladder's one bit says) in the
+   detection's color, over the picture's cells, keeping their grounds; `brackets` only the four
+   corner glyphs and one cell of each arm; `marker` the `status-dot` at the box's center. The tag is
+   one row on the row above the box (inside its top row when the box touches the picture's top):
+   the `status-dot` in its color, then its label, its id with `ids`, and its confidence, a column
+   apart, in `terminal-foreground` on the tag's ground flattened over `terminal`, padded a column.
+   450 is not bold in a cell. A tag wider than the room left is cut with an ellipsis; tags that
+   would overlap keep the one drawn last (the selected, then the later in `detections`). A trail is
+   not drawn: a 2 px line through centers has no cell form short of braille dots, which few fonts
+   draw evenly. Selected: its outline in the heavy box glyphs, its box's inner cells on its color's
+   wash flattened over the picture where the picture is the app's ground; the rest step back to
+   their color's `faded` form (45 percent cannot be drawn). Focus: reverse video on the tag. Asked
+   for: the tag's ground and the selected wash as `flatOn.terminal`; a stepped-back form of each
+   track color (`track-<affiliation>` at 45 percent over `terminal`) as a color; whether a renderer
+   that cannot draw a trail may leave it out.
+5. **Video follow.** The banner one row in the picture's top start corner, padded a column at its
+   start and none at its end: the crosshair glyph in the detection's color (its stepped-back form
+   while lost), Following and its name, then the release button (`x`), on the container's ground
+   flattened over `terminal` (the blur has no cell form). The view is the app's (0): sokkel-tui
+   works out the region the spec says (room times the larger side, at least a fifth, kept inside)
+   and hands it to the app in the picture's shares, and draws the overlay's marks scaled to it; the
+   easing is a step a frame on `motion-base`.
+6. **Camera wall.** A grid of tiles as many as fit at `min` (xs, sm, md, lg read as 24, 32, 40 and
+   48 columns), a column apart (8 px) and no row (8 px). A tile is its picture (0) at 16:9 (1); the
+   state chip on its top row, a column in: the `status-dot` (live `good`, recording `critical`,
+   offline `terminal-faint`, connecting the spinner) and the state's word, on the chip's ground
+   flattened over `terminal`; the detections chip at the same row's end (the eye-scan glyph and
+   the count's phrase); the name on the foot row, a column in, cut with an ellipsis, on the name's
+   ground as one solid row (the fade from 85 percent to nothing has no cell form: the foot row is
+   the fade's start). Recording's breathing is a steady dot (motion is frames, and a breath of
+   ground is a blend). Offline: the camera-off glyph in the middle, in `terminal-faint`. Alert: the
+   tile drawn inside a box of `critical` (its first and last row and column given to the ring), the
+   picture inside it. Focused: first and two by two, from 42 rem (about 80 columns). Keyboard focus
+   is the ring's box in `ring`, reverse video on the name row without color. Asked for: the camera-off,
+   eye-scan, enlarge and shrink glyphs, and the chip's and name's grounds over `terminal`.
+7. **Detection gallery.** The same grid at `min` (xs, sm, md as 16, 24, 32 columns); a tile a column
+   of the square crop (1), then the name row (the `status-dot` in its track color, then the label at
+   the badge role, cut), then the place row (place and time apart by `·`, `muted-foreground`), with
+   no blank row between (6 px). The confidence on the crop's top row, a column in from its end, on
+   its ground flattened over `terminal`. Selected: the tile on `primary` at 10 percent flattened over
+   the page, its name row's first column `focus-mark` in `primary`. Alert: the crop's top row and
+   bottom row in `critical` box rules. The preview is the app's (0). Asked for: the confidence's and
+   the selected tile's grounds as `flat` forms.
+8. **Glyphs asked for.** Arrows left and right and the four diagonals (`←` `→` `↖` `↗` `↙` `↘`,
+   ASCII `<` `>` and none for the diagonals, where `\` and `/` stand), home (`⌂`, ASCII `H`), zoom
+   in and out (`+` `−`), a crosshair (`⌖`, ASCII `+`), camera-off, eye-scan, enlarge and shrink
+   (Nerd Font forms where they exist).
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
