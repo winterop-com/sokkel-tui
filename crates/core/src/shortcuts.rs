@@ -22,15 +22,17 @@ pub enum Keys {
 }
 
 impl Keys {
-    /// How the shortcut is written, in the words given (`Ctrl K`, `?`, `G then D`).
+    /// How the shortcut is written, in the words given (`Ctrl K`, `?`, `g then d`). A typed
+    /// character is written as it is typed: in a terminal `N` reads as Shift and n, another key.
+    /// After Mod the letter is a capital, as the key's cap has it: Ctrl takes no case.
     pub fn label(&self, words: &ShortcutWords) -> String {
         let key = |c: char| match c {
             ' ' => words.space.clone(),
-            c => c.to_uppercase().to_string(),
+            c => c.to_string(),
         };
         match *self {
             Keys::Char(c) => key(c),
-            Keys::Mod(c) => format!("{} {}", words.mod_key, key(c)),
+            Keys::Mod(c) => format!("{} {}", words.mod_key, key(c).to_uppercase()),
             Keys::Then(a, b) => format!("{} {} {}", key(a), words.then, key(b)),
         }
     }

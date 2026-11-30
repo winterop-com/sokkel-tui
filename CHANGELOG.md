@@ -10,6 +10,21 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Changed
+
+- The top bar's search hands keys on (#10). Enter ends it with `ShellEvent::Submit` and the
+  runtime calls `ShellApp::submit_search` with the query, focus gone on to the page; Down ends it
+  with `ShellEvent::ToPage`, focus on the page's first stop; Escape clears a query first and leaves
+  on the next press. Once the search has ended its stop no longer quiets the app's single-key
+  shortcuts. `ShellEvent` has two new variants, a breaking change for a match without a wildcard.
+- Key labels write a typed letter as it is typed (`g then r`, `n`): a capital reads as Shift in a
+  terminal. After Mod it stays a capital (`Ctrl K`).
+
+### Fixed
+
+- A dialog's corner close stands on the title's row with a column between its focus ring and the
+  border, never against the edge (#10).
+
 ## 0.5.2 (2026-11-30)
 
 ### Changed

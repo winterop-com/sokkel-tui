@@ -206,6 +206,10 @@ fn labels_are_written_in_words_that_are_fields() {
     let w = ShortcutWords::default();
     assert_eq!(Keys::Mod('k').label(&w), "Ctrl K");
     assert_eq!(Keys::Char('?').label(&w), "?");
-    assert_eq!(Keys::Then('g', 'r').label(&w), "G then R");
+    assert_eq!(
+        Keys::Then('g', 'r').label(&w),
+        "g then r",
+        "as typed: a capital reads as Shift"
+    );
     assert_eq!(Keys::Char(' ').label(&w), "Space");
 }

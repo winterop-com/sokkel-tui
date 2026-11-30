@@ -103,7 +103,7 @@ fn a_refusal_stands_under_the_list_until_the_next_key() {
     p.render(area, &mut buf, &mut s);
     let text = snapshot::text(&buf);
     assert!(text.contains("! The command did not run."), "{text}");
-    assert!(text.contains("G then R"), "a sequence's keys");
+    assert!(text.contains("g then r"), "a sequence's keys");
     assert!(
         text.contains("Pause nightly-export It is not running"),
         "a disabled row's reason"

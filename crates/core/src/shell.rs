@@ -159,6 +159,11 @@ pub enum ShellEvent {
     /// The top bar's search took focus, or its query changed: the app reads
     /// [`ShellState::query`].
     Search,
+    /// Enter in the top bar's search: it ends, and the app answers the query (opens its first
+    /// result, say); focus goes on to the page.
+    Submit,
+    /// Down in the top bar's search: it ends, and focus goes on to the page's first stop.
+    ToPage,
     /// The top bar's command palette button was pressed.
     Palette,
     /// The account control in the rail's foot cell was pressed: open the account menu over
@@ -411,8 +416,9 @@ impl ShellState {
         self.searching
     }
 
-    /// A key the frame answers: typed into the search while it has focus (Enter, Escape or Tab
-    /// leave it), Escape closes the drawer, and leaves full screen.
+    /// A key the frame answers: typed into the search while it has focus (Enter submits it, Down
+    /// goes on to the page, Escape clears a query and then leaves, Tab leaves), Escape closes the
+    /// drawer, and leaves full screen.
     pub fn key(&mut self, key: KeyPress) -> ShellEvent {
         if self.kiosk && key.is(Key::Escape) {
             self.kiosk = false;
@@ -424,7 +430,16 @@ impl ShellState {
                 Key::Backspace => {
                     self.query.pop();
                 }
-                Key::Enter | Key::Escape | Key::Tab | Key::BackTab => {
+                Key::Escape if !self.query.is_empty() => self.query.clear(),
+                Key::Enter => {
+                    self.searching = false;
+                    return ShellEvent::Submit;
+                }
+                Key::Down => {
+                    self.searching = false;
+                    return ShellEvent::ToPage;
+                }
+                Key::Escape | Key::Tab | Key::BackTab => {
                     self.searching = false;
                     return ShellEvent::Changed;
                 }
