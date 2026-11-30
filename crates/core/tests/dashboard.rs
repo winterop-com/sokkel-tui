@@ -97,8 +97,10 @@ fn a_panel_keeps_its_states_apart() {
         )
     };
     assert!(text(PanelRead::Empty).contains("No data for this range."));
+    // What failed is the error's own words, else the panel's (dashboard-panel's failure).
     let failed = text(PanelRead::Failed(Some("harbor.example.org answered 502".into())));
-    assert!(failed.contains("This panel could not load.") && failed.contains("Retry"));
+    assert!(failed.contains("harbor.example.org answered 502") && failed.contains("Retry"));
+    assert!(text(PanelRead::Failed(None)).contains("This panel could not load."));
     assert!(text(PanelRead::Loading(400)).contains("Loading"));
     assert!(!text(PanelRead::Loading(100)).contains("Loading"), "not before 300 ms");
     let stale = draw(50, 9, &DashboardPanel::new(&look, "Schedules").stale("since 11:58"));
@@ -121,7 +123,8 @@ fn a_time_series_draws_its_lines_axis_labels_and_legend() {
         text.chars().any(|c| ('\u{2801}'..='\u{28ff}').contains(&c)),
         "lines in braille: {text}"
     );
-    assert!(text.contains("00") && text.contains("min") && text.contains("current"));
+    // The legend table's heads are the spec's words (chartLegend.*), Min to Current.
+    assert!(text.contains("00") && text.contains("Min") && text.contains("Current") && text.contains("Series"));
     assert!(text.contains("succeeded") && text.contains("61"), "the current figure");
     // One series with an area: block columns.
     let area = TimeSeriesPanel::new(DashboardPanel::new(&look, "p95"), ["a", "b", "c"])

@@ -7,12 +7,20 @@
 //! `q` or Esc quits.
 //!
 //! With arguments it writes one sheet out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
+//! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
 //!
 //! `controls` is Button and TextField; `page` is PageState, PageHeader and Section; `table` is the
-//! table; `overlays` the dialog, the dropdown menu and the select; `palette` the command
-//! palette and the settings dialog; `values` the meter, the rating, the tags field and the
-//! notification inbox, in preview.
+//! table; `overlays` the dialog, the dropdown menu and the select; `palette` the command palette
+//! and the settings dialog; `values` the meter, the rating, the tags field and the notification
+//! inbox, in preview; `simple` the badge, the chip, the group label, the stat, the unfoldable, the
+//! choice list, the description list, the issue count, the API link and the problem; `fields` the
+//! yes-no, time, date, computed, secret and color fields, the repeated group, the period picker,
+//! the tree select and the code editor; `content` the markdown view, the JSON tree, the letter, the
+//! item card in a sortable grid, the task card and the board item panel; `ops` the freshness, the
+//! alert ticker, the server menu, the status wall, the run timeline and the tour; `chat` the emoji
+//! picker, the reaction bar and chips, the composers, the call bar and the call tile; `map` the
+//! map's layers over a stand-in for the app's map, its controls, the track glyph, card and roster,
+//! and the playback timeline.
 
 use ratatui::{
     Frame, Terminal,
@@ -26,9 +34,15 @@ use sokkel_tui::{
     RequiredMark, Scheme, TextField, TextRole, snapshot,
 };
 
+mod chat;
+mod content;
+mod fields;
+mod map;
+mod ops;
 mod overlays;
 mod page;
 mod palette;
+mod simple;
 mod table;
 mod values;
 
@@ -297,13 +311,19 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 }
 
 /// The sheets, and the rows each takes at a wide and at a narrow width.
-const SHEETS: [(&str, u16, u16); 6] = [
+const SHEETS: [(&str, u16, u16); 12] = [
     ("controls", 48, 70),
-    ("page", 92, 142),
+    ("page", 131, 182),
     ("table", 149, 149),
-    ("overlays", 56, 90),
-    ("palette", 81, 134),
+    ("overlays", 67, 101),
+    ("palette", 98, 168),
     ("values", 58, 102),
+    ("simple", 135, 189),
+    ("fields", 140, 250),
+    ("content", 100, 162),
+    ("ops", 94, 126),
+    ("chat", 121, 150),
+    ("map", 76, 119),
 ];
 
 fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {
@@ -313,6 +333,12 @@ fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {
         "overlays" => overlays::draw(f, look),
         "palette" => palette::draw(f, look),
         "values" => values::draw(f, look),
+        "simple" => simple::draw(f, look),
+        "fields" => fields::draw(f, look),
+        "content" => content::draw(f, look),
+        "ops" => ops::draw(f, look),
+        "chat" => chat::draw(f, look),
+        "map" => map::draw(f, look),
         _ => draw_controls(f, look),
     }
 }
@@ -467,7 +493,7 @@ fn main() {
     }
     if args.len() < 7 {
         eprintln!(
-            "usage: cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
+            "usage: cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
         );
         std::process::exit(2);
     }

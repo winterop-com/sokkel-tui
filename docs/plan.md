@@ -46,14 +46,18 @@ the contract say so that it does?
   sparkline, a meter toward a target, no data) and `TimeSeriesPanel` (lines in braille, one
   series' area in blocks, dashed references, the scale's steps, value and category labels, a legend
   row or table), as proposal c4 reads them. Stacked series (a column of bands a category, a boundary
-  inside a cell by the block's ink over its ground) and stepped lines. Not yet: the chart's other
-  kinds, the expanded dialog, the panel menu's own menu.
+  inside a cell by the block's ink over its ground) and stepped lines. The panel's actions in its
+  head, its menu's own items (`menu_items`, `dropdown`), the expanded dialog (`render_expanded`),
+  its tool keys, stops and tips; the chart's legend hiding series, the tooltip's figures for the
+  status line (`say`), marks and targets (proposal c14). Not yet: the chart's other kinds (the
+  contract has no cells reading for them), an arranged grid's tools.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
   page over the status line, for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.
 - `banner`: `Banner` in four tones, in the shell's slot under the top bar (`Shell::banner`,
   `ShellApp::banner`), the page a row lower while it shows, its words in the status line when cut;
-  grounds as proposal c5 reads them.
+  grounds as proposal c5 reads them. The app's actions and the dismiss at its row's end, stops in
+  the runtime (`ShellApp::banner_actions`, `banner_dismiss`; proposal c14).
 - `prompt`: `Prompt`, a dialog asking for one value (a masked field for a token), Enter submits,
   Escape cancels, Tab between the field and the verbs, paste, the pointer.
 - `app` passes a paste (bracketed) to what types: the palette, the settings' search, the top bar's
@@ -117,7 +121,8 @@ the contract say so that it does?
   starts at its whole head and gives way no further than its longest word, its head then wrapping
   between words onto a second row, cut past that). Column resize (`Column::resizable`: the gap after its head
   is its edge, a drag through `Table::drag`, `<` `>` `=` on a chosen head; `TableState::sizes`).
-  Not yet: date and select editors, resizing, reordering, the grid.
+  A select editor (`Column::choices`, proposal c14). Not yet: the date editor, reordering (its
+  keys are Alt chords), the columns menu, the grid.
 - `rail`, `top_bar`, `status_line`, `shell` (step 5): the rail's head, groups, entries (icon,
   label, count, unread dot, the active bar, a description under it, parents folding their
   children under their labels, a status dot in a tone; collapsed, a parent's children in a flyout beside the rail, which
@@ -131,19 +136,23 @@ the contract say so that it does?
   Enter; `ShellState::rail_size`, between `minSize` and `maxSize`). The strip (`Rail::strip`: 9
   columns, each entry its icon over its short label, a parent's children in a flyout; it neither
   collapses nor resizes). A side panel (`ShellApp::panel_width`/`panel`, `Shell::panel`: at the content's end on the
-  `sidebar` ground behind an edge, covering the page below md) and the detail pane for it
-  (`DetailPane`, `PaneSection`; no ground of its own, so it stands on the panel's or a dialog's).
+  `sidebar` ground behind an edge from lg, a sheet over the page under the scrim below it), its head
+  (`SidePanel`: tabs or a title, `ShellApp::panel_tabs`), its resize edge (keys and a drag), and the
+  detail pane for it (`DetailPane`, `PaneSection`, with section actions and wide facts; no ground
+  of its own, so it stands on the panel's or a dialog's). The rail's body (`Rail::body`: behind a
+  back row or under the places; `ShellApp::rail_body`).
   A panel taller than the window scrolls (`ShellApp::panel_rows`), and `Scroll` scrolls any part
   taller than its room, a dialog's body say. The runtime hands the terminal over to a child
   process (`Ran::Suspend`, `ShellApp::suspended`) and takes it back with the frame as it was; the
   app asks for commands from its own presses (`ShellApp::take_command`, `OPEN_PALETTE`) and says
-  where its look is kept (`ShellApp::kept_path`). Not yet: the rail's body and reordering; what
-  lies under the drawer (T2).
+  where its look is kept (`ShellApp::kept_path`). Not yet: reordering (Alt chords; proposal c14);
+  what lies under the drawer (T2).
 - `dialog`, `menu`, `select`, `popup` (step 6, first half): the dialog (header, body, the footer's
   verbs with the confirm last, a shut confirm's reason as its tip, `busy-release` and Stop
   waiting, the corner close, Escape held while busy, a sheet below md); the dropdown menu (items
   with icon and keys, labels, separators, check rows in a gutter, destructive and disabled rows,
-  one level of submenu, typeahead); the select (field and quiet triggers, its list with details
+  one level of submenu, typeahead; radio rows by the status dot, inset rows, `align`, scrolling
+  when taller than the window, the pointer opening a submenu); the select (field and quiet triggers, its list with details
   and the chosen row's check, typeahead while closed, read only, disabled, swatches in their
   color tokens; a list opened by a press laid over the trigger, the chosen row on the
   value's row, where there is room: `alignItemWithTrigger`).
@@ -160,8 +169,9 @@ the contract say so that it does?
   open it, as many as fit). The app's search (`ShellApp::palette_search`/`palette_answer`/
   `palette_open`, `CommandGroup::results`/`held`, `CommandPalette::search_status`: asked after a
   150 ms pause, results under the commands, an earlier query's held out of reach and dimmed after
-  `wait-shown`, Searching in the empty line's place, a failure over Retry). Not yet: See all, and
-  `minQuery`/`debounce` as the app's options.
+  `wait-shown`, Searching in the empty line's place, a failure over Retry), See all and
+  `minQuery`/`debounce` as the app's options (`app::PaletteSearch`); a chooser's description,
+  ranks, a group's kind and verb, toned hints, the terms filter (proposal c14).
 - The pointer, where the terminal reports it (`keys::Pointer`): the table says what a position
   hits (a row, its box, the head's box, a head, a card) and acts on a press; the menu, the select's
   list and the palette say which row is under it; every part already reports where its controls
@@ -173,6 +183,57 @@ the contract say so that it does?
   field's chips, wrapping control, suggestions and refusals in the field frame; the inbox's bell with
   its count, and its panel of notices (unread on a wash, Mark all as read, scrolling past 21 rows,
   the empty words). On the `values` sheet. Not yet: the other preview parts of 0.37.2.
+- `badge`, `chip`, `stat`, `group_label`, `unfoldable`, `choice_list`, `description_list`,
+  `issue_count`, `api_link`, `problem`: ten stable parts of contract 0.37.6, problem by its `cells`
+  note and the other nine by sokkel-tui's reading (proposal c11, asked of the contract). Chip-shaped
+  parts share one row with the edge in their pad cells and the ring beside their ends; the chip's
+  remove button, the choice list's one stop and arrows, the unfoldable's content laid out for the
+  app, the issue count's list above its face, the API link's copy and links as events for the app.
+  On the `simple` sheet. Not yet: the chip's menu drawn by the part itself (the app's dropdown).
+- The second batch of fields (contract e2ecabf), each in the text field's frame, on the `fields`
+  sheet: `yes_no_field`, `time_field`, `date_field`, `computed_field`, `secret_field` (the masked
+  input finished to its spec: the reveal, sealed, Replace and Cancel), `color_field`,
+  `repeated_group`, `period_picker`, `tree_select` and `code_editor`, drawn by their `cells` notes
+  and, where a spec has none (date, color, code editor), by proposal c12's readings. Down opens a
+  field's popup where the web uses Alt+Down. Not yet: the repeated group's drag grip; the code
+  editor's selection, completion, hover, schema checks, find bar and folding.
+- `markdown_tree`, `markdown_view`, `json_tree`, `letter`, `item_card`, `task_card`,
+  `sortable_grid`, `board_item_panel`: seven content parts, the JSON tree by its `cells` note and the
+  rest by sokkel-tui's reading (proposal c13). The markdown tree read from text or from the
+  contract's mdast, and drawn with its stops (links, copies, folds) and its own scroll; the JSON
+  tree folding, stepping and wrapping strings; the letter folding; the item card as a control with
+  its menu; the task card with its actions and confirm; the sortable grid moving cards by keys and
+  drag; the board item panel with its checklist. On the `content` sheet. Not yet: syntax
+  highlighting beyond a small reader, diagrams and math drawn (their source shows), images.
+- `freshness`, `alert_ticker`, `status_wall`, `server_menu`, `run_timeline`, `tour`: the ops parts
+  of contract e2ecabf, drawn as proposal c15 reads them (none has a `cells` note yet). Freshness by
+  age with its dot; the alert ticker stepping on the app's clock, its slide by columns; the status
+  wall's tiles wrapping, their status rule, glow, figure, freshness and series; the server menu's
+  face (quiet, narrow) and its menu of state, facts, checks and actions; the run timeline's legend,
+  ruler, lanes, now line and the chosen lane's handle shifting by keys and drag; the tour's dim,
+  spotlight and card. On the `ops` sheet. Not yet: the pulse, the legend's wrap, Shift with the
+  arrows on the timeline, a time zone by name.
+- `emoji_picker`, `reaction_bar`, `composer`, `message_composer`, `call_bar`, `call_tile`: the chat
+  and call parts, as proposal c16 reads them (their specs have no `cells` note yet). The emoji picker
+  over the app's own emoji (search by name and keyword, the grid of eight with headings that stay,
+  Recent, the tabs, skin tones, loading, failed and empty) and as a popover; the reaction bar
+  (pressed, scrolling sideways, more opening the picker) and the chips (counts with thousands, yours,
+  the add button opening the bar); the composer (a wrapping draft measured by grapheme, files with
+  their uploads, attach, the app's tools, Send and Stop, stacked or an inline pill that opens) and
+  the message composer (the toolbar fitting its groups with More, the code block's languages, Write
+  and Preview, also send, the row, Send with its schedule, an emoji picker at the caret); the call
+  bar (toggles with their device menus, the tray of reactions, more, Leave, the narrow and mid
+  rooms, Ctrl+D and Ctrl+E, floating or docked) and the call tile (16:9 in cells, the initials or
+  the app's video, the name chip with its marks). On the `chat` sheet. Not yet: dictation, the drop
+  overlay, the mention list, the markdown preview.
+- The map's parts, from their specs at contract e2ecabf, none with a `cells` note yet (proposal
+  c17 is sokkel-tui's reading): `map` (`MapView`, the projection over the app's own map, the
+  corners, affiliations, kinds and the measures), `map_controls` (compass, coordinates with the
+  scale bar, follow banner, go-to field, ruler), `map_layers` (tracks with trails, leaders,
+  selection, labels and clusters; coverage cones, range rings and a sweep; links with measures and
+  arcs; zones solid, hatched or none), `track` (glyph, card, roster) and `playback_timeline`. On the
+  `map` sheet. Not yet: motion (a track's coasting and gliding, the ripple, pulse, halo and the
+  flow are the app's frames or blends), a toned area's fill, the roster's filter bar.
 - `crates/core/examples/07_runs.rs` (step 7, `cargo run --example 07_runs`): Tidevann's runs in a real
   terminal: the shell, the runs and jobs pages, the table sorting and selecting by keys, a filter
   menu, a New run dialog whose confirm stays busy a moment, the palette (Ctrl+K), the shortcuts
@@ -181,7 +242,7 @@ the contract say so that it does?
   after scripted keys, for `make specimens`.
 - `crates/core/examples/06_shell.rs`: the shell and the runs page, every part from the core, in every theme and
   scheme, below and above the md line, collapsed and as a drawer.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

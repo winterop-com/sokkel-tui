@@ -46,13 +46,14 @@ specimens:
 	cargo build -q -p sokkel-tui --examples
 	for s in "tidevann dark 120 30" "tidevann dark 80 24" "tidevann light 120 30" "tidevann light 80 24" \
 		"terminal dark 120 30" "tidevann dark 80 24 drawer" "tidevann light 120 30 collapsed compact" \
-		"tidevann dark 120 30 strip" "tidevann light 120 30 strip"; do \
+		"tidevann dark 120 30 strip" "tidevann light 120 30 strip" "tidevann dark 120 30 body panel" \
+		"tidevann light 80 24 panel" "tidevann light 160 30 body panel"; do \
 		set -- $$s; t=$$1; m=$$2; c=$$3; r=$$4; shift 4; \
 		out=specimens/$$t-$$m-$$c$$(for f in "$$@"; do printf -- '-%s' $$f; done); \
 		target/debug/examples/06_shell $$t $$m $$c $$r $$out "$$@" || exit 1; \
 		if command -v rsvg-convert >/dev/null; then rsvg-convert -z 2 $$out.svg -o $$out.png; fi; \
 	done
-	for s in "controls 48 70" "page 92 142" "table 149 149" "overlays 56 90" "palette 81 134" "values 58 102"; do \
+	for s in "controls 48 70" "page 131 182" "table 149 149" "overlays 67 101" "palette 98 168" "values 58 102" "simple 135 189" "fields 140 250" "content 100 162" "ops 94 126" "chat 121 150" "map 76 119"; do \
 		set -- $$s; sheet=$$1; tall=$$2; narrow=$$3; \
 		for v in "tidevann dark 120 $$tall" "tidevann dark 80 $$narrow" "tidevann light 120 $$tall" "tidevann light 80 $$narrow" "terminal dark 120 $$tall"; do \
 			set -- $$v; \

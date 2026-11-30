@@ -5,8 +5,8 @@
 use ratatui::{Frame, layout::Rect, style::Style, widgets::Widget};
 use sokkel_tui::cells::Width;
 use sokkel_tui::{
-    Button, ButtonVariant, Confirm, Dialog, DialogFocus, DialogWidth, DropdownMenu, Item, Look, MenuState, PopupRow,
-    Select, SelectOption, SelectState, SelectVariant, TextRole,
+    Button, ButtonVariant, Confirm, Dialog, DialogFocus, DialogWidth, DropdownMenu, Item, Look, MenuAlign, MenuState,
+    PopupRow, Select, SelectOption, SelectState, SelectVariant, TextRole,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -130,6 +130,39 @@ pub fn draw(f: &mut Frame, look: &Look) {
     menu.render(menu_window, tr, f.buffer_mut(), &menu_state);
     open.render_list(area, open_r, f.buffer_mut(), &open_state);
     y += 15;
+
+    // A menu of radio rows (the status dot in the gutter), a label stepped in with them, an
+    // inset row, lined up at its trigger's end.
+    note(f, look, x0, y, "radio rows, an inset row, align end");
+    y += 1;
+    let trigger = Button::new(look, "View")
+        .variant(ButtonVariant::Outline)
+        .opens_menu(true);
+    let tr = Rect::new(x0 + 30 - trigger.width(), y, trigger.width(), 1);
+    f.render_widget(&trigger, tr);
+    let view = DropdownMenu::new(
+        look,
+        [
+            PopupRow::Label("Density".into()),
+            Item::new("Comfortable").radio(true).into(),
+            Item::new("Compact").radio(false).into(),
+            PopupRow::Separator,
+            Item::new("Columns").inset().into(),
+        ],
+    )
+    .align(MenuAlign::End);
+    let view_state = MenuState {
+        open: true,
+        highlight: 4,
+        sub: None,
+    };
+    view.render(
+        Rect::new(area.x, area.y, x0 + 32, area.height),
+        tr,
+        f.buffer_mut(),
+        &view_state,
+    );
+    y += 10;
 
     // Dialogs, each in a room of its own.
     heading(f, look, x0, y, "Dialog");

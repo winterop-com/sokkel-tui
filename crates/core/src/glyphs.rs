@@ -116,6 +116,13 @@ pub struct Glyphs {
     pub bare_end: &'static str,
     /// A critical box's top rule (`rule-heavy`).
     pub heavy_rule: &'static str,
+    /// A rule at a block's start (`rule-start`): a problem's, and two px wide in the web, a quote's
+    /// and an embed's.
+    pub rule_start: &'static str,
+    /// sokkel-tui's own until glyphs.json holds them (proposal c11): an external link's arrow up
+    /// and right, and a copy button's icon.
+    pub external: &'static str,
+    pub copy: &'static str,
     /// One dot of the graph tone's dot grid (`grid-dot`).
     pub dot: &'static str,
     /// A sparkline's eight levels, lowest first (`spark-levels`), and a panel's stale mark.
@@ -136,6 +143,70 @@ pub struct Glyphs {
     /// The notification inbox's bell, and its empty state's bell struck through (`bell-off`).
     pub bell: &'static str,
     pub bell_off: &'static str,
+    /// Add (`plus`): a composer's attach, a message composer's add; also the letter's attachment
+    /// mark until glyphs.json has a paperclip.
+    pub plus: &'static str,
+    /// A drag handle's grip (`grip-vertical`).
+    pub grip: &'static str,
+    /// A done mark in a circle (`circle-check`): a callout's tip, a banner's mark in the good tone.
+    pub circle_check: &'static str,
+    /// A dashboard panel's expand tool (`maximize`).
+    pub maximize: &'static str,
+    /// A hollow dot: a state of no weight or not known yet (an alert ticker's quiet alert, the
+    /// status wall's unknown, a stale freshness, a run still to come). glyphs.json has none yet:
+    /// sokkel-tui's own (`○`, ASCII `o`), asked for in proposal c15.
+    pub dot_hollow: &'static str,
+    /// A list that opens upward (`chevron-up`): a call bar's devices.
+    pub chevron_up: &'static str,
+    /// Recent (`clock`): the emoji picker's first tab.
+    pub clock: &'static str,
+    /// The chat and call glyphs glyphs.json does not hold yet, sokkel-tui's own until it does
+    /// (proposal c16): a smile with a plus, a microphone and a struck one, a camera and a struck
+    /// one, a shared screen, a raised hand, Leave, Stop's square and the message composer's send.
+    pub react: &'static str,
+    pub microphone: &'static str,
+    pub microphone_off: &'static str,
+    pub camera: &'static str,
+    pub camera_off: &'static str,
+    pub share: &'static str,
+    pub hand: &'static str,
+    pub leave: &'static str,
+    pub stop: &'static str,
+    pub send: &'static str,
+    /// The message composer's formats, in `format`'s order (bold, italic, underline, strike, link,
+    /// ordered, bullets, code, code block), and its text style toggle; sokkel-tui's own too.
+    pub formats: [&'static str; 9],
+    pub text_style: &'static str,
+    /// Preview (`eye`): the message composer's one Preview action in a narrow room.
+    pub eye: &'static str,
+    /// The map parts' glyphs, sokkel-tui's own until glyphs.json holds them (proposal c17): a
+    /// line's steps rising and falling (`╱` `╲`) and down in its heavy form (`┃`), for the lines a
+    /// map layer steps through cells.
+    pub line_rise: &'static str,
+    pub line_fall: &'static str,
+    pub line_heavy_down: &'static str,
+    /// The eight ways an arrow points, north first, clockwise: a compass's needle. North and
+    /// south are glyphs.json's `arrow-up` and `arrow-down`.
+    pub arrows: [&'static str; 8],
+    /// A triangle turned the eight ways, north first, clockwise: an aircraft's and any other
+    /// track's shape turned to its heading.
+    pub headings: [&'static str; 8],
+    /// A track's kind as one cell: a vessel, a vehicle, a sensor (a ring round a dot), a
+    /// satellite, and any other.
+    pub vessel: &'static str,
+    pub vehicle: &'static str,
+    pub sensor: &'static str,
+    pub satellite: &'static str,
+    pub other: &'static str,
+    /// Following (`crosshair`), the ruler (`ruler`) and go (`corner-down-left`).
+    pub crosshair: &'static str,
+    pub ruler: &'static str,
+    pub go: &'static str,
+    /// The playback's buttons: play, pause, a step back and a step on.
+    pub play: &'static str,
+    pub pause: &'static str,
+    pub step_back: &'static str,
+    pub step_forward: &'static str,
 }
 
 fn leak(s: &str) -> &'static str {
@@ -157,7 +228,12 @@ impl Glyphs {
             )
         };
         let glyph = |name: &str| pick(&file["glyphs"][name], name);
+        // A glyph glyphs.json does not hold yet: sokkel-tui's own, asked for (proposal c17).
         let icon = |name: &str| pick(&file["icons"][name], name);
+        let own = |unicode: &'static str, ascii: &'static str| match charset {
+            Charset::Unicode => unicode,
+            Charset::Ascii => ascii,
+        };
         let boxed = |set: &str| {
             let b = &file["box"][set];
             let g = |k: &str| {
@@ -222,6 +298,9 @@ impl Glyphs {
             bare_start: "[",
             bare_end: "]",
             heavy_rule: glyph("rule-heavy"),
+            rule_start: glyph("rule-start"),
+            external: own("↗", "^"),
+            copy: own("⧉", "c"),
             dot: glyph("grid-dot"),
             spark: {
                 let levels = file["glyphs"]["spark-levels"][form]
@@ -239,6 +318,74 @@ impl Glyphs {
             star_empty: glyph("star-empty"),
             bell: icon("bell"),
             bell_off: icon("bell-off"),
+            plus: icon("plus"),
+            grip: icon("grip-vertical"),
+            circle_check: icon("circle-check"),
+            maximize: icon("maximize"),
+            dot_hollow: match charset {
+                Charset::Unicode => "○",
+                Charset::Ascii => "o",
+            },
+            chevron_up: glyph("chevron-up"),
+            clock: icon("clock"),
+            react: own("\u{2368}", "+"),
+            microphone: own("\u{233D}", "m"),
+            microphone_off: own("\u{2300}", "x"),
+            camera: own("\u{22A1}", "c"),
+            camera_off: own("\u{22A0}", "x"),
+            share: own("\u{21EA}", "^"),
+            hand: own("\u{03A8}", "Y"),
+            leave: own("\u{21E5}", ">"),
+            stop: own("\u{25A0}", "#"),
+            send: own("\u{27A4}", ">"),
+            formats: [
+                "B",
+                "I",
+                "U",
+                "S",
+                own("\u{22B8}", "&"),
+                "1",
+                glyph("bullet"),
+                "`",
+                own("\u{229E}", "#"),
+            ],
+            text_style: "A",
+            eye: icon("eye"),
+            line_rise: own("╱", "/"),
+            line_fall: own("╲", "\\"),
+            line_heavy_down: own("┃", "|"),
+            arrows: [
+                icon("arrow-up"),
+                own("↗", "/"),
+                own("→", ">"),
+                own("↘", "\\"),
+                icon("arrow-down"),
+                own("↙", "/"),
+                own("←", "<"),
+                own("↖", "\\"),
+            ],
+            headings: [
+                own("▲", "^"),
+                own("◥", "/"),
+                own("►", ">"),
+                own("◢", "\\"),
+                own("▼", "v"),
+                own("◣", "/"),
+                own("◄", "<"),
+                own("◤", "\\"),
+            ],
+            vessel: own("◆", "@"),
+            vehicle: own("■", "#"),
+            sensor: own("⊙", "o"),
+            satellite: own("⊞", "%"),
+            other: own("○", "*"),
+            crosshair: own("⌖", "+"),
+            ruler: own("⟷", "="),
+            go: own("↵", ">"),
+            play: own("►", ">"),
+            pause: own("‖", "="),
+            step_back: own("◂", "-"),
+            step_forward: own("▸", "+"),
         }
     }
 }

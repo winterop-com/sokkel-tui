@@ -131,6 +131,51 @@ pub fn draw(f: &mut Frame, look: &Look) {
     let waiting = CommandPalette::new(look, groups())
         .window(window)
         .search_status(Some(600), false);
+    // A chooser: its description over the search, groups by rank, a group's kind left off its
+    // rows, a hint in a status ink, the group's verb beside Enter.
+    let chooser = CommandPalette::new(
+        look,
+        [
+            CommandGroup::new(
+                "Jobs",
+                [
+                    Command::new("job:export", "nightly-export")
+                        .icon("◆")
+                        .kind("Job")
+                        .hint("every night"),
+                    Command::new("job:sync", "sync-inventory")
+                        .icon("◆")
+                        .kind("Job")
+                        .hint("failed twice")
+                        .tone(CommandTone::Critical),
+                ],
+            )
+            .kind("Job")
+            .verb("Open")
+            .rank(1),
+            CommandGroup::new("Hosts", [Command::new("host:harbor", "harbor.example.org").icon("▣")]).rank(2),
+        ],
+    )
+    .window(window)
+    .description("Choose what the report covers")
+    .foot("Tidevann", Some(Keys::Mod('k')));
+    // The app's search with a row at its foot to see all its results, as the runtime adds it.
+    let mut seen = groups();
+    seen.push(
+        CommandGroup::new(
+            "Past runs",
+            [Command::new("run:1", "sync-inventory at 11:58").icon("▶")],
+        )
+        .results(),
+    );
+    seen.push(
+        CommandGroup::new(
+            "",
+            [Command::new("see-all", words.see_all_for("inv")).icon(look.glyphs().chevron)],
+        )
+        .results(),
+    );
+    let see_all = CommandPalette::new(look, seen).window(window);
     let mut states = [
         ("at rest, the second row active", &palette, PaletteState::default()),
         ("filtered by what was typed", &palette, PaletteState::default()),
@@ -146,6 +191,16 @@ pub fn draw(f: &mut Frame, look: &Look) {
             &waiting,
             PaletteState::default(),
         ),
+        (
+            "a chooser: description, ranks, a toned hint",
+            &chooser,
+            PaletteState::default(),
+        ),
+        (
+            "the app's search, and See all at its foot",
+            &see_all,
+            PaletteState::default(),
+        ),
     ];
     states[0].2.active = 1;
     states[1].2.query = "ex".into();
@@ -153,6 +208,8 @@ pub fn draw(f: &mut Frame, look: &Look) {
     states[3].2.active = 4;
     states[4].2.query = "inv".into();
     states[5].2.query = "grace".into();
+    states[6].2.active = 1;
+    states[7].2.query = "inv".into();
     states[3]
         .2
         .refused(Some("api.example.org refused the export: too many runs".into()), &words);
@@ -176,7 +233,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
         let pa = palette.area(inner, state);
         palette.render(pa, f.buffer_mut(), state);
     }
-    y += if two { 3 * (room_h + 1) } else { 6 * (room_h + 1) };
+    y += if two { 4 * (room_h + 1) } else { 8 * (room_h + 1) };
 
     heading(f, look, x0, y, "SettingsDialog");
     y += 1;

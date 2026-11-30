@@ -17,10 +17,10 @@ use ratatui::widgets::Widget;
 use sokkel_tui::app::{self, Chrome, Cx, Flow, Ran, ShellApp};
 use sokkel_tui::dashboard::grid;
 use sokkel_tui::{
-    BannerTone, Cell, ColorMode, Column, ColumnWidth, Command, CommandGroup, DashboardPanel, Fact, Key, KeyPress,
-    Legend, Look, NoteTone, PageHeader, PanelRead, PanelTool, Pointer, PointerKind, Prompt, PromptEvent, PromptState,
-    Rail, RailEntry, RailFoot, RailGroup, Row, RowTone, Scheme, Series, Span, StatPanel, StatusLine, StatusTone, Table,
-    TableState, Threshold, TimeSeriesPanel, TopBar, snapshot,
+    BannerTone, Cell, ChartLine, ColorMode, Column, ColumnWidth, Command, CommandGroup, DashboardPanel, Fact, Item,
+    Key, KeyPress, Legend, Look, NoteTone, PageHeader, PanelRead, PanelTool, Pointer, PointerKind, Prompt, PromptEvent,
+    PromptState, Rail, RailEntry, RailFoot, RailGroup, Row, RowTone, Scheme, Series, Span, StatPanel, StatusLine,
+    StatusTone, Table, TableState, Threshold, TimeSeriesPanel, TopBar, snapshot,
 };
 
 /// The success rate's scale: critical below 95, warning below 99, good from 99.
@@ -188,6 +188,15 @@ impl ShellApp for Overview {
         })
     }
 
+    /// Retry at the banner's end, as `r` does.
+    fn banner_actions(&self) -> Vec<String> {
+        vec!["Retry".into()]
+    }
+
+    fn banner_action(&mut self, _action: usize) {
+        self.command("retry");
+    }
+
     fn layer_open(&self) -> bool {
         self.prompt.is_some() || self.expanded
     }
@@ -324,10 +333,14 @@ impl ShellApp for Overview {
             .collect();
         let stale = |p| stale_if(p, self.disconnected);
         let series = TimeSeriesPanel::new(
-            stale(DashboardPanel::new(look, "p95 latency").subtitle("today")),
+            stale(DashboardPanel::new(look, "p95 latency").subtitle("today").menu_items([
+                Item::new("Download CSV").into(),
+                Item::new("Remove").destructive().into(),
+            ])),
             hours.clone(),
         )
         .series([Series::new("p95", latency)])
+        .marks([ChartLine::new(9.0).label("release")])
         .thresholds([
             Threshold::new(None, "good"),
             Threshold::new(Some(450.0), "warning"),

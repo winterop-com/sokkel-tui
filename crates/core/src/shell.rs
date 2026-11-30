@@ -98,6 +98,7 @@ pub struct Shell<'a> {
     foot: StatusLine<'a>,
     banner: Option<crate::banner::Banner<'a>>,
     panel: Option<u16>,
+    panel_head: Option<crate::side_panel::SidePanel<'a>>,
     page_needs: Option<u16>,
 }
 
@@ -145,6 +146,24 @@ pub struct ShellState {
     account: Option<Rect>,
     drawer_at: Option<Rect>,
     panel: Option<Rect>,
+    banner: Option<Rect>,
+    /// Keyboard focus on the rail's back row, as the runtime's focus says.
+    pub rail_back_focus: bool,
+    rail_back: Option<Rect>,
+    rail_body: Option<Rect>,
+    /// The side panel's width in columns as its edge left it; `None` for the app's.
+    pub panel_size: Option<u16>,
+    /// Keyboard focus on the side panel's edge, and on one of its tabs, as the runtime's focus
+    /// says: their rings show.
+    pub panel_edge_focus: bool,
+    pub panel_tab_focus: Option<usize>,
+    panel_dragging: bool,
+    panel_hover: bool,
+    panel_own: u16,
+    panel_sheet: bool,
+    panel_frame: Option<Rect>,
+    panel_edge: Option<Rect>,
+    panel_tabs: Vec<(usize, Rect)>,
 }
 
 /// What a key or a press did to the frame.
@@ -180,6 +199,7 @@ impl<'a> Shell<'a> {
             foot,
             banner: None,
             panel: None,
+            panel_head: None,
             page_needs: None,
         }
     }
@@ -207,6 +227,13 @@ impl<'a> Shell<'a> {
         self
     }
 
+    /// The side panel's head: its tabs, or its title with one tab. The panel's room
+    /// ([`ShellState::panel_area`]) is then under the head's rule.
+    pub fn panel_head(mut self, head: Option<crate::side_panel::SidePanel<'a>>) -> Self {
+        self.panel_head = head;
+        self
+    }
+
     /// Draw the frame in `window` and give back the page, where the app draws.
     pub fn render(&self, window: Rect, buf: &mut Buffer, state: &mut ShellState) -> Rect {
         let look = self.look;
@@ -220,7 +247,8 @@ impl<'a> Shell<'a> {
             .collapsed(state.collapsed, true)
             .focused(state.rail_focus)
             .size(state.rail_size.or(self.rail.size))
-            .edge(state.dragging || state.edge_hover || state.edge_focus);
+            .edge(state.dragging || state.edge_hover || state.edge_focus)
+            .back_focused(state.rail_back_focus);
         // The rail gives way to a page that needs more room: narrower, down to minSize, then
         // collapsed to its icons. A width the reader dragged, or a rail they kept open, wins.
         state.gave_way = false;
@@ -279,12 +307,16 @@ impl<'a> Shell<'a> {
         state.collapse = None;
         state.account = None;
         state.drawer_at = None;
+        state.rail_back = None;
+        state.rail_body = None;
         if let Some(r) = shell.rail {
             (&rail).render(r, buf);
             let l = rail.layout(r, 0);
             state.entries = l.entries;
             state.collapse = l.collapse;
             state.account = l.account;
+            state.rail_back = l.back;
+            state.rail_body = l.body;
         }
         let mut top = self.top.clone().window(shell.width);
         if top.has_search() {
@@ -314,17 +346,19 @@ impl<'a> Shell<'a> {
         // The banner's row, and the whole of its words in the status line when they are cut short.
         let mut shell = shell;
         let mut tip = None;
+        state.banner = None;
         if let Some(b) = &self.banner
             && shell.content.height > 1
         {
-            b.render(
-                Rect {
-                    height: 1,
-                    ..shell.content
-                },
-                buf,
-            );
-            if b.cut(shell.content.width) {
+            let row = Rect {
+                height: 1,
+                ..shell.content
+            };
+            b.render(row, buf);
+            state.banner = Some(row);
+            if let Some(words) = b.focus_tip() {
+                tip = Some(crate::button::Tip { words, shortcut: None });
+            } else if b.cut(shell.content.width) {
                 tip = Some(crate::button::Tip {
                     words: b.words().to_string(),
                     shortcut: None,
@@ -333,49 +367,53 @@ impl<'a> Shell<'a> {
             shell.content.y += 1;
             shell.content.height -= 1;
         }
-        // The side panel at the content's end, or over the page below md.
+        // The side panel: a column at the content's end from lg, a sheet over the page below it,
+        // drawn after the page (`render_panel`).
         state.panel = None;
+        state.panel_edge = None;
+        state.panel_frame = None;
+        state.panel_tabs.clear();
+        state.panel_sheet = false;
         if let Some(w) = self.panel.filter(|_| !state.kiosk && shell.content.width > 8) {
-            let narrow = shell.width == Width::Narrow;
-            let w = if narrow {
-                shell.content.width
+            let sheet = shell.width != Width::Wide;
+            let (min, _, max) = crate::side_panel::SidePanel::sizes();
+            state.panel_own = w;
+            let w = if sheet {
+                // The window's width less 6 columns (48 px), from its end, over the rail too.
+                window.width.saturating_sub(6).max(8)
             } else {
-                w.min(shell.content.width / 2)
+                state
+                    .panel_size
+                    .unwrap_or(w)
+                    .clamp(min, max)
+                    .min(shell.content.width / 2)
             };
             let r = Rect {
-                x: shell.content.right() - w,
+                x: shell.content.right().saturating_sub(w),
                 width: w,
                 ..shell.content
             };
-            let panel = |f: &str, or: &str| {
-                look.paint("side-panel.base.rest.panel", f)
-                    .unwrap_or_else(|| look.color(or))
+            state.panel_frame = Some(r);
+            state.panel_sheet = sheet;
+            let inner = Rect {
+                x: r.x + 1,
+                width: r.width - 1,
+                ..r
             };
-            let ground = panel("ground", "sidebar");
-            buf.set_style(r, Style::new().bg(look.terminal(ground)));
-            let edge = panel("edge", "sidebar-border");
-            let glyphs = look.glyphs();
-            if !narrow {
-                for y in r.y..r.bottom() {
-                    buf[(r.x, y)]
-                        .set_symbol(glyphs.scroll_track)
-                        .set_fg(look.terminal(edge))
-                        .set_bg(look.terminal(ground));
+            let head = self.panel_head.as_ref().map(|h| h.clone().sheet(sheet));
+            let room = match &head {
+                Some(h) => {
+                    let l = h.layout(inner);
+                    state.panel_tabs = l.tabs;
+                    l.content
                 }
-            }
-            let inner = if narrow {
-                r
-            } else {
-                Rect {
-                    x: r.x + 1,
-                    width: r.width - 1,
-                    ..r
-                }
+                None => inner,
             };
-            state.panel = Some(inner);
-            shell.content.width -= w;
-            if narrow {
-                shell.content.height = 0;
+            state.panel = Some(room);
+            if !sheet {
+                state.panel_edge = Some(Rect { width: 1, ..r });
+                self.draw_panel(buf, state);
+                shell.content.width -= w;
             }
         }
         // Else a focused rail entry's words: a collapsed one's label, a cut one's whole.
@@ -388,18 +426,82 @@ impl<'a> Shell<'a> {
         shell.page(look)
     }
 
+    /// The side panel's ground, start edge and head in [`ShellState`]'s frame for it.
+    fn draw_panel(&self, buf: &mut Buffer, state: &ShellState) {
+        let Some(r) = state.panel_frame else { return };
+        let look = self.look;
+        let t = |c| look.terminal(c);
+        let key = if state.panel_sheet {
+            "side-panel.base.sheet.panel"
+        } else {
+            "side-panel.base.rest.panel"
+        };
+        let panel = |f: &str, or: &str| look.paint(key, f).unwrap_or_else(|| look.color(or));
+        let ground = panel("ground", "sidebar");
+        ratatui::widgets::Clear.render(r, buf);
+        buf.set_style(
+            r,
+            Style::new().bg(t(ground)).fg(t(look
+                .paint("side-panel.base.rest.title", "ink")
+                .unwrap_or_else(|| look.color("sidebar-foreground")))),
+        );
+        // The start edge, a column of the box's down: the resize edge in primary while it has
+        // focus, is dragged or hovered.
+        let lit = !state.panel_sheet && (state.panel_edge_focus || state.panel_dragging || state.panel_hover);
+        let edge = if lit {
+            look.paint("side-panel.base.focus.edge", "ground")
+                .unwrap_or_else(|| look.color("primary"))
+        } else {
+            panel("edge", "border-strong")
+        };
+        let down = look.box_glyphs("radius-surface").down;
+        for y in r.y..r.bottom() {
+            buf[(r.x, y)].set_symbol(down).set_fg(t(edge)).set_bg(t(ground));
+        }
+        if let Some(h) = &self.panel_head {
+            let inner = Rect {
+                x: r.x + 1,
+                width: r.width - 1,
+                ..r
+            };
+            h.clone()
+                .sheet(state.panel_sheet)
+                .focused(state.panel_tab_focus)
+                .render(inner, buf, true);
+            if lit {
+                // The tee keeps the edge's color while the edge is lit.
+                buf[(r.x, r.y + 1)].set_fg(t(edge));
+            }
+        }
+    }
+
+    /// The side panel's sheet below lg, over what the page drew under the scrim: call it after
+    /// the page, before the panel's content. A column is drawn with the frame.
+    pub fn render_panel(&self, buf: &mut Buffer, state: &mut ShellState) {
+        if state.panel_sheet {
+            self.draw_panel(buf, state);
+        }
+    }
+
     /// The drawer, over what the page drew: call it after the page, before the app's layers.
     pub fn render_drawer(&self, buf: &mut Buffer, state: &mut ShellState) {
         if !(state.drawer && state.narrow) {
             return;
         }
-        let rail = self.rail.clone().collapsed(false, false).focused(state.rail_focus);
+        let rail = self
+            .rail
+            .clone()
+            .collapsed(false, false)
+            .focused(state.rail_focus)
+            .back_focused(state.rail_back_focus);
         let r = ShellLayout::drawer(state.window, rail.width());
         Clear.render(r, buf);
         (&rail).render(r, buf);
         let l = rail.layout(r, 0);
         state.entries = l.entries;
         state.account = l.account;
+        state.rail_back = l.back;
+        state.rail_body = l.body;
         state.drawer_at = Some(r);
     }
 }
@@ -462,6 +564,31 @@ impl ShellState {
     /// A pointer event on the frame: the rail's collapse, the menu button, an entry, the search,
     /// the palette button; with the drawer open, a press outside it closes it.
     pub fn pointer(&mut self, p: Pointer) -> ShellEvent {
+        // The side panel's edge: a press takes it, a drag moves it (the panel grows toward the
+        // start), a release lets it go.
+        let on_panel_edge = self.panel_edge.is_some_and(|r| r.contains(p.at));
+        match p.kind {
+            PointerKind::Press if on_panel_edge => {
+                self.panel_dragging = true;
+                return ShellEvent::Changed;
+            }
+            PointerKind::Drag if self.panel_dragging => {
+                if let Some(frame) = self.panel_frame {
+                    let (min, _, max) = crate::side_panel::SidePanel::sizes();
+                    let size = frame.right().saturating_sub(p.at.x).clamp(min, max);
+                    self.panel_size = Some(size);
+                }
+                return ShellEvent::Changed;
+            }
+            PointerKind::Release if self.panel_dragging => {
+                self.panel_dragging = false;
+                return ShellEvent::Changed;
+            }
+            PointerKind::Move if on_panel_edge != self.panel_hover => {
+                self.panel_hover = on_panel_edge;
+            }
+            _ => {}
+        }
         // The edge: a press takes it, a drag moves it, a release lets it go.
         let on_edge = self.edge.is_some_and(|r| r.contains(p.at));
         match p.kind {
@@ -566,6 +693,12 @@ impl ShellState {
         self.account
     }
 
+    /// The banner's row, while one shows: its actions and its dismiss are pressed there
+    /// ([`crate::Banner::hit`]).
+    pub fn banner_area(&self) -> Option<Rect> {
+        self.banner
+    }
+
     /// The side panel's room, while one shows: the app draws its content there.
     pub fn panel_area(&self) -> Option<Rect> {
         self.panel
@@ -602,6 +735,53 @@ impl ShellState {
             _ => return false,
         };
         self.rail_size = (to != own).then_some(to);
+        true
+    }
+
+    /// The rail's back row, over a body with its places behind it.
+    pub fn rail_back_area(&self) -> Option<Rect> {
+        self.rail_back
+    }
+
+    /// The rail body's room, while the expanded rail shows its body: the app draws it there.
+    pub fn rail_body_area(&self) -> Option<Rect> {
+        self.rail_body
+    }
+
+    /// Where the side panel's resize edge stands, while it is a column.
+    pub fn panel_edge_area(&self) -> Option<Rect> {
+        self.panel_edge
+    }
+
+    /// The side panel's tabs as drawn, by their place.
+    pub fn panel_tabs(&self) -> &[(usize, Rect)] {
+        &self.panel_tabs
+    }
+
+    /// Whether the side panel is a sheet over the page (below lg), and where it stands.
+    pub fn panel_sheet(&self) -> Option<Rect> {
+        self.panel_frame.filter(|_| self.panel_sheet)
+    }
+
+    /// A key on the side panel's focused edge: Left 2 columns (16 px) wider, Right narrower, Home
+    /// and End the narrowest and the widest, Enter back to the app's width.
+    pub fn panel_edge_key(&mut self, key: crate::keys::KeyPress) -> bool {
+        use crate::keys::Key;
+        if key.ctrl || key.alt {
+            return false;
+        }
+        let (min, _, max) = crate::side_panel::SidePanel::sizes();
+        let own = self.panel_own.clamp(min, max);
+        let now = self.panel_frame.map_or(own, |r| r.width).clamp(min, max);
+        let to = match key.key {
+            Key::Left => (now + 2).min(max),
+            Key::Right => now.saturating_sub(2).max(min),
+            Key::Home => min,
+            Key::End => max,
+            Key::Enter => own,
+            _ => return false,
+        };
+        self.panel_size = (to != own).then_some(to);
         true
     }
 

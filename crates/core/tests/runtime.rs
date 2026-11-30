@@ -477,8 +477,8 @@ impl sokkel_tui::app::ShellApp for Paneled {
 }
 
 #[test]
-fn a_panel_over_a_tall_page_below_md_covers_it_whole() {
-    // Below md the panel covers the page: no page, no scroller, and no panic.
+fn a_panel_over_a_tall_page_below_lg_is_a_sheet_over_it() {
+    // Below lg the panel is a sheet over the page, which stays under the scrim out of reach.
     let text = sokkel_tui::snapshot::text(&sokkel_tui::app::shot(Paneled, look(), (80, 30), |_| {}, &[]));
     assert!(text.contains("the panel") && !text.contains("the page"), "{text}");
     // Wide, the tall page scrolls beside it.

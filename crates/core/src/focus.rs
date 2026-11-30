@@ -200,6 +200,12 @@ impl Focus {
         self.next.len()
     }
 
+    /// Forget the stops named this frame after `mark`: what a sheet covers is drawn but out of
+    /// reach.
+    pub fn forget_after(&mut self, mark: usize) {
+        self.next.truncate(mark);
+    }
+
     /// The first stop named after `mark` in the last finished frame, in the top layer.
     pub fn first_after(&self, mark: usize) -> Option<FocusId> {
         let top = self.layers.len();

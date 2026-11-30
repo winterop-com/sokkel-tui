@@ -316,6 +316,15 @@ impl Look {
         own(key).or_else(|| own(&rest_of(key)))
     }
 
+    /// A paint's field in a faded form other than disabled (`faded.<state>`: a composer's Send
+    /// while it is not ready), opaque; else its disabled form.
+    pub fn faded_as(&self, key: &str, field: &str, state: &str) -> Option<Rgba> {
+        self.paint_of(key)
+            .and_then(|p| p.get("faded")?.get(state)?.get(field)?.as_str())
+            .and_then(Rgba::parse)
+            .or_else(|| self.faded(key, field))
+    }
+
     /// The color of a paint's `ring` or `outline` (`{color, width}`), opaque.
     pub fn ring(&self, key: &str, field: &str) -> Option<Rgba> {
         let p = self.paint_of(key)?;
