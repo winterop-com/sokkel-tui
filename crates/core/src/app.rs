@@ -171,6 +171,28 @@ pub struct SearchAnswer {
     pub failed: bool,
 }
 
+/// How the palette asks the app's search (`search`'s `minQuery` and `debounce`, and whether it
+/// has `onSeeAll`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PaletteSearch {
+    /// The least characters a query holds before it is asked.
+    pub min_query: usize,
+    /// The pause in typing, in ms, before a changed query is asked; 0 asks each at once.
+    pub debounce_ms: u64,
+    /// A row at the list's foot sees all results for the query.
+    pub see_all: bool,
+}
+
+impl Default for PaletteSearch {
+    fn default() -> Self {
+        PaletteSearch {
+            min_query: 1,
+            debounce_ms: DEBOUNCE_MS,
+            see_all: false,
+        }
+    }
+}
+
 pub struct Chrome<'a> {
     pub rail: Rail<'a>,
     pub top: TopBar<'a>,
@@ -285,6 +307,20 @@ pub trait ShellApp {
     fn banner(&self) -> Option<(crate::banner::BannerTone, String)> {
         None
     }
+    /// The banner's actions at its row's end (Retry, Reload), by their labels: a press, or Enter
+    /// or Space on one, comes to [`ShellApp::banner_action`] by its place.
+    fn banner_actions(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// Whether the banner ends in a dismiss (`onDismiss`): a press comes to
+    /// [`ShellApp::banner_dismiss`], and the app stops drawing the banner.
+    fn banner_dismissible(&self) -> bool {
+        false
+    }
+    /// One of the banner's actions was pressed, by its place.
+    fn banner_action(&mut self, _action: usize) {}
+    /// The banner's dismiss was pressed.
+    fn banner_dismiss(&mut self) {}
     /// The rail, the top bar and the status line, this frame.
     fn chrome<'a>(&'a self, look: &'a Look) -> Chrome<'a>;
     /// Draw the page in `area`, naming its stops in `cx.focus` as it draws them (after the
@@ -296,6 +332,29 @@ pub trait ShellApp {
     fn panel_width(&self) -> Option<u16> {
         None
     }
+    /// Draw the rail's body (a tree with its search) in `area`, while the expanded rail shows it
+    /// ([`crate::Rail::body`]), naming its stops in `cx.focus`.
+    fn rail_body(&mut self, _f: &mut Frame, _area: Rect, _cx: &mut Cx) {}
+    /// The rail's back row was pressed: show its places (`onViewChange`).
+    fn rail_view(&mut self, _view: crate::rail::RailView) {}
+    /// The side panel's tabs: with more than one (or one and [`ShellApp::panel_sole_tab`] tab), a
+    /// row of tabs heads the panel; with one, its label as the panel's title. None draws no head.
+    fn panel_tabs(&self) -> Vec<crate::side_panel::PanelTab> {
+        Vec::new()
+    }
+    /// The side panel's shown tab, by its place.
+    fn panel_tab(&self) -> usize {
+        0
+    }
+    /// How a panel with one tab heads it.
+    fn panel_sole_tab(&self) -> crate::side_panel::SoleTab {
+        crate::side_panel::SoleTab::Title
+    }
+    /// A tab was chosen (a press, or Enter or Space on it): the app shows it.
+    fn show_panel_tab(&mut self, _tab: usize) {}
+    /// The side panel's sheet (below lg) was closed by Escape or a press outside it: the app stops
+    /// asking for the panel ([`ShellApp::panel_width`] answers None).
+    fn close_panel(&mut self) {}
     /// The columns the page needs to show itself as it means to (a table's 69, before its rows
     /// turn into cards): the rail gives way to it, narrowing and then collapsing to its icons,
     /// unless the reader dragged its edge or kept it open.
@@ -372,6 +431,18 @@ pub trait ShellApp {
     }
     /// One of the app's search results was chosen, by its command id: the palette closes.
     fn palette_open(&mut self, _id: &str) {}
+    /// How the app's search is asked: the least query, the pause in typing, and whether a row at
+    /// the list's foot sees all results ([`ShellApp::palette_see_all`]).
+    fn palette_search_options(&self) -> PaletteSearch {
+        PaletteSearch::default()
+    }
+    /// The row to see all of the search's results for `query` was chosen: the palette closes and
+    /// the app shows them (`onSeeAll`).
+    fn palette_see_all(&mut self, _query: &str) {}
+    /// What the palette's search holds each time it opens (`defaultQuery`).
+    fn palette_query(&self) -> String {
+        String::new()
+    }
     /// The app's settings sections, after the runtime's Look and Frame.
     fn settings(&self, _look: &Look) -> Vec<SettingsSection> {
         Vec::new()
@@ -466,6 +537,7 @@ const MOUSE: &str = "sokkel.mouse";
 const KIOSK: &str = "sokkel.kiosk";
 const THEME: &str = "sokkel.theme:";
 const SEARCH_RETRY: &str = "sokkel.search.retry";
+const SEARCH_SEE_ALL: &str = "sokkel.search.see-all";
 /// The pause in typing before the palette's query goes to the app's search (`debounce`).
 const DEBOUNCE_MS: u64 = 150;
 
@@ -482,8 +554,45 @@ fn account_stop() -> FocusId {
 fn edge_stop() -> FocusId {
     FocusId::new("sokkel.rail-edge")
 }
+fn rail_back_stop() -> FocusId {
+    FocusId::new("sokkel.rail-back")
+}
+fn panel_edge_stop() -> FocusId {
+    FocusId::new("sokkel.panel-edge")
+}
+fn panel_tab_stop(k: usize) -> FocusId {
+    FocusId::new("sokkel.panel-tab").child(k as u64)
+}
+fn banner_stop(k: usize) -> FocusId {
+    FocusId::new("sokkel.banner").child(k as u64)
+}
 fn entry_stop(g: usize, e: usize) -> FocusId {
     FocusId::new("sokkel.rail").child((g as u64) << 32 | e as u64)
+}
+
+/// The side panel's head as `app` gives it this frame: none without tabs.
+fn panel_head_of<'l, A: ShellApp>(app: &A, look: &'l Look) -> Option<crate::side_panel::SidePanel<'l>> {
+    let tabs = app.panel_tabs();
+    (!tabs.is_empty()).then(|| {
+        crate::side_panel::SidePanel::new(look, tabs)
+            .active(app.panel_tab())
+            .sole_tab(app.panel_sole_tab())
+    })
+}
+
+/// The banner as `app` gives it this frame, the ring on the control keyboard focus is on.
+fn banner_of<'l, A: ShellApp>(app: &A, look: &'l Look, focus: &Focus) -> Option<crate::banner::Banner<'l>> {
+    let (tone, words) = app.banner()?;
+    let b = crate::banner::Banner::new(look, tone, words)
+        .actions(app.banner_actions())
+        .dismiss(app.banner_dismissible());
+    let ring = b
+        .stops()
+        .into_iter()
+        .enumerate()
+        .find(|(k, _)| focus.ring(banner_stop(*k)))
+        .map(|(_, h)| h);
+    Some(b.focused(ring))
 }
 
 /// A [`ShellApp`] with the frame the runtime keeps for it.
@@ -785,6 +894,14 @@ impl<A: ShellApp> Host<A> {
             .map(|(e, _)| *e)
             .find(|&(g, e)| self.focus.ring(entry_stop(g, e)));
         self.shell.edge_focus = self.focus.ring(edge_stop());
+        self.shell.panel_edge_focus = self.focus.ring(panel_edge_stop());
+        self.shell.rail_back_focus = self.focus.ring(rail_back_stop());
+        self.shell.panel_tab_focus = self
+            .shell
+            .panel_tabs()
+            .iter()
+            .map(|(k, _)| *k)
+            .find(|&k| self.focus.ring(panel_tab_stop(k)));
         self.shell.top_focus = if self.focus.ring(palette_stop()) {
             crate::top_bar::TopBarFocus::Palette
         } else {
@@ -796,18 +913,19 @@ impl<A: ShellApp> Host<A> {
             .map(|c| format!("{c} {} …", ShortcutWords::default().then));
         let page = {
             let chrome = self.app.chrome(look);
-            let banner = self
-                .app
-                .banner()
-                .map(|(tone, words)| crate::banner::Banner::new(look, tone, words));
+            let banner = banner_of(&self.app, look, &self.focus);
             Shell::new(look, chrome.rail, chrome.top, chrome.foot)
                 .banner(banner)
                 .panel(self.app.panel_width())
+                .panel_head(panel_head_of(&self.app, look))
                 .page_needs(self.app.page_width())
                 .render(window, f.buffer_mut(), &mut self.shell)
         };
         self.focus.begin();
         if !self.shell.drawer {
+            if let Some(r) = self.shell.rail_back_area() {
+                self.focus.stop(rail_back_stop(), r);
+            }
             for &((g, e), r) in self.shell.entries() {
                 self.focus.stop(entry_stop(g, e), r);
             }
@@ -822,6 +940,19 @@ impl<A: ShellApp> Host<A> {
         if let Some(r) = self.shell.palette_area() {
             self.focus.stop(palette_stop(), r);
         }
+        // The banner's actions and its dismiss, in the row's order.
+        if let (Some(b), Some(row)) = (self.banner_part(), self.shell.banner_area()) {
+            let l = b.layout(row);
+            for (k, hit) in b.stops().into_iter().enumerate() {
+                let r = match hit {
+                    crate::banner::BannerHit::Action(a) => l.actions.iter().find(|(i, _)| *i == a).map(|(_, r)| *r),
+                    crate::banner::BannerHit::Dismiss => l.dismiss,
+                };
+                if let Some(r) = r {
+                    self.focus.stop(banner_stop(k), r);
+                }
+            }
+        }
         let active = self.layer == Layer::None && !self.shell.searching && !self.shell.drawer;
         let mut cx = Cx {
             look,
@@ -831,6 +962,12 @@ impl<A: ShellApp> Host<A> {
             active,
             now: self.now,
         };
+        // The rail's body, drawn by the app in the rail's room for it.
+        if !self.shell.drawer
+            && let Some(r) = self.shell.rail_body_area()
+        {
+            self.app.rail_body(f, r, &mut cx);
+        }
         self.page_mark = cx.focus.mark();
         // A page taller than its view is drawn whole off screen, its stops named where they stand
         // in it, and shown from the scroll; presses are moved by the scroll to match.
@@ -885,6 +1022,24 @@ impl<A: ShellApp> Host<A> {
         } else {
             self.scroll = 0;
             self.app.page(f, page, &mut cx);
+        }
+        // Below lg the side panel is a sheet over the page: the page under the scrim, out of
+        // reach, the sheet drawn over it.
+        if self.shell.panel_sheet().is_some() {
+            cx.focus.forget_after(self.page_mark);
+            look.scrim(f.buffer_mut(), window);
+            let chrome = self.app.chrome(look);
+            Shell::new(look, chrome.rail, chrome.top, chrome.foot)
+                .panel(self.app.panel_width())
+                .panel_head(panel_head_of(&self.app, look))
+                .render_panel(f.buffer_mut(), &mut self.shell);
+        }
+        // The side panel's edge and its tabs, then its content's stops.
+        if let Some(r) = self.shell.panel_edge_area() {
+            cx.focus.stop(panel_edge_stop(), r);
+        }
+        for &(k, r) in self.shell.panel_tabs() {
+            cx.focus.stop(panel_tab_stop(k), r);
         }
         // The side panel, after the page: its stops follow the page's. Taller than the panel, its
         // content is drawn whole off screen and shown from its scroll, as the page is.
@@ -1007,6 +1162,20 @@ impl<A: ShellApp> Host<A> {
         }
     }
 
+    /// The banner as the app gives it this frame: its words, actions and dismiss, the ring on the
+    /// one of its controls keyboard focus is on.
+    fn banner_part(&self) -> Option<crate::banner::Banner<'_>> {
+        banner_of(&self.app, &self.look, &self.focus)
+    }
+
+    /// A press on one of the banner's controls, or Enter or Space on it.
+    fn banner_press(&mut self, hit: crate::banner::BannerHit) {
+        match hit {
+            crate::banner::BannerHit::Action(k) => self.app.banner_action(k),
+            crate::banner::BannerHit::Dismiss => self.app.banner_dismiss(),
+        }
+    }
+
     /// A key on one of the frame's own stops: Enter or Space acts, the arrows move along the
     /// rail. True when the frame took it.
     fn frame_key(&mut self, key: KeyPress) -> bool {
@@ -1034,6 +1203,46 @@ impl<A: ShellApp> Host<A> {
         }
         if self.focus.is(edge_stop()) && self.shell.edge_key(key) {
             self.focus.saw_key();
+            return true;
+        }
+        if key.is_press() && self.focus.is(rail_back_stop()) {
+            self.app.rail_view(crate::rail::RailView::Places);
+            return true;
+        }
+        if self.focus.is(panel_edge_stop()) && self.shell.panel_edge_key(key) {
+            self.focus.saw_key();
+            return true;
+        }
+        let tab = self
+            .shell
+            .panel_tabs()
+            .iter()
+            .map(|(k, _)| *k)
+            .find(|&k| self.focus.is(panel_tab_stop(k)));
+        if let (Some(at), Some(head)) = (tab, panel_head_of(&self.app, &self.look)) {
+            match head.key(at, key) {
+                crate::side_panel::SidePanelEvent::Focus(k) => {
+                    self.focus.saw_key();
+                    self.focus.set(panel_tab_stop(k));
+                    return true;
+                }
+                crate::side_panel::SidePanelEvent::Show(k) => {
+                    self.app.show_panel_tab(k);
+                    return true;
+                }
+                crate::side_panel::SidePanelEvent::Ignored => {}
+            }
+        }
+        if key.is_press()
+            && let Some(hit) = self.banner_part().and_then(|b| {
+                b.stops()
+                    .into_iter()
+                    .enumerate()
+                    .find(|(k, _)| self.focus.is(banner_stop(*k)))
+                    .map(|(_, h)| h)
+            })
+        {
+            self.banner_press(hit);
             return true;
         }
         if key.is_press() && self.focus.is(palette_stop()) {
@@ -1123,7 +1332,8 @@ impl<A: ShellApp> Host<A> {
     /// The app's search under the commands: its answer's groups (held when they answer an earlier
     /// query), how long the query has waited for its own answer, and whether that answer failed.
     fn search_results(&self, query: &str) -> (Vec<CommandGroup>, Option<u64>, bool) {
-        if query.is_empty() || self.layer != Layer::Palette {
+        let short = query.chars().count() < self.app.palette_search_options().min_query.max(1);
+        if short || self.layer != Layer::Palette {
             return (Vec::new(), None, false);
         }
         let answer = self.app.palette_answer();
@@ -1140,7 +1350,14 @@ impl<A: ShellApp> Host<A> {
         if answer.failed {
             return (Vec::new(), waiting, false);
         }
-        let groups = answer.groups.into_iter().map(|g| g.results().held(!fresh)).collect();
+        let mut groups: Vec<CommandGroup> = answer.groups.into_iter().map(|g| g.results().held(!fresh)).collect();
+        // A row at the list's foot sees all of them, while they answer this query.
+        let any = groups.iter().any(|g| !g.commands.is_empty());
+        if fresh && any && self.app.palette_search_options().see_all {
+            let words = PaletteWords::default();
+            let see = Command::new(SEARCH_SEE_ALL, words.see_all_for(query)).icon(self.look.glyphs().chevron);
+            groups.push(CommandGroup::new("", [see]).results());
+        }
         (groups, waiting, false)
     }
 
@@ -1329,6 +1546,9 @@ impl<A: ShellApp> Host<A> {
     fn open(&mut self, layer: Layer) {
         self.layer = layer;
         self.palette = PaletteState::default();
+        if layer == Layer::Palette {
+            self.palette.query = self.app.palette_query();
+        }
         self.settings = SettingsState::default();
         if layer == Layer::Account {
             let (rows, _) = self.account_menu();
@@ -1449,6 +1669,11 @@ impl<A: ShellApp> Host<A> {
     fn palette_event(&mut self, event: PaletteEvent) {
         match event {
             // The app's search: Retry asks again; a result opens and the palette closes.
+            PaletteEvent::Run(id) if id == SEARCH_SEE_ALL => {
+                let query = self.palette.query.clone();
+                self.layer = Layer::None;
+                self.app.palette_see_all(&query);
+            }
             PaletteEvent::Run(id) if id == SEARCH_RETRY => {
                 let query = self.palette.query.clone();
                 self.app.palette_search(&query);
@@ -1557,7 +1782,9 @@ impl<A: ShellApp> Program for Host<A> {
                 self.typed = (query.clone(), now);
             }
             let asked = self.asked.as_ref().is_some_and(|(q, _)| *q == query);
-            if !query.is_empty() && !asked && now.saturating_sub(self.typed.1) >= DEBOUNCE_MS {
+            let options = self.app.palette_search_options();
+            let long = !query.is_empty() && query.chars().count() >= options.min_query;
+            if long && !asked && now.saturating_sub(self.typed.1) >= options.debounce_ms {
                 self.app.palette_search(&query);
                 self.asked = Some((query, now));
             }
@@ -1713,6 +1940,11 @@ impl<A: ShellApp> Program for Host<A> {
         }
         match flow {
             Flow::Quit => true,
+            // Escape closes the side panel's sheet first.
+            Flow::Ignored if key.is(Key::Escape) && self.shell.panel_sheet().is_some() => {
+                self.app.close_panel();
+                false
+            }
             Flow::Ignored if key.is(Key::Escape) => {
                 self.back();
                 false
@@ -1787,6 +2019,37 @@ impl<A: ShellApp> Program for Host<A> {
             Layer::None => {
                 if matches!(p.kind, PointerKind::Move) {
                     self.hover = Some(p.at);
+                }
+                if p.kind == PointerKind::Press && !self.app.layer_open() {
+                    if self.shell.rail_back_area().is_some_and(|r| r.contains(p.at)) {
+                        self.focus.press(p.at);
+                        self.app.rail_view(crate::rail::RailView::Places);
+                        return;
+                    }
+                    // A press on a side panel's tab shows it; outside the sheet, it closes it.
+                    if let Some(k) = self
+                        .shell
+                        .panel_tabs()
+                        .iter()
+                        .find(|(_, r)| r.contains(p.at))
+                        .map(|(k, _)| *k)
+                    {
+                        self.focus.press(p.at);
+                        self.app.show_panel_tab(k);
+                        return;
+                    }
+                    if self.shell.panel_sheet().is_some_and(|r| !r.contains(p.at)) {
+                        self.app.close_panel();
+                        return;
+                    }
+                }
+                if p.kind == PointerKind::Press
+                    && !self.app.layer_open()
+                    && let Some(row) = self.shell.banner_area()
+                    && let Some(hit) = self.banner_part().and_then(|b| b.hit(row, p.at))
+                {
+                    self.banner_press(hit);
+                    return;
                 }
                 let mut cx = Cx {
                     look: &self.look,

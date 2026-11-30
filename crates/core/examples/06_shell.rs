@@ -5,20 +5,22 @@
 //!
 //! Usage: cargo run --example 06_shell [-- light]
 //! Keys: Ctrl+K the palette, `?` the shortcuts, `/` the search (it narrows the runs by job), `,`
-//! the settings, Escape closes what is open; the mouse on the rail's
+//! the settings, `p` the side panel (its tabs and its edge are stops; a sheet below 120 columns),
+//! `b` the rail's body (saved views, behind its back row), Escape closes what is open; the mouse
+//! on the rail's
 //! collapse, its entries, the menu button below md (90 columns: resize the terminal), the palette
 //! button. Ctrl+Q quits.
 //!
 //! With arguments it writes one frame out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 06_shell -- <theme> <light|dark> <cols> <rows> <out-without-extension> [collapsed] [drawer] [compact]
+//! cargo run --example 06_shell -- <theme> <light|dark> <cols> <rows> <out-without-extension> [collapsed] [drawer] [compact] [strip] [body] [panel]
 
 use ratatui::{Frame, layout::Rect};
-use sokkel_tui::app::{self, Chrome, Cx, ShellApp};
+use sokkel_tui::app::{self, Chrome, Cx, Flow, ShellApp};
 use sokkel_tui::cells::Width;
 use sokkel_tui::{
-    Align, Button, ButtonVariant, Cell, Column, ColumnWidth, Density, Fact, Look, NoteTone, PageHeader, Rail,
-    RailEntry, RailFoot, RailGroup, Row, RowTone, Scheme, Setting, SettingsSection, SortDir, StatusLine, Table,
-    TableState, TopBar, snapshot,
+    Align, Button, ButtonVariant, Cell, Column, ColumnWidth, Density, DetailPane, Fact, Key, KeyPress, Look, NoteTone,
+    PageHeader, PaneSection, PanelTab, Rail, RailBody, RailEntry, RailFoot, RailGroup, RailView, Row, RowTone, Scheme,
+    Setting, SettingsSection, SortDir, StatusLine, Table, TableState, TextRole, TopBar, snapshot,
 };
 
 struct RunRow {
@@ -96,6 +98,12 @@ struct Runs {
     hosts_open: bool,
     /// The rail drawn as a strip (the Navigation setting).
     strip: bool,
+    /// The rail holds its body (saved views), shown as `view` says.
+    body: bool,
+    view: RailView,
+    /// The side panel open, and its shown tab.
+    panel: bool,
+    tab: usize,
 }
 
 impl ShellApp for Runs {
@@ -105,7 +113,8 @@ impl ShellApp for Runs {
 
     fn chrome<'a>(&'a self, look: &'a Look) -> Chrome<'a> {
         Chrome {
-            rail: rail(look, false, self.hosts_open, self.strip),
+            rail: rail(look, false, self.hosts_open, self.strip)
+                .body(self.body.then(|| RailBody::new().title("Saved views")), self.view),
             top: TopBar::new(look).trail(["Tidevann", "Runs"]).search(""),
             foot: StatusLine::new(look).note("Live", NoteTone::Live).live(true).facts([
                 Fact::labeled("host", "api.example.org").code(),
@@ -133,11 +142,87 @@ impl ShellApp for Runs {
         draw_table(f, look, table, narrow, &self.query);
     }
 
-    /// A press on Hosts folds its hosts open or shut.
+    /// A press on Hosts folds its hosts open or shut; a place chosen brings the body back.
     fn entry(&mut self, group: usize, entry: usize) {
         if (group, entry) == (0, 3) {
             self.hosts_open = !self.hosts_open;
         }
+        self.view = RailView::Body;
+    }
+
+    /// `p` opens and closes the side panel, `b` gives the rail its body.
+    fn key(&mut self, key: KeyPress, _cx: &mut Cx) -> Flow {
+        if key.is(Key::Char('p')) {
+            self.panel = !self.panel;
+            return Flow::Handled;
+        }
+        if key.is(Key::Char('b')) {
+            self.body = !self.body;
+            self.view = RailView::Body;
+            return Flow::Handled;
+        }
+        Flow::Ignored
+    }
+
+    /// The rail's body: the saved views, one to a row.
+    fn rail_body(&mut self, f: &mut Frame, area: Rect, cx: &mut Cx) {
+        let style = TextRole::Body.style(cx.look).fg(cx.look.token("sidebar-foreground"));
+        for (k, view) in ["Failed this week", "harbor, by ada", "Slow runs"].iter().enumerate() {
+            if (k as u16) < area.height {
+                f.buffer_mut().set_stringn(
+                    area.x,
+                    area.y + k as u16,
+                    format!("▸ {view}"),
+                    area.width as usize,
+                    style,
+                );
+            }
+        }
+    }
+
+    fn rail_view(&mut self, view: RailView) {
+        self.view = view;
+    }
+
+    fn panel_width(&self) -> Option<u16> {
+        self.panel.then_some(42)
+    }
+
+    fn panel_tabs(&self) -> Vec<PanelTab> {
+        vec![
+            PanelTab::new("run", "Run").icon("▶"),
+            PanelTab::new("log", "Log").icon("≡"),
+        ]
+    }
+
+    fn panel_tab(&self) -> usize {
+        self.tab
+    }
+
+    fn show_panel_tab(&mut self, tab: usize) {
+        self.tab = tab;
+    }
+
+    fn close_panel(&mut self) {
+        self.panel = false;
+    }
+
+    fn panel(&mut self, f: &mut Frame, area: Rect, cx: &mut Cx) {
+        let pane = if self.tab == 0 {
+            DetailPane::new(cx.look).sections([
+                PaneSection::new("Run").summary("grace started it by hand.").facts([
+                    ("Job", Some("sync-inventory")),
+                    ("Took", Some("2m 41s")),
+                    ("Retried", None),
+                ]),
+                PaneSection::new("Host").facts([("Host", Some("juniper.example.org"))]),
+            ])
+        } else {
+            DetailPane::new(cx.look).sections([PaneSection::new("Log")
+                .actions(["Clear"])
+                .wide_fact("Last line", Some("juniper.example.org answered 502 after 30s"))])
+        };
+        f.render_widget(&pane, area);
     }
 
     fn search(&mut self, query: &str) {
@@ -227,6 +312,8 @@ fn main() -> std::io::Result<()> {
     let (collapsed, drawer) = (flag("collapsed"), flag("drawer"));
     let runs = Runs {
         strip: flag("strip"),
+        body: flag("body"),
+        panel: flag("panel"),
         ..Runs::default()
     };
     let buffer = &app::shot(

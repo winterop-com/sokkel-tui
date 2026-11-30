@@ -47,6 +47,9 @@ pub struct Item {
     pub radio: bool,
     /// The row opens a submenu: a chevron at its end.
     pub submenu: bool,
+    /// Stepped in by the gutter's two columns, as a check row's words are, in a menu that lines
+    /// its words up by hand (`inset`).
+    pub inset: bool,
 }
 
 impl Item {
@@ -79,6 +82,12 @@ impl Item {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Stepped in by the gutter, as the words of a menu's check rows are (`inset`).
+    pub fn inset(mut self) -> Self {
+        self.inset = true;
         self
     }
 
@@ -172,6 +181,15 @@ pub fn handle(rows: &[PopupRow], highlight: &mut usize, key: KeyPress, in_sub: b
     }
 }
 
+/// Where along its control a popup lines up (`align`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MenuAlign {
+    #[default]
+    Start,
+    Center,
+    End,
+}
+
 /// Which part's paints a popup wears.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PopupKind {
@@ -190,6 +208,8 @@ pub struct Popup<'a> {
     pub(crate) chosen: Option<usize>,
     /// A row whose submenu is open: washed as highlighted.
     pub(crate) sub_open: Option<usize>,
+    /// The first row in view, in a popup taller than its room.
+    pub(crate) offset: usize,
 }
 
 impl<'a> Popup<'a> {
@@ -201,7 +221,23 @@ impl<'a> Popup<'a> {
             highlight: None,
             chosen: None,
             sub_open: None,
+            offset: 0,
         }
+    }
+
+    /// The first row in view, in a popup taller than its room: the rows scroll.
+    pub fn offset(mut self, first: usize) -> Self {
+        self.offset = first;
+        self
+    }
+
+    /// The first row in view for a popup `height` rows tall (its box included), keeping `highlight`
+    /// in view: the rows down to it, from the top while it fits.
+    pub fn offset_for(&self, height: u16, highlight: usize) -> usize {
+        let view = height.saturating_sub(2).max(1) as usize;
+        (highlight + 1)
+            .saturating_sub(view)
+            .min(self.rows.len().saturating_sub(view))
     }
 
     pub fn highlight(mut self, row: Option<usize>) -> Self {
@@ -218,7 +254,7 @@ impl<'a> Popup<'a> {
         if self
             .rows
             .iter()
-            .any(|r| matches!(r, PopupRow::Item(i) if i.check.is_some()))
+            .any(|r| matches!(r, PopupRow::Item(i) if i.check.is_some() || i.inset))
         {
             2
         } else {
@@ -256,13 +292,28 @@ impl<'a> Popup<'a> {
     /// Where it opens for a control at `anchor` in `window`: under it, its start level with the
     /// control's, at least `min` columns wide; over it when there is no room under.
     pub fn place(&self, anchor: Rect, window: Rect, min: u16) -> Rect {
+        self.place_aligned(anchor, window, min, MenuAlign::Start)
+    }
+
+    /// As [`Popup::place`], lined up with the control's start, center or end (`align`). A menu is
+    /// at most the window less 2 columns (32 px); a select's list less 4.
+    pub fn place_aligned(&self, anchor: Rect, window: Rect, min: u16, align: MenuAlign) -> Rect {
+        let room = match self.kind {
+            PopupKind::Menu => 2,
+            PopupKind::Select => 4,
+        };
         let w = self
             .width()
             .max(min)
-            .max(anchor.width)
-            .min(window.width.saturating_sub(4).max(8));
+            .max(if align == MenuAlign::Start { anchor.width } else { 0 })
+            .min(window.width.saturating_sub(room).max(8));
         let h = self.height().min(window.height);
-        let x = anchor.x.min(window.right().saturating_sub(w)).max(window.x);
+        let x = match align {
+            MenuAlign::Start => anchor.x,
+            MenuAlign::Center => (anchor.x + anchor.width / 2).saturating_sub(w / 2),
+            MenuAlign::End => anchor.right().saturating_sub(w),
+        };
+        let x = x.min(window.right().saturating_sub(w)).max(window.x);
         let y = if anchor.bottom() + h <= window.bottom() {
             anchor.bottom()
         } else if anchor.y >= window.y + h {
@@ -311,8 +362,8 @@ impl Widget for &Popup<'_> {
         let gutter = self.gutter();
         let quiet = look.color("muted-foreground");
 
-        for (k, row) in self.rows.iter().enumerate() {
-            let y = inner.y + k as u16;
+        for (k, row) in self.rows.iter().enumerate().skip(self.offset) {
+            let y = inner.y + (k - self.offset) as u16;
             if y >= inner.bottom() {
                 break;
             }
@@ -330,11 +381,13 @@ impl Widget for &Popup<'_> {
                         PopupKind::Select => "rest.groupLabel",
                     });
                     let li = look.paint(&piece, "ink").unwrap_or(quiet);
+                    // A label steps in by the gutter, its words level with the rows'.
+                    let lead = if self.kind == PopupKind::Menu { gutter } else { 0 };
                     buf.set_stringn(
-                        inner.x + 1,
+                        inner.x + 1 + lead,
                         y,
                         l,
-                        inner.width.saturating_sub(2) as usize,
+                        inner.width.saturating_sub(2 + lead) as usize,
                         TextRole::Help.style(look).fg(t(li)),
                     );
                 }
@@ -397,8 +450,10 @@ impl Popup<'_> {
         }
         let mut x = inner.x + 1;
         if gutter > 0 {
+            // A check row's mark is the check, a radio row's the status dot.
             if item.check == Some(true) {
-                buf.set_string(x, y, glyphs.check, style);
+                let mark = if item.radio { glyphs.status_dot } else { glyphs.check };
+                buf.set_string(x, y, mark, style);
             }
             x += gutter;
         }

@@ -1,0 +1,1325 @@
+//! The map's layers, from sokkel-design `parts/track-layer`, `parts/coverage-layer`,
+//! `parts/link-layer` and `parts/zone-layer`.
+//!
+//! The map is the app's (proposal c10, 0): a layer draws over the cells the app drew into its
+//! [`MapView`], glyphs and box lines in its paints, keeping the cells' grounds. None of these specs
+//! has a `cells` note yet; this is sokkel-tui's reading (proposal c17):
+//!
+//! - **Lines** (links, rings, edges, the ruler) are stepped through cells: the cells a straight
+//!   segment passes, each a light box line by the way the segment runs on screen (`─` `│` `╱` `╲`,
+//!   a row counted twice as tall as a column), in the line's ink over the cell's ground. A line
+//!   under the pointer, or a selected zone's edge, takes the heavier `━` and `┃`. Dashed draws two
+//!   cells of three. Braille dots were tried and left: they draw unevenly from font to font and
+//!   fight the app's own map glyphs. Casings, glows, halos and blurs are blends and are not drawn.
+//! - **Areas** (zones, cones): the outline stepped as a line in the edge's color. A fill is drawn
+//!   as a ground only where the spec's fill has a flat color: the plain tone's (`zone-layer` fill,
+//!   `coverage-layer` cone, resolved over `card`), and only in 24-bit and 256 colors. A toned
+//!   area's fill (`track-friend` at 18 percent) has no resolved color and is not drawn; a hatched
+//!   fill is drawn in any tone, `╱` in the tone's ink in every third diagonal of the inside's blank
+//!   cells. A cone's fade by distance is not drawn: one flat color cannot fade.
+//! - **Tracks** are one cell each: the kind's glyph in `track-<affiliation>` over the cell's ground
+//!   ([`TrackKind::glyph`]: an aircraft's triangle turned to its heading in eight ways; in sixteen
+//!   colors the affiliation's role color, [`Affiliation::color`]). Any other moving track (not a
+//!   sensor) has a leader, one line glyph in the cell its heading points to. The trail is a
+//!   `grid-dot` a cell along its past positions, in the track's color (its fade is a blend). Under
+//!   the pointer the cells beside it take the edge glyphs (`▏◆▕`) in the hover ring's color;
+//!   selected, in `map-selection`, the symbol on the selected ring's flat ground. The label is a
+//!   chip two columns after the symbol, or before it where that crowds, on the label's flat ground;
+//!   one that would crowd another label, a symbol or words already drawn is left out, the selected
+//!   placed first. Clustered tracks are a chip of their count. Glow, halo, ripple and pulse are not
+//!   drawn.
+//! - **Labels and measures** are one-row chips: a column of padding each side, the ring of a
+//!   selected label in those cells as a one-row control's edge. A measure stands on the row above
+//!   its line's middle, or below it where words are already drawn there.
+//! - **Words over lines.** The layers are drawn one after another (zones, coverage, links, tracks,
+//!   then the controls), and a later layer's lines, trails and edges keep off the cells that hold
+//!   words already drawn ([`crate::map`]'s rule: letters, digits, the cells beside them and the
+//!   gaps between them), so a zone's name stays whole under a link, as the web map draws its
+//!   labels over its lines. A track's symbol stands where its position is, on words or not.
+
+use crate::keys::{Pointer, PointerKind};
+use crate::look::{Depth, Look, Rgba};
+use crate::map::{
+    self, Affiliation, ChipPaint, LonLat, MapView, Pen, TrackKind, Unit, distance_words, round_distance_words,
+};
+use crate::text::TextRole;
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Position, Rect};
+use ratatui::style::Modifier;
+use ratatui::widgets::Widget;
+
+/// What the pointer did to a layer: the thing it is over, or the one it pressed (the map's
+/// selection).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MapPick {
+    Hovered(Option<String>),
+    Selected(String),
+}
+
+fn pick(p: Pointer, hit: Option<String>) -> Option<MapPick> {
+    match p.kind {
+        PointerKind::Move => Some(MapPick::Hovered(hit)),
+        PointerKind::Press => hit.map(MapPick::Selected),
+        _ => None,
+    }
+}
+
+/// A layer's tone: a track affiliation's color, or plain (`muted-foreground`, the layer's own
+/// paints).
+fn tone_ink(look: &Look, tone: Option<Affiliation>, plain: Rgba) -> Rgba {
+    tone.map_or(plain, |a| a.color(look))
+}
+
+fn label_paint(look: &Look, part: &str, selected: bool) -> ChipPaint {
+    let st = if selected { "selected" } else { "rest" };
+    let key = format!("{part}.base.{st}.label");
+    ChipPaint {
+        ground: look.paint(&key, "ground").unwrap_or_else(|| look.color("card")),
+        ink: look.paint(&key, "ink").unwrap_or_else(|| look.color("foreground")),
+        ring: if selected { look.ring(&key, "ring") } else { None },
+        role: TextRole::Body,
+    }
+}
+
+/// One tracked thing on the map.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Track {
+    pub id: String,
+    pub position: LonLat,
+    /// Degrees clockwise from north.
+    pub heading: Option<f64>,
+    /// Meters a second.
+    pub speed: Option<f64>,
+    pub affiliation: Affiliation,
+    pub kind: TrackKind,
+    pub label: Option<String>,
+    /// Its past positions, oldest first.
+    pub trail: Vec<LonLat>,
+}
+
+impl Track {
+    pub fn new(id: impl Into<String>, position: LonLat, affiliation: Affiliation, kind: TrackKind) -> Track {
+        Track {
+            id: id.into(),
+            position,
+            heading: None,
+            speed: None,
+            affiliation,
+            kind,
+            label: None,
+            trail: Vec::new(),
+        }
+    }
+
+    pub fn heading(mut self, heading: f64) -> Self {
+        self.heading = Some(heading);
+        self
+    }
+
+    pub fn speed(mut self, speed: f64) -> Self {
+        self.speed = Some(speed);
+        self
+    }
+
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    pub fn trail(mut self, trail: impl IntoIterator<Item = LonLat>) -> Self {
+        self.trail = trail.into_iter().collect();
+        self
+    }
+}
+
+/// Moving things on a map, each a glyph for its kind in its affiliation's color, its label beside
+/// it and its trail behind it. Motion between reports is the app's: it hands the layer each
+/// track where it is drawn now.
+#[derive(Debug, Clone)]
+pub struct TrackLayer<'a> {
+    look: &'a Look,
+    view: MapView,
+    tracks: &'a [Track],
+    trails: bool,
+    labels: bool,
+    cluster: bool,
+    visible: bool,
+    interactive: bool,
+    selected: Option<String>,
+    hovered: Option<String>,
+}
+
+/// A gathering of tracks drawn as their count.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cluster {
+    /// Where the count stands, in columns and rows.
+    pub at: (f64, f64),
+    /// The tracks it holds, by their index.
+    pub tracks: Vec<usize>,
+    pub hostile: bool,
+}
+
+impl<'a> TrackLayer<'a> {
+    pub fn new(look: &'a Look, view: MapView, tracks: &'a [Track]) -> TrackLayer<'a> {
+        TrackLayer {
+            look,
+            view,
+            tracks,
+            trails: true,
+            labels: true,
+            cluster: false,
+            visible: true,
+            interactive: true,
+            selected: None,
+            hovered: None,
+        }
+    }
+
+    pub fn trails(mut self, on: bool) -> Self {
+        self.trails = on;
+        self
+    }
+
+    pub fn labels(mut self, on: bool) -> Self {
+        self.labels = on;
+        self
+    }
+
+    /// Gathers tracks nearer than 40 px into counted clusters.
+    pub fn cluster(mut self, on: bool) -> Self {
+        self.cluster = on;
+        self
+    }
+
+    pub fn visible(mut self, on: bool) -> Self {
+        self.visible = on;
+        self
+    }
+
+    pub fn interactive(mut self, on: bool) -> Self {
+        self.interactive = on;
+        self
+    }
+
+    /// The map's selected track.
+    pub fn selected(mut self, id: Option<&str>) -> Self {
+        self.selected = id.map(str::to_string);
+        self
+    }
+
+    pub fn hovered(mut self, id: Option<&str>) -> Self {
+        self.hovered = id.map(str::to_string);
+        self
+    }
+
+    /// The clusters the tracks gather into: each track joins the first cluster whose first
+    /// track is within 40 px (5 columns across, 2 rows down), the selected never.
+    pub fn clusters(&self) -> Vec<Cluster> {
+        if !self.cluster {
+            return Vec::new();
+        }
+        let mut out: Vec<Cluster> = Vec::new();
+        for (i, t) in self.tracks.iter().enumerate() {
+            if self.selected.as_deref() == Some(t.id.as_str()) {
+                continue;
+            }
+            let p = self.view.point(t.position);
+            let near = out.iter_mut().find(|c| {
+                let (dx, dy) = (
+                    (p.0 - c.at.0) * crate::cells::PX_PER_COL,
+                    (p.1 - c.at.1) * map::PX_PER_ROW,
+                );
+                (dx * dx + dy * dy).sqrt() <= 40.0
+            });
+            match near {
+                Some(c) => {
+                    c.tracks.push(i);
+                    c.hostile |= t.affiliation == Affiliation::Hostile;
+                }
+                None => out.push(Cluster {
+                    at: p,
+                    tracks: vec![i],
+                    hostile: t.affiliation == Affiliation::Hostile,
+                }),
+            }
+        }
+        out.retain(|c| c.tracks.len() > 1);
+        out
+    }
+
+    /// The track drawn at `at`, the one drawn last when several share a cell.
+    pub fn hit(&self, at: Position) -> Option<String> {
+        if !self.visible {
+            return None;
+        }
+        let gathered: Vec<usize> = self.clusters().into_iter().flat_map(|c| c.tracks).collect();
+        self.tracks
+            .iter()
+            .enumerate()
+            .rev()
+            .filter(|(i, _)| !gathered.contains(i))
+            .find(|(_, t)| self.view.cell(t.position) == Some(at))
+            .map(|(_, t)| t.id.clone())
+    }
+
+    /// The pointer over the map: the track under it, or the one pressed.
+    pub fn pointer(&self, p: Pointer) -> Option<MapPick> {
+        if !self.interactive {
+            return None;
+        }
+        pick(p, self.hit(p.at))
+    }
+}
+
+/// Where a heading's leader goes: the next cell along it.
+fn lead(heading: f64) -> (i64, i64, f64, f64) {
+    const STEPS: [(i64, i64); 8] = [(0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)];
+    let (dx, dy) = STEPS[map::octant(heading)];
+    (dx, dy, dx as f64, dy as f64 / 2.0)
+}
+
+impl Widget for &TrackLayer<'_> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        if !self.visible {
+            return;
+        }
+        let look = self.look;
+        let g = look.glyphs();
+        let t = |c: Rgba| look.terminal(c);
+        let clip = area.intersection(self.view.area()).intersection(buf.area);
+        let clusters = self.clusters();
+        let gathered: Vec<usize> = clusters.iter().flat_map(|c| c.tracks.clone()).collect();
+        let shown: Vec<(usize, &Track)> = self
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !gathered.contains(i))
+            .collect();
+
+        // The trails, under everything: a dot a cell along the past positions.
+        if self.trails {
+            for (_, tr) in &shown {
+                if tr.trail.is_empty() {
+                    continue;
+                }
+                let mut pts: Vec<(f64, f64)> = tr.trail.iter().map(|p| self.view.point(*p)).collect();
+                pts.push(self.view.point(tr.position));
+                let own = self.view.cell(tr.position);
+                let ink = tr.affiliation.color(look);
+                let cells = map::trace(&pts);
+                for (cx, cy, _, _) in cells {
+                    let at = (cx, cy);
+                    if own.is_some_and(|o| (o.x as i64, o.y as i64) == at) {
+                        continue;
+                    }
+                    if cx >= clip.x as i64
+                        && cy >= clip.y as i64
+                        && cx < clip.right() as i64
+                        && cy < clip.bottom() as i64
+                        && !map::holds_words(buf, Position::new(cx as u16, cy as u16))
+                    {
+                        buf[(cx as u16, cy as u16)].set_symbol(g.dot).set_fg(t(ink));
+                    }
+                }
+            }
+        }
+
+        // Leaders: a moving track whose glyph does not turn points its heading with a line glyph.
+        for (_, tr) in &shown {
+            let (Some(h), Some(s)) = (tr.heading, tr.speed) else {
+                continue;
+            };
+            if s <= 0.0 || tr.kind.turns() || tr.kind == TrackKind::Sensor {
+                continue;
+            }
+            let Some(c) = self.view.cell(tr.position) else { continue };
+            let (dx, dy, fx, fy) = lead(h);
+            let (x, y) = (c.x as i64 + dx, c.y as i64 + dy);
+            if x >= clip.x as i64 && y >= clip.y as i64 && x < clip.right() as i64 && y < clip.bottom() as i64 {
+                let pts = [
+                    (x as f64 + 0.5, y as f64 + 0.5),
+                    (x as f64 + 0.5 + fx * 0.1, y as f64 + 0.5 + fy * 0.1),
+                ];
+                map::stroke(look, buf, clip, &pts, Pen::Light, tr.affiliation.color(look), false);
+            }
+        }
+
+        // The symbols, the selected last so it stays on top.
+        let mut order: Vec<&(usize, &Track)> = shown.iter().collect();
+        order.sort_by_key(|(_, tr)| self.selected.as_deref() == Some(tr.id.as_str()));
+        let bare = look.depth() == Depth::None;
+        let mut symbols: Vec<Rect> = Vec::new();
+        for (_, tr) in &order {
+            let Some(c) = self.view.cell(tr.position) else { continue };
+            if !clip.contains(c) {
+                continue;
+            }
+            let selected = self.selected.as_deref() == Some(tr.id.as_str());
+            let hovered = self.hovered.as_deref() == Some(tr.id.as_str());
+            // The edges keep off words an earlier layer drew (a link's measure), read before the
+            // symbol takes its cell.
+            let start_free = c.x > clip.x && !map::holds_words(buf, Position::new(c.x - 1, c.y));
+            let end_free = c.x + 1 < clip.right() && !map::holds_words(buf, Position::new(c.x + 1, c.y));
+            let cell = &mut buf[(c.x, c.y)];
+            cell.set_symbol(tr.kind.glyph(look, tr.heading))
+                .set_fg(t(tr.affiliation.color(look)));
+            if selected
+                && map::grounds(look)
+                && let Some(gr) = look.paint("track-layer.base.selected.ring", "ground")
+            {
+                cell.set_bg(t(gr));
+            }
+            if selected && bare {
+                cell.modifier.insert(Modifier::REVERSED);
+            }
+            symbols.push(Rect::new(c.x, c.y, 1, 1));
+            if (selected || hovered) && !bare {
+                let st = if selected { "selected" } else { "hover" };
+                let ring = look
+                    .paint(&format!("track-layer.base.{st}.ring"), "edge")
+                    .unwrap_or_else(|| look.color("map-selection"));
+                if start_free {
+                    buf[(c.x - 1, c.y)].set_symbol(g.edge_start).set_fg(t(ring));
+                }
+                if end_free {
+                    buf[(c.x + 1, c.y)].set_symbol(g.edge_end).set_fg(t(ring));
+                }
+            }
+        }
+
+        // The clusters: their count on the cluster's ground, its ring in card or track-hostile.
+        for c in &clusters {
+            let (cx, cy) = (c.at.0.floor() as i64, c.at.1.floor());
+            if cy < clip.y as f64 || cy >= clip.bottom() as f64 {
+                continue;
+            }
+            let words = c.tracks.len().to_string();
+            let key = "track-layer.base.rest.cluster";
+            let edge = if c.hostile {
+                Affiliation::Hostile.color(look)
+            } else {
+                look.paint(key, "edge").unwrap_or_else(|| look.color("card"))
+            };
+            let r = map::chip_rect(clip, cx, cy as u16, &words);
+            map::chip(
+                look,
+                buf,
+                r,
+                &words,
+                &ChipPaint {
+                    ground: look.paint(key, "ground").unwrap_or_else(|| look.color("foreground")),
+                    ink: look.paint(key, "ink").unwrap_or_else(|| look.color("card")),
+                    ring: Some(edge),
+                    role: TextRole::Body,
+                },
+            );
+            symbols.push(r);
+        }
+
+        // The labels: the selected's first, then in the order given, each two columns after its
+        // symbol, or before it where that crowds a label, a symbol or words an earlier layer drew;
+        // left out where both do (the selected's is drawn after its symbol all the same).
+        if !self.labels {
+            return;
+        }
+        let mut placed: Vec<Rect> = Vec::new();
+        let mut by_label: Vec<&(usize, &Track)> = shown.iter().collect();
+        by_label.sort_by_key(|(_, tr)| self.selected.as_deref() != Some(tr.id.as_str()));
+        for (_, tr) in by_label {
+            let Some(label) = &tr.label else { continue };
+            let Some(c) = self.view.cell(tr.position) else { continue };
+            if !clip.contains(c) {
+                continue;
+            }
+            let selected = self.selected.as_deref() == Some(tr.id.as_str());
+            let own = Rect::new(c.x, c.y, 1, 1);
+            let lw = crate::text::width(label) as u16 + 2;
+            let after = (c.x + 4 < clip.right()).then(|| Rect::new(c.x + 2, c.y, lw.min(clip.right() - c.x - 2), 1));
+            let before = (c.x > clip.x + lw).then(|| Rect::new(c.x - 1 - lw, c.y, lw, 1));
+            let crowded = |r: &Rect| {
+                placed.iter().any(|p| map::crowds(*p, *r))
+                    || symbols.iter().any(|s| *s != own && s.intersects(*r))
+                    || map::covers_words(buf, *r)
+            };
+            let r = match [after, before].into_iter().flatten().find(|r| !crowded(r)) {
+                Some(r) => r,
+                None if selected => match after.or(before) {
+                    Some(r) => r,
+                    None => continue,
+                },
+                None => continue,
+            };
+            map::chip(look, buf, r, label, &label_paint(look, "track-layer", selected));
+            placed.push(r);
+        }
+    }
+}
+
+/// How an area's inside is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ZoneFill {
+    #[default]
+    Solid,
+    Hatched,
+    None,
+}
+
+/// A line solid or dashed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Dash {
+    #[default]
+    Solid,
+    Dashed,
+}
+
+/// An area on the map: one or more outlines of positions, each with its holes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Zone {
+    pub id: String,
+    /// Each part: its outline first, then its holes.
+    pub parts: Vec<Vec<Vec<LonLat>>>,
+    pub tone: Option<Affiliation>,
+    pub fill: Option<ZoneFill>,
+    pub edge: Option<Dash>,
+    pub label: Option<String>,
+}
+
+impl Zone {
+    pub fn new(id: impl Into<String>, outline: impl IntoIterator<Item = LonLat>) -> Zone {
+        Zone {
+            id: id.into(),
+            parts: vec![vec![outline.into_iter().collect()]],
+            tone: None,
+            fill: None,
+            edge: None,
+            label: None,
+        }
+    }
+
+    /// A hole in the last part.
+    pub fn hole(mut self, ring: impl IntoIterator<Item = LonLat>) -> Self {
+        if let Some(p) = self.parts.last_mut() {
+            p.push(ring.into_iter().collect());
+        }
+        self
+    }
+
+    /// Another part (a multipolygon).
+    pub fn part(mut self, outline: impl IntoIterator<Item = LonLat>) -> Self {
+        self.parts.push(vec![outline.into_iter().collect()]);
+        self
+    }
+
+    pub fn tone(mut self, tone: Affiliation) -> Self {
+        self.tone = Some(tone);
+        self
+    }
+
+    pub fn fill(mut self, fill: ZoneFill) -> Self {
+        self.fill = Some(fill);
+        self
+    }
+
+    pub fn edge(mut self, edge: Dash) -> Self {
+        self.edge = Some(edge);
+        self
+    }
+
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+}
+
+/// Projected rings, closed.
+fn rings_of(view: &MapView, part: &[Vec<LonLat>]) -> Vec<Vec<(f64, f64)>> {
+    part.iter()
+        .map(|ring| {
+            let mut pts: Vec<(f64, f64)> = ring.iter().map(|p| view.point(*p)).collect();
+            if let Some(&first) = pts.first() {
+                pts.push(first);
+            }
+            pts
+        })
+        .collect()
+}
+
+fn in_part(rings: &[Vec<(f64, f64)>], p: (f64, f64)) -> bool {
+    rings.iter().filter(|r| map::inside(r, p)).count() % 2 == 1
+}
+
+/// The cells inside an area's rings, within `clip`.
+fn cells_inside(rings: &[Vec<(f64, f64)>], clip: Rect) -> Vec<Position> {
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for &(x, y) in rings.iter().flatten() {
+        x0 = x0.min(x);
+        y0 = y0.min(y);
+        x1 = x1.max(x);
+        y1 = y1.max(y);
+    }
+    let xa = (x0.floor() as i64).max(clip.x as i64);
+    let ya = (y0.floor() as i64).max(clip.y as i64);
+    let xb = (x1.ceil() as i64).min(clip.right() as i64);
+    let yb = (y1.ceil() as i64).min(clip.bottom() as i64);
+    let mut out = Vec::new();
+    for y in ya..yb {
+        for x in xa..xb {
+            if in_part(rings, (x as f64 + 0.5, y as f64 + 0.5)) {
+                out.push(Position::new(x as u16, y as u16));
+            }
+        }
+    }
+    out
+}
+
+/// The middle of an outline's area (its centroid), in columns and rows.
+fn centroid(ring: &[(f64, f64)]) -> ((f64, f64), f64) {
+    let (mut a, mut cx, mut cy) = (0.0, 0.0, 0.0);
+    for w in ring.windows(2) {
+        let ((x0, y0), (x1, y1)) = (w[0], w[1]);
+        let f = x0 * y1 - x1 * y0;
+        a += f;
+        cx += (x0 + x1) * f;
+        cy += (y0 + y1) * f;
+    }
+    if a.abs() < 1e-9 {
+        let n = ring.len().max(1) as f64;
+        let (sx, sy) = ring.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0, s.1 + p.1));
+        return ((sx / n, sy / n), 0.0);
+    }
+    ((cx / (3.0 * a), cy / (3.0 * a)), (a / 2.0).abs())
+}
+
+/// Hatching: every third diagonal of the inside, rising to the right.
+fn hatches(at: Position) -> bool {
+    (at.x as u32 + at.y as u32).is_multiple_of(3)
+}
+
+/// Areas on a map, each in its tone: its inside, its edge and its label at its middle.
+#[derive(Debug, Clone)]
+pub struct ZoneLayer<'a> {
+    look: &'a Look,
+    view: MapView,
+    zones: &'a [Zone],
+    fill: ZoneFill,
+    edge: Dash,
+    labels: bool,
+    visible: bool,
+    interactive: bool,
+    selected: Option<String>,
+    hovered: Option<String>,
+}
+
+impl<'a> ZoneLayer<'a> {
+    pub fn new(look: &'a Look, view: MapView, zones: &'a [Zone]) -> ZoneLayer<'a> {
+        ZoneLayer {
+            look,
+            view,
+            zones,
+            fill: ZoneFill::Solid,
+            edge: Dash::Solid,
+            labels: true,
+            visible: true,
+            interactive: true,
+            selected: None,
+            hovered: None,
+        }
+    }
+
+    /// How each zone's inside is drawn unless the zone says.
+    pub fn fill(mut self, fill: ZoneFill) -> Self {
+        self.fill = fill;
+        self
+    }
+
+    pub fn edge(mut self, edge: Dash) -> Self {
+        self.edge = edge;
+        self
+    }
+
+    pub fn labels(mut self, on: bool) -> Self {
+        self.labels = on;
+        self
+    }
+
+    pub fn visible(mut self, on: bool) -> Self {
+        self.visible = on;
+        self
+    }
+
+    pub fn interactive(mut self, on: bool) -> Self {
+        self.interactive = on;
+        self
+    }
+
+    pub fn selected(mut self, id: Option<&str>) -> Self {
+        self.selected = id.map(str::to_string);
+        self
+    }
+
+    pub fn hovered(mut self, id: Option<&str>) -> Self {
+        self.hovered = id.map(str::to_string);
+        self
+    }
+
+    /// The zone at `at`: the last given whose inside holds the cell's middle.
+    pub fn hit(&self, at: Position) -> Option<String> {
+        if !self.visible || !self.view.area().contains(at) {
+            return None;
+        }
+        let p = (at.x as f64 + 0.5, at.y as f64 + 0.5);
+        self.zones
+            .iter()
+            .rev()
+            .find(|z| z.parts.iter().any(|part| in_part(&rings_of(&self.view, part), p)))
+            .map(|z| z.id.clone())
+    }
+
+    pub fn pointer(&self, p: Pointer) -> Option<MapPick> {
+        if !self.interactive {
+            return None;
+        }
+        pick(p, self.hit(p.at))
+    }
+}
+
+impl Widget for &ZoneLayer<'_> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        if !self.visible {
+            return;
+        }
+        let look = self.look;
+        let g = look.glyphs();
+        let t = |c: Rgba| look.terminal(c);
+        let clip = area.intersection(self.view.area()).intersection(buf.area);
+        let plain_edge = look
+            .paint("zone-layer.base.rest.edge", "edge")
+            .unwrap_or_else(|| look.color("muted-foreground"));
+        let mut middles: Vec<(&Zone, (f64, f64))> = Vec::new();
+        for z in self.zones {
+            let selected = self.selected.as_deref() == Some(z.id.as_str());
+            let hovered = self.hovered.as_deref() == Some(z.id.as_str());
+            let st = if selected {
+                "selected"
+            } else if hovered {
+                "hover"
+            } else {
+                "rest"
+            };
+            let tone = tone_ink(look, z.tone, plain_edge);
+            let fill = z.fill.unwrap_or(self.fill);
+            let dashed = z.edge.unwrap_or(self.edge) == Dash::Dashed;
+            let mut biggest: Option<((f64, f64), f64)> = None;
+            for part in &z.parts {
+                let rings = rings_of(&self.view, part);
+                match fill {
+                    ZoneFill::Solid if z.tone.is_none() && map::grounds(look) => {
+                        if let Some(gr) = look.paint(&format!("zone-layer.base.{st}.fill"), "ground") {
+                            for c in cells_inside(&rings, clip) {
+                                buf[(c.x, c.y)].set_bg(t(gr));
+                            }
+                        }
+                    }
+                    ZoneFill::Hatched => {
+                        for c in cells_inside(&rings, clip) {
+                            let cell = &mut buf[(c.x, c.y)];
+                            if hatches(c) && cell.symbol() == " " {
+                                cell.set_symbol(g.line_rise).set_fg(t(tone));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                let edge = if selected {
+                    look.paint("zone-layer.base.selected.edge", "edge")
+                        .unwrap_or_else(|| look.color("map-selection"))
+                } else {
+                    tone
+                };
+                let pen = if selected || hovered { Pen::Heavy } else { Pen::Light };
+                for ring in &rings {
+                    map::stroke(look, buf, clip, ring, pen, edge, dashed);
+                }
+                if let Some(outline) = rings.first() {
+                    let (m, a) = centroid(outline);
+                    if biggest.is_none_or(|b| a > b.1) {
+                        biggest = Some((m, a));
+                    }
+                }
+            }
+            if let Some((m, _)) = biggest {
+                middles.push((z, m));
+            }
+        }
+        if !self.labels {
+            return;
+        }
+        middles.sort_by_key(|(z, _)| self.selected.as_deref() != Some(z.id.as_str()));
+        let mut placed: Vec<Rect> = Vec::new();
+        for (z, m) in middles {
+            let Some(label) = &z.label else { continue };
+            let y = m.1.floor();
+            if y < clip.y as f64 || y >= clip.bottom() as f64 {
+                continue;
+            }
+            let selected = self.selected.as_deref() == Some(z.id.as_str());
+            let r = map::chip_rect(clip, m.0.floor() as i64, y as u16, label);
+            if placed.iter().any(|p| map::crowds(*p, r)) && !selected {
+                continue;
+            }
+            map::chip(look, buf, r, label, &label_paint(look, "zone-layer", selected));
+            placed.push(r);
+        }
+    }
+}
+
+/// How a link runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LinkPath {
+    /// Straight on the map: the rhumb line.
+    Straight,
+    #[default]
+    GreatCircle,
+}
+
+/// A line between two positions.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Link {
+    pub id: String,
+    pub from: LonLat,
+    pub to: LonLat,
+    pub tone: Option<Affiliation>,
+    pub path: Option<LinkPath>,
+    pub dashed: Option<bool>,
+    pub measure: Option<bool>,
+}
+
+impl Link {
+    pub fn new(id: impl Into<String>, from: LonLat, to: LonLat) -> Link {
+        Link {
+            id: id.into(),
+            from,
+            to,
+            tone: None,
+            path: None,
+            dashed: None,
+            measure: None,
+        }
+    }
+
+    pub fn tone(mut self, tone: Affiliation) -> Self {
+        self.tone = Some(tone);
+        self
+    }
+
+    pub fn path(mut self, path: LinkPath) -> Self {
+        self.path = Some(path);
+        self
+    }
+
+    pub fn dashed(mut self, on: bool) -> Self {
+        self.dashed = Some(on);
+        self
+    }
+
+    pub fn measure(mut self, on: bool) -> Self {
+        self.measure = Some(on);
+        self
+    }
+}
+
+/// The words a link's measure is written in, with the spec's English default.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkWords {
+    /// `{distance}` and `{bearing}` written in.
+    pub measured: String,
+}
+
+impl Default for LinkWords {
+    fn default() -> LinkWords {
+        LinkWords {
+            measured: "{distance} · {bearing}".into(),
+        }
+    }
+}
+
+/// Lines between two positions, each in its tone, with a measure midway where asked.
+#[derive(Debug, Clone)]
+pub struct LinkLayer<'a> {
+    look: &'a Look,
+    view: MapView,
+    links: &'a [Link],
+    path: LinkPath,
+    dashed: bool,
+    measure: bool,
+    unit: Unit,
+    arc: f64,
+    visible: bool,
+    interactive: bool,
+    selected: Option<String>,
+    hovered: Option<String>,
+    words: LinkWords,
+}
+
+impl<'a> LinkLayer<'a> {
+    pub fn new(look: &'a Look, view: MapView, links: &'a [Link]) -> LinkLayer<'a> {
+        LinkLayer {
+            look,
+            view,
+            links,
+            path: LinkPath::GreatCircle,
+            dashed: false,
+            measure: false,
+            unit: Unit::Km,
+            arc: 0.0,
+            visible: true,
+            interactive: true,
+            selected: None,
+            hovered: None,
+            words: LinkWords::default(),
+        }
+    }
+
+    pub fn path(mut self, path: LinkPath) -> Self {
+        self.path = path;
+        self
+    }
+
+    pub fn dashed(mut self, on: bool) -> Self {
+        self.dashed = on;
+        self
+    }
+
+    pub fn measure(mut self, on: bool) -> Self {
+        self.measure = on;
+        self
+    }
+
+    pub fn unit(mut self, unit: Unit) -> Self {
+        self.unit = unit;
+        self
+    }
+
+    /// Lifts each link into an arc rising this share of its length at the middle (0.2 for true).
+    pub fn arc(mut self, share: f64) -> Self {
+        self.arc = share.max(0.0);
+        self
+    }
+
+    pub fn visible(mut self, on: bool) -> Self {
+        self.visible = on;
+        self
+    }
+
+    pub fn interactive(mut self, on: bool) -> Self {
+        self.interactive = on;
+        self
+    }
+
+    pub fn selected(mut self, id: Option<&str>) -> Self {
+        self.selected = id.map(str::to_string);
+        self
+    }
+
+    pub fn hovered(mut self, id: Option<&str>) -> Self {
+        self.hovered = id.map(str::to_string);
+        self
+    }
+
+    pub fn words(mut self, words: LinkWords) -> Self {
+        self.words = words;
+        self
+    }
+
+    /// A link's points in columns and rows, and its middle.
+    fn course(&self, l: &Link) -> (Vec<(f64, f64)>, (f64, f64)) {
+        let path = l.path.unwrap_or(self.path);
+        let mut pts: Vec<(f64, f64)> = match path {
+            LinkPath::GreatCircle => map::great_circle(l.from, l.to, 48)
+                .into_iter()
+                .map(|p| self.view.point(p))
+                .collect(),
+            LinkPath::Straight => vec![self.view.point(l.from), self.view.point(l.to)],
+        };
+        let mid = match path {
+            LinkPath::GreatCircle => self.view.point(map::great_circle(l.from, l.to, 2)[1]),
+            LinkPath::Straight => {
+                let (a, b) = (pts[0], pts[pts.len() - 1]);
+                ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0)
+            }
+        };
+        if self.arc <= 0.0 {
+            return (pts, mid);
+        }
+        // The arc: off the line between the ends, highest at the middle, to its north side (or
+        // its west where it runs due north or south), on screen where a row is two columns tall.
+        let (a, b) = (pts[0], pts[pts.len() - 1]);
+        let (vx, vy) = (b.0 - a.0, (b.1 - a.1) * 2.0);
+        let len = (vx * vx + vy * vy).sqrt();
+        if len < 1e-9 {
+            return (pts, mid);
+        }
+        let (mut nx, mut ny) = (-vy / len, vx / len);
+        if ny > 0.0 || (ny.abs() < 1e-9 && nx > 0.0) {
+            nx = -nx;
+            ny = -ny;
+        }
+        let h = self.arc * len;
+        let lift = |f: f64| 4.0 * f * (1.0 - f) * h;
+        let n = pts.len().max(25);
+        pts = (0..n)
+            .map(|k| {
+                let f = k as f64 / (n - 1) as f64;
+                let (x, y) = (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f);
+                let l = lift(f);
+                (x + nx * l, y + ny * l / 2.0)
+            })
+            .collect();
+        let m = pts[n / 2];
+        (pts, m)
+    }
+
+    /// A link's measure: `235 km · 010°`, along the great circle or the rhumb line.
+    pub fn measured(&self, l: &Link) -> String {
+        let (d, b) = match l.path.unwrap_or(self.path) {
+            LinkPath::GreatCircle => (map::distance(l.from, l.to), map::bearing(l.from, l.to)),
+            LinkPath::Straight => map::rhumb(l.from, l.to),
+        };
+        map::map_words(
+            self.look,
+            &self
+                .words
+                .measured
+                .replace("{distance}", &distance_words(d, self.unit))
+                .replace("{bearing}", &map::bearing_words(b)),
+        )
+    }
+
+    /// The link whose line passes `at`, the last given first.
+    pub fn hit(&self, at: Position) -> Option<String> {
+        if !self.visible || !self.view.area().contains(at) {
+            return None;
+        }
+        self.links
+            .iter()
+            .rev()
+            .find(|l| map::passes(&self.course(l).0, at))
+            .map(|l| l.id.clone())
+    }
+
+    pub fn pointer(&self, p: Pointer) -> Option<MapPick> {
+        if !self.interactive {
+            return None;
+        }
+        pick(p, self.hit(p.at))
+    }
+}
+
+impl Widget for &LinkLayer<'_> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        if !self.visible {
+            return;
+        }
+        let look = self.look;
+        let clip = area.intersection(self.view.area()).intersection(buf.area);
+        let plain = look
+            .paint("link-layer.base.rest.line", "ink")
+            .unwrap_or_else(|| look.color("muted-foreground"));
+        let selection = look
+            .paint("link-layer.base.selected.line", "ink")
+            .unwrap_or_else(|| look.color("map-selection"));
+        let mut order: Vec<&Link> = self.links.iter().collect();
+        order.sort_by_key(|l| self.selected.as_deref() == Some(l.id.as_str()));
+        let mut chips: Vec<(&Link, (f64, f64))> = Vec::new();
+        for l in order {
+            let selected = self.selected.as_deref() == Some(l.id.as_str());
+            let hovered = self.hovered.as_deref() == Some(l.id.as_str());
+            let ink = if selected {
+                selection
+            } else {
+                tone_ink(look, l.tone, plain)
+            };
+            let pen = if selected || hovered { Pen::Heavy } else { Pen::Light };
+            let (pts, mid) = self.course(l);
+            map::stroke(look, buf, clip, &pts, pen, ink, l.dashed.unwrap_or(self.dashed));
+            if l.measure.unwrap_or(self.measure) {
+                chips.push((l, mid));
+            }
+        }
+        chips.sort_by_key(|(l, _)| self.selected.as_deref() != Some(l.id.as_str()));
+        let key = "link-layer.base.rest.chip";
+        let paint = ChipPaint {
+            ground: look.paint(key, "ground").unwrap_or_else(|| look.color("card")),
+            ink: look.paint(key, "ink").unwrap_or_else(|| look.color("foreground")),
+            ring: look.ring(key, "ring"),
+            role: TextRole::Body,
+        };
+        let mut placed: Vec<Rect> = Vec::new();
+        for (l, mid) in chips {
+            // Only the chips whose middle is in view.
+            let (mx, my) = (mid.0.floor(), mid.1.floor());
+            if mx < clip.x as f64 || mx >= clip.right() as f64 || my < clip.y as f64 || my >= clip.bottom() as f64 {
+                continue;
+            }
+            // On the row above the line's middle (the 8 px lift), or below it where that crowds
+            // another measure or words an earlier layer drew (a zone's name, a ring's distance).
+            let words = self.measured(l);
+            let selected = self.selected.as_deref() == Some(l.id.as_str());
+            let above = (my as u16).saturating_sub(1).max(clip.y);
+            let below = (my as u16 + 1).min(clip.bottom() - 1);
+            let rect = |y: u16| map::chip_rect(clip, mx as i64, y, &words);
+            let crowded = |r: &Rect| placed.iter().any(|p| map::crowds(*p, *r)) || map::covers_words(buf, *r);
+            let r = match [rect(above), rect(below)].into_iter().find(|r| !crowded(r)) {
+                Some(r) => r,
+                None if selected => rect(above),
+                None => continue,
+            };
+            map::chip(look, buf, r, &words, &paint);
+            placed.push(r);
+        }
+    }
+}
+
+/// A sensor's cone: a wedge from where it stands, turned to its bearing and opened to its width
+/// (360 a whole disc).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cone {
+    pub id: String,
+    pub position: LonLat,
+    /// Meters.
+    pub range: f64,
+    pub bearing: f64,
+    pub width: f64,
+    pub tone: Option<Affiliation>,
+}
+
+impl Cone {
+    pub fn new(id: impl Into<String>, position: LonLat, range: f64) -> Cone {
+        Cone {
+            id: id.into(),
+            position,
+            range,
+            bearing: 0.0,
+            width: 360.0,
+            tone: None,
+        }
+    }
+
+    /// Turned to `bearing` and opened `width` degrees.
+    pub fn sector(mut self, bearing: f64, width: f64) -> Self {
+        self.bearing = bearing;
+        self.width = width.clamp(0.0, 360.0);
+        self
+    }
+
+    pub fn tone(mut self, tone: Affiliation) -> Self {
+        self.tone = Some(tone);
+        self
+    }
+}
+
+/// Range rings: circles at given distances round a position, each written with its distance.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RangeRings {
+    pub id: String,
+    pub position: LonLat,
+    /// Meters.
+    pub distances: Vec<f64>,
+    pub tone: Option<Affiliation>,
+    pub label_bearing: f64,
+}
+
+impl RangeRings {
+    pub fn new(id: impl Into<String>, position: LonLat, distances: impl IntoIterator<Item = f64>) -> RangeRings {
+        RangeRings {
+            id: id.into(),
+            position,
+            distances: distances.into_iter().collect(),
+            tone: None,
+            label_bearing: 0.0,
+        }
+    }
+
+    pub fn tone(mut self, tone: Affiliation) -> Self {
+        self.tone = Some(tone);
+        self
+    }
+
+    pub fn label_bearing(mut self, bearing: f64) -> Self {
+        self.label_bearing = bearing;
+        self
+    }
+}
+
+/// A radar's beam turning round each cone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Sweep {
+    #[default]
+    Off,
+    /// Held three tenths of the way round its turn: motion reduced.
+    Still,
+    /// Turning: where it stands `ms` into the run.
+    At(u64),
+}
+
+/// What sensors cover, under the tracks: cones and range rings. It answers no pointer.
+#[derive(Debug, Clone)]
+pub struct CoverageLayer<'a> {
+    look: &'a Look,
+    view: MapView,
+    cones: &'a [Cone],
+    rings: &'a [RangeRings],
+    unit: Unit,
+    labels: bool,
+    visible: bool,
+    sweep: Sweep,
+    period: u64,
+    trail: f64,
+}
+
+impl<'a> CoverageLayer<'a> {
+    pub fn new(look: &'a Look, view: MapView, cones: &'a [Cone], rings: &'a [RangeRings]) -> CoverageLayer<'a> {
+        CoverageLayer {
+            look,
+            view,
+            cones,
+            rings,
+            unit: Unit::Km,
+            labels: true,
+            visible: true,
+            sweep: Sweep::Off,
+            period: 4000,
+            trail: 90.0,
+        }
+    }
+
+    pub fn unit(mut self, unit: Unit) -> Self {
+        self.unit = unit;
+        self
+    }
+
+    pub fn labels(mut self, on: bool) -> Self {
+        self.labels = on;
+        self
+    }
+
+    pub fn visible(mut self, on: bool) -> Self {
+        self.visible = on;
+        self
+    }
+
+    /// The beam; its period in ms (4000) and its trail in degrees (90).
+    pub fn sweep(mut self, sweep: Sweep) -> Self {
+        self.sweep = sweep;
+        self
+    }
+
+    pub fn sweep_period(mut self, period_ms: u64, trail: f64) -> Self {
+        self.period = period_ms.max(1);
+        self.trail = trail;
+        self
+    }
+
+    /// Where a cone's beam stands, in degrees from north, or nothing while it is past the
+    /// sector's far edge (its trail leaving).
+    pub fn beam(&self, cone: &Cone) -> Option<f64> {
+        let share = match self.sweep {
+            Sweep::Off => return None,
+            Sweep::Still => 0.3,
+            Sweep::At(ms) => {
+                let start = (map::id_hash(&cone.id) % 1000) as f64 / 1000.0;
+                ((ms % self.period) as f64 / self.period as f64 + start).fract()
+            }
+        };
+        if cone.width >= 360.0 {
+            return Some(share * 360.0);
+        }
+        let turn = cone.width + self.trail;
+        let at = share * turn;
+        (at <= cone.width).then(|| cone.bearing - cone.width / 2.0 + at)
+    }
+
+    fn outline(&self, cone: &Cone) -> Vec<(f64, f64)> {
+        let whole = cone.width >= 360.0;
+        let steps = ((cone.width / 5.0).ceil() as usize).max(2);
+        let from = if whole { 0.0 } else { cone.bearing - cone.width / 2.0 };
+        let mut pts: Vec<(f64, f64)> = Vec::new();
+        if !whole {
+            pts.push(self.view.point(cone.position));
+        }
+        for k in 0..=steps {
+            let b = from + cone.width * k as f64 / steps as f64;
+            pts.push(self.view.point(map::destination(cone.position, b, cone.range)));
+        }
+        if !whole {
+            pts.push(self.view.point(cone.position));
+        }
+        pts
+    }
+}
+
+impl Widget for &CoverageLayer<'_> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        if !self.visible {
+            return;
+        }
+        let look = self.look;
+        let t = |c: Rgba| look.terminal(c);
+        let clip = area.intersection(self.view.area()).intersection(buf.area);
+        let plain = |piece: &str, field: &str| {
+            look.paint(&format!("coverage-layer.base.rest.{piece}"), field)
+                .unwrap_or_else(|| look.color("muted-foreground"))
+        };
+        for cone in self.cones {
+            let outline = self.outline(cone);
+            // The inside on the plain cone's flat ground: a toned cone's has no resolved color.
+            if cone.tone.is_none()
+                && map::grounds(look)
+                && let Some(gr) = look.paint("coverage-layer.base.rest.cone", "ground")
+            {
+                for c in cells_inside(std::slice::from_ref(&outline), clip) {
+                    buf[(c.x, c.y)].set_bg(t(gr));
+                }
+            }
+            let edge = tone_ink(look, cone.tone, plain("edge", "edge"));
+            map::stroke(look, buf, clip, &outline, Pen::Light, edge, false);
+            if let Some(b) = self.beam(cone) {
+                let ink = tone_ink(look, cone.tone, plain("sweep", "ground"));
+                let end = map::destination(cone.position, b, cone.range);
+                let pts = [self.view.point(cone.position), self.view.point(end)];
+                map::stroke(look, buf, clip, &pts, Pen::Light, ink, false);
+            }
+        }
+        for set in self.rings {
+            let ink = tone_ink(look, set.tone, plain("ring", "edge"));
+            for &d in &set.distances {
+                let pts: Vec<(f64, f64)> = (0..=72)
+                    .map(|k| self.view.point(map::destination(set.position, k as f64 * 5.0, d)))
+                    .collect();
+                map::stroke(look, buf, clip, &pts, Pen::Light, ink, true);
+            }
+        }
+        if !self.labels {
+            return;
+        }
+        let key = "coverage-layer.base.rest.distance";
+        let paint = ChipPaint {
+            ground: look.paint(key, "ground").unwrap_or_else(|| look.color("card")),
+            ink: look.paint(key, "ink").unwrap_or_else(|| look.color("muted-foreground")),
+            ring: None,
+            role: TextRole::Body,
+        };
+        for set in self.rings {
+            for &d in &set.distances {
+                let (x, y) = self.view.point(map::destination(set.position, set.label_bearing, d));
+                let (x, y) = (x.floor(), y.floor());
+                if x < clip.x as f64 || x >= clip.right() as f64 || y < clip.y as f64 || y >= clip.bottom() as f64 {
+                    continue;
+                }
+                let words = round_distance_words(d, self.unit);
+                let r = map::chip_rect(clip, x as i64, y as u16, &words);
+                map::chip(look, buf, r, &words, &paint);
+            }
+        }
+    }
+}

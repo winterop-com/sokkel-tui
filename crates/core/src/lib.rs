@@ -25,91 +25,237 @@
 //! - [`rail`], [`top_bar`], [`status_line`]: the frame's parts, and [`shell`] where they go.
 //! - [`dialog`], [`menu`], [`select`]: the overlays, over the popup [`popup`] they share.
 //! - [`banner`]: [`Banner`], a state that holds, across the top of the content.
+//! - [`side_panel`]: [`SidePanel`], the side panel's head (its tabs or its title) and its sizes.
 //! - [`dashboard`]: the dashboard grid, [`DashboardPanel`] and [`StatPanel`].
 //! - [`prompt`]: [`Prompt`], a dialog asking for one value.
 //! - [`palette`]: the command palette; [`settings`]: the settings dialog.
+//! - [`badge`] ([`Badge`]), [`chip`] ([`Chip`]), [`stat`] ([`Stat`]), [`group_label`]
+//!   ([`GroupLabel`]), [`unfoldable`] ([`Unfoldable`]), [`choice_list`] ([`ChoiceList`]),
+//!   [`description_list`] ([`DescriptionList`]), [`issue_count`] ([`IssueCount`]), [`api_link`]
+//!   ([`ApiLink`]) and [`problem`] ([`Problem`]): simple parts, read in cells as proposal c11 says.
 //! - In preview: [`meter`] ([`Meter`]), [`rating`] ([`Rating`]), [`tags_field`] ([`TagsField`]) and
 //!   [`notification_inbox`] ([`NotificationInbox`]).
+//! - More fields: [`yes_no_field`], [`time_field`], [`date_field`], [`computed_field`],
+//!   [`secret_field`], [`color_field`], [`repeated_group`], [`period_picker`], [`tree_select`] and
+//!   [`code_editor`].
+//! - Content: [`markdown_view`] ([`MarkdownView`], over a [`markdown_tree`] [`MarkdownTree`]),
+//!   [`json_tree`] ([`JsonTree`]), [`letter`] ([`Letter`]), [`item_card`] ([`ItemCard`]),
+//!   [`task_card`] ([`TaskCard`]), [`sortable_grid`] ([`SortableGrid`]) and [`board_item_panel`]
+//!   ([`BoardItemPanel`]).
+//! - The ops parts: [`alert_ticker`] ([`AlertTicker`]), [`status_wall`] ([`StatusWall`]),
+//!   [`server_menu`] ([`ServerMenu`]), [`run_timeline`] ([`RunTimeline`]), [`freshness`]
+//!   ([`Freshness`]) and [`tour`] ([`Tour`]).
+//! - Chat and call: [`emoji_picker`] ([`EmojiPicker`]), [`reaction_bar`] ([`ReactionBar`],
+//!   [`ReactionChips`]), [`composer`] ([`Composer`]), [`message_composer`] ([`MessageComposer`]),
+//!   [`call_bar`] ([`CallBar`]) and [`call_tile`] ([`CallTile`]).
+//! - The map's: [`map`] (the [`MapView`] projection the layers share, over the app's own map),
+//!   [`map_controls`] (compass, coordinates, follow, go-to, ruler), [`map_layers`] (tracks,
+//!   coverage, links, zones), [`track`] (glyph, card, roster) and [`playback_timeline`].
 
+pub mod alert_ticker;
+pub mod api_link;
 pub mod app;
+pub mod badge;
 pub mod banner;
+pub mod board_item_panel;
 pub mod button;
+pub mod call_bar;
+pub mod call_tile;
 pub mod cells;
+mod chat;
+pub mod chip;
+pub mod choice_list;
+pub mod code_editor;
+pub mod color_field;
+pub mod composer;
+pub mod computed_field;
 pub mod dashboard;
+pub mod date_field;
+pub mod description_list;
 pub mod detail_pane;
 pub mod dialog;
+pub mod emoji_picker;
+mod field_frame;
 pub mod focus;
+pub mod freshness;
 pub mod glyphs;
+pub mod group_label;
+pub mod issue_count;
+pub mod item_card;
+pub mod json_tree;
 pub mod keys;
+pub mod letter;
 pub mod look;
+pub mod map;
+pub mod map_controls;
+pub mod map_layers;
+pub mod markdown_tree;
+pub mod markdown_view;
 pub mod menu;
+pub mod message_composer;
 pub mod meter;
 pub mod notification_inbox;
 pub mod page_header;
 pub mod page_state;
 pub mod palette;
+pub mod period_picker;
+pub mod playback_timeline;
 pub mod popup;
+pub mod problem;
 pub mod prompt;
 pub mod rail;
 pub mod rating;
+pub mod reaction_bar;
+pub mod repeated_group;
+pub mod run_timeline;
 pub mod scroll;
+pub mod secret_field;
 pub mod section;
 pub mod select;
+pub mod server_menu;
 pub mod settings;
 pub mod shell;
 pub mod shortcuts;
+pub mod side_panel;
 pub mod snapshot;
+pub mod sortable_grid;
+pub mod stat;
 pub mod status;
 pub mod status_line;
+pub mod status_wall;
 pub mod table;
 pub mod tags_field;
+pub mod task_card;
 pub mod text;
 pub mod text_field;
+pub mod time_field;
 pub mod tokens;
 pub mod top_bar;
+pub mod tour;
+pub mod track;
+pub mod tree_select;
+pub mod unfoldable;
+pub mod yes_no_field;
 
-pub use banner::{Banner, BannerTone};
+pub use alert_ticker::{Alert, AlertTicker, TickerEvent, TickerState, TickerWords};
+pub use api_link::{ApiLink, ApiLinkEvent, ApiLinkWords, ApiPart};
+pub use badge::{Badge, BadgeVariant};
+pub use banner::{Banner, BannerHit, BannerLayout, BannerTone, BannerWords};
+pub use board_item_panel::{ActivityEvent, BoardItemEvent, BoardItemPanel, BoardItemWords, ChecklistStep};
 pub use button::{Button, ButtonGroup, ButtonSize, ButtonVariant, IconPlace, Tip};
-pub use dashboard::{
-    ColorMode, DashboardPanel, Fill, Legend, PanelLayout, PanelRead, PanelTool, PanelWords, Series, Span, StatPanel,
-    Threshold, TimeSeriesPanel,
+pub use call_bar::{
+    CallBar, CallBarItem, CallBarState, CallBarWords, CallControl, CallEvent, CallMenu, CallPlacement, CallShortcut,
+    Device, DeviceKind, DeviceList,
 };
+pub use call_tile::{CallTile, CallTileWords};
+pub use chip::{Chip, ChipEvent, ChipFace, ChipHue, ChipPart, ChipSize, ChipTone, ChipWords, Kind};
+pub use choice_list::{ChoiceList, ChoiceOption};
+pub use code_editor::{ActiveLine, CodeEditor, EditorEvent, EditorState, EditorVariant, Language, Mark, MarkTone};
+pub use color_field::{ColorEvent, ColorField, ColorFocus, ColorPicker, ColorState, ColorWords};
+pub use composer::{
+    Attachment, AttachmentKind, Composer, ComposerEvent, ComposerFocus, ComposerHit, ComposerLayout, ComposerState,
+    ComposerWords,
+};
+pub use computed_field::{ComputedField, ComputedWords};
+pub use dashboard::{
+    ChartLine, ChartWords, ColorMode, DashboardPanel, Fill, Legend, PanelEvent, PanelLayout, PanelRead, PanelTool,
+    PanelWords, Series, Span, StatPanel, Threshold, TimeSeriesPanel,
+};
+pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, DateState, DateWords, Day};
+pub use description_list::{DescriptionItem, DescriptionList, ListLayout, ListSize, TermWidth};
 pub use detail_pane::{DetailLayout, DetailPane, PaneSection};
 pub use dialog::{Confirm, Dialog, DialogEvent, DialogFocus, DialogLayout, DialogWidth, DialogWords};
+pub use emoji_picker::{
+    Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, EmojiWords, PickerEvent, PickerFocus, PickerHit, PickerState,
+};
 pub use focus::{Focus, FocusId, InputKind};
+pub use freshness::{Freshness, FreshnessState, FreshnessWords};
 pub use glyphs::Charset;
+pub use group_label::GroupLabel;
+pub use issue_count::{IssueCount, IssueCountEvent, IssueCountState, IssueCountWords, IssueEntry, IssueList};
+pub use item_card::{CardEvent, CardFocus, CardLayout, CardStatus, ItemCard, ItemCardWords};
+pub use json_tree::{JsonPath, JsonTree, JsonTreeEvent, JsonTreeState, JsonTreeWords};
 pub use keys::{Key, KeyPress, Pointer, PointerKind};
+pub use letter::{Letter, LetterLayout, LetterWords};
 pub use look::{Depth, Look, Rgba};
+pub use map::{Affiliation, Corner, LonLat, MapView, TrackKind, TrackWords, Unit};
+pub use map_controls::{
+    CompassEvent, CompassWords, CoordinateFormat, CoordinatesWords, FollowEvent, FollowWords, GoToEvent, GoToFocus,
+    GoToState, GoToWords, MapCompass, MapCoordinates, MapFollow, MapGoTo, MapRuler, Measure, RulerEvent, RulerState,
+    RulerWords, parse_position,
+};
+pub use map_layers::{
+    Cluster, Cone, CoverageLayer, Dash, Link, LinkLayer, LinkPath, LinkWords, MapPick, RangeRings, Sweep, Track,
+    TrackLayer, Zone, ZoneFill, ZoneLayer,
+};
+pub use markdown_tree::{Block, CalloutKind, EmbedKind, Footnote, Inline, ListItem, MarkdownTree};
+pub use markdown_view::{
+    FrontmatterMode, InlineCode, MarkdownEvent, MarkdownScale, MarkdownState, MarkdownView, MarkdownWords,
+    MeasureAlign, Slot,
+};
 pub use menu::{DropdownMenu, MenuEvent, MenuState};
+pub use message_composer::{
+    CodeLanguage, ComposerMode, MessageComposer, MessageEvent, MessageFormat, MessageMenu, MessageState, MessageStop,
+    MessageWords, ScheduleTime,
+};
 pub use meter::{Meter, MeterState, Optimum};
 pub use notification_inbox::{InboxEvent, InboxFocus, InboxState, InboxWords, Notice, NotificationInbox};
 pub use page_header::{HeaderLayout, PageHeader, PageHeaderWords};
 pub use page_state::{Outcome, PageState, PageStateWords, StateTone};
 pub use palette::{
-    Command, CommandGroup, CommandPalette, CommandTone, PaletteEvent, PaletteHit, PaletteState, PaletteWidth,
-    PaletteWords,
+    Command, CommandGroup, CommandPalette, CommandTone, PaletteEvent, PaletteFilter, PaletteHit, PaletteState,
+    PaletteWidth, PaletteWords,
 };
-pub use popup::{Item, PopupRow};
+pub use period_picker::{
+    Period, PeriodEvent, PeriodFocus, PeriodList, PeriodPicker, PeriodState, PeriodType, PeriodWords,
+};
+pub use playback_timeline::{PlaybackEvent, PlaybackFocus, PlaybackState, PlaybackTimeline, PlaybackWords};
+pub use popup::{Item, MenuAlign, PopupRow};
+pub use problem::{Problem, ProblemTone, ProblemWords};
 pub use prompt::{Prompt, PromptEvent, PromptFocus, PromptState, PromptWords};
-pub use rail::{Rail, RailEntry, RailFoot, RailGroup, RailLayout, RailWords};
+pub use rail::{BodyPlaces, Rail, RailBody, RailEntry, RailFoot, RailGroup, RailLayout, RailView, RailWords};
 pub use rating::{Rating, RatingWords};
+pub use reaction_bar::{
+    ChipsEvent, ChipsState, Reaction, ReactionBar, ReactionChip, ReactionChips, ReactionEvent, ReactionSize,
+    ReactionState, ReactionWords, quick_reactions,
+};
+pub use repeated_group::{RepeatedEvent, RepeatedFocus, RepeatedGroup, RepeatedState, RepeatedWords};
+pub use run_timeline::{
+    RunTimeline, TimelineEvent, TimelineFocus, TimelineLane, TimelineRun, TimelineState, TimelineWords, format_shift,
+};
 pub use scroll::Scroll;
+pub use secret_field::{SecretEvent, SecretField, SecretFocus, SecretState, SecretWords};
 pub use section::{Section, SectionTone, SectionVariant};
 pub use select::{Select, SelectEvent, SelectOption, SelectState, SelectVariant};
+pub use server_menu::{OwnState, ServerCheck, ServerEvent, ServerMenu, ServerMenuState, ServerState, ServerWords};
 pub use settings::{
     Choice, Setting, SettingsDialog, SettingsEvent, SettingsFocus, SettingsGroup, SettingsLayout, SettingsSection,
     SettingsState, SettingsWords,
 };
 pub use shell::{Shell, ShellEvent, ShellLayout, ShellState};
 pub use shortcuts::{Binding, KeyContext, Keys, ShortcutWords, Shortcuts};
+pub use side_panel::{PanelTab, SidePanel, SidePanelEvent, SidePanelLayout, SidePanelWords, SoleTab};
+pub use sortable_grid::{SortCell, SortEvent, SortState, SortableGrid, SortableWords};
+pub use stat::{Stat, StatSize, StatVariant};
 pub use status::Status;
 pub use status_line::{Fact, NoteTone, StatusLine};
+pub use status_wall::{StatusTile, StatusWall, TileSize, WallEvent, WallState, WallStatus, WallWords};
 pub use table::{
     Align, Cell, CellValue, Column, ColumnWidth, Row, RowTone, SortDir, StatusTone, Table, TableBar, TableEvent,
     TableHit, TableState, TableVariant, TableWords,
 };
 pub use tags_field::{Refusal, SuggestionList, TagsEvent, TagsField, TagsState, TagsWords};
+pub use task_card::{TaskAction, TaskCard, TaskCardWords, TaskEvent, TaskState};
 pub use text::{Cut, Plural, TextRole};
 pub use text_field::{FieldEvent, FieldFocus, FieldState, FieldWords, Issue, RequiredMark, TextField, Tone};
+pub use time_field::{Clock, TimeEvent, TimeField, TimeFocus, TimeList, TimeState, TimeWords};
 pub use tokens::{Density, Scheme};
 pub use top_bar::{TopBar, TopBarFocus, TopBarLayout, TopBarWords};
+pub use tour::{Tour, TourEvent, TourFocus, TourSide, TourState, TourStep, TourWords};
+pub use track::{
+    RosterEvent, RosterFocus, RosterLine, RosterSort, RosterState, RosterWords, TrackCard, TrackCardEvent,
+    TrackCardFocus, TrackCardWords, TrackEntry, TrackFlag, TrackGlyph, TrackRoster,
+};
+pub use tree_select::{LevelLoad, TreeEvent, TreeFocus, TreeNode, TreePopup, TreeSelect, TreeState, TreeWords};
+pub use unfoldable::Unfoldable;
+pub use yes_no_field::{YesNoEvent, YesNoField, YesNoFocus, YesNoState, YesNoWords};

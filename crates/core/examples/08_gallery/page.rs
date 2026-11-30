@@ -1,10 +1,11 @@
 //! The page sheet: PageState in each read, PageHeader at its widths, Section in its variants and
-//! tones.
+//! tones, the Banner in its tones with its actions and dismiss, and a side panel's head over a
+//! DetailPane.
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
-    Button, ButtonVariant, IconPlace, Look, Outcome, PageHeader, PageState, Section, SectionTone, SectionVariant,
-    StateTone, TextRole,
+    Banner, BannerHit, BannerTone, Button, ButtonVariant, DetailPane, IconPlace, Look, Outcome, PageHeader, PageState,
+    PaneSection, PanelTab, Section, SectionTone, SectionVariant, SidePanel, StateTone, TextRole,
 };
 
 fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -110,8 +111,8 @@ pub fn draw(f: &mut Frame, look: &Look) {
                 .lead("failed")
                 .words_only(true)
                 .items([
-                    Button::new(look, "Retry").with_icon("↻", IconPlace::Start),
-                    Button::new(look, "Logs").with_icon("≡", IconPlace::Start),
+                    Button::new(look, "Retry").with_icon(look.glyphs().retry, IconPlace::Start),
+                    Button::new(look, "Logs").with_icon(look.glyphs().menu, IconPlace::Start),
                 ])
                 .primary(Button::new(look, "Open job").with_icon("→", IconPlace::End)),
         ),
@@ -234,5 +235,95 @@ pub fn draw(f: &mut Frame, look: &Look) {
                 words.bg(look.token(if *name == "flat" { "background" } else { "card" })),
             );
         }
+    }
+    y = cols.bottom() + 1;
+
+    // Banners: each tone, the app's actions and the dismiss at the row's end.
+    heading(f, look, x0, y, "Banner");
+    y += 2;
+    let w = area.width.saturating_sub(4);
+    let banners = [
+        (
+            "critical, Retry and the dismiss, the dismiss focused",
+            Banner::new(look, BannerTone::Critical, "harbor.example.org is not answering")
+                .actions(["Retry"])
+                .dismiss(true)
+                .focused(Some(BannerHit::Dismiss)),
+        ),
+        (
+            "warning, cut short: the whole in the status line",
+            Banner::new(
+                look,
+                BannerTone::Warning,
+                "This instance is read only while juniper.example.org is moved to its new host",
+            )
+            .actions(["Details"]),
+        ),
+        (
+            "info",
+            Banner::new(look, BannerTone::Info, "A newer version is ready").dismiss(true),
+        ),
+        (
+            "good",
+            Banner::new(look, BannerTone::Good, "harbor.example.org answers again"),
+        ),
+    ];
+    for (name, b) in &banners {
+        if y + 1 >= area.bottom() {
+            break;
+        }
+        note(f, look, x0, y, name);
+        f.render_widget(b, Rect::new(x0, y + 1, w, 1));
+        y += 3;
+    }
+
+    // A side panel's head (its tabs, the second focused) over a detail pane: a section's actions
+    // at its heading's end, a wide fact under its term.
+    heading(f, look, x0, y, "SidePanel, DetailPane");
+    y += 2;
+    let pw = w.min(46);
+    let pane = DetailPane::new(look)
+        .sections([
+            PaneSection::new("Run")
+                .summary("ada started it by hand.")
+                .actions(["Clear"])
+                .facts([("State", Some("failed")), ("Took", Some("2m 41s")), ("Retried", None)])
+                .wide_fact("Log", Some("https://harbor.example.org/runs/sync-inventory/1200/log")),
+            PaneSection::new("Host").facts([("Host", Some("juniper.example.org"))]),
+        ])
+        .actions([Button::new(look, "Retry").variant(ButtonVariant::Outline)]);
+    let h = 2 + pane.height(pw.saturating_sub(1));
+    let panel = Rect::new(x0, y, pw, h).intersection(area);
+    if panel.height > 2 {
+        let ground = look
+            .paint("side-panel.base.rest.panel", "ground")
+            .unwrap_or_else(|| look.color("sidebar"));
+        let edge = look
+            .paint("side-panel.base.rest.panel", "edge")
+            .unwrap_or_else(|| look.color("border-strong"));
+        f.buffer_mut().set_style(panel, Style::new().bg(look.terminal(ground)));
+        let down = look.box_glyphs("radius-surface").down;
+        for py in panel.y..panel.bottom() {
+            f.buffer_mut()[(panel.x, py)]
+                .set_symbol(down)
+                .set_fg(look.terminal(edge));
+        }
+        let inner = Rect {
+            x: panel.x + 1,
+            width: panel.width - 1,
+            ..panel
+        };
+        let head = SidePanel::new(
+            look,
+            [
+                PanelTab::new("detail", "Detail"),
+                PanelTab::new("log", "Log"),
+                PanelTab::new("runs", "Runs"),
+            ],
+        )
+        .focused(Some(1));
+        head.render(inner, f.buffer_mut(), true);
+        let room = head.layout(inner).content;
+        f.render_widget(&pane, room);
     }
 }

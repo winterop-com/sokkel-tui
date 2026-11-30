@@ -9,7 +9,7 @@
 
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::Look;
-use crate::popup::{Popup, PopupEvent, PopupKind, PopupRow, handle, stops};
+use crate::popup::{MenuAlign, Popup, PopupEvent, PopupKind, PopupRow, handle, stops};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::widgets::Widget;
@@ -20,6 +20,8 @@ pub struct DropdownMenu<'a> {
     look: &'a Look,
     rows: Vec<PopupRow>,
     subs: Vec<(usize, Vec<PopupRow>)>,
+    align: MenuAlign,
+    min_width: u16,
 }
 
 /// Whether the menu is open, and where its highlight stands.
@@ -50,7 +52,22 @@ impl<'a> DropdownMenu<'a> {
             look,
             rows: rows.into_iter().collect(),
             subs: Vec::new(),
+            align: MenuAlign::Start,
+            min_width: crate::cells::cols(128.0),
         }
+    }
+
+    /// Where along its trigger the menu lines up: its start (the default), its center, or its
+    /// end, for a menu at a row's end.
+    pub fn align(mut self, align: MenuAlign) -> Self {
+        self.align = align;
+        self
+    }
+
+    /// The least width in columns, in place of 128 px (a dashboard panel's menu is 176).
+    pub fn min_width(mut self, cols: u16) -> Self {
+        self.min_width = cols;
+        self
     }
 
     /// The rows of the submenu the row at `row` opens; that row gets its chevron.
@@ -148,24 +165,37 @@ impl<'a> DropdownMenu<'a> {
     /// Where the open menu and its open submenu stand, for a trigger at `anchor` in `window`.
     pub fn areas(&self, window: Rect, anchor: Rect, state: &MenuState) -> (Rect, Option<Rect>) {
         let popup = Popup::new(self.look, PopupKind::Menu, &self.rows);
-        let area = popup.place(anchor, window, crate::cells::cols(128.0));
+        let area = popup.place_aligned(anchor, window, self.min_width, self.align);
+        let offset = self.offset(area, state);
         let sub = state.sub.and_then(|(row, _)| {
             let rows = self.sub_rows(row)?;
             let sub = Popup::new(self.look, PopupKind::Menu, rows);
             let w = sub.width().max(crate::cells::cols(96.0)).min(window.width);
-            let h = sub.height();
-            // At its row's end, its first row level with it; to the start when there is no room.
-            let y = (area.y + 1 + row as u16)
+            let h = sub.height().min(window.height);
+            // At its row's end, its first row level with it; over the menu where the window has
+            // no room after it.
+            let y = (area.y + 1 + row.saturating_sub(offset) as u16)
                 .saturating_sub(1)
                 .min(window.bottom().saturating_sub(h));
             let x = if area.right() + w <= window.right() {
                 area.right()
             } else {
-                area.x.saturating_sub(w)
+                window.right().saturating_sub(w)
             };
             Some(Rect::new(x, y, w, h))
         });
         (area, sub)
+    }
+
+    /// The first row in view in the menu drawn at `area`: a menu taller than its room scrolls,
+    /// its highlight kept in view.
+    fn offset(&self, area: Rect, state: &MenuState) -> usize {
+        let at = state.sub.map_or(state.highlight, |s| s.0);
+        Popup::new(self.look, PopupKind::Menu, &self.rows).offset_for(area.height, at)
+    }
+
+    fn sub_offset(&self, area: Rect, rows: &[PopupRow], at: usize) -> usize {
+        Popup::new(self.look, PopupKind::Menu, rows).offset_for(area.height, at)
     }
 
     /// The row a pointer at `at` is on: its index, and its index in the open submenu. Only rows a
@@ -175,7 +205,7 @@ impl<'a> DropdownMenu<'a> {
             return None;
         }
         let (area, sub) = self.areas(window, anchor, state);
-        let row_in = |area: Rect, rows: &[PopupRow]| -> Option<usize> {
+        let row_in = |area: Rect, rows: &[PopupRow], offset: usize| -> Option<usize> {
             let inner = Rect::new(
                 area.x + 1,
                 area.y + 1,
@@ -185,15 +215,16 @@ impl<'a> DropdownMenu<'a> {
             if !inner.contains(at) {
                 return None;
             }
-            let k = (at.y - inner.y) as usize;
+            let k = offset + (at.y - inner.y) as usize;
             stops(rows).contains(&k).then_some(k)
         };
-        if let (Some(sa), Some((row, _))) = (sub, state.sub)
-            && let Some(k) = row_in(sa, self.sub_rows(row).unwrap_or(&[]))
-        {
-            return Some((row, Some(k)));
+        if let (Some(sa), Some((row, at))) = (sub, state.sub) {
+            let rows = self.sub_rows(row).unwrap_or(&[]);
+            if let Some(k) = row_in(sa, rows, self.sub_offset(sa, rows, at)) {
+                return Some((row, Some(k)));
+            }
         }
-        row_in(area, &self.rows).map(|k| (k, None))
+        row_in(area, &self.rows, self.offset(area, state)).map(|k| (k, None))
     }
 
     /// A press on what [`DropdownMenu::hit`] found: a submenu's row opens it, any other row acts.
@@ -245,13 +276,17 @@ impl<'a> DropdownMenu<'a> {
         }
     }
 
-    /// The pointer over a row: the highlight follows it.
+    /// The pointer over a row: the highlight follows it, and a submenu row opens its submenu
+    /// (`subOpen`, reached by the pointer on the row).
     pub fn hover(&self, state: &mut MenuState, hit: (usize, Option<usize>)) {
         match hit {
             (row, None) => {
                 state.highlight = row;
                 if state.sub.is_some_and(|(r, _)| r != row) {
                     state.sub = None;
+                }
+                if state.sub.is_none() && self.sub_rows(row).is_some() {
+                    self.open_sub(state, row);
                 }
             }
             (row, Some(k)) => state.sub = Some((row, k)),
@@ -263,17 +298,21 @@ impl<'a> DropdownMenu<'a> {
         if !state.open {
             return;
         }
-        let mut popup = Popup::new(self.look, PopupKind::Menu, &self.rows).highlight(Some(state.highlight));
+        let (area, sub_area) = self.areas(window, anchor, state);
+        let mut popup = Popup::new(self.look, PopupKind::Menu, &self.rows)
+            .highlight(Some(state.highlight))
+            .offset(self.offset(area, state));
         popup.sub_open = state.sub.map(|s| s.0);
         if state.sub.is_some() {
             popup.highlight = None;
         }
-        let (area, sub_area) = self.areas(window, anchor, state);
         (&popup).render(area, buf);
         if let (Some((row, at)), Some(sa)) = (state.sub, sub_area)
             && let Some(rows) = self.sub_rows(row)
         {
-            let sub = Popup::new(self.look, PopupKind::Menu, rows).highlight(Some(at));
+            let sub = Popup::new(self.look, PopupKind::Menu, rows)
+                .highlight(Some(at))
+                .offset(self.sub_offset(sa, rows, at));
             (&sub).render(sa, buf);
         }
     }

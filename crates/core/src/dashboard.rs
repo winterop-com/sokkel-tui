@@ -163,7 +163,8 @@ pub fn sparkline(look: &Look, values: &[f64], width: usize) -> String {
         .collect()
 }
 
-/// The words a panel says, with the spec's English defaults.
+/// The words a panel says, with the spec's English defaults (their message ids:
+/// `dashboardPanel.*`, `panelState.*`; [`PanelWords::by_id`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PanelWords {
     pub expand: String,
@@ -191,6 +192,34 @@ impl Default for PanelWords {
             target: "Target".into(),
         }
     }
+}
+
+impl PanelWords {
+    /// A word by its message id (`dashboardPanel.expand`, `panelState.failed`).
+    pub fn by_id(&self, id: &str) -> Option<&str> {
+        Some(match id {
+            "dashboardPanel.expand" => &self.expand,
+            "dashboardPanel.menu" => &self.menu,
+            "dashboardPanel.empty" => &self.empty,
+            "panelState.failed" => &self.failed,
+            "panelState.retry" => &self.retry,
+            "panelState.stale" => &self.stale,
+            _ => return None,
+        })
+    }
+}
+
+/// What a key on one of a panel's tools did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PanelEvent {
+    Ignored,
+    /// Open the content in its full-screen dialog ([`DashboardPanel::render_expanded`]).
+    Expand,
+    /// Open the panel menu ([`DashboardPanel::dropdown`]) at its button.
+    Menu,
+    Retry,
+    /// One of the app's actions in the head, by its place.
+    Action(usize),
 }
 
 /// What a panel shows in its content's place: the content, or one of the states that keep apart
@@ -230,6 +259,10 @@ pub struct DashboardPanel<'a> {
     foot: Option<String>,
     focus: Option<PanelTool>,
     words: PanelWords,
+    actions: Vec<String>,
+    menu_rows: Vec<crate::popup::PopupRow>,
+    technical: Option<String>,
+    expanded: bool,
 }
 
 /// A panel's own tools, for keyboard focus.
@@ -238,6 +271,8 @@ pub enum PanelTool {
     Expand,
     Menu,
     Retry,
+    /// One of the app's actions in the head, by its place.
+    Action(usize),
 }
 
 impl<'a> DashboardPanel<'a> {
@@ -254,7 +289,131 @@ impl<'a> DashboardPanel<'a> {
             foot: None,
             focus: None,
             words: PanelWords::default(),
+            actions: Vec::new(),
+            menu_rows: Vec::new(),
+            technical: None,
+            expanded: false,
         }
+    }
+
+    /// The app's own controls in the head after the stale mark, by their labels: one-row ghost
+    /// buttons a column apart.
+    pub fn actions(mut self, labels: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.actions = labels.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// The panel menu's items: its button at the head's end opens them
+    /// ([`DashboardPanel::dropdown`]).
+    pub fn menu_items(mut self, rows: impl IntoIterator<Item = crate::popup::PopupRow>) -> Self {
+        self.menu_rows = rows.into_iter().collect();
+        self.menu = true;
+        self
+    }
+
+    /// The raw message under a failure (`technical`): said in the status line while Retry has
+    /// focus.
+    pub fn technical(mut self, message: impl Into<String>) -> Self {
+        self.technical = Some(message.into());
+        self
+    }
+
+    /// Drawn in its full-screen dialog ([`DashboardPanel::render_expanded`]): no expand tool.
+    pub fn expanded(mut self, on: bool) -> Self {
+        self.expanded = on;
+        self
+    }
+
+    /// The panel menu, lined up at its button's end and 176 px wide at least; draw and drive it at
+    /// [`PanelLayout::menu`].
+    pub fn dropdown(&self) -> crate::menu::DropdownMenu<'a> {
+        crate::menu::DropdownMenu::new(self.look, self.menu_rows.clone())
+            .align(crate::popup::MenuAlign::End)
+            .min_width(cols(176.0))
+    }
+
+    fn action_button(&self, k: usize) -> Button<'a> {
+        Button::new(self.look, self.actions[k].clone())
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .focused(self.focus == Some(PanelTool::Action(k)))
+    }
+
+    /// Where the app's actions stand in the head of a panel drawn at `area`, by their place: after
+    /// the title, the subtitle and the stale mark, before the tools.
+    pub fn action_areas(&self, area: Rect) -> Vec<(usize, Rect)> {
+        let l = self.layout(area);
+        let inner_right = area.right().saturating_sub(1);
+        let mut end = [l.expand, l.menu]
+            .iter()
+            .flatten()
+            .map(|r| r.x.saturating_sub(1))
+            .min()
+            .unwrap_or(inner_right.saturating_sub(by_density(self.look, 1, 1)));
+        let mut out = Vec::new();
+        for k in (0..self.actions.len()).rev() {
+            let w = self.action_button(k).width();
+            end = end.saturating_sub(w);
+            out.push((k, Rect::new(end, area.y + 1, w, 1)));
+            end = end.saturating_sub(1);
+        }
+        out.reverse();
+        out
+    }
+
+    /// A key on the tool with focus: Enter or Space on expand opens the expanded dialog; Enter,
+    /// Space or Down on the menu's button opens the menu; Enter or Space on Retry retries.
+    pub fn key(&self, tool: PanelTool, key: crate::keys::KeyPress) -> PanelEvent {
+        use crate::keys::Key;
+        let down = key.is(Key::Down);
+        match tool {
+            PanelTool::Expand if key.is_press() => PanelEvent::Expand,
+            PanelTool::Menu if key.is_press() || down => PanelEvent::Menu,
+            PanelTool::Retry if key.is_press() => PanelEvent::Retry,
+            PanelTool::Action(k) if key.is_press() => PanelEvent::Action(k),
+            _ => PanelEvent::Ignored,
+        }
+    }
+
+    /// The panel's stops in Tab order: its actions, its tools, then Retry.
+    pub fn stops(&self) -> Vec<PanelTool> {
+        let mut out: Vec<PanelTool> = (0..self.actions.len()).map(PanelTool::Action).collect();
+        if self.expandable && !self.expanded {
+            out.push(PanelTool::Expand);
+        }
+        if self.menu {
+            out.push(PanelTool::Menu);
+        }
+        if matches!(self.read, PanelRead::Failed(_)) {
+            out.push(PanelTool::Retry);
+        }
+        out
+    }
+
+    /// What the status line says while `tool` has focus: a tool's name, the failure's raw message
+    /// on Retry; the stale mark's whole words with nothing focused.
+    pub fn tip(&self, tool: Option<PanelTool>) -> Option<String> {
+        match tool {
+            Some(PanelTool::Expand) => Some(self.words.expand.clone()),
+            Some(PanelTool::Menu) => Some(self.words.menu.clone()),
+            Some(PanelTool::Retry) => self.technical.clone(),
+            Some(PanelTool::Action(_)) => None,
+            None => self
+                .stale
+                .clone()
+                .filter(|_| !matches!(self.read, PanelRead::Failed(_))),
+        }
+    }
+
+    /// Draw it in its full-screen dialog over `window` (the `expanded` state): what is under it
+    /// flattened under the scrim, the panel at [`DashboardPanel::expanded_area`] without its
+    /// expand tool. Escape, or a press outside it, closes it (the app's). Gives back where it
+    /// stands, for the content's body ([`DashboardPanel::layout`]).
+    pub fn render_expanded(&self, window: Rect, buf: &mut Buffer) -> Rect {
+        self.look.scrim(buf, window);
+        let r = Self::expanded_area(window);
+        (&self.clone().expanded(true)).render(r, buf);
+        r
     }
 
     /// A quiet line after the title: the range the panel covers.
@@ -342,7 +501,7 @@ impl<'a> DashboardPanel<'a> {
             })
         };
         let menu = tool(self.menu);
-        let expand = tool(self.expandable);
+        let expand = tool(self.expandable && !self.expanded);
         let retry = matches!(self.read, PanelRead::Failed(_)).then(|| {
             let w = Button::new(self.look, self.words.retry.clone())
                 .size(ButtonSize::Sm)
@@ -383,7 +542,10 @@ impl<'a> DashboardPanel<'a> {
         } else if on(l.retry) {
             Some(PanelTool::Retry)
         } else {
-            None
+            self.action_areas(area)
+                .into_iter()
+                .find(|(_, r)| r.contains(at))
+                .map(|(k, _)| PanelTool::Action(k))
         }
     }
 }
@@ -417,10 +579,12 @@ impl Widget for &DashboardPanel<'_> {
 
         // The head: the title, the subtitle a column after it, the stale mark; the tools at its end.
         let pad = by_density(look, 1, 1);
+        let actions = self.action_areas(area);
         let tools_x = [l.expand, l.menu]
             .iter()
             .flatten()
             .map(|r| r.x)
+            .chain(actions.iter().map(|(_, r)| r.x))
             .min()
             .unwrap_or(inner.right());
         let room = tools_x.saturating_sub(inner.x + pad + 1) as usize;
@@ -451,8 +615,11 @@ impl Widget for &DashboardPanel<'_> {
         }
         let tool_ink = self.paint("rest.tool", "ink").unwrap_or(quiet);
         let ring = look.color("ring");
+        for (k, r) in &actions {
+            self.action_button(*k).render(*r, buf);
+        }
         for (r, glyph, tool) in [
-            (l.expand, glyphs.expand, PanelTool::Expand),
+            (l.expand, glyphs.maximize, PanelTool::Expand),
             (l.menu, glyphs.more, PanelTool::Menu),
         ] {
             let Some(r) = r else { continue };
@@ -462,10 +629,21 @@ impl Widget for &DashboardPanel<'_> {
                 buf.set_string(r.x + 2, r.y, glyphs.ring_end, Style::new().fg(t(ring)));
             }
         }
+        // The head's rule, a row of tees across the box in border.
         let rule = self.paint("rest.head", "rule").unwrap_or_else(|| look.color("border"));
-        for x in inner.x..inner.right() {
-            buf[(x, inner.y + 1)].set_symbol(glyphs.rule).set_fg(t(rule));
-        }
+        let bx = look.box_glyphs("radius-surface");
+        let tees = |buf: &mut Buffer, y: u16, rule: Rgba| {
+            buf[(area.x, y)]
+                .set_symbol(bx.tee_start)
+                .set_style(Style::new().fg(t(edge)).bg(t(page)));
+            for x in inner.x..inner.right() {
+                buf[(x, y)].set_symbol(bx.across).set_fg(t(rule));
+            }
+            buf[(area.right() - 1, y)]
+                .set_symbol(bx.tee_end)
+                .set_style(Style::new().fg(t(edge)).bg(t(page)));
+        };
+        tees(buf, inner.y + 1, rule);
 
         // The content's place, in its state.
         let body = l.body;
@@ -496,8 +674,11 @@ impl Widget for &DashboardPanel<'_> {
                 );
             }
             PanelRead::Failed(why) => {
+                // What failed: the error's own words, else the panel's; the raw message
+                // (`technical`) is the status line's while Retry has focus.
                 let critical = look.color("critical-ink");
-                let head = format!("{} {}", glyphs.issue_critical, self.words.failed);
+                let what = why.as_deref().unwrap_or(&self.words.failed);
+                let head = format!("{} {what}", glyphs.issue_critical);
                 buf.set_stringn(
                     body.x,
                     body.y,
@@ -505,10 +686,6 @@ impl Widget for &DashboardPanel<'_> {
                     body.width as usize,
                     TextRole::Label.style(look).fg(t(critical)),
                 );
-                if let Some(why) = why {
-                    let s = text::truncate(why, body.width as usize, glyphs.ellipsis);
-                    buf.set_string(body.x, body.y + 1, s, TextRole::Help.style(look).fg(t(quiet)));
-                }
                 if let Some(r) = l.retry.filter(|r| r.bottom() <= inner.bottom()) {
                     Button::new(look, self.words.retry.clone())
                         .variant(ButtonVariant::Outline)
@@ -524,9 +701,7 @@ impl Widget for &DashboardPanel<'_> {
             let fy = inner.bottom() - 2;
             let rule = self.paint("rest.foot", "rule").unwrap_or(rule);
             let ink = self.paint("rest.foot", "ink").unwrap_or(quiet);
-            for x in inner.x..inner.right() {
-                buf[(x, fy)].set_symbol(glyphs.rule).set_fg(t(rule));
-            }
+            tees(buf, fy, rule);
             let s = text::truncate(foot, inner.width.saturating_sub(2 * pad) as usize, glyphs.ellipsis);
             buf.set_string(inner.x + pad, fy + 1, s, TextRole::Help.style(look).fg(t(ink)));
         }
@@ -926,6 +1101,99 @@ pub enum Legend {
     None,
 }
 
+/// The words a chart says, with the spec's English defaults (`parts/chart`, their message ids
+/// `chart.*` and `chartLegend.*`; [`ChartWords::by_id`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChartWords {
+    pub count: String,
+    pub total: String,
+    pub change: String,
+    pub low: String,
+    pub high: String,
+    pub target: String,
+    pub observed: String,
+    pub average: String,
+    /// The legend table's heads.
+    pub series: String,
+    pub min: String,
+    pub max: String,
+    pub avg: String,
+    pub current: String,
+}
+
+impl Default for ChartWords {
+    fn default() -> Self {
+        ChartWords {
+            count: "Count".into(),
+            total: "Total".into(),
+            change: "Change".into(),
+            low: "Low".into(),
+            high: "High".into(),
+            target: "Target".into(),
+            observed: "Observed".into(),
+            average: "Average".into(),
+            series: "Series".into(),
+            min: "Min".into(),
+            max: "Max".into(),
+            avg: "Avg".into(),
+            current: "Current".into(),
+        }
+    }
+}
+
+impl ChartWords {
+    /// A word by its message id (`chart.target`, `chartLegend.min`).
+    pub fn by_id(&self, id: &str) -> Option<&str> {
+        Some(match id {
+            "chart.count" => &self.count,
+            "chart.total" => &self.total,
+            "chart.change" => &self.change,
+            "chart.low" => &self.low,
+            "chart.high" => &self.high,
+            "chart.target" => &self.target,
+            "chart.observed" => &self.observed,
+            "chart.average" => &self.average,
+            "chartLegend.series" => &self.series,
+            "chartLegend.min" => &self.min,
+            "chartLegend.max" => &self.max,
+            "chartLegend.avg" => &self.avg,
+            "chartLegend.current" => &self.current,
+            _ => return None,
+        })
+    }
+}
+
+/// A line down the plot at a category (`marks`: where a forecast starts, a release), or across it
+/// at a value (`targets`), dashed in its color token, its label written beside it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChartLine {
+    /// The category's place (a mark) or the value (a target).
+    pub at: f64,
+    pub label: Option<String>,
+    /// A color token; `muted-foreground` by default.
+    pub color: Option<String>,
+}
+
+impl ChartLine {
+    pub fn new(at: f64) -> ChartLine {
+        ChartLine {
+            at,
+            label: None,
+            color: None,
+        }
+    }
+
+    pub fn label(mut self, words: impl Into<String>) -> Self {
+        self.label = Some(words.into());
+        self
+    }
+
+    pub fn color(mut self, token: impl Into<String>) -> Self {
+        self.color = Some(token.into());
+        self
+    }
+}
+
 /// The theme's order for series without a color of their own (parts/chart).
 pub const SERIES_ORDER: [&str; 8] = [
     "chart-2",
@@ -957,6 +1225,21 @@ pub struct TimeSeriesPanel<'a> {
     legend: Legend,
     stacked: bool,
     step: bool,
+    hidden: Vec<String>,
+    legend_focus: Option<usize>,
+    marks: Vec<ChartLine>,
+    targets: Vec<ChartLine>,
+    words: ChartWords,
+}
+
+/// Where a time series put its plot, for the pointer and the status line.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Plot {
+    body: Rect,
+    plot: Rect,
+    lo: f64,
+    hi: f64,
+    label_w: u16,
 }
 
 impl<'a> TimeSeriesPanel<'a> {
@@ -975,7 +1258,126 @@ impl<'a> TimeSeriesPanel<'a> {
             legend: Legend::List,
             stacked: false,
             step: false,
+            hidden: Vec::new(),
+            legend_focus: None,
+            marks: Vec::new(),
+            targets: Vec::new(),
+            words: ChartWords::default(),
         }
+    }
+
+    /// The series hidden by the legend, by name (`hidden`): not drawn, their entries faded.
+    pub fn hidden(mut self, names: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.hidden = names.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Keyboard focus on a legend entry, by its series' place: its ring is drawn.
+    pub fn legend_focus(mut self, entry: Option<usize>) -> Self {
+        self.legend_focus = entry;
+        self
+    }
+
+    /// Lines down the plot at categories (`marks`), by the category's place.
+    pub fn marks(mut self, marks: impl IntoIterator<Item = ChartLine>) -> Self {
+        self.marks = marks.into_iter().collect();
+        self
+    }
+
+    /// Lines across the plot at values (`targets`), the value axis reaching each.
+    pub fn targets(mut self, targets: impl IntoIterator<Item = ChartLine>) -> Self {
+        self.targets = targets.into_iter().collect();
+        self
+    }
+
+    pub fn chart_words(mut self, words: ChartWords) -> Self {
+        self.words = words;
+        self
+    }
+
+    fn shown(&self, k: usize) -> bool {
+        !self.hidden.contains(&self.series[k].name)
+    }
+
+    /// The legend's entries in a list legend drawn in `area`, by their series' place: a press, or
+    /// Enter or Space on one, hides or shows its series (the app keeps [`TimeSeriesPanel::hidden`]).
+    pub fn legend_areas(&self, area: Rect) -> Vec<(usize, Rect)> {
+        let Some(g) = self.plot(area) else {
+            return Vec::new();
+        };
+        if self.legend != Legend::List {
+            return Vec::new();
+        }
+        let ly = g.plot.bottom() + 2;
+        let mut x = g.body.x;
+        let mut out = Vec::new();
+        for (k, s) in self.series.iter().enumerate() {
+            let w = text::width(&s.name) as u16 + 2;
+            if x + w > g.body.right() {
+                break;
+            }
+            out.push((k, Rect::new(x, ly, w, 1)));
+            x += w + 2;
+        }
+        out
+    }
+
+    /// The category under a pointer at `at`, in a panel drawn at `area`.
+    pub fn category_at(&self, area: Rect, at: ratatui::layout::Position) -> Option<usize> {
+        let g = self.plot(area)?;
+        let n = self.x.len();
+        let band = Rect {
+            height: g.plot.height + 1,
+            ..g.plot
+        };
+        if n == 0 || !band.contains(at) {
+            return None;
+        }
+        let f = (at.x - g.plot.x) as f64 / (g.plot.width.max(2) - 1) as f64;
+        Some(((f * (n.max(2) - 1) as f64).round() as usize).min(n - 1))
+    }
+
+    /// What the status line says for a hovered or focused category (the tooltip, principle 23):
+    /// the category, then each shown series' name and figure; a missing figure is left out.
+    pub fn say(&self, category: usize) -> Option<String> {
+        let x = self.x.get(category)?;
+        let unit = self.unit.as_deref().map(|u| format!(" {u}")).unwrap_or_default();
+        let figures: Vec<String> = self
+            .series
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| self.shown(*k))
+            .filter_map(|(_, s)| {
+                let v = s.values.get(category).copied().flatten()?;
+                Some(format!("{} {}{unit}", s.name, self.figure(v)))
+            })
+            .collect();
+        Some(format!("{x}  {}", figures.join(", ")))
+    }
+
+    /// The plot's room in a panel drawn at `area`, and the value axis' ends.
+    fn plot(&self, area: Rect) -> Option<Plot> {
+        let body = self.frame.layout(area).body;
+        let legend = self.legend_rows();
+        if body.width < 12 || body.height < legend + 3 {
+            return None;
+        }
+        let (lo, hi) = self.bounds();
+        let labels = [hi, (lo + hi) / 2.0, lo].map(|v| self.figure(v));
+        let label_w = labels.iter().map(|l| text::width(l)).max().unwrap_or(0) as u16;
+        let plot = Rect::new(
+            body.x + label_w + 1,
+            body.y,
+            body.width.saturating_sub(label_w + 1),
+            body.height.saturating_sub(legend + 2),
+        );
+        (plot.width >= 4 && plot.height >= 1).then_some(Plot {
+            body,
+            plot,
+            lo,
+            hi,
+            label_w,
+        })
     }
 
     pub fn series(mut self, series: impl IntoIterator<Item = Series>) -> Self {
@@ -1053,7 +1455,7 @@ impl<'a> TimeSeriesPanel<'a> {
             .map(|i| {
                 self.series
                     .iter()
-                    .filter(|s| !s.dashed)
+                    .filter(|s| !s.dashed && !self.hidden.contains(&s.name))
                     .filter_map(|s| s.values.get(i).copied().flatten())
                     .sum()
             })
@@ -1065,9 +1467,16 @@ impl<'a> TimeSeriesPanel<'a> {
         let values = self
             .series
             .iter()
-            .flat_map(|s| s.values.iter().flatten().copied())
+            .enumerate()
+            .filter(|(k, _)| self.shown(*k))
+            .flat_map(|(_, s)| s.values.iter().flatten().copied())
             .chain(totals);
-        let steps = self.thresholds.iter().filter_map(|t| t.value);
+        // The value axis reaches each target and each step.
+        let steps = self
+            .thresholds
+            .iter()
+            .filter_map(|t| t.value)
+            .chain(self.targets.iter().map(|t| t.at));
         let (lo, hi) = values
             .chain(steps)
             .fold((0.0f64, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
@@ -1099,30 +1508,28 @@ impl Widget for &TimeSeriesPanel<'_> {
         let look = self.frame.look;
         let glyphs = look.glyphs();
         let t = |c: Rgba| look.terminal(c);
-        let body = self.frame.layout(area).body.intersection(buf.area);
-        let legend = self.legend_rows();
-        if body.width < 12 || body.height < legend + 3 {
+        let Some(Plot {
+            body,
+            plot,
+            lo,
+            hi,
+            label_w,
+        }) = self.plot(area)
+        else {
+            return;
+        };
+        if body.bottom() > buf.area.bottom() || body.right() > buf.area.right() {
             return;
         }
-        let quiet = look.color("muted-foreground");
-        let border = look.color("border");
+        let chart = |piece: &str, field: &str| look.paint(&format!("chart.base.rest.{piece}"), field);
+        let quiet = chart("axisLabel", "ink").unwrap_or_else(|| look.color("muted-foreground"));
+        let border = chart("axisLine", "rule").unwrap_or_else(|| look.color("border"));
+        let grid = chart("gridLine", "rule").unwrap_or(border);
         let ground = self
             .frame
             .paint("rest.panel", "ground")
             .unwrap_or_else(|| look.color("card"));
-        let (lo, hi) = self.bounds();
-        // The value labels at the plot's start, as wide as the widest.
         let labels = [hi, (lo + hi) / 2.0, lo].map(|v| self.figure(v));
-        let label_w = labels.iter().map(|l| text::width(l)).max().unwrap_or(0) as u16;
-        let plot = Rect::new(
-            body.x + label_w + 1,
-            body.y,
-            body.width.saturating_sub(label_w + 1),
-            body.height.saturating_sub(legend + 2),
-        );
-        if plot.width < 4 || plot.height < 1 {
-            return;
-        }
         let help = TextRole::Help.style(look).bg(t(ground));
         let row_of = |v: f64| -> u16 {
             let f = ((hi - v) / (hi - lo).max(f64::EPSILON)).clamp(0.0, 1.0);
@@ -1140,7 +1547,7 @@ impl Widget for &TimeSeriesPanel<'_> {
             buf.set_string(body.x + label_w - lw, y, l, help.fg(t(quiet)));
             if k < 2 {
                 for x in plot.x..plot.right() {
-                    buf[(x, y)].set_symbol(glyphs.dot).set_fg(t(border));
+                    buf[(x, y)].set_symbol(glyphs.dot).set_fg(t(grid));
                 }
             }
         }
@@ -1181,7 +1588,14 @@ impl Widget for &TimeSeriesPanel<'_> {
 
         // The series: one with an area as block columns; lines in braille (points in ASCII).
         let unicode = glyphs.spark[7] == "█";
-        let area_series = self.fill != Fill::None && self.series.iter().filter(|s| !s.dashed).count() == 1;
+        let area_series = self.fill != Fill::None
+            && self
+                .series
+                .iter()
+                .enumerate()
+                .filter(|(k, s)| !s.dashed && self.shown(*k))
+                .count()
+                == 1;
         let (pw, ph) = if unicode {
             (2 * plot.width as usize, 4 * plot.height as usize)
         } else {
@@ -1194,7 +1608,9 @@ impl Widget for &TimeSeriesPanel<'_> {
         };
         if self.stacked {
             // Each cell column: the series' shares of its categories' means, stacked from the base.
-            let solid: Vec<usize> = (0..self.series.len()).filter(|&k| !self.series[k].dashed).collect();
+            let solid: Vec<usize> = (0..self.series.len())
+                .filter(|&k| !self.series[k].dashed && self.shown(k))
+                .collect();
             let m = self.series.iter().map(|s| s.values.len()).max().unwrap_or(0);
             let scale = |v: f64| ((v - lo.min(0.0)) / (hi - lo).max(f64::EPSILON)).max(0.0) * plot.height as f64 * 8.0;
             for cx in 0..plot.width as usize {
@@ -1239,7 +1655,7 @@ impl Widget for &TimeSeriesPanel<'_> {
         for (k, s) in self.series.iter().enumerate() {
             let color = self.color_of(look, k);
             let m = s.values.len();
-            if m == 0 || (self.stacked && !s.dashed) {
+            if m == 0 || (self.stacked && !s.dashed) || !self.shown(k) {
                 continue;
             }
             let px_x = |i: usize| if m < 2 { 0 } else { i * (pw - 1) / (m - 1) };
@@ -1349,28 +1765,81 @@ impl Widget for &TimeSeriesPanel<'_> {
             }
         }
 
+        // Marks and targets over the series: the marks first, so a target's label stays whole.
+        let line_color = |token: &Option<String>, piece: &str| match token {
+            Some(c) if look.has_color(c) => look.color(c),
+            _ => chart(piece, "rule").unwrap_or(quiet),
+        };
+        // The marks, dashed down the plot at their categories, the label at the top.
+        let x_of = |i: f64| plot.x + ((i / (n.max(2) - 1) as f64) * (plot.width - 1) as f64).round() as u16;
+        let down = look.box_glyphs("radius-surface").down;
+        for mark in &self.marks {
+            let x = x_of(mark.at).min(plot.right() - 1);
+            let c = line_color(&mark.color, "markLine");
+            for y in (plot.y..plot.bottom()).step_by(2) {
+                buf[(x, y)].set_symbol(down).set_fg(t(c));
+            }
+            if let Some(l) = &mark.label {
+                let room = plot.right().saturating_sub(x + 2) as usize;
+                if room > 2 {
+                    buf.set_string(x + 2, plot.y, text::truncate(l, room, glyphs.ellipsis), help.fg(t(c)));
+                }
+            }
+        }
+
+        // The targets, dashed across in their colors, the label and the value at the end.
+        for target in &self.targets {
+            let y = row_of(target.at);
+            let c = line_color(&target.color, "stepLine");
+            for x in (plot.x..plot.right()).step_by(2) {
+                buf[(x, y)].set_symbol(glyphs.rule).set_fg(t(c));
+            }
+            let words = match &target.label {
+                Some(l) => format!("{l} {}", self.figure(target.at)),
+                None => self.figure(target.at),
+            };
+            let w = text::width(&words) as u16;
+            buf.set_string(plot.right().saturating_sub(w), y, words, help.fg(t(c)));
+        }
         // The legend: a row of swatches and names, or a table of each series' figures.
         let ly = axis_y + 2;
         let swatch = glyphs.swatch;
         match self.legend {
             Legend::None => {}
             Legend::List => {
-                let mut x = body.x;
-                for (k, s) in self.series.iter().enumerate() {
-                    let w = text::width(&s.name) as u16 + 3;
-                    if x + w > body.right() {
-                        break;
+                // Each entry its swatch and name; a hidden one in its faded paint, the one with
+                // keyboard focus between the ring's bars.
+                let item = chart("legendItem", "ink").unwrap_or(quiet);
+                // The contract resolves no faded form for a hidden entry (its paint has an opacity
+                // only): `faint` stands in for it until it does.
+                let faded = look
+                    .faded("chart.base.hidden.legendItem", "ink")
+                    .unwrap_or_else(|| look.color("faint"));
+                let ring = Style::new().fg(t(look.color("ring"))).bg(t(ground));
+                for (k, r) in self.legend_areas(area) {
+                    let s = &self.series[k];
+                    let (sw, ink) = if self.shown(k) {
+                        (self.color_of(look, k), item)
+                    } else {
+                        (faded, faded)
+                    };
+                    buf.set_string(r.x, r.y, swatch, Style::new().fg(t(sw)).bg(t(ground)));
+                    buf.set_string(r.x + 2, r.y, &s.name, help.fg(t(ink)));
+                    if self.legend_focus == Some(k) {
+                        if r.x > body.x {
+                            buf.set_string(r.x - 1, r.y, glyphs.ring_start, ring);
+                        }
+                        buf.set_string(r.right(), r.y, glyphs.ring_end, ring);
                     }
-                    buf.set_string(x, ly, swatch, Style::new().fg(t(self.color_of(look, k))).bg(t(ground)));
-                    buf.set_string(x + 2, ly, &s.name, help.fg(t(quiet)));
-                    x += w + 1;
                 }
             }
             Legend::Table => {
                 let unit = self.unit.as_deref().map(|u| format!(" {u}")).unwrap_or_default();
-                let heads = ["min", "max", "avg", "current"];
+                let w = &self.words;
+                let heads = [w.min.as_str(), w.max.as_str(), w.avg.as_str(), w.current.as_str()];
                 let cw = 10u16;
                 let name_w = body.width.saturating_sub(cw * 4);
+                buf.set_string(body.x + 2, ly, &w.series, help.fg(t(quiet)));
                 for (i, h) in heads.iter().enumerate() {
                     let hx = body.x + name_w + cw * i as u16 + cw - text::width(h) as u16;
                     buf.set_string(hx, ly, h, help.fg(t(quiet)));

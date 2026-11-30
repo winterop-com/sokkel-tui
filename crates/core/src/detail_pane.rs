@@ -13,6 +13,13 @@
 //! values beside them two columns on (12 px), a missing value a dash in `faint`. A rule in
 //! `border` under every section but the last. The verbs follow, padded as a section is, a column
 //! apart, wrapping to as many lines as they need.
+//!
+//! A section's actions stand at its heading row's end, one-row ghost buttons a column apart. A wide
+//! fact (`wide`) puts its value under its term across the section. [`DetailPane::term_width`] holds
+//! the terms' column at a width the app names (`termWidth`). A fact in the code face or in tabular
+//! figures (`code`, `numeric`) is drawn as any other: a terminal has one face, its figures already
+//! of one width. The colors are the contract's `detail-pane` paints: the heading's and the term's
+//! ink, the section's rule.
 
 use crate::button::Button;
 use crate::cells::by_density;
@@ -35,6 +42,10 @@ pub struct PaneSection {
     /// Rows left after the facts for the app's own content (a preview, a run's steps): see
     /// [`DetailLayout::content`].
     pub content_rows: u16,
+    /// Small controls at the heading row's end that act on the whole section (Clear), by label.
+    pub actions: Vec<String>,
+    /// Facts drawn wide, by their place among the facts: the value under its term, across.
+    pub wide: Vec<usize>,
 }
 
 impl PaneSection {
@@ -70,6 +81,24 @@ impl PaneSection {
         self
     }
 
+    /// A fact whose value stands under its term across the section (`wide`): a long path, a
+    /// sentence.
+    pub fn wide_fact(mut self, term: impl Into<String>, value: Option<impl Into<String>>) -> Self {
+        self.wide.push(self.facts.len());
+        self.facts.push((term.into(), value.map(Into::into)));
+        self
+    }
+
+    /// Controls at the end of the heading's row that act on the whole section, by their labels.
+    pub fn actions(mut self, labels: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.actions = labels.into_iter().map(Into::into).collect();
+        self
+    }
+
+    fn is_wide(&self, i: usize) -> bool {
+        self.wide.contains(&i)
+    }
+
     /// Rows after the facts for the app to draw its own content in.
     pub fn content(mut self, rows: u16) -> Self {
         self.content_rows = rows;
@@ -84,6 +113,8 @@ pub struct DetailLayout {
     pub content: Vec<(usize, Rect)>,
     /// Each verb, by its index.
     pub actions: Vec<(usize, Rect)>,
+    /// Each section's own actions, by (section, action).
+    pub section_actions: Vec<((usize, usize), Rect)>,
 }
 
 /// A detail pane.
@@ -92,6 +123,8 @@ pub struct DetailPane<'a> {
     look: &'a Look,
     sections: Vec<PaneSection>,
     actions: Vec<Button<'a>>,
+    term_width: Option<u16>,
+    focus: Option<(usize, usize)>,
 }
 
 impl<'a> DetailPane<'a> {
@@ -100,7 +133,35 @@ impl<'a> DetailPane<'a> {
             look,
             sections: Vec::new(),
             actions: Vec::new(),
+            term_width: None,
+            focus: None,
         }
+    }
+
+    /// The terms' column at `cols` columns (`termWidth`), in place of the longest term's width
+    /// (`auto`); at most the section's room less the gap.
+    pub fn term_width(mut self, cols: Option<u16>) -> Self {
+        self.term_width = cols;
+        self
+    }
+
+    /// Keyboard focus on a section's action, by (section, action): its ring is drawn.
+    pub fn focused(mut self, action: Option<(usize, usize)>) -> Self {
+        self.focus = action;
+        self
+    }
+
+    fn section_button(&self, s: usize, k: usize) -> Button<'a> {
+        Button::new(self.look, self.sections[s].actions[k].clone())
+            .variant(crate::button::ButtonVariant::Ghost)
+            .size(crate::button::ButtonSize::Sm)
+            .focused(self.focus == Some((s, k)))
+    }
+
+    fn paint(&self, piece: &str, field: &str, or: &str) -> crate::look::Rgba {
+        self.look
+            .paint(&format!("detail-pane.base.rest.{piece}"), field)
+            .unwrap_or_else(|| self.look.color(or))
     }
 
     pub fn sections(mut self, sections: impl IntoIterator<Item = PaneSection>) -> Self {
@@ -118,33 +179,68 @@ impl<'a> DetailPane<'a> {
         by_density(self.look, 1, 0)
     }
 
-    /// The terms' column at `width`: the longest term, at most 40 percent of the section.
-    fn term_w(s: &PaneSection, width: u16) -> u16 {
+    /// The terms' column at `width`: the app's, else the longest term (a wide fact's left out),
+    /// at most 40 percent of the section.
+    fn term_w(&self, s: &PaneSection, width: u16) -> u16 {
         let w = width.saturating_sub(4);
-        (s.facts.iter().map(|(t, _)| text::width(t)).max().unwrap_or(0) as u16).min(w * 2 / 5)
+        if let Some(cols) = self.term_width {
+            return cols.min(w.saturating_sub(PaneSection::gap()));
+        }
+        let longest = s
+            .facts
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !s.is_wide(*i))
+            .map(|(_, (t, _))| text::width(t))
+            .max()
+            .unwrap_or(0) as u16;
+        longest.min(w * 2 / 5)
     }
 
     /// Each fact's value as drawn at `width`: wrapped in its column (a URL broken where it reaches
-    /// the end), so a long value reads whole; a missing one is one row.
-    fn fact_lines(s: &PaneSection, width: u16) -> Vec<Vec<String>> {
-        let room = width
-            .saturating_sub(4)
-            .saturating_sub(PaneSection::gap() + DetailPane::term_w(s, width));
+    /// the end), so a long value reads whole; a missing one is one row. A wide fact's value wraps
+    /// across the section, under its term.
+    fn fact_lines(&self, s: &PaneSection, width: u16) -> Vec<Vec<String>> {
+        let across = width.saturating_sub(4);
+        let room = across.saturating_sub(PaneSection::gap() + self.term_w(s, width));
         s.facts
             .iter()
-            .map(|(_, v)| match v {
-                Some(v) => text::wrap(v, room as usize),
-                None => vec![String::new()],
+            .enumerate()
+            .map(|(i, (_, v))| {
+                let room = if s.is_wide(i) { across } else { room };
+                match v {
+                    Some(v) => text::wrap(v, room as usize),
+                    None => vec![String::new()],
+                }
             })
             .collect()
     }
 
-    /// The rows a section's facts take at `width`.
+    /// The rows a section's facts take at `width`: a wide one its term's row too.
     fn fact_rows(&self, s: &PaneSection, width: u16) -> u16 {
-        DetailPane::fact_lines(s, width)
+        self.fact_lines(s, width)
             .iter()
-            .map(|l| l.len().max(1) as u16)
+            .enumerate()
+            .map(|(i, l)| l.len().max(1) as u16 + u16::from(s.is_wide(i)))
             .sum()
+    }
+
+    /// A section's actions laid out from the heading row's end inward, a column apart: each one's
+    /// column offset from the section's start and its width.
+    fn section_places(&self, si: usize, width: u16) -> Vec<(u16, u16)> {
+        let mut end = width.saturating_sub(4);
+        let mut out: Vec<(u16, u16)> = (0..self.sections[si].actions.len())
+            .rev()
+            .map(|k| {
+                let w = self.section_button(si, k).width();
+                end = end.saturating_sub(w);
+                let at = end;
+                end = end.saturating_sub(1);
+                (at, w)
+            })
+            .collect();
+        out.reverse();
+        out
     }
 
     /// The summary's lines at `width`.
@@ -196,6 +292,12 @@ impl<'a> DetailPane<'a> {
         let (x, w) = (area.x + 2, area.width.saturating_sub(4));
         let mut y = area.y;
         for (i, s) in self.sections.iter().enumerate() {
+            for (k, (dx, w)) in self.section_places(i, area.width).into_iter().enumerate() {
+                let r = Rect::new(x + dx, y + pad, w, 1);
+                if r.bottom() <= area.bottom() {
+                    out.section_actions.push(((i, k), r));
+                }
+            }
             y += pad + 1 + self.summary_lines(s, area.width).len() as u16 + self.fact_rows(s, area.width);
             if s.content_rows > 0 {
                 out.content
@@ -213,6 +315,15 @@ impl<'a> DetailPane<'a> {
             }
         }
         out
+    }
+
+    /// The section action a press at `at` lands on, by (section, action).
+    pub fn press_section(&self, area: Rect, at: Position) -> Option<(usize, usize)> {
+        self.layout(area)
+            .section_actions
+            .into_iter()
+            .find(|(_, r)| r.contains(at))
+            .map(|(k, _)| k)
     }
 
     /// The verb a press at `at` lands on, by its index.
@@ -241,18 +352,32 @@ impl Widget for &DetailPane<'_> {
                 buf.set_stringn(x, y, words, room as usize, style);
             }
         };
+        let layout = self.layout(area);
         let mut y = area.y;
         for (i, s) in self.sections.iter().enumerate() {
             y += pad;
-            let heading = TextRole::Badge.style(look).fg(t(look.color("faint")));
+            let heading = TextRole::Badge.style(look).fg(t(self.paint("heading", "ink", "faint")));
+            // The heading takes the row up to its actions.
+            let head_w = layout
+                .section_actions
+                .iter()
+                .filter(|((si, _), _)| *si == i)
+                .map(|(_, r)| r.x)
+                .min()
+                .map_or(w, |ax| ax.saturating_sub(x + 1));
             put(
                 buf,
                 y,
                 x,
-                &text::truncate(&s.title.to_uppercase(), w as usize, glyphs.ellipsis),
-                w,
+                &text::truncate(&s.title.to_uppercase(), head_w as usize, glyphs.ellipsis),
+                head_w,
                 heading,
             );
+            for ((si, k), r) in &layout.section_actions {
+                if *si == i {
+                    self.section_button(i, *k).render(*r, buf);
+                }
+            }
             y += 1;
             let body = TextRole::Body.style(look).fg(t(look.color("foreground")));
             for line in self.summary_lines(s, area.width) {
@@ -261,10 +386,27 @@ impl Widget for &DetailPane<'_> {
             }
             // The terms in one column: the longest, at most 40 percent of the section; each value
             // wrapped in its own column beside it.
-            let term_w = DetailPane::term_w(s, area.width);
-            let term = TextRole::Help.style(look).fg(t(look.color("muted-foreground")));
-            let wrapped = DetailPane::fact_lines(s, area.width);
+            let term_w = self.term_w(s, area.width);
+            let term = TextRole::Help
+                .style(look)
+                .fg(t(self.paint("term", "ink", "muted-foreground")));
+            let wrapped = self.fact_lines(s, area.width);
             for (i, ((k, v), lines)) in s.facts.iter().zip(&wrapped).enumerate() {
+                if s.is_wide(i) {
+                    // A wide fact: its term on a row, its value across under it.
+                    put(buf, y, x, &text::truncate(k, w as usize, glyphs.ellipsis), w, term);
+                    y += 1;
+                    let missing = vec![glyphs.missing.to_string()];
+                    let (lines, style) = match v {
+                        Some(_) => (lines, body),
+                        None => (&missing, TextRole::Body.style(look).fg(t(look.color("faint")))),
+                    };
+                    for line in lines {
+                        put(buf, y, x, line, w, style);
+                        y += 1;
+                    }
+                    continue;
+                }
                 put(
                     buf,
                     y,
@@ -312,7 +454,7 @@ impl Widget for &DetailPane<'_> {
             // A rule under every section but the last.
             if i + 1 < self.sections.len() {
                 if y < area.bottom() {
-                    let rule = look.color("border");
+                    let rule = self.paint("section", "rule", "border");
                     for rx in area.x..area.right() {
                         buf[(rx, y)].set_symbol(glyphs.rule).set_fg(t(rule));
                     }
@@ -322,7 +464,7 @@ impl Widget for &DetailPane<'_> {
         }
         if !self.actions.is_empty() {
             if y < area.bottom() {
-                let rule = look.color("border");
+                let rule = self.paint("section", "rule", "border");
                 for rx in area.x..area.right() {
                     buf[(rx, y)].set_symbol(glyphs.rule).set_fg(t(rule));
                 }

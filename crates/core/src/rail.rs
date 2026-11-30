@@ -11,9 +11,15 @@
 //! rail's edge is a column of the track glyph in `sidebar-border`. Keyboard focus on an entry is
 //! `focus-mark` in `ring` at its start (open-questions T4, as decided for rows).
 //!
-//! Built so far: groups, entries with icon, label, count and unread dot, the active entry, collapsed
-//! and drawer forms, the head and the foot cell. Not yet: parents and their flyouts, descriptions,
-//! the strip variant, a body in place of the groups, resizing, reordering.
+//! Groups, entries with icon, label, count, unread dot and status dot, descriptions, parents and
+//! their flyouts, the active entry, collapsed, strip and drawer forms, the head, the foot cell and
+//! the edge. A body ([`Rail::body`]): the app's content in the expanded rail, in place of the groups
+//! under a back row (`places` behind, the default; the back row says [`RailWords::places`]), or
+//! under them (`places` above); the app draws it in [`RailLayout::body`]. Collapsed or a strip, the
+//! rail shows its places, the body kept as it was.
+//!
+//! Not built: reordering (`onReorder`). Its keys are Alt with the arrows, and no part answers an
+//! Alt chord here (principle 17); the grip and a drag alone would leave it to the pointer.
 
 use crate::cells::{by_density, cols};
 use crate::look::{Look, Rgba};
@@ -150,6 +156,20 @@ impl Default for RailWords {
     }
 }
 
+impl RailWords {
+    /// A word by its message id (`rail.collapse`, `rail.places`).
+    pub fn by_id(&self, id: &str) -> Option<&str> {
+        Some(match id {
+            "rail.collapse" => &self.collapse,
+            "rail.expand" => &self.expand,
+            "rail.resize" => &self.resize,
+            "rail.unread" => &self.unread,
+            "rail.places" => &self.places,
+            _ => return None,
+        })
+    }
+}
+
 /// Where the rail put its entries, by group and place, for focus stops and presses.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RailLayout {
@@ -158,6 +178,53 @@ pub struct RailLayout {
     pub collapse: Option<Rect>,
     /// The account control in the foot cell: a press opens the account menu.
     pub account: Option<Rect>,
+    /// The row that shows the places again, over a body with its places behind it.
+    pub back: Option<Rect>,
+    /// The body's title row, where it has one.
+    pub body_title: Option<Rect>,
+    /// The body's room, for the app to draw in.
+    pub body: Option<Rect>,
+}
+
+/// Where a rail's body keeps its places (`body.places`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum BodyPlaces {
+    /// Behind a back row at the top: the body or the places, one at a time.
+    #[default]
+    Behind,
+    /// Over the body: both at once, no back row.
+    Above,
+}
+
+/// What an expanded rail with a body shows (`view`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RailView {
+    Places,
+    #[default]
+    Body,
+}
+
+/// App content the expanded rail holds (`body`): a tree with its search, say.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RailBody {
+    pub title: Option<String>,
+    pub places: BodyPlaces,
+}
+
+impl RailBody {
+    pub fn new() -> RailBody {
+        RailBody::default()
+    }
+
+    pub fn title(mut self, words: impl Into<String>) -> Self {
+        self.title = Some(words.into());
+        self
+    }
+
+    pub fn places(mut self, places: BodyPlaces) -> Self {
+        self.places = places;
+        self
+    }
 }
 
 /// The app's places.
@@ -177,6 +244,9 @@ pub struct Rail<'a> {
     strip: bool,
     fit: bool,
     cut: crate::text::Cut,
+    body: Option<RailBody>,
+    view: RailView,
+    back_focused: bool,
 }
 
 impl<'a> Rail<'a> {
@@ -196,6 +266,9 @@ impl<'a> Rail<'a> {
             strip: false,
             fit: false,
             cut: crate::text::Cut::End,
+            body: None,
+            view: RailView::Body,
+            back_focused: false,
         }
     }
 
@@ -394,6 +467,36 @@ impl<'a> Rail<'a> {
         out
     }
 
+    /// App content in the expanded rail (`body`), shown as `view` says.
+    pub fn body(mut self, body: Option<RailBody>, view: RailView) -> Self {
+        self.body = body;
+        self.view = view;
+        self
+    }
+
+    /// Keyboard focus on the back row: its mark is drawn.
+    pub fn back_focused(mut self, on: bool) -> Self {
+        self.back_focused = on;
+        self
+    }
+
+    /// The body shows in this form of the rail: expanded, not a strip.
+    fn body_shows(&self) -> Option<&RailBody> {
+        self.body.as_ref().filter(|b| {
+            !self.collapsed && !self.strip && (b.places == BodyPlaces::Above || self.view == RailView::Body)
+        })
+    }
+
+    /// The groups show: no body, the body's places above it, or the places' view.
+    fn groups_show(&self) -> bool {
+        self.body_shows().is_none_or(|b| b.places == BodyPlaces::Above)
+    }
+
+    /// The back row shows: a body with its places behind it, in the body's view.
+    fn back_shows(&self) -> bool {
+        self.body_shows().is_some_and(|b| b.places == BodyPlaces::Behind)
+    }
+
     /// The rows an entry takes: one, and its description's while expanded.
     fn entry_rows(&self, entry: &RailEntry) -> u16 {
         if self.strip {
@@ -422,7 +525,14 @@ impl<'a> Rail<'a> {
                 Rect::new(area.x + inner_w - 2, area.y, 1, 1)
             });
         }
-        for (g, group) in self.groups.iter().enumerate() {
+        if self.back_shows() && y < bottom {
+            out.back = Some(Rect::new(area.x, y, inner_w, 1));
+            y += 1;
+        }
+        'groups: for (g, group) in self.groups.iter().enumerate() {
+            if !self.groups_show() {
+                break;
+            }
             if group.title.is_some() {
                 if g > 0 {
                     y += by_density(look, 1, 0);
@@ -431,12 +541,32 @@ impl<'a> Rail<'a> {
             }
             for e in self.shown(group) {
                 if y >= bottom {
-                    return out;
+                    break 'groups;
                 }
                 let rows = self.entry_rows(&group.entries[e]).min(bottom - y);
                 out.entries.push(((g, e), Rect::new(area.x, y, inner_w, rows)));
                 y += rows - 1;
                 y += 1;
+            }
+        }
+        if let Some(body) = self.body_shows() {
+            // Under the groups when they show, after a blank row at regular; the foot cell's
+            // rows kept.
+            if self.groups_show() && !self.groups.is_empty() {
+                y += by_density(look, 1, 0);
+            }
+            let own_foot = if self.foot.is_some() {
+                1 + by_density(look, 1, 0)
+            } else {
+                0
+            };
+            let bottom = area.bottom().saturating_sub(foot.max(own_foot));
+            if body.title.is_some() && y < bottom {
+                out.body_title = Some(Rect::new(area.x, y, inner_w, 1));
+                y += 1;
+            }
+            if y < bottom {
+                out.body = Some(Rect::new(area.x + 1, y, inner_w.saturating_sub(2), bottom - y));
             }
         }
         out
@@ -515,7 +645,39 @@ impl Widget for &Rail<'_> {
             0
         };
         let bottom = area.bottom().saturating_sub(foot_rows);
+        // The back row over a body with its places behind it.
+        if let Some(r) = layout.back {
+            let ink = paint("rest.entry", "ink").unwrap_or_else(|| look.color("sidebar-foreground"));
+            let words = format!("{} {}", glyphs.back, self.words.places);
+            buf.set_string(
+                r.x + 1,
+                r.y,
+                text::truncate(&words, r.width.saturating_sub(2) as usize, glyphs.ellipsis),
+                TextRole::Body.style(look).fg(t(ink)),
+            );
+            if self.back_focused {
+                buf[(r.x, r.y)].set_symbol(glyphs.focus_mark).set_fg(look.token("ring"));
+            }
+            y += 1;
+        }
+        // The body's title, in a group title's look.
+        if let (Some(r), Some(title)) = (layout.body_title, self.body.as_ref().and_then(|b| b.title.as_ref())) {
+            let ink = paint("rest.groupTitle", "ink").unwrap_or_else(|| look.color("faint"));
+            buf.set_string(
+                r.x + 1,
+                r.y,
+                text::truncate(
+                    &title.to_uppercase(),
+                    r.width.saturating_sub(2) as usize,
+                    glyphs.ellipsis,
+                ),
+                TextRole::Badge.style(look).fg(t(ink)),
+            );
+        }
         for (g, group) in self.groups.iter().enumerate() {
+            if !self.groups_show() {
+                break;
+            }
             if let Some(title) = &group.title {
                 if g > 0 {
                     y += by_density(look, 1, 0);

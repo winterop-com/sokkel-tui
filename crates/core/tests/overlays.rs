@@ -350,7 +350,7 @@ fn a_menu_opens_acts_and_closes_by_the_pointer() {
 }
 
 #[test]
-fn a_radio_row_shows_its_check_and_keeps_the_menu_open() {
+fn a_radio_row_shows_its_dot_and_keeps_the_menu_open() {
     use sokkel_tui::{MenuEvent, MenuState};
     let look = look();
     let m = DropdownMenu::new(
@@ -371,7 +371,13 @@ fn a_radio_row_shows_its_check_and_keeps_the_menu_open() {
     let window = Rect::new(0, 0, 40, 10);
     let mut buf = Buffer::empty(window);
     m.render(window, Rect::new(0, 0, 10, 1), &mut buf, &st);
-    assert!(snapshot::text(&buf).contains("✓ Dark"));
+    // A radio row's mark is the status dot in the gutter, a check row's the check (cells note).
+    let dot = look.glyphs().status_dot;
+    assert!(
+        snapshot::text(&buf).contains(&format!("{dot} Dark")),
+        "{}",
+        snapshot::text(&buf)
+    );
 }
 
 #[test]

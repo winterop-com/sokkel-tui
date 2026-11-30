@@ -317,7 +317,7 @@ fn a_strip_is_its_icons_over_short_labels_and_never_resizes() {
 }
 
 #[test]
-fn a_side_panel_stands_at_the_contents_end_and_covers_the_page_below_md() {
+fn a_side_panel_stands_at_the_contents_end_and_is_a_sheet_over_the_page_below_lg() {
     use sokkel_tui::{Shell, ShellState};
     let look = look();
     let shell = Shell::new(&look, rail(&look), TopBar::new(&look), StatusLine::new(&look)).panel(Some(40));
@@ -328,10 +328,17 @@ fn a_side_panel_stands_at_the_contents_end_and_covers_the_page_below_md() {
     assert_eq!(panel.right(), 140, "at the content's end");
     assert_eq!(panel.width, 39, "40 behind its edge");
     assert!(page.right() < panel.x, "the page beside it");
-    let narrow = Rect::new(0, 0, 80, 24);
-    let page = shell.render(narrow, &mut Buffer::empty(narrow), &mut state);
-    assert_eq!(state.panel_area().unwrap().width, 80, "below md it covers the page");
-    assert_eq!(page.height, 0);
+    assert_eq!(state.panel_sheet(), None, "a column from lg");
+    // Below lg (side-panel's cells: a column from 120, a sheet below it) the panel is a sheet from
+    // the window's end, the window less 6 columns, the page kept whole under it.
+    for w in [80, 100] {
+        let window = Rect::new(0, 0, w, 24);
+        let page = shell.render(window, &mut Buffer::empty(window), &mut state);
+        let sheet = state.panel_sheet().expect("a sheet");
+        assert_eq!((sheet.width, sheet.right()), (w - 6, w), "the window less 6");
+        assert!(page.height > 0, "the page under it");
+        assert_eq!(state.panel_edge_area(), None, "a sheet does not resize");
+    }
 }
 
 #[test]

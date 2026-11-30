@@ -5,8 +5,8 @@
 use ratatui::{Frame, layout::Rect, style::Style, widgets::Widget};
 use sokkel_tui::cells::Width;
 use sokkel_tui::{
-    Button, ButtonVariant, Confirm, Dialog, DialogFocus, DialogWidth, DropdownMenu, Item, Look, MenuState, PopupRow,
-    Select, SelectOption, SelectState, SelectVariant, TextRole,
+    Button, ButtonVariant, Confirm, Dialog, DialogFocus, DialogWidth, DropdownMenu, Item, Look, MenuAlign, MenuState,
+    PopupRow, Select, SelectOption, SelectState, SelectVariant, TextRole,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -63,7 +63,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
             Item::new("Notify on failure").check(true).into(),
             Item::new("Notify on success").check(false).into(),
             PopupRow::Separator,
-            Item::new("Delete").icon("×").destructive().into(),
+            Item::new("Delete").icon(look.glyphs().close).destructive().into(),
         ],
     )
     .submenu(
@@ -131,9 +131,43 @@ pub fn draw(f: &mut Frame, look: &Look) {
     open.render_list(area, open_r, f.buffer_mut(), &open_state);
     y += 15;
 
-    // Dialogs, each in a room of its own.
+    // A menu of radio rows (the status dot in the gutter), a label stepped in with them, an
+    // inset row, lined up at its trigger's end.
+    note(f, look, x0, y, "radio rows, an inset row, align end");
+    y += 1;
+    let trigger = Button::new(look, "View")
+        .variant(ButtonVariant::Outline)
+        .opens_menu(true);
+    let tr = Rect::new(x0 + 30 - trigger.width(), y, trigger.width(), 1);
+    f.render_widget(&trigger, tr);
+    let view = DropdownMenu::new(
+        look,
+        [
+            PopupRow::Label("Density".into()),
+            Item::new("Comfortable").radio(true).into(),
+            Item::new("Compact").radio(false).into(),
+            PopupRow::Separator,
+            Item::new("Columns").inset().into(),
+        ],
+    )
+    .align(MenuAlign::End);
+    let view_state = MenuState {
+        open: true,
+        highlight: 4,
+        sub: None,
+    };
+    view.render(
+        Rect::new(area.x, area.y, x0 + 32, area.height),
+        tr,
+        f.buffer_mut(),
+        &view_state,
+    );
+    y += 10;
+
+    // Dialogs, each in a room of its own: its note on the row above, what the status line says
+    // on the row under, and a blank row before the next.
     heading(f, look, x0, y, "Dialog");
-    y += 2;
+    y += 3;
     let two = area.width >= 100;
     let room_w = if two { (area.width - 6) / 2 } else { area.width - 4 };
     let room_h = 15;
@@ -142,7 +176,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
             let (c, r) = if two { (i % 2, i / 2) } else { (0, i) };
             Rect::new(
                 x0 + c as u16 * (room_w + 2),
-                y + r as u16 * (room_h + 1),
+                y + r as u16 * (room_h + 3),
                 room_w,
                 room_h,
             )

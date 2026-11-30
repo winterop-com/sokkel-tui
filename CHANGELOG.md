@@ -10,6 +10,127 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- Ten simple parts from their specs, read in cells as proposal c11 says: `Badge` (variants, the six
+  kinds, `Kind::of`, an icon, drawn as a link), `Chip` (tones, chart and kind hues, selected, a
+  button, a link, a menu's trigger, the remove button, both sizes), `Stat` (plain and tile, the
+  dot, unit, change inked by `good`, note, a trend, emphasis, a tile that is a control),
+  `GroupLabel`, `Unfoldable` (summary, aside, forced, static rows, content laid out for the app),
+  `ChoiceList` (one stop, arrows that move and choose), `DescriptionList` (side by side, stacked,
+  in a row, two columns from md, a quiet dash for a missing value), `IssueCount` (the face, its
+  words in plurals, the list above it), `ApiLink` (method inks, href, open, the copy button) and
+  `Problem` (from its `cells` note: the rule, mark, title, detail with code, technical details,
+  actions).
+- `Glyphs::rule_start` from glyphs.json, and sokkel-tui's own `external` and `copy` glyphs until
+  glyphs.json holds them.
+- The gallery's `simple` sheet, drawn by `make specimens`.
+- Ten parts from their specs at contract e2ecabf, on a new `fields` gallery sheet: `YesNoField`
+  (Yes and No, Clear, unanswered words, `yes_only`), `TimeField` (24 and 12-hour clocks, typed
+  times read and written again on leaving, bounds, zone, a list of times), `DateField` (a format,
+  ISO always read, bounds, a calendar with day, week and month keys), `ComputedField` (the value or
+  its pending words, the why and the formula), `SecretField` (masked input, the reveal, sealed with
+  its set note, Replace and Cancel), `ColorField` (hex or `rgb()`, a swatch, a picker of saturation,
+  brightness, hue and swatches), `RepeatedGroup` (rows in boxes with Add, Move up, Move down and
+  Remove, room for each row's fields), `PeriodPicker` (recent periods of a type, Other period with a
+  typed id read by its shape), `TreeSelect` (a tree under a search, single and multiple choice,
+  levels loaded on first open, shut rows) and `CodeEditor` (field, pane and line variants, line
+  numbers, JSON, YAML, SQL and shell colors, marks, undo, Tab indenting, run). Their readings where
+  a spec has no `cells` note are proposal c12.
+- Seven content parts from their specs, read in cells as proposal c13 says: `MarkdownView` over a
+  `MarkdownTree` (read from text with pulldown-cmark, or from the contract's mdast JSON; headings,
+  lists and tasks, quotes, tables, fences with copy, callouts that fold, links between notes, tags,
+  highlights, search marks, footnotes, frontmatter, embeds and the app's parts, scrolling itself),
+  `JsonTree` (folding to a depth, steps past the limit, its `cells` note as written), `Letter`,
+  `ItemCard`, `TaskCard` (its confirm dialog saying Keep), `SortableGrid` (moving cards by the
+  arrows, picking up, Escape, the pointer's drag) and `BoardItemPanel` (its checklist ticked by
+  keys and presses). Each says its words in the status line by `tip`. On the new `content` sheet.
+- Banner: the app's actions and the dismiss at the row's end (`Banner::actions`, `dismiss`,
+  `layout`, `hit`, `BannerWords`), the app's icon; in the runtime `ShellApp::banner_actions`,
+  `banner_dismissible`, `banner_action`, `banner_dismiss`, the controls as stops.
+- Detail pane: a section's actions (`PaneSection::actions`, `DetailLayout::section_actions`,
+  `press_section`), wide facts (`wide_fact`), `DetailPane::term_width`.
+- Side panel: its head (`SidePanel`, `PanelTab`, `SoleTab`, `SidePanelWords`; `Shell::panel_head`),
+  the tabs' keys, the resize edge (keys and a drag, `ShellState::panel_size`); in the runtime
+  `ShellApp::panel_tabs`, `panel_tab`, `panel_sole_tab`, `show_panel_tab`, `close_panel`.
+- Dropdown menu: `MenuAlign` (`DropdownMenu::align`), `min_width`, `Item::inset`, scrolling when
+  taller than the window, the pointer opening a submenu.
+- Command palette: `description`, `PaletteFilter` (`filter`), `Command::tone` and `verb`,
+  `CommandGroup::rank`, `kind` and `verb`; See all, `minQuery` and `debounce`
+  (`app::PaletteSearch`, `ShellApp::palette_search_options`, `palette_see_all`), `defaultQuery`
+  (`ShellApp::palette_query`).
+- Dashboard panel: the app's actions in the head, the panel menu's items (`menu_items`,
+  `dropdown`), the expanded dialog (`render_expanded`), `key`, `stops`, `tip`, `technical`,
+  `PanelEvent`.
+- Chart (time series): the legend hides series (`hidden`, `legend_areas`, `legend_focus`), the
+  tooltip's figures for the status line (`say`, `category_at`), `marks` and `targets`
+  (`ChartLine`), `ChartWords`.
+- Rail: a body (`Rail::body`, `RailBody`, `RailView`, `BodyPlaces`) behind its back row or under
+  the places; `ShellApp::rail_body`, `rail_view`.
+- Table: a select editor (`Column::choices`).
+- Words by message id: `by_id` on the banner's, side panel's, palette's, panel's, chart's, rail's and
+  table's words.
+- The gallery's page sheet shows the banner and a side panel over a detail pane; the overlays sheet
+  radio rows, an inset row and an end-aligned menu; the palette sheet a chooser and See all.
+  `06_shell` takes `p` (the side panel) and `b` (the rail's body), and `body` and `panel` flags.
+- Ops parts from their specs at sokkel-design e2ecabf, as proposal c15 reads them in cells:
+  `Freshness` (Live, then the largest whole unit with ago, quieter once stale, warning once lost),
+  `AlertTicker` (one alert at a time on the app's clock, its words stepping in a column at a time,
+  held under the pointer, with focus, paused or with one alert), `StatusWall` (tiles that fill
+  their rows and wrap, each with its status rule, dot and word, figure, detail, freshness and
+  series), `ServerMenu` (the face's dot, name, version and chevron, quiet, the menu with the state,
+  facts, checks, Check again and the app's items), `RunTimeline` (legend, ruler, lanes with runs
+  in their states, the now line, a chosen lane whose upcoming runs shift by the arrows or a drag)
+  and `Tour` (the page dimmed but the target, outlined, a card beside it with Skip tour, Back and
+  Next). On the new `ops` gallery sheet.
+- `Glyphs::dot_hollow` (sokkel-tui's own until glyphs.json holds one) and `Glyphs::grip`.
+- The chat and call parts, as proposal c16 reads them in cells: `EmojiPicker` (the app's emoji
+  searched by name and keyword, a grid of eight with headings that stay, Recent, tabs, skin tones,
+  loading, failed and empty, `EmojiPicker::place` as a popover); `ReactionBar` (quick reactions,
+  pressed when given, more opening the picker) and `ReactionChips` (counts, yours, the add button
+  opening the bar); `Composer` (a wrapping draft measured by grapheme, files and their uploads,
+  attach, the app's tools, Send and Stop, stacked or an inline pill); `MessageComposer` (the
+  formatting toolbar with More, the code block's languages, Write and Preview, also send, Send and
+  its schedule, an emoji picker at the caret); `CallBar` (microphone and camera with their device
+  menus, share, the reactions tray, raise hand, more, Leave, the narrow rooms, Ctrl+D and Ctrl+E,
+  floating or docked); `CallTile` (16:9 in cells, the initials or the app's video, the name chip
+  with its marks). On the gallery's `chat` sheet.
+- `Glyphs` gains `chevron_up`, `plus`, `clock` and `eye` from glyphs.json, and sokkel-tui's own
+  chat and call glyphs until glyphs.json holds them; `Look::faded_as` reads a faded form other
+  than disabled (a composer's Send while not ready).
+- The map's parts, over the app's own map (sokkel-tui draws no map; proposal c17): `MapView`, the
+  projection the layers share (a box or a center and a zoom in an area of cells, a cell 1 wide to 2
+  tall); the controls `MapCompass`, `MapCoordinates`, `MapFollow`, `MapGoTo` and `MapRuler`; the
+  layers `TrackLayer`, `CoverageLayer`, `LinkLayer` and `ZoneLayer`, drawn in glyphs and light box
+  lines over the app's cells, keeping their grounds; `TrackGlyph`, `TrackCard` and `TrackRoster`;
+  and `PlaybackTimeline`. On the new `map` sheet of `08_gallery`. Glyphs glyphs.json does not hold
+  yet are sokkel-tui's own, asked for: the map's line steps, eight arrows and turned triangles, the
+  track kinds, crosshair, ruler, go, play, pause and the steps.
+
+### Changed
+
+- The side panel is a column from lg (120 columns) and a sheet over the page below it, the window
+  less 6 columns, the page under the scrim (it was a column from md and covered the page below).
+  Its start edge is the box's down glyph.
+- A radio row's mark is the status dot; a menu's label steps in with the gutter; a menu is at most
+  the window less 2 columns; a submenu with no room after its row stands over the menu.
+- A dashboard panel's failure says the error's own words, else "This panel could not load."; its
+  head and foot rules are rows of tees; its expand tool is `maximize`.
+- The banner's good tone's mark is `circle-check`, its words in the body role; in sixteen colors its
+  words take the terminal's ink where the tone's wash and ink meet in one index.
+- The time series legend table's heads are the spec's words (Series, Min, Max, Avg, Current).
+- Breaking for struct literals: `CommandGroup`, `Column`, `PaneSection` and `RailLayout` have new
+  public fields, and `PanelTool` a new variant.
+- Breaking: `markdown_tree::wiki_words` takes the glyph set's chevron, so a link between notes says
+  `>` in ASCII; `plain_in` beside `plain` does the same for drawn text.
+
+### Fixed
+
+- In sixteen colors a letter on a colored ground that reads below 3:1 against it takes the
+  terminal's own ink or ground, whichever reads (`Look::finish`, proposal c18). A tint took its
+  token's full color, so a destructive button's label, the palette's search row, tree select's
+  matches and words on a warning ground were drawn in their ground's own color.
+
 ## 0.6.0 (2026-11-30)
 
 ### Changed

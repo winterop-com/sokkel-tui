@@ -13,8 +13,15 @@
 //! caps. The list shows at most 60 percent of the window, the active row kept in view. What lies
 //! under the palette is drawn as it is (open-questions T2).
 //!
-//! Not yet: the app's own search and its results, two-line rows with artwork, the foot, a chooser's
-//! description, the touch screen's Close.
+//! The app's own search lists its results under the commands, and a row at the list's foot to see
+//! all of them (the runtime's `See all`). A chooser's description stands over the search, in its
+//! own row. Groups are listed by their rank; a group's kind is left off its rows, and its verb (or
+//! a command's own) is the one beside Enter in the foot. Commands match by letters in order
+//! (`fuzzy`) or by every word typed (`terms`, [`PaletteFilter`]). A hint or a two-line row's second
+//! line takes a status ink with `tone`.
+//!
+//! Not drawn: artwork on a two-line row (a cell holds no picture; the icon stands in its place),
+//! `wrap` (every row is one row in cells), and the touch screen's Close (a terminal has Escape).
 
 use crate::cells::{Width, cols};
 use crate::keys::{Key, KeyPress};
@@ -63,6 +70,10 @@ pub struct Command {
     pub disabled: Option<String>,
     /// A second line under the label: a two-line row, drawn as a search result.
     pub detail: Option<String>,
+    /// A status ink for a one-line row's hint, or a two-line row's second line.
+    pub tone: Option<CommandTone>,
+    /// The verb beside Enter in the foot while it is the active row (Open, Run), over its group's.
+    pub verb: Option<String>,
 }
 
 impl Command {
@@ -120,6 +131,18 @@ impl Command {
         self.disabled = Some(why.into());
         self
     }
+
+    /// The hint, or a two-line row's second line, in a status ink.
+    pub fn tone(mut self, tone: CommandTone) -> Self {
+        self.tone = Some(tone);
+        self
+    }
+
+    /// The verb beside Enter in the foot while it is the active row.
+    pub fn verb(mut self, verb: impl Into<String>) -> Self {
+        self.verb = Some(verb.into());
+        self
+    }
 }
 
 /// Commands under a title.
@@ -133,6 +156,12 @@ pub struct CommandGroup {
     /// Results of an earlier query while the next one waits: in place but out of reach, passed
     /// over by the keys; dimmed once the wait has run `wait-shown`.
     pub held: bool,
+    /// Where it is listed: lower first, groups of one rank as given.
+    pub rank: i32,
+    /// What its rows are (Page): a row of this kind does not say it again.
+    pub kind: Option<String>,
+    /// The verb beside Enter in the foot while one of its rows is active.
+    pub verb: Option<String>,
 }
 
 impl CommandGroup {
@@ -142,7 +171,28 @@ impl CommandGroup {
             commands: commands.into_iter().collect(),
             results: false,
             held: false,
+            rank: 0,
+            kind: None,
+            verb: None,
         }
+    }
+
+    /// Where it is listed among the groups: lower first.
+    pub fn rank(mut self, rank: i32) -> Self {
+        self.rank = rank;
+        self
+    }
+
+    /// What its rows are: their own kind, where it is this one, is left off.
+    pub fn kind(mut self, kind: impl Into<String>) -> Self {
+        self.kind = Some(kind.into());
+        self
+    }
+
+    /// The verb beside Enter in the foot while one of its rows is active.
+    pub fn verb(mut self, verb: impl Into<String>) -> Self {
+        self.verb = Some(verb.into());
+        self
     }
 
     /// The app's search results: listed as given, under the commands. An empty title draws no
@@ -158,7 +208,32 @@ impl CommandGroup {
     }
 }
 
-/// The words a palette says, with the spec's English defaults.
+/// How the commands are matched to the query (`filter`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PaletteFilter {
+    /// By the letters typed in their order, best first.
+    #[default]
+    Fuzzy,
+    /// By every word typed, a label starting with one first.
+    Terms,
+}
+
+/// How well every word of `query` is found in `words`: none when one is missing; a label starting
+/// with the first word scores higher (`terms`).
+pub fn score_terms(query: &str, words: &str) -> Option<u32> {
+    let w = words.to_lowercase();
+    let terms: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    if terms.is_empty() {
+        return Some(1);
+    }
+    if !terms.iter().all(|t| w.contains(t.as_str())) {
+        return None;
+    }
+    Some(if w.starts_with(terms[0].as_str()) { 300 } else { 200 })
+}
+
+/// The words a palette says, with the spec's English defaults (their message ids:
+/// `commandPalette.*`, the search's `paletteSearch.*`; [`PaletteWords::by_id`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PaletteWords {
     pub placeholder: String,
@@ -197,6 +272,32 @@ impl Default for PaletteWords {
             retry: "Retry".into(),
             see_all: "See all results for \u{201c}{query}\u{201d}".into(),
         }
+    }
+}
+
+impl PaletteWords {
+    /// A word by its message id (`commandPalette.placeholder`, `paletteSearch.seeAll`).
+    pub fn by_id(&self, id: &str) -> Option<&str> {
+        Some(match id {
+            "commandPalette.placeholder" => &self.placeholder,
+            "commandPalette.empty" => &self.empty,
+            "commandPalette.title" | "commandPalette.palette" => &self.title,
+            "commandPalette.close" => &self.close,
+            "commandPalette.running" => &self.running,
+            "commandPalette.refused" => &self.refused,
+            "commandPalette.stopWaiting" => &self.stop_waiting,
+            "commandPalette.sequence" => &self.keys.then,
+            "paletteSearch.searching" => &self.searching,
+            "paletteSearch.failed" => &self.search_failed,
+            "paletteSearch.retry" => &self.retry,
+            "paletteSearch.seeAll" => &self.see_all,
+            _ => return None,
+        })
+    }
+
+    /// The row that sees all of the search's results for `query`.
+    pub fn see_all_for(&self, query: &str) -> String {
+        self.see_all.replace("{query}", query)
     }
 }
 
@@ -331,6 +432,8 @@ pub struct CommandPalette<'a> {
     /// The app's search: how long the query has waited for its answer, and whether it failed.
     waiting: Option<u64>,
     failed: bool,
+    description: Option<String>,
+    filter: PaletteFilter,
 }
 
 impl<'a> CommandPalette<'a> {
@@ -344,7 +447,40 @@ impl<'a> CommandPalette<'a> {
             foot: None,
             waiting: None,
             failed: false,
+            description: None,
+            filter: PaletteFilter::Fuzzy,
         }
+    }
+
+    /// A line over the search saying what is being chosen, for a palette that stands as a
+    /// chooser.
+    pub fn description(mut self, words: impl Into<String>) -> Self {
+        self.description = Some(words.into());
+        self
+    }
+
+    /// How the commands are matched: [`PaletteFilter::Fuzzy`] by default.
+    pub fn filter(mut self, filter: PaletteFilter) -> Self {
+        self.filter = filter;
+        self
+    }
+
+    /// The rows over the list: the description, the search, the rule under it.
+    fn head_rows(&self) -> u16 {
+        2 + u16::from(self.description.is_some())
+    }
+
+    /// The verb beside Enter in the foot for the active row: its own, its group's, else Run.
+    fn verb(&self, state: &PaletteState) -> String {
+        self.rows(&state.query)
+            .get(state.active)
+            .and_then(|&(g, c)| {
+                self.groups[g].commands[c]
+                    .verb
+                    .clone()
+                    .or_else(|| self.groups[g].verb.clone())
+            })
+            .unwrap_or_else(|| self.words.run.clone())
     }
 
     /// The app's search as it stands: the query waiting `waiting` ms for its answer (after
@@ -442,11 +578,15 @@ impl<'a> CommandPalette<'a> {
         self
     }
 
-    /// The commands that match the query, by group, best first within a group.
+    /// The commands that match the query, by group (lower rank first), best first within a group.
     pub fn matches(&self, query: &str) -> Vec<(usize, Vec<usize>)> {
-        self.groups
-            .iter()
-            .enumerate()
+        let mut order: Vec<usize> = (0..self.groups.len()).collect();
+        // The app's results stay under the commands, whatever their rank.
+        order.sort_by_key(|&g| (self.groups[g].results, self.groups[g].rank));
+        let filter = self.filter;
+        order
+            .into_iter()
+            .map(|g| (g, &self.groups[g]))
             .filter_map(|(g, group)| {
                 // The app's results stand as it answered them.
                 if group.results {
@@ -460,7 +600,11 @@ impl<'a> CommandPalette<'a> {
                         let words = std::iter::once(cmd.label.as_str())
                             .chain(cmd.keywords.iter().map(String::as_str))
                             .chain(cmd.code.as_deref());
-                        words.filter_map(|w| score(query, w)).max().map(|s| (s, c))
+                        let score = |w: &str| match filter {
+                            PaletteFilter::Fuzzy => score(query, w),
+                            PaletteFilter::Terms => score_terms(query, w),
+                        };
+                        words.filter_map(score).max().map(|s| (s, c))
                     })
                     .collect();
                 hits.sort_by_key(|&(s, c)| (std::cmp::Reverse(s), c));
@@ -615,7 +759,7 @@ impl<'a> CommandPalette<'a> {
         let list_max = (window.height as usize * 6 / 10).max(3);
         let lines = self.lines(state).len().max(1).min(list_max) as u16;
         let refusal = if state.refusal.is_some() { 2 } else { 0 };
-        let h = (2 + 1 + 1 + lines + refusal + self.foot_rows()).min(window.height);
+        let h = (2 + self.head_rows() + lines + refusal + self.foot_rows()).min(window.height);
         let x = window.x + (window.width - w) / 2;
         let y = if self.sheet {
             window.y + 1
@@ -645,8 +789,10 @@ impl CommandPalette<'_> {
         );
         let refusal = if state.refusal.is_some() { 2 } else { 0 };
         let list = Rect {
-            y: inner.y + 2,
-            height: inner.height.saturating_sub(2 + refusal + self.foot_rows()),
+            y: inner.y + self.head_rows(),
+            height: inner
+                .height
+                .saturating_sub(self.head_rows() + refusal + self.foot_rows()),
             ..inner
         };
         if !list.contains(at) {
@@ -725,9 +871,22 @@ impl CommandPalette<'_> {
         block.render(area, buf);
         buf.set_style(inner, Style::new().bg(t(ground)).fg(t(ink)));
 
+        // A chooser's description over the search, in its quiet ink.
+        let top = if let Some(d) = &self.description {
+            let di = p("rest.description", "ink").unwrap_or(quiet);
+            buf.set_string(
+                inner.x + 1,
+                inner.y,
+                text::truncate(d, inner.width.saturating_sub(2) as usize, glyphs.ellipsis),
+                TextRole::Help.style(look).fg(t(di)).bg(t(ground)),
+            );
+            inner.y + 1
+        } else {
+            inner.y
+        };
         // The search: its tint, the icon at its start, the query or the placeholder.
         let sg = p("rest.search", "ground").unwrap_or(ground);
-        let search = Rect::new(inner.x, inner.y, inner.width, 1);
+        let search = Rect::new(inner.x, top, inner.width, 1);
         buf.set_style(search, Style::new().bg(t(sg)));
         let icon_ink = p("rest.searchIcon", "ink").unwrap_or(quiet);
         let icon_ink = look
@@ -758,8 +917,10 @@ impl CommandPalette<'_> {
         // The list: the active row kept in view.
         let refusal_rows = if state.refusal.is_some() { 2 } else { 0 };
         let list = Rect {
-            y: inner.y + 2,
-            height: inner.height.saturating_sub(2 + refusal_rows + self.foot_rows()),
+            y: inner.y + self.head_rows(),
+            height: inner
+                .height
+                .saturating_sub(self.head_rows() + refusal_rows + self.foot_rows()),
             ..inner
         };
         let lines = self.lines(state);
@@ -849,7 +1010,7 @@ impl CommandPalette<'_> {
             };
             buf.set_string(inner.x + 1, fy + 1, &name, help);
             let name_end = inner.x + 1 + text::width(&name) as u16 + 2;
-            let mut pieces = vec![(self.words.enter.clone(), self.words.run.clone())];
+            let mut pieces = vec![(self.words.enter.clone(), self.verb(state))];
             if let Some(k) = keys {
                 pieces.push((k.label(&self.words.keys), self.words.title.clone()));
             }
@@ -929,7 +1090,10 @@ impl CommandPalette<'_> {
                 let cmd = &self.groups[g].commands[c];
                 let st = if active { "active" } else { "rest" };
                 let rg = p(&format!("{st}.row"), "ground").unwrap_or(ground);
-                let hi = p(&format!("{st}.hint"), "ink").unwrap_or(quiet);
+                let hi = match cmd.tone {
+                    Some(tone) => p(&format!("{}.hint", tone.key()), "ink").unwrap_or(quiet),
+                    None => p(&format!("{st}.hint"), "ink").unwrap_or(quiet),
+                };
                 buf.set_style(Rect::new(list.x, y, list.width, 1), Style::new().bg(t(rg)));
                 let x = list.x + 1 + cmd.icon.as_ref().map_or(2, |i| text::width(i) as u16 + 1);
                 let room = list.right().saturating_sub(x + 1) as usize;
@@ -995,7 +1159,8 @@ impl CommandPalette<'_> {
                     );
                     end = end.saturating_sub(1);
                 }
-                if let Some(kind) = &cmd.kind {
+                // A kind its group already says is left off.
+                if let Some(kind) = cmd.kind.as_ref().filter(|k| self.groups[g].kind.as_ref() != Some(*k)) {
                     let w = text::width(kind) as u16;
                     end = end.saturating_sub(w);
                     buf.set_string(
@@ -1030,11 +1195,17 @@ impl CommandPalette<'_> {
                 if let Some(words) = after {
                     let room = end.saturating_sub(x) as usize;
                     if room > 2 {
+                        let hint = match cmd.tone {
+                            Some(tone) if cmd.disabled.is_none() && cmd.hint.is_some() => {
+                                p(&format!("{}.hint", tone.key()), "ink").unwrap_or(quiet)
+                            }
+                            _ => piece("hint"),
+                        };
                         buf.set_string(
                             x,
                             y,
                             text::truncate(words, room, glyphs.ellipsis),
-                            TextRole::Help.style(look).patch(row_style).fg(t(fade(piece("hint")))),
+                            TextRole::Help.style(look).patch(row_style).fg(t(fade(hint))),
                         );
                     }
                 }

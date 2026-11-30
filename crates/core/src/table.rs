@@ -60,6 +60,9 @@ pub struct Column {
     pub resizable: bool,
     /// Where its cells' words are cut when too long: at the end, or in the middle.
     pub cut: crate::text::Cut,
+    /// Its cells edit as one of these (a select editor): Up and Down, or a typed letter, step
+    /// through them in place.
+    pub choices: Vec<String>,
 }
 
 impl Column {
@@ -72,7 +75,17 @@ impl Column {
             editable: false,
             resizable: false,
             cut: crate::text::Cut::End,
+            choices: Vec::new(),
         }
+    }
+
+    /// Its cells edit as one of `choices` (a select editor), in a table with [`Table::editing`]:
+    /// open, the cell holds the choice with a chevron at its end; Up and Down step through them, a
+    /// typed letter goes to the next that starts with it, Enter saves, Escape drops it.
+    pub fn choices(mut self, choices: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.choices = choices.into_iter().map(Into::into).collect();
+        self.editable = true;
+        self
     }
 
     pub fn width(mut self, width: ColumnWidth) -> Self {
@@ -335,6 +348,29 @@ impl Default for TableWords {
     }
 }
 
+impl TableWords {
+    /// A word by its message id (`dataTable.range`, `dataTable.empty`); a counted word
+    /// (`dataTable.rows`) by its `other` form.
+    pub fn by_id(&self, id: &str) -> Option<&str> {
+        Some(match id {
+            "dataTable.rows" => &self.rows.other,
+            "dataTable.range" => &self.range,
+            "dataTable.selected" => &self.selected,
+            "dataTable.empty" => &self.empty,
+            "dataTable.ascending" => &self.ascending,
+            "dataTable.descending" => &self.descending,
+            "dataTable.unsorted" => &self.unsorted,
+            "dataTable.selectRow" => &self.select_row,
+            "dataTable.selectAll" => &self.select_all,
+            "dataTable.clear" => &self.clear,
+            "dataTable.loaded" => &self.loaded,
+            "dataTable.page" => &self.page,
+            "dataTable.loadMore" => &self.load_more,
+            _ => return None,
+        })
+    }
+}
+
 /// A count as sokkel-ui writes it today (`en-US`, until the locale lands): `1,200`.
 pub fn count(n: usize) -> String {
     let s = n.to_string();
@@ -580,6 +616,32 @@ impl TableState {
                     }
                     event
                 }
+                // A select editor steps through its choices in place.
+                _ if !table.columns[column].choices.is_empty() => {
+                    let choices = &table.columns[column].choices;
+                    let n = choices.len();
+                    let at = choices.iter().position(|c| *c == value);
+                    let to = match key.key {
+                        Key::Down => Some(at.map_or(0, |a| (a + 1).min(n - 1))),
+                        Key::Up => Some(at.map_or(0, |a| a.saturating_sub(1))),
+                        Key::Home => Some(0),
+                        Key::End => Some(n - 1),
+                        Key::Char(ch) if !key.ctrl && !key.alt => {
+                            let ch = ch.to_lowercase().next().unwrap_or(ch);
+                            let from = at.map_or(0, |a| a + 1);
+                            (0..n)
+                                .map(|k| (from + k) % n)
+                                .find(|&k| choices[k].to_lowercase().starts_with(ch))
+                        }
+                        _ => None,
+                    };
+                    let field = match to {
+                        Some(k) => crate::text_field::FieldState::new(choices[k].clone()),
+                        None => field,
+                    };
+                    self.edit = Some(field);
+                    TableEvent::Moved
+                }
                 _ => {
                     let input = crate::text_field::TextField::new(table.look, "");
                     field.focus = crate::text_field::FieldFocus::Control;
@@ -602,13 +664,24 @@ impl TableState {
             Key::Left | Key::Right => Some(TableEvent::Moved),
             Key::Enter | Key::Char(_) if table.columns.get(self.cell).is_some_and(|c| c.editable) => {
                 let row = self.active_row(table.rows)?;
-                // Enter opens it holding its value; a typed character starts it afresh.
+                let held = table.rows[row]
+                    .cells
+                    .get(self.cell)
+                    .map_or(String::new(), |c| c.words().to_string());
+                let choices = &table.columns[self.cell].choices;
+                // Enter opens it holding its value; a typed character starts it afresh (a select
+                // editor's at the first choice that starts with it).
                 let start = match key.key {
+                    Key::Char(c) if !choices.is_empty() => {
+                        let c = c.to_lowercase().next().unwrap_or(c);
+                        choices
+                            .iter()
+                            .find(|v| v.to_lowercase().starts_with(c))
+                            .cloned()
+                            .unwrap_or(held)
+                    }
                     Key::Char(c) => c.to_string(),
-                    _ => table.rows[row]
-                        .cells
-                        .get(self.cell)
-                        .map_or(String::new(), |c| c.words().to_string()),
+                    _ => held,
                 };
                 let mut field = crate::text_field::FieldState::new(start);
                 field.focus = crate::text_field::FieldFocus::Control;
@@ -1909,6 +1982,24 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
                     buf.set_string(sx - 1, y, glyphs.edge_start, ring);
                 }
                 buf.set_string(sx + sw, y, glyphs.edge_end, ring);
+            }
+            if let Some(field) = state.edit.as_ref().filter(|_| here && !c.choices.is_empty()) {
+                // A select editor: the choice, and the chevron at the cell's end.
+                let fg = look.color("field");
+                buf.set_style(Rect::new(sx, y, sw, 1), Style::new().bg(t(fg)));
+                let room = sw.saturating_sub(2) as usize;
+                buf.set_string(
+                    sx,
+                    y,
+                    text::truncate(field.value(), room, glyphs.ellipsis),
+                    TextRole::Body.style(look).fg(look.token("foreground")).bg(t(fg)),
+                );
+                if sw > 2 {
+                    let quiet = look.color("muted-foreground");
+                    buf.set_string(sx + sw - 1, y, glyphs.chevron_down, Style::new().fg(t(quiet)).bg(t(fg)));
+                }
+                x += widths[i] + 2;
+                continue;
             }
             if let Some(field) = state.edit.as_ref().filter(|_| here) {
                 let fg = look.color("field");

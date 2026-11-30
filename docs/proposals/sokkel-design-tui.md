@@ -366,6 +366,627 @@ reading, asked for as their notes, before it draws them.
    in and out (`+` `−`), a crosshair (`⌖`, ASCII `+`), camera-off, eye-scan, enlarge and shrink
    (Nerd Font forms where they exist).
 
+## (c11) Simple parts in cells
+
+Ten stable parts of contract 0.37.6 that sokkel-tui now draws: badge, chip, stat, group-label,
+unfoldable, choice-list, description-list, issue-count, api-link and problem. Problem has a `cells`
+note and is drawn as it says. The other nine have none; this is the reading sokkel-tui drew, asked
+for as their notes, with what each lacks.
+
+0. **What they share.** A chip-shaped part (badge, chip, the issue count's face, the API link) is
+   one row with a pad column at each end; where it draws an edge, the edge is `edge-start` and
+   `edge-end` in those pad cells, as a button's is (T3), and keyboard focus on it is the ring in the
+   cell beside each end (T4). Without color the ends are typed brackets, so a chip still reads as
+   one, and focus is reverse video. Grounds are the paints' `flat` form, `flatOn` for the surface a
+   part is told it stands on. Text at 450 or 500 is not bold in a cell. The code face and tabular
+   figures change nothing in a cell. In sixteen colors a tone's wash and its ink both map to the
+   tone's index (`colorDepth.ansi16` by source token), so the words would vanish into their ground:
+   there the wash is dropped where it lands on its ink's color, and the words stand on the
+   terminal's own ground (a chip, a badge, the issue count's face, the problem's box). Asked for: a
+   line in `colorDepth.ansi16` saying what a wash under its own ink becomes.
+1. **Badge.** One row: a pad column at each end (6 px), the words in the badge role, an icon a
+   column before or after them (4 px rounds up to one). The edge only where the paint shows one
+   (outline and the kinds; default's transparent edge is none). Drawn as a link it is a stop:
+   focus is the ring, the pointer underlines a link badge and washes a ghost one. `kindOf` is drawn
+   as a 32-bit FNV-1a hash of the name's bytes, modulo six, in the order blue, green, jade, pink,
+   teal, violet. Asked for: the hash `kindOf` uses, written into the spec, so every renderer gives a
+   name the same color.
+2. **Chip.** One row at both sizes (`control` is the body role, `text.xs`, and its 10 px pad still
+   one column). Icon, a column, the words; a menu's trigger ends in a column and `chevron-down`, an
+   external link in a column and an arrow up and right. The remove button is `x` a column after the
+   words, the end's pad column after it, as the tags field's chip. Focus on the face is the ring
+   beside the chip; on the remove button, the ring in the cells beside the `x`, inside the chip. The
+   pointer over a pressable face underlines its words; over the remove, the remove's hover paint
+   (`selected+hover` over a selected chip). The menu is the app's dropdown under the chip; the
+   title is the status line's tip. Absent's dashed edge has no cell form: it is drawn whole in
+   `border-strong`, its muted words telling it from outline. The tags field's own chips are left as
+   they are (body role, on `field`): the public chip uses the badge role the spec names. Asked for:
+   an `arrow-up-right` glyph (sokkel-tui draws its own `↗`, ASCII `^`); whether a dashed edge may be
+   drawn whole where it cannot dash.
+3. **Stat.** Plain: a column of rows with no blank row (4 px): the label after the dot and a
+   column; the number, then the unit and the change a column apart (8 px), the change's arrow a
+   column before its words; the note; the trend as a sparkline across the column (8 px above it is
+   no row). Tile: a box in `radius-surface`'s corners, its edge `border-strong` on `card`, padded 2
+   columns across (16 px) and a blank row down at regular, none at compact; the label in the label
+   role. The plain number is `text.page` at 500, not bold; a tile's number and `lg` are the
+   statistic role, bold (one size, so `lg` is the tile's number; `statistic-hero` would be bold
+   too). Emphasis edges the tile in the dot's own color, opaque. Focus draws the tile's edge in
+   `ring`, reverse video on the label without color. A number is never cut. Asked for:
+   `arrow-up-right` and `arrow-down-right` (the change uses `arrow-up` and `arrow-down`); a word on
+   emphasis for a renderer that cannot blend (the dot's color at 55 percent has no paint: an opaque
+   edge is drawn).
+4. **Group label.** One row, the words in capitals in its paint's ink, cut with an ellipsis; the
+   tracking is not drawn. The rail keeps its own group titles.
+5. **Unfoldable.** The row is one row padded a column at each end (4 px): the web's row reaches past
+   the column, so in cells the pad columns are the row's own and the focus ring, drawn inset in the
+   web, stands in them. `chevron-right`, a column, the heading (body role), the aside at the end in
+   `muted-foreground` a column at least from the heading. `layout.indent` 22 px is three columns,
+   under the heading's start: the summary and the content start there, with no blank row (8 px and
+   the summary's 6 px up). The pointer washes the row. The content is the app's: the part says the
+   rows and the area. Nothing asked.
+6. **Choice list.** A choice is its label's row and, with a description, a second row under it,
+   padded a column across (10 px) and no row down (8 px), no blank row between choices (2 px); the
+   radio one cell, a column after the pad and a column before the words (12 px). glyphs.json has no
+   radio: a chosen one is `status-dot` in `primary`, one not chosen `grid-dot` in `input`, which
+   keeps them apart without color. Focus is the ring in the cells beside the radio. Asked for:
+   `radio-on` and `radio-off` glyphs (`●` `○`, ASCII `(*)` `( )`, or one cell `*` `o`).
+7. **Description list.** Every line one row; the 8 px (sm 4 px) between rows of pairs is no blank
+   row. Side by side the term column is `termWidth` in columns (96 px is 11; `auto` the longest
+   term up to 40 percent), a column before the values; a term too long for its column wraps in it,
+   a value in the rest; a wide fact's value under its term. Stacked: term over value (2 px is no
+   row). In a row: a column between term and value (6 px), two between pairs (20 px, sm 16 px),
+   wrapping by pairs. `columns` 2 sets two to a row from 90 columns of the list's own width, 3
+   columns apart (24 px; sm 2). Asked for: whether `columns` reads the breakpoint against the
+   window or the list's own width (a list in a side panel is narrower than the window).
+8. **Issue count.** The face one row: the edge in its end cells, each figure its mark, a column and
+   the count grouped by thousands; between the two figures a column, the box's upright line in the
+   face's own edge color, and a column (8 px pads). The list a box on `popover` above the face at
+   its start, under it where there is no room above, 42 columns at most (352 px) and the window less
+   4; each issue two rows, padded a column: mark, a column, the label in `muted-foreground`, under
+   it the issue cut to the row; the marked entry on the entry's hover ground. Asked for: the
+   warnings' rule as a paint (warning ink at 25 percent, flattened over the face); a `popover`
+   surface for `issue-count.base.focus.entry` (it has `flatOn.card` only).
+9. **API link.** One row on `muted/50` flattened, its `border` edge in its end cells (8 px at the
+   start is one column): the method in capitals, a column (6 px), the path cut with an ellipsis (its
+   whole text the tip), then a column and the copy button's one cell. With `href`, a column and the
+   arrow up and right after the path; with `open`, the arrow ends the chip and there is no copy
+   button. The copy button is quiet until hovered and shows `check` once pressed, saying
+   words.copied. Focus on the path or the copy button is the ring in the cells beside it, inside
+   the chip; on an open chip, beside its ends. Copying and opening are the app's (OSC 52, a
+   browser). Asked for: a `copy` icon (sokkel-tui draws its own `⧉`, ASCII `c`) and
+   `arrow-up-right`.
+10. **Problem.** Drawn as its `cells` note says. Asked for: a hover ground for the technical row
+    over the problem's box (`unfoldable.base.hover.row` flattens over the page, not over the box's
+    tint), so it is not drawn yet; the problem's focus ring paint (it borrows the unfoldable row's).
+
+## (c12) More fields in cells
+
+The second batch of fields, built at contract e2ecabf: yes-no, time, date, computed, secret and
+color fields, the repeated group, the period picker, the tree select and the code editor. Where a
+spec has a `cells` note sokkel-tui drew it as written; these are the readings it made where the note
+is missing or leaves a question, and what it asks the contract for.
+
+1. **No Alt chord to open a popup.** The time, date and color fields open their popup with
+   Alt+ArrowDown on the web. A terminal part answers no Alt chord (Option as Meta fights keyboards
+   that type brackets with it), so Down in the input opens it. Asked for: Down (alone, in a
+   one-line input) as the cells key beside Alt+ArrowDown in the three specs' `keyboard`.
+2. **Date field.** No `cells` note. Drawn as the time field's: the label and the control one row
+   each, Clear (`x`) and the pick a column each with a column before it. glyphs.json has no
+   calendar icon, so the pick is `chevron-down`. The calendar is a box under the control (popup
+   edge, `radius-surface`): the month's name centered between `chevron-left` and `chevron-right`
+   (which page it), the weekdays' short names in `muted-foreground`, then a row a week, each day two
+   columns right aligned and a column between them (a 28 px cell rounds to three columns), the
+   column either side of the focused day holding `focus-ring-start` and `focus-ring-end`. The chosen
+   day on its fill and bold, today on its ground. A shut day's paint is `muted-foreground` at
+   `disabled-opacity` with no faded form, so it is drawn in `faint`. The spinner while the calendar
+   loads is not drawn: nothing loads. Asked for: this as the `cells` note; a `calendar` icon; a
+   `faded.shut` form for `date-field.base.shut.day`; the month and weekday names as words (the spec
+   has none; sokkel-tui carries English defaults of its own, `DateWords::months` and `weekdays`).
+3. **Color field.** No `cells` note. The control is the text field's with Clear and the swatch at
+   its end, the swatch the `swatch` glyph in the value's own color (an app's color is data, drawn as
+   given in the terminal's depth, never a paint), the empty `checkbox-off` box while there is none.
+   The picker's area and hue strip are gradients a renderer may not mix (principle 20), so in cells
+   each is a row of words the arrows change: the area's `areaValue` after a swatch of the color, the
+   hue's word and its degrees after a swatch of the hue; the focused row takes `focus-mark` in
+   `ring`. The swatches are eight to a row, each a glyph with a column either side that holds its
+   ring (the value's in `foreground`, keyboard focus's in `ring`). A key press carries no Shift, so a
+   tenth is PageUp and PageDown. The field has no paints of its own for its control, Clear or the
+   picker's box: the control is `text-field.base.*.control`, Clear `date-field.base.*.clear`, the box
+   `popover` and `border`. Asked for: the `cells` note; `color-field.base.*.control`, `.clear`,
+   `.swatch` and `.picker` paints; PageUp and PageDown beside Shift in `keyboard`.
+4. **Code editor.** No `cells` note. Every line is a row; the field variant draws the input edge at
+   each row's ends as a text area does, the pane none, the line variant one row with no gutter. The
+   gutter is the numbers right aligned with a column each side (12 and 8 px), at least five columns
+   (40 px), on the gutter's flat ground; the lint gutter two columns (16 px) with `status-dot` in the
+   mark's tone. The text is padded a column each side and scrolls both ways to keep the caret in
+   view. A range mark is underlined in its tone (the underline's color, where the terminal draws
+   one), a line mark washes the line, the active line its flat ground. Bold for a heading and the
+   matched letters at 500 do not apply. The mark's message, which the web shows on hover, is said in
+   the status line while the caret is on its line. sokkel-tui colors JSON, YAML, SQL and shell with a
+   small scanner of its own; markdown, jq and jinja draw in the text's ink. Not drawn yet: the
+   selection (a key press carries no Shift), bracket matching and colors, indent guides, completion,
+   hover tooltips, the schema checks, find and replace, folding, wiki links. Asked for: the `cells`
+   note, with how the completion list and the find bar stand in cells.
+5. **Time field.** Its note leaves the zone's place open: drawn a column before the frame buttons, at
+   the control's end, as the web's flex puts it. The list is 16 columns inside its edge (128 px).
+6. **Secret field.** Replace stands a column before the control's end so its focus ring has its
+   cell, rather than over the control's `edge-end`. The reveal's tip says its word and its keys
+   (`Show`, `Enter Space`), as the note asks. `setAt` relative to now is the app's words
+   (`set_when("3 days ago")`): sokkel-tui has no relative-time formatter.
+7. **Yes-no field.** As the note says. `disabled` fades the choice's ground and edge by their
+   faded form and the options' ink by the text field's disabled control's; the chosen option has
+   no faded form, so a disabled answer is told by its bold alone. Asked for: a `faded` form for
+   `yes-no-field.base.chosen.option`.
+8. **Repeated group.** As the note says; the box's 12 px padding and the 12 px between a row's head
+   and its fields are each a blank row at regular, none at compact. `shut.moveUp` carries
+   `faded.shut` but `shut.moveDown` does not, so Move down shut is drawn in Move up's faded ink.
+   The drag scope (`RepeatedDrag`, the grip) is not drawn yet. Asked for: `faded.shut` on
+   `repeated-group.base.shut.moveDown`.
+9. **Tree select.** Without the app's `search`, a typed query filters the loaded nodes, and
+   sokkel-tui lists the matches flat with their path after them, as the app's search results stand,
+   rather than the tree pruned to them. Down in the search moves to the tree (the web reaches it
+   with Tab). The trigger has no disabled paint; it is the text field's disabled control's. Asked
+   for: whether a local search should list matches flat or keep the tree; a
+   `tree-select.base.disabled.trigger`.
+10. **Period picker.** As the note says. The typed input's issue is said once the text is not
+    empty (the spec's `empty` sentence is kept in the words but not shown while the input is empty,
+    as `onIssueChange` hears none then).
+
+## (c13) Content parts in cells
+
+Seven stable parts sokkel-tui now draws: markdown-view, json-tree, letter, item-card, task-card,
+sortable-grid and board-item-panel. Only json-tree has a `cells` note; it is drawn as written.
+For the others this is sokkel-tui's reading, asked for as their notes, or a better one:
+
+1. **Markdown view.** Blocks a blank row apart at both densities: the 8 px block gap is under a
+   row, but paragraphs with no row between them read as one in a cell. The headings take their
+   level's role and differ by nothing else (a cell has one size): asked, whether h1 and h2 want
+   more in a cell (a rule under h1, the theme's `page-title-ink`). A list two columns in, its
+   marker in the inset (`bullet`, `1.`, a task's `checkbox-off`/`checkbox-on`). A quote
+   `rule-start` in `border-strong`, its words two columns in. A table in its columns' widths,
+   shrunk to the view and its cells wrapped (it cannot scroll sideways); a column apart is the
+   box glyphs' down, the head row on `muted` in the column-head role, with no rules across:
+   asked, glyphs.json's box crossing and top and bottom tees (`┼ ┬ ┴`, ASCII `+`) to draw a full
+   grid. A fence a box in `border` with its language at the top's start and Copy at its end, its
+   lines cut at the edge with an ellipsis, highlighted by a small reader of keywords, strings,
+   numbers and comments in the `code-*` colors: asked, whether the contract wants a cells
+   highlighter at all, and a paint for the fence's box and ground (it has none here). A diagram
+   and display math are drawn as their source in that box. An image is its alt text and address in
+   `muted-foreground`, nothing fetched, as with images off. A link to a note that does not exist
+   is `muted-foreground`: asked, a solid paint for the 60 percent. A focused link is in reverse
+   video (a ring beside a word in a sentence would cover the words beside it); a copy and a
+   folding title take the ring: asked, as T4 for controls inside prose. A callout a box in its
+   kind's edge on its ground, its icon a column before its title, its body under the title, a
+   folding one's chevron at the title row's end. glyphs.json has no callout icons: note `info`,
+   tip `circle-check`, important and caution `circle-alert`, warning `triangle-alert`; asked, the
+   five icons by name. In sixteen colors a wash whose ink takes the same index (the warning
+   callout, a tag) is left off so the words show: asked, the wash grounds' `ansi16` entries. The
+   streaming caret is `focus-mark` in `foreground`, still: asked, a caret glyph. The reader of the
+   text is pulldown-cmark with the vault's nodes read after it; narrower than `parseMarkdown`: a
+   highlight inside one run of text, `%%` comments outside fences only, frontmatter by the look of
+   its lines. A tree is read from the contract's mdast with `MarkdownTree::from_mdast`.
+2. **Letter.** Padded two columns, three from md; a blank row above and below at regular. The head
+   two rows: the picture four columns (32 px) on the first row, the initials on `muted` in
+   `foreground` (asked, a PersonAvatar paint), a column, the name (450 is not bold); the address a
+   column after it from 76 columns (640 px); the time at the row's end. The body indented five
+   columns (44 px) from 76 columns. glyphs.json has no paperclip: the attachment mark is `plus`
+   until it does (asked, `paperclip`); its name is the status line's tip on the focused head.
+3. **Item card.** A box in its edge (`radius-surface`), the body padded two columns and a blank row
+   at regular. The icon's tile four columns on `muted`; the check `check` on `primary` three
+   columns; the menu the `ellipsis` icon three columns. The facts behind a rule teed into the edge,
+   as many ten-column columns as fit a column apart (12 px), label over value. The 1 px ring of
+   selected is the edge itself in `primary`; keyboard focus draws the edge in `ring` (the outline
+   with its offset folded in): asked, whether a focused box should rather take `focus-mark` at its
+   start, as the stat tile does.
+4. **Task card.** A box in `border`, padded a column and a blank row at regular. The head one row:
+   title (cut first), id, the state as its dot and word in its tone, the elapsed clock at the end.
+   The line's arrow is `chevron-right`: asked, an `arrow-right` icon. The facts one wrapping line,
+   term then value, two columns between facts. The actions small buttons a column apart, wrapping;
+   the confirm is the dialog with Keep for Cancel. The state's chip is drawn as a dot and its word
+   until the public status chip lands.
+5. **Sortable grid.** A column at each side for the ring; columns of at least 23 (192 px) a column
+   apart; rows of cards a blank row apart at regular, each row as tall as its tallest card. Focus
+   is the ring down each side of the cell. Nothing can be drawn at 40 percent and no copy can follow
+   the pointer: a picked-up card moves through the grid itself, the others moving aside, its ring
+   drawn in `grip-vertical`, and the cell says it is held so the app may draw it as it likes. Asked:
+   a `faded.dragging` with colors (the item's is empty), and whether that reading suits the
+   contract. The screen reader's words are the status line's tip.
+6. **Board item panel.** The head and sections as parts/detail-pane draws them; chips on
+   `secondary` padded a column (labels drawn as the same chip until the public chip lands). The bar
+   one row of `rule-heavy`, as the meter. A step a row reaching a column into the padding (the
+   -4 px inset rounds out to one), the box where the heading starts, its words a column after it.
+   The empty box is drawn in `muted-foreground`: its edge's `input` all but vanishes as a glyph's
+   strokes; asked, a paint for the box as a glyph. Read only, the box `faint` and the words
+   `muted-foreground`: the step's `faded.readOnly` is empty; asked, its colors. The activity a row
+   an event (dot, title, time at the end) with its detail under it.
+
+## (c14) The partly drawn parts finished
+
+Nine parts the contract lists as partial in sokkel-tui, compared with their specs at the pinned
+commit (e2ecabf) and brought up to them where a cell grid can hold it. What each now draws, what it
+leaves out and why, and what it asks the contract for.
+
+1. **Banner.** Added: the app's actions at the row's end as one-row outline buttons (`sm`), a
+   column apart and a column after the words; with a dismiss (`onDismiss`), the `x` last as a
+   three-column icon button in the strip's ink, its name (`banner.dismiss`) in the status line
+   while it has focus; the app's own icon in the mark's place; the good tone's mark is
+   `circle-check` (it was the check); the words in the body role. The runtime makes the actions and
+   the dismiss stops after the top bar's, Enter or Space or a press calling
+   `ShellApp::banner_action` and `ShellApp::banner_dismiss`. Words keyed by message id
+   (`BannerWords::by_id`). Left out: wrapping under the words below 256 px (`messageBasis`); the
+   cells note keeps one row and cuts the words. Fixed in passing: in sixteen colors a tone's wash
+   and its ink fall to one index (both by the tone's token), so the words vanished; they take
+   `foreground` there now. Asked: an ansi16 role for `banner.{tone}.rest.container`'s ground that
+   is not its ink's (or a `colorDepth.ansi16` note that a tone's wash draws its ink in the
+   terminal's own).
+2. **Detail pane.** Added: a section's actions at its heading row's end (one-row ghost buttons, a
+   column apart; `layout().section_actions`, `press_section`), a wide fact (`wide`: the value under
+   its term across the section), `termWidth` in columns (`DetailPane::term_width`), and the
+   contract's own `detail-pane` paints (heading, term, the section's rule) in place of tokens.
+   Left out: the code face and tabular figures (`code`, `numeric`): a terminal has one face and
+   its figures are one width already. Asked: nothing.
+3. **Side panel.** Added (`side_panel` module, `SidePanel`): the head, one row and a rule of the
+   box's across meeting the start edge in a tee; tabs padded a column, a column apart, the shown one
+   on `secondary`, keyboard focus the ring's bars beside it; labels that do not fit stand as their
+   icons when every tab has one (the label said in the status line), else the row scrolls to the
+   shown tab; one tab with `soleTab` title, or the sheet, names the shown tab. Keys as the spec's:
+   Left and Right wrap, Home and End, without showing; Enter or Space shows. The resize edge is the
+   start edge, a stop after the page's: Left 16 px wider, Right narrower, Home and End, Enter back
+   to the app's width, and a drag (`ShellState::panel_size`); it lights in `primary` while it has
+   focus, is dragged or hovered. Changed to the spec's breakpoint: a column from lg (120), a sheet
+   over the page below it (it was below md, 90), the window less 6 columns, the page drawn and
+   flattened under the scrim and out of Tab's reach; Escape or a press outside calls
+   `ShellApp::close_panel`. The edge is the box's down glyph in `border-strong` (it was the scroll
+   track). `SidePanelWords` (`sidePanel.resize`). The runtime asks `ShellApp::panel_tabs`,
+   `panel_tab`, `panel_sole_tab` and tells `show_panel_tab`. Left out: the head's end room for the
+   shell's panel toggle (48 px, 6 columns): sokkel-tui's shell draws no toggle, so a column is kept
+   as in the sheet; the head level with the top bar: the panel stands in the content under it.
+   Asked: below lg without `panelStrip` the sheet's head names the shown tab only, so the other tabs
+   cannot be reached; should a sheet keep its tabs when the shell has no strip? And the rail's
+   entries stay reachable while the sheet covers the page: does the sheet hold focus as a dialog
+   does?
+4. **Dropdown menu.** Added: a radio row's mark is `status-dot` (it was the check); a group's label
+   and an `inset` row step in by the gutter; `align` start, center or end (`MenuAlign`); the menu at
+   most the window less 2 columns (32 px; it was 4); a menu taller than the window scrolls, its
+   highlight kept in view, presses read through the scroll; a submenu with no room after its row
+   stands over the menu (it went before it); the pointer on a submenu row opens it (`subOpen`);
+   `min_width` for a menu wider than 128 px (the panel menu's 176). Left out: `side` (left, right,
+   top as asked): a terminal menu opens under, else over its trigger, as the cells note says; a
+   second level of submenu: the spec's anatomy has one. Asked: nothing.
+5. **Command palette.** Added: a chooser's `description` over the search
+   (`command-palette.base.rest.description`); `tone` on a command, its hint or second line in a
+   status ink; groups by `rank`; a group's `kind` left off its rows and its `verb` (or a command's)
+   beside Enter in the foot; `filter` terms (`PaletteFilter::Terms`, every word typed); See all (a
+   row at the results' foot, `paletteSearch.seeAll`, when `ShellApp::palette_search_options` says
+   `see_all`; chosen, the palette closes and `ShellApp::palette_see_all` gets the query);
+   `minQuery` and `debounce` as the app's options (`PaletteSearch`); `defaultQuery`
+   (`ShellApp::palette_query`); `PaletteWords::by_id`. Left out: artwork on a two-line row (a cell
+   holds no picture), `wrap` (the cells note keeps every row one row), the touch screen's Close (a
+   terminal has Escape). Asked: nothing.
+6. **Dashboard panel.** Added: the app's actions in the head after the stale mark (one-row ghost
+   buttons; `action_areas`, `PanelTool::Action`), the panel menu's own items behind its tool
+   (`menu_items`, `dropdown`: a `DropdownMenu` lined up at the tool's end, 176 px wide at least),
+   the expanded dialog (`render_expanded`: the page under the scrim, the panel at its expanded area
+   without its expand tool), the tool keys (`key`: Enter or Space expands, Enter, Space or Down
+   opens the menu, `PanelEvent`), Tab order (`stops`), the status line's words (`tip`: a tool's
+   name, the failure's raw message on Retry via `technical`, the stale words), the head's and the
+   foot's rules as rows of tees, the expand tool as `maximize` (it was `panel-left-open`), and
+   `PanelWords::by_id`. Changed to the spec: a failure says the error's own words, else
+   `words.failed` (it said `words.failed` over the error). Left out: an arranged grid's grip, size
+   and remove (`PanelToolsProvider`): the grid in cells is laid out by spans, not dragged. Asked:
+   nothing.
+7. **Chart.** Added to the time series panel: the legend hides and shows (`hidden` by name, a hidden
+   entry in a faded ink, `legend_areas` for presses, `legend_focus` drawing the ring's bars), the
+   tooltip said in the status line (`say(category)`, `category_at`), `marks` dashed down at
+   categories and `targets` dashed across with their label and value, the value axis reaching each;
+   the contract's `chart` paints for the axis line, its labels and the grid (the grid a step
+   lighter than the axis, as the spec says); the legend table's heads as the spec's words
+   (`ChartWords`, Series, Min, Max, Avg, Current; they were lower case). Left out: the other kinds
+   (bar, donut, heatmap and the rest): the spec's cells note says they have no cells reading yet;
+   the candlestick. Asked: `chart.base.hidden.legendItem` carries an opacity and no `faded` form,
+   so sokkel-tui draws it in `faint`; a resolved `faded` would do; and a cells reading for bars
+   (blocks in eighths, as stacked series already draw) before the other kinds.
+8. **Rail.** Added: the body (`Rail::body` with `RailBody`, `RailView`, `BodyPlaces`): behind a
+   back row saying `words.places` (the default), the places shown in its place by the back row; or
+   above it, both at once. The app draws it in `RailLayout::body` (`ShellApp::rail_body`), the back
+   row a stop whose Enter or press calls `ShellApp::rail_view`. Collapsed or a strip, the places
+   show. `RailWords::by_id`. Left out: reordering (`onReorder`): its keys are Alt with the arrows,
+   which no part answers here (principle 17), and a drag alone leaves it to the pointer. Asked: a
+   key for moving an entry that is not an Alt chord (Mod with the arrows reads as Ctrl and is often
+   the terminal's or the system's).
+9. **Table.** Added: a select editor (`Column::choices`): open, the cell holds the choice with
+   `chevron-down` at its end, Up and Down or Home and End step, a typed letter goes to the next
+   choice starting with it, Enter saves (`TableEvent::Edited`), Escape drops; and
+   `TableWords::by_id`. Left out: the date editor (sokkel-tui has no date field yet), row reordering
+   (Alt with the arrows, as the rail's), column reordering from the columns menu (there is no
+   columns menu yet), the grid view (cards in columns; the stacked cards stand for it below 69
+   columns), F2 (`Key` has no function keys). Asked: the same reordering key as the rail's.
+
+## (c15) Ops parts in cells
+
+Six parts of the contract at e2ecabf with no `cells` note: alert ticker, status wall, server menu,
+run timeline, freshness and tour. sokkel-tui drew this reading of each and asks for it, or a
+better one, as their notes. Three things run through all of them:
+
+- **A hollow dot.** A quiet alert, an unknown source, a stale reading and a run still to come are
+  each a hollow dot edged in a color. glyphs.json has no hollow dot: sokkel-tui draws its own
+  (`○`, ASCII `o`) and asks for `status-dot-hollow`.
+- **The live pulse.** Critical alerts, a down tile, a live reading and a server being asked
+  breathe with the live pulse. A cell cannot breathe without a blend, so the dot is drawn still,
+  as where motion is reduced. Asked: whether a terminal steps the pulse between two opaque inks
+  (the dot and `faint`) on a motion token, or keeps it still.
+- **Sixteen colors.** A wash in a status color (the wall's glow, the timeline's accent wash and
+  handle ground) lands on that status's own slot or on reverse video, under inks it must carry. The
+  parts leave those washes out at sixteen colors; asked: an `ansi16` note for these grounds.
+
+1. **Freshness.** One row: the dot in one column (6 px), a column, the words in the help role.
+   Live's dot `status-dot` in `good`, lost's in `warning`, stale's hollow in `faint`; recent has
+   none, so its words start where the dot stands. The tooltip (`Updated 12:44:11`) is the status
+   line's; the app writes the time. The shared clock is the app's: `period()` says how often to
+   draw again (`clockLive`).
+2. **Alert ticker.** One row (40 px is a bar) on `card`, its `border-strong` edge as `edge-start`
+   and `edge-end` (T3), padded a column. The dot, a column, the icon, the words in the sm role cut
+   with the ellipsis; when and the place (`2 of 5`) at the end a column apart, never cut, the words
+   giving way first. The slide cannot rise 8 px: for `motion-base` after the alert takes its place
+   its words step in from the start a column at a time on the app's clock (`now` in ms), never
+   blended; the first frame is at rest. Focus with `onSelect` is the ring inside the strip, in the
+   pad before the dot and the cell after the words. Asked: this reading of the slide; whether when
+   or the place gives way first in a narrow strip.
+3. **Status wall.** Tiles of 160, 224 or 288 px (19, 27, 34 columns), a column between, a blank
+   row between rows at regular. A tile is a box in its status edge (the paint's opaque mix), its
+   top side `rule-heavy` in the rule color; unknown a plain box in `border-strong` (no dashed side
+   in glyphs.json). Rows: caption with the flag at its end, the name, the status, the figure, the
+   detail; the freshness and the series pushed to the foot; the 8 px between pieces is no row. The
+   glow (64 px, fading) is its flat ground under the caption and the name rows. The series (32 px)
+   is one row of `spark-levels` across the tile's inside, padding and all, in the series mark at
+   full strength (70 and 12 percent cannot be drawn). Focus is the box in `ring` (the 2 px outside
+   offset has no cell); selected the box in `primary`. The flag is the least of an outline chip
+   until sokkel-tui's public chip lands. Asked: a dashed box glyph set, or a reading for unknown;
+   whether the glow belongs under the head or nowhere in a cell; a paint for the series in its
+   opaque form.
+4. **Server menu.** The face a ghost button at sm, one row, a column of padding and a column
+   between the dot, the name, the version (on the version paint, a column each side, as a badge)
+   and the chevron; below md the name gives way. The menu is the dropdown menu's popup, 288 px (34
+   columns), its end level with the face's end. Rows: the state's label, the info (name, the
+   environment, the version while quiet), each fact, the checks behind a separator (dot, name, the
+   state's words and the detail), then Check again and the app's items behind a separator. Check
+   again keeps the menu open, so the answer shows. The tooltip is the status line's while the face
+   has focus. Asked: glyphs for `plug` and `server-crash` (well is drawn with `circle-check`, down
+   with `circle-alert`, checking with `rotate-cw`, an own state with `triangle-alert`); whether
+   Check again closes the menu; where `recheck` falls when there is no tooltip to open (the app
+   asks as the face takes focus).
+5. **Run timeline.** A box in `border` on `card`. The legend a row (16 px two columns, 6 px one),
+   ruled under; the ruler a row, ruled under; lanes ruled apart by rule rows (a total lane's in
+   `border-strong`), each its name's row and its detail's. Names 192 px (23 columns) from 640 px,
+   112 px (13) below. A run is at the column its start falls in, on the name's row: a mark
+   `status-dot`, a bar `rule-heavy` over its columns; upcoming hollow in `muted-foreground` (its
+   bar the light `rule`). Grid and now lines are the box's `down` glyph; Now on the ruler on
+   `primary`, a column each side. The chosen lane washed `accent` with `focus-mark` in `primary` as
+   its start edge; focus on a name is `focus-mark` in `ring`. The handle is its flat ground on the
+   run row from two columns after now (the ring before it never hides the now line) to a column
+   past the last upcoming run, the grip at its start. A drag moves by whole columns, snapped; a
+   ghost is `grid-dot` in the ghost edge; the card is one row at the pointer. The time zone is a
+   fixed offset from UTC: the core reads no zone database. Left out: the legend's wrap (entries
+   that do not fit are dropped, the hint first) and Shift with the arrows (the keys carry no
+   Shift on an arrow). Asked: whether the ruler's and the lanes' rules are rows in a cell or
+   left out to save height; which row of a two-row track the runs stand on; a `cells` reading of
+   the 4 px mark width (one column holds hours on a long axis).
+6. **Tour.** The dim is the layers' scrim (T2) over the window but the target; the spotlight a
+   box by `radius-control` in `primary` in the cells round the target (4 px is a column and a
+   row). The card a box 320 px (38 columns) in `border` on `popover`, a row under the outline (or
+   over it, or a column beside it, flipped where there is no room), in the middle without a target;
+   head, body and actions a blank row apart at regular. Skip tour (ghost, sm) at the start, Back
+   (outline, sm) and Next or Done (sm) at the end, each a column in from the box so a focus ring
+   never touches it. Tab moves between the buttons, as a dialog's do. Asked: paints for the card
+   (none are resolved; sokkel-tui uses `popover`, `popover-foreground` and `border`) and the dim
+   (it uses the dialog's backdrop); whether Tab belongs in the spec's keyboard.
+
+## (c16) Chat and call parts in cells
+
+Six stable parts with no `cells` note: emoji-picker, reaction-bar, composer, message-composer,
+call-bar and call-tile. sokkel-tui draws this reading of them and asks for it, or a better one, as
+their notes.
+
+0. **Emoji are the app's data, measured.** A terminal library carries no emoji data set, and only
+   the app knows what its readers' terminals draw: the picker takes the app's groups (each emoji,
+   its English name, its keywords, whether it takes a tone). An emoji is drawn grapheme by
+   grapheme at the width it measures (two columns for most, a toned or joined one too), never
+   counted in characters. A skin tone is the modifier after the emoji's first character. Asked
+   for: a renderer note that a renderer without the data set takes the app's.
+1. **Emoji picker.** The box 320 px (38 columns) by 384 px (21 rows), framed as the popover. The
+   head one row: the search (the field's control, the search glyph, the clear `x`), a column, the
+   tone button four columns; the tone choice in its place, the six hands spread, the chosen on
+   `muted`. The grid padded a column: headings a row in the badge role, cells four columns (a pad,
+   the emoji, a pad) eight to a row, the rows touching; the heading of the section under the top
+   row stays drawn there. The tabs a `border` rule row over a row of tabs spread across: the clock
+   for Recent, a group's first emoji for its tab, since the group icons have no cell form. The
+   current tab's bar stands on the rule over it, `rule-heavy` in `primary`, so the tabs keep two
+   rows. Focus: the ring in a cell's or a hand's own pads, beside a tab. Asked for: the group
+   icons as glyphs (clock, smile, hand, paw, apple, ball, car, bulb, heart, flag), or a line that a
+   renderer without them draws each group's first emoji.
+2. **Reaction bar and chips.** A reaction four columns, a column apart (2 px), `md` and `sm` alike;
+   more four columns outside the row that scrolls sideways. Framed, a box on the popup's look, its
+   4 px pad a column. Pressed is the wash with its 60 percent ring as the edge glyphs in the pads;
+   focus, inset on the web, the ring glyphs in the same pads over the wash. A chip a row (a pad, the
+   emoji, a column, the count with thousands, a pad), a column apart, wrapping with no blank row;
+   mine on the wash with its edge in the pads; focus beside it. ReactionPopover a box over the add
+   button holding the unframed bar.
+3. **Composer.** The box in box glyphs rounded by `radius-composer`, its ring and shadow not
+   drawn. Stacked: the files' rows, the text (one row to 240 px read as 13), the controls' row,
+   padded a column across, the pads down no rows. Inline: a pill of one row inside the box (attach,
+   text, tools, Send a column apart), opening as the spec says, closing with a column to spare;
+   the corners' easing is not drawn. A button three columns: attach the plus (the paper clip has no
+   cell form), Send the arrow up, Stop a square. A file one row: its name at most 224 px with its
+   detail beside it (the web's two lines in one), the spinner while it uploads, the remove `x`
+   always shown, as on a touch screen, since hover is rare in a terminal. **Shift+Enter** reaches a
+   terminal program only under the kitty keyboard protocol: the line feed (Ctrl+J, what a terminal
+   sends for it) breaks the line, and a pasted newline is kept. Asked for: a renderer note naming
+   that key where Shift with Enter is not reported. Left out for now: dictation, the drop overlay,
+   the mention list, the video dialog.
+4. **Message composer.** The same box. The toolbar a row: actions three columns a column apart, a
+   group rule the box's `down` glyph with a column either side, the groups that do not fit behind
+   More; from 448 px (53 columns) Write and Preview as two extra-small buttons, the chosen one
+   secondary, narrower the one Preview action (`eye`). The formats are letters and marks of
+   sokkel-tui's own (B, I, U, S, a link, 1, a bullet, a backtick, a block). With no selection, a
+   format puts its marks in at the caret with the caret between them, a list's mark at the line's
+   start, the code block's fence on lines of its own; focus goes back to the text. The preview is
+   the text wrapped plainly: sokkel-tui has no markdown in cells yet. Send with its schedule: the
+   chevron touching it, its 25 percent edge the edge glyph in its first cell.
+5. **Call bar.** A control three columns on `muted`; the devices chevron (24 px) three columns,
+   joined to its toggle with no gap; a column between controls (8 px). Leave the critical pill of
+   its glyph and its words, its glyph alone below 416 px. Floating, a box on the popup's look
+   centered in its room, its 6 px pad a column, the tray a row over the controls inside it; docked,
+   a `border` rule row over the controls, the paints' `flatOn.background`. The rooms measured on the
+   bar's own width in columns (576 px is 69, 416 px is 50). Pressed is the wash with its ring as the
+   edge glyphs; off the critical wash, the glyph struck. Focus beside a control, a joined half in
+   its own pads. The menus are dropdown menus over the bar. Mod+D and Mod+E are Ctrl+D and Ctrl+E,
+   matched by the character typed.
+6. **Call tile.** The video is the app's (c10, 0): with video the tile leaves every cell to the
+   app's picture and draws only its name chip over it. A tile `w` columns wide is
+   `round(w * 9 / 32)` rows (c10, 1). Without video, the container's ground over `terminal`, and the
+   person's initials (page title role) in a rounded box in a chart color picked by the name: the
+   avatar's picture is the app's too, and sokkel-tui draws no avatar part yet, so this one is
+   private. The name chip on the foot row a column in, the struck microphone and the hand before
+   the name. Asked for: PersonAvatar's colors as tokens a renderer can read.
+7. **Sixteen colors.** A wash whose index is its ink's own (primary at 12 percent under
+   `primary-ink`, critical at 15 percent under `critical-ink`, both mapped to one index) would hide
+   the glyph: sokkel-tui leaves such a ground out, the ink and the edge glyphs carrying the state.
+   Asked for: `colorDepth.ansi16` to say so, or to map the washes to `reverse` or `default`.
+8. **Glyphs asked for.** A smile with a plus (sokkel-tui's own: `⍨`, ASCII `+`), a microphone and a
+   struck one (`⌽` `⌀`, `m` `x`), a camera and a struck one (`⊡` `⊠`, `c` `x`), share screen (`⇪`,
+   `^`), a raised hand (`Ψ`, `Y`), leave (`⇥`, `>`), stop (`■`, `#`), send (`➤`, `>`), the
+   message formats (link `⊸`, code block `⊞`), each one cell wide and never one an emoji font
+   draws, with a Nerd Font form where one exists.
+
+## (c17) Map and track parts in cells
+
+Thirteen stable parts at contract e2ecabf that sokkel-tui now draws, none with a `cells` note:
+map-compass, map-coordinates, map-follow, map-go-to, map-ruler, track-layer, coverage-layer,
+link-layer, zone-layer, track-glyph, track-card, track-roster and playback-timeline. This is
+sokkel-tui's reading, asked for as their notes.
+
+0. **The map is the app's**, as a picture is (c10, 0). sokkel-tui draws no map. The app draws its
+   map into an area of cells and gives `MapView` that area with a box (south west, north east) or a
+   center and a zoom; positions turn into cells by web Mercator, north up, a column standing for
+   8.4 px and a row for 16.8 (c10, 1: a cell is about 1 wide to 2 tall). The layers draw over what
+   the app put in those cells, a glyph or a box line in their paint as the cell's ink, keeping the
+   cell's ground. A map the app turns is the app's to draw; the compass shows the bearing it is
+   given. Asked for: a line in each layer's spec that a renderer without a map engine draws over the
+   app's cells.
+1. **Lines** (links, ring and area edges, the ruler, a sweep's beam) are stepped through cells:
+   each cell a straight segment passes, a light box line by the way the segment runs on screen, a
+   row counted twice as tall as a column (`─` `│` `╱` `╲`, ASCII `-` `|` `/` `\`). Under the pointer
+   or selected the heavier `━` `┃` (the diagonals have no heavy form). Dashed draws two cells of
+   three. Braille was tried and left: its dots draw unevenly from font to font and fight the app's
+   own glyphs. Casings, glows, halos, blurs, a trail's fade and an edge's px widths are blends or
+   below a cell and are not drawn. A great circle is 48 steps, as the ruler's. The layers are
+   separate parts drawn one after another, so a later layer's line would cut an earlier layer's
+   label; a line, a trail and a track's edges keep off cells that already hold words (a letter or
+   a digit, the cells beside one, a gap of up to three between two), as the web map draws its
+   labels over its lines. A track's symbol and the ruler's ends stand at their positions all the
+   same. Asked for: a line in the layers' specs on whether labels are over every layer's lines.
+2. **Areas** (zones, cones): the outline is a line (1). The inside is a ground only where the
+   spec's fill has a flat color: the plain tone's (`zone-layer` `fill` per state, `coverage-layer`
+   `cone`, resolved over `card`), and only in 24-bit and 256 colors (in sixteen a ground would take
+   an ink's index). A toned fill (`track-hostile` at 18 percent) has no resolved color and is not
+   drawn; hatched is drawn in any tone, `╱` in the tone's ink in every third diagonal of the
+   inside's blank cells. A cone's fade over its bands is not drawn (one flat color cannot fade).
+   Asked for: the fills, cone bands and sweep glows keyed by tone (`zone-layer.<tone>.rest.fill`
+   and the rest) with their `flat` forms, so a renderer that cannot blend draws a toned area.
+3. **Tracks** are one cell: the kind's glyph in `track-<affiliation>` (vessel `◆`, aircraft a
+   triangle turned to its heading in eight ways `▲ ◥ ► ◢ ▼ ◣ ◄ ◤`, vehicle `■`, sensor `⊙`, satellite
+   `⊞`, any other `○`, since the triangle is the aircraft's). A cell cannot turn a glyph: a moving
+   track whose glyph does not turn has a leader, one line glyph in the cell its heading points to.
+   The trail is a `grid-dot` a cell along the past positions in the track's color. Hover puts the
+   edge glyphs beside the symbol (`▏◆▕`) in the hover ring's color; selected, in `map-selection`, the
+   symbol on the selected ring's flat ground. The label is a chip two columns after the symbol (0.75
+   of 24 px plus 4 is about two), on the label's flat ground, padded a column, or two columns
+   before it where that crowds; one that would crowd a label, a symbol or words already drawn on
+   both sides is left out, the selected placed first. A cluster is a chip of its count on
+   the cluster's ground, its ring in `card` or `track-hostile` as the chip's edge glyphs. Glow,
+   ripple, pulse, halo and motion between reports (coasting, gliding) are frames and blends the app
+   may run; the layer draws each track where it is given. The kind's glyph does not change with
+   the affiliation (the contract gives no affiliation shapes), so the affiliation rests on color.
+   In sixteen colors the track tokens take `default` and all five would draw alike; until the
+   contract maps them sokkel-tui draws each in the role token whose index reads as it: friend
+   `info` (`ansi-blue`), hostile `critical` (`ansi-red`), neutral `good` (`ansi-green`), unknown
+   `warning` (`ansi-yellow`), pending `muted-foreground` (`ansi-bright-black`). Asked for: the
+   track tokens in `colorDepth.ansi16.paints` with those indices, and `map-selection`; and whether
+   an affiliation should also have a shape (a frame round the glyph, as the web's symbology
+   does), so it does not rest on color alone, without color at all least.
+4. **Chips on the map** (a label, a measure, a ring's distance, the coordinates, the follow banner)
+   are one row on their flat ground, padded a column each side (4 to 8 px round to one); a 1 px ring
+   is the edge of a one-row control in the pad cells, in the ring's flat color. The 8 px lift of a
+   measure puts it on the row above the line's middle.
+5. **Map controls.** A map button (compass, ruler) is a one-row control three columns wide, `▏↑▕`,
+   on its paint's ground, keyboard focus the ring beside each end. The needle is one of eight arrows
+   in `critical`, turned against the bearing. The coordinates: the scale bar `└──┘` in the scale's
+   rule, its round length (1, 2 or 5 times a power of ten) at most 96 px (11 columns), its words
+   after it (a bar under its words would take a second row), then the position at least 176 px (21
+   columns). The follow banner: the crosshair in `map-selection`, the words, the release `×`, the
+   ring in `map-selection`. The go-to card is one row (the field's control with its edge, a column,
+   the Go ghost icon button), its 1 px ring left out beside the field's own edge; the issue is a
+   second row in `critical-ink`. The ruler's line is dashed in the line's ink, its ends `status-dot`.
+   Controls stand a column in from the map's side and no row from its top or bottom (10 px).
+6. **Track glyph and card.** The glyph is one cell at every size (14 to 20 px). The card is two
+   rows (the head, then the chips and the detail), framed in a box of `border` on `card` (10 px of
+   padding is a column across and the box's own lines down); selected the box in `primary`, focus in
+   `ring`. The name at 450 is not bold. The id gives way first, then the name is cut. The chips do
+   not wrap: the detail is cut. A thumbnail is the app's picture (c10, 0), 5 columns over both rows.
+   The affiliation menu is a dropdown menu of the five, radio rows.
+7. **Track roster.** The table's rows are one row and a card is two, so the roster draws its own
+   list in the table's look: the frame, a bar (search, the count, a sort button that opens a menu of
+   the four orders), a rule teed into the box, group heads on `groupHead`'s ground (chevron, the
+   affiliation's dot, its name and count; a press folds), each track an unframed card a column in on
+   the row's ground, the picked on the chosen row's, the active row `focus-mark` in `ring` down both
+   its rows. The filter bar (`parts/filter-bar`) is not drawn yet: the filters are held in the
+   roster's state. Asked for: a `cells` note on whether a table's row may be two rows tall.
+8. **Playback timeline.** Seven rows in a box: the bar (ghost icon buttons a column apart, the
+   readout, the Live button), its rule (the playhead's knob, a `status-dot`, stands on it), the strip
+   in two rows (32 px is too tall for one bar; sixteen levels of `spark-levels`), the ticks' row.
+   The activity is one column per share of the axis in the played and ahead bars' flat grounds; tick
+   lines `│` in `border` where no bar stands; the live edge `│` in `primary`; past it a hatch in
+   `border`; the playhead `┃`. The live chip is `LIVE` on `primary` at the live edge; ticks that
+   would touch it or each other are left out. Shift with an arrow (a tick) cannot be read: a
+   terminal reports Shift only with a typed character. Asked for: a key for a tick that a terminal
+   can send, and the day and month names as words.
+9. **Words and borrowed parts.** The spec's keys with their English defaults. A track card's
+   freshness is the app's words in the freshness's rest ink (the freshness part counts from a clock
+   the card is not handed); its chips take the chip part's ground and ends, and in sixteen colors
+   keep the ground they stand on where the wash would take their word's index (a neutral chip's
+   wash and its word both take `ansi-bright-black`). The playback's axis follows the run
+   timeline's, drawn by the playback since the run timeline's ruler is laid out with its lanes. Asked for: whether a chip's wash in sixteen colors
+   is left out, as here.
+10. **Glyphs asked for.** Drawn as sokkel-tui's own until glyphs.json holds them: the line steps
+    `╱` `╲` and heavy `┃` (ASCII `/` `\` `|`); the arrows `↗ → ↘ ↙ ← ↖` (ASCII `/ > \ / < \`); the
+    turned triangles above (ASCII as the arrows, `^` and `v`); vessel `◆` `@`, vehicle `■` `#`,
+    sensor `⊙` `o`, satellite `⊞` `%`, other `○` `*`; crosshair `⌖` `+`; ruler `⟷` `=`; go
+    (corner-down-left) `↵` `>`; play `►` `>`, pause `‖` `=`, step back `◂` `-`, step forward `▸`
+    `+`, with Nerd Font forms where they exist. The diagonal arrows have emoji forms with a
+    variation selector; drawn without one they are one cell. The marks a measure and a position
+    are written with have no ASCII form in glyphs.json: sokkel-tui writes the middle dot `·` as `-`,
+    leaves the degree sign out (`60.39 N`, a bearing `047`; a space before minutes), and the prime
+    and double prime as `'` and `"`. Asked for: a separator and a degree sign in glyphs.json.
+
+## (c18) An ink on a sixteen-color ground
+
+`colorDepth.ansi16.paints` gives a wash its token's index whole (`destructive/20` is ansi-red, a
+tone's `/8` to `/15` wash its tone), and the ink on it often names the same token (a destructive
+button's label in `destructive`, a banner's words in its tone's ink, a tree select's match in
+`primary-ink` on `primary/15`), so the words vanish; or the ink is `default`, the terminal's own
+foreground, which on a bright index in a dark terminal reads at under 2:1 (`foreground` on
+ansi-yellow is 1.5:1 in tidevann dark). Parts had answered it each their own way (the chip leaves
+the wash out, the banner swaps in `foreground`).
+
+sokkel-tui now answers it once, after the frame is drawn (`Look::finish`): an ink the theme's
+`ansi-*` tokens show at under 3:1 on its ground is drawn in whichever of the terminal's two own
+colors reads farther from the index, its foreground or its ground by reverse video (the index as
+the ground). In a dark scheme that is the terminal's ground on every chromatic index, which is how
+the solid fills read in truecolor (`primary-foreground` is near black there); in a light one mostly
+the foreground. A block glyph keeps its ink, which is its fill. Asked for: a rule in
+`colorDepth.ansi16` for an ink on an index ground (this one, or `paints` naming an ink per ground),
+and whether the 3:1 floor is the contract's.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
