@@ -391,6 +391,10 @@ pub trait ShellApp {
     }
     /// The top bar's search holds `query` now.
     fn search(&mut self, _query: &str) {}
+    /// Enter in the top bar's search: answer `query` (open its first result, say). Focus has gone
+    /// on to the page's first stop; the app may move it, by a route change or the next frame's
+    /// `cx.focus`.
+    fn submit_search(&mut self, _query: &str) {}
     /// The app's rows in the account menu, and its Sign out or Sign in.
     fn account(&self) -> Account {
         Account::default()
@@ -789,7 +793,7 @@ impl<A: ShellApp> Host<A> {
         self.shell.note = self
             .keys
             .pending()
-            .map(|c| format!("{} {} …", c.to_uppercase(), ShortcutWords::default().then));
+            .map(|c| format!("{c} {} …", ShortcutWords::default().then));
         let page = {
             let chrome = self.app.chrome(look);
             let banner = self
@@ -1634,6 +1638,16 @@ impl<A: ShellApp> Program for Host<A> {
                 self.app.search(&query);
                 return false;
             }
+            ShellEvent::Submit => {
+                self.to_page = true;
+                let query = self.shell.query.clone();
+                self.app.submit_search(&query);
+                return false;
+            }
+            ShellEvent::ToPage => {
+                self.to_page = true;
+                return false;
+            }
             ShellEvent::Ignored if !self.shell.searching => {}
             _ => {
                 // Left the search: Tab goes on from it, Enter and Escape stay on it.
@@ -1643,8 +1657,11 @@ impl<A: ShellApp> Program for Host<A> {
                 return false;
             }
         }
+        // The search's stop is a text stop, but once its typing has ended its plain keys are the
+        // app's shortcuts again.
+        let ended_search = self.focus.is(search_stop()) && !self.shell.searching;
         let cx = KeyContext {
-            typing: self.focus.typing() || self.app.typing(),
+            typing: (self.focus.typing() && !ended_search) || self.app.typing(),
             under_layer: false,
             now_ms: self.now,
         };
@@ -1792,7 +1809,8 @@ impl<A: ShellApp> Program for Host<A> {
                         let query = self.shell.query.clone();
                         self.app.search(&query);
                     }
-                    ShellEvent::Changed => {}
+                    // A pointer never submits the search or leaves it downward.
+                    ShellEvent::Changed | ShellEvent::Submit | ShellEvent::ToPage => {}
                     ShellEvent::Ignored if self.shell.covers(p.at) => {}
                     ShellEvent::Ignored if self.panel_scroll.view().contains(p.at) && self.panel_scroll.overflows() => {
                         // A side panel that scrolls: the wheel scrolls it; a press lands where its

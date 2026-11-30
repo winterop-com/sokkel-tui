@@ -446,7 +446,9 @@ impl<'a> Dialog<'a> {
             height: area.height.saturating_sub(2 * side + pad),
         };
         if self.has_close() {
-            out.close = Some(Rect::new(area.right().saturating_sub(side + 4), area.y + side, 3, 1));
+            // Level with the title, its focus ring a column clear of the border: the ring's
+            // glyphs beside the button never stand on the box's edge.
+            out.close = Some(Rect::new(area.right().saturating_sub(side + 5), inner.y, 3, 1));
         }
         let mut header = 1 + self.description_lines(inner.width);
         if self.header_rows > 0 {
@@ -538,7 +540,7 @@ impl Widget for &Dialog<'_> {
         let mut y = area.y + side + by_density(look, 1, 0);
 
         // The header: the title, and the line under it, muted.
-        let title_room = w.saturating_sub(if self.has_close() { 4 } else { 0 }) as usize;
+        let title_room = w.saturating_sub(if self.has_close() { 5 } else { 0 }) as usize;
         buf.set_string(
             x,
             y,

@@ -164,10 +164,47 @@ fn the_search_takes_typing_until_enter_and_says_where_the_cursor_is() {
     // The field at column 30 (the rail, its edge, a gap): edge, magnifier, a space, the query.
     assert_eq!(cursor.x, 30 + 3 + 4, "after the magnifier and the query: {cursor:?}");
     assert!(sokkel_tui::snapshot::text(&buf).contains("⌕ sync"));
-    assert_eq!(st.key(KeyPress::new(Key::Enter)), ShellEvent::Changed);
+    assert_eq!(
+        st.key(KeyPress::new(Key::Enter)),
+        ShellEvent::Submit,
+        "the app answers it"
+    );
     assert!(!st.searching);
+    assert_eq!(st.query, "sync", "the query is kept for the app");
     shell.render(window, &mut buf, &mut st);
     assert_eq!(st.cursor_position(), None);
+}
+
+#[test]
+fn down_leaves_the_search_for_the_page_and_escape_clears_before_it_leaves() {
+    let look = look();
+    let shell = Shell::new(
+        &look,
+        Rail::new(&look, "T", "Tidevann"),
+        TopBar::new(&look).search(""),
+        StatusLine::new(&look),
+    );
+    let window = Rect::new(0, 0, 120, 30);
+    let mut buf = Buffer::empty(window);
+    let mut st = ShellState::default();
+    shell.render(window, &mut buf, &mut st);
+    assert!(st.focus_search());
+    st.key(KeyPress::new(Key::Char('x')));
+    assert_eq!(
+        st.key(KeyPress::new(Key::Escape)),
+        ShellEvent::Search,
+        "the query cleared"
+    );
+    assert!(st.searching && st.query.is_empty());
+    assert_eq!(
+        st.key(KeyPress::new(Key::Escape)),
+        ShellEvent::Changed,
+        "then it leaves"
+    );
+    assert!(!st.searching);
+    assert!(st.focus_search());
+    assert_eq!(st.key(KeyPress::new(Key::Down)), ShellEvent::ToPage);
+    assert!(!st.searching);
 }
 
 #[test]

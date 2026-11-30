@@ -253,6 +253,14 @@ fn a_dialog_with_nothing_to_confirm_closes_from_its_corner() {
     let r = d.area(Rect::new(0, 0, 100, 30), 2);
     let l = d.layout(r);
     assert!(l.close.is_some() && l.cancel.is_none());
+    let c = l.close.unwrap();
+    // Level with the title, and its focus ring (a column each side) a column clear of the edge.
+    assert_eq!(c.y, r.y + 2, "the title's row, under the border and the top pad");
+    assert_eq!(
+        c.right() + 1,
+        r.right() - 2,
+        "the ring's end, a blank column, the border"
+    );
     assert_eq!(d.handle(press(Key::Enter)), DialogEvent::Close);
     assert_eq!(
         d.clone().focus(DialogFocus::Action(0)).handle(press(Key::Enter)),
