@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.7.1 (2026-11-30)
+
 ### Added
 
 - Three transit parts in preview, from contract 0.38.0, drawn as sokkel-tui's reading while their
