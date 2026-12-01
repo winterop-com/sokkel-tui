@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.7.2 (2026-12-01)
+
 ### Added
 
 - `CallStage`, the call stage in preview from contract 0.38.1, drawn as sokkel-tui's reading while
