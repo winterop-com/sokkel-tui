@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.9.0 (2026-12-02)
+
 ### Breaking
 
 - `RepeatField::describe` says the rule without its end (`Every 2 weeks on Monday and Thursday`),
