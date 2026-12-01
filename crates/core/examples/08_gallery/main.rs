@@ -18,10 +18,10 @@
 //! the tree select and the code editor; `content` the markdown view, the JSON tree, the letter, the
 //! item card in a sortable grid, the task card and the board item panel; `ops` the freshness, the
 //! alert ticker, the server menu, the status wall, the run timeline and the tour; `chat` the emoji
-//! picker, the reaction bar and chips, the composers, the call bar and the call tile; `map` the
-//! map's layers over a stand-in for the app's map, its controls, the track glyph, card and roster,
-//! and the playback timeline; `transit` the line badge, the departure board and the service notice,
-//! in preview.
+//! picker, the reaction bar and chips, the composers, the call bar, the call tile and the call
+//! stage, in preview; `map` the map's layers over a stand-in for the app's map, its controls, the
+//! track glyph, card and roster, and the playback timeline; `transit` the line badge, the departure
+//! board and the service notice, in preview.
 
 use ratatui::{
     Frame, Terminal,
@@ -330,7 +330,7 @@ const SHEETS: [(&str, u16, u16); 13] = [
     ("fields", 140, 251),
     ("content", 100, 162),
     ("ops", 94, 127),
-    ("chat", 123, 152),
+    ("chat", 166, 188),
     ("map", 76, 119),
     ("transit", 89, 98),
 ];

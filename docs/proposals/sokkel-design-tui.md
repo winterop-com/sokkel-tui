@@ -1043,6 +1043,44 @@ notice. None has a `cells` note; this is the reading sokkel-tui drew, asked for 
    `arrow-up-right` (asked in c11 too); whether the times' 12 px gap may be two columns where one
    reads as a plain space between word and value.
 
+## (c20) The call stage in cells
+
+The call stage is new in preview in contract 0.38.1 (ee697f2), with no `cells` note; this is the
+reading sokkel-tui drew, asked for as its note. The status line's facts in the same version (each
+whole, dropping whole from the end, the one left alone cut in its own box) need nothing more in
+cells: its `cells.width` already says the 70 percent.
+
+1. **Layout.** The 12 px pad is a column across and a blank row down at regular, none at compact;
+   the tiles a column apart (8 px) and no row (8 px), as the camera wall's (c10, 6). A tile is
+   16:9 in cells (c10, 1). The small column the stage keeps (`Columns` `min="sm"` on the web,
+   10rem) is 160 px, 19 columns; the spec names it only in words. The columns are equal, and the
+   columns that do not divide are left at the end. Asked for: the small column's width in
+   `sizes.stage` (a `minColumn`), so every renderer drops a column at the same width.
+2. **Room for the bar.** 80 px under the last row is a vertical length, never divided in cells:
+   sokkel-tui keeps the bar's own rows at rest (three, floating) and its 12 px foot inset (a blank
+   row at regular, none at compact), which is what the 80 px is for (the bar never covers a name).
+   The bar stands a column in from the sides. Its tray, opening a row over the controls, rises
+   over the last row as the web's does. Asked for: the room said as the bar's height and its inset
+   rather than a length, or a `cells` note saying so.
+3. **The dark scheme inside.** The anatomy says everything in the stage wears the dark scheme in
+   either scheme. The resolved paints of the stage and the tiles stand on `terminal`, which is dark
+   in both schemes, so in a light page they resolve over the light scheme's `terminal`; the call
+   bar's paints follow the page's scheme. sokkel-tui draws the stage and its tiles with the page's
+   paints and the bar with the dark scheme's (`CallStage::dark`). On the web the stage's `dark`
+   class makes its own ground the dark scheme's `terminal` too, which the resolved light paint
+   does not say. Asked for: the call stage's and the tiles' light paints resolved as the dark
+   scheme's, or a line saying a renderer takes the page's `terminal` for the ground.
+4. **Corners.** `radius-surface` rounds a ground with no edge: in cells a corner is a box glyph,
+   and the stage has no edge to draw it with, so it is square. Asked for: whether the stage takes
+   an edge in cells (as c19's departure board does) or stays square.
+5. **The app's parts.** The pictures are the app's (c10, 0): a tile with video leaves its cells,
+   clipped to the stage, to the app, drawn before the stage. The overlay is the app's too, drawn in
+   the whole stage after the tiles and before the bar.
+6. **Scrolling with fill.** The stage takes no focus and has no keys, so a keyboard cannot reach
+   its scroll; sokkel-tui leaves the scroll (in rows) to the app. A terminal user often has no
+   wheel. Asked for: whether the stage takes Page Up and Page Down while the call has focus, or
+   the app's own keys scroll it.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

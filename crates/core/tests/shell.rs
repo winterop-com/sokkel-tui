@@ -204,7 +204,42 @@ fn the_status_line_says_its_note_its_facts_and_a_focused_tip() {
         "the tip takes the note's place"
     );
     let l = draw(30, 2, &line);
-    assert!(!l[1].contains("host"), "facts take at most 70 percent: {l:?}");
+    assert!(
+        l[1].trim_end().ends_with("host api.example.o\u{2026}") && !l[1].contains("Updated"),
+        "facts take at most 70 percent; the one left alone has its value cut: {l:?}"
+    );
+}
+
+#[test]
+fn a_fact_with_no_room_left_drops_whole_from_the_end() {
+    let look = look();
+    let line = StatusLine::new(&look).facts([
+        Fact::new("ada"),
+        Fact::labeled("host", "api.example.org").code(),
+        Fact::new("Updated 12s ago"),
+    ]);
+    // 60 columns: 58 inside, 40 for the facts. ada (3) and host api.example.org (2 + 20) fit; the
+    // last (2 + 15) does not and drops whole, never cut.
+    let l = draw(60, 1, &line);
+    assert!(l[0].trim_end().ends_with("ada  host api.example.org"), "{l:?}");
+    assert!(!l[0].contains("Updated") && !l[0].contains('\u{2026}'), "{l:?}");
+    // Room for all three: each whole.
+    let l = draw(80, 1, &line);
+    assert!(
+        l[0].trim_end().ends_with("ada  host api.example.org  Updated 12s ago"),
+        "{l:?}"
+    );
+    // 12 columns: 7 for the facts. ada alone fits whole; the rest drop.
+    let l = draw(12, 1, &line);
+    assert!(l[0].trim_end().ends_with("ada"), "{l:?}");
+    assert!(!l[0].contains("host"), "{l:?}");
+    // A fact alone in a strip too narrow for it has its value cut inside its own box.
+    let alone = StatusLine::new(&look).facts([Fact::labeled("host", "api.example.org")]);
+    let l = draw(20, 1, &alone);
+    assert!(l[0].trim_end().ends_with("host api.ex\u{2026}"), "{l:?}");
+    // Too narrow even for its label and an ellipsis: no fact shows.
+    let l = draw(8, 1, &alone);
+    assert!(!l[0].contains("host"), "{l:?}");
 }
 
 #[test]

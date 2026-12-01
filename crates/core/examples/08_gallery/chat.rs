@@ -1,13 +1,13 @@
 //! The chat sheet: the emoji picker, the reaction bar and chips, the composer, the message
-//! composer, the call bar and the call tile, in their states. The emoji are the app's data; a few
-//! are enough here.
+//! composer, the call bar, the call tile and the call stage, in their states. The emoji are the
+//! app's data; a few are enough here.
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
-    Attachment, CallBar, CallBarItem, CallBarState, CallControl, CallPlacement, CallTile, ChipsState, CodeLanguage,
-    Composer, ComposerFocus, ComposerLayout, ComposerMode, ComposerState, Device, DeviceList, Emoji, EmojiGroup,
-    EmojiGroupKind, EmojiPicker, Key, KeyPress, Look, MessageComposer, MessageState, MessageStop, PickerFocus,
-    PickerState, ReactionBar, ReactionChip, ReactionChips, ReactionState, ScheduleTime, TextRole, text,
+    Attachment, CallBar, CallBarItem, CallBarState, CallControl, CallPlacement, CallStage, CallTile, ChipsState,
+    CodeLanguage, Composer, ComposerFocus, ComposerLayout, ComposerMode, ComposerState, Device, DeviceList, Emoji,
+    EmojiGroup, EmojiGroupKind, EmojiPicker, Key, KeyPress, Look, MessageComposer, MessageState, MessageStop,
+    PickerFocus, PickerState, ReactionBar, ReactionChip, ReactionChips, ReactionState, ScheduleTime, TextRole, text,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -426,6 +426,88 @@ fn calls(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
         f.render_widget(t, r);
     }
     y += th + 1;
+    y += stages(f, look, x0, y, w);
+    y - y0
+}
+
+/// The app's video in a tile's cells: here only its ground, the picture being the app's.
+fn video(f: &mut Frame, look: &Look, r: Rect) {
+    f.buffer_mut().set_style(r, Style::new().bg(look.token("terminal")));
+}
+
+/// The call stage: five people with the bar over its foot and a caption as the app's overlay;
+/// then filling a short room, its tiles scrolled under the bar. The rows it took.
+fn stages(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
+    let mut y = y0;
+    heading(f, look, x0, y, "Call stage");
+    y += 2;
+    let dark = CallStage::dark(look);
+    let bar = CallBar::new(&dark)
+        .microphone(false)
+        .camera(false)
+        .share(false)
+        .hand(false)
+        .reactions(ReactionBar::new(&dark))
+        .leave(true);
+    let people = || {
+        vec![
+            CallTile::new(look, "ada lovelace"),
+            CallTile::new(look, "grace hopper").hand_raised(true),
+            CallTile::new(look, "linus").video(true),
+            CallTile::new(look, "margaret").muted(true),
+            CallTile::new(look, "ada"),
+        ]
+    };
+    let stage = CallStage::new(look, people()).bar(&bar);
+    note(
+        f,
+        look,
+        x0,
+        y,
+        &format!(
+            "five people in {} columns, the bar at its foot, the app's caption over it",
+            stage.columns(w)
+        ),
+    );
+    y += 1;
+    let area = Rect::new(x0, y, w, stage.height(w));
+    let r = stage.tile_areas(area)[2];
+    video(f, look, r);
+    f.render_widget(&stage, area);
+    note_in(f, look, r.x + 2, r.y + 1, "the app's video", r.width.saturating_sub(4));
+    // The app's overlay: a caption over the tiles, a row clear of the bar.
+    let mut st = CallBarState::default();
+    if let Some(b) = stage.bar_area(area, &st) {
+        let caption = "grace hopper: the nightly export is done";
+        let o = stage.overlay_area(area);
+        let cw = (text::width(caption) as u16).min(o.width.saturating_sub(4));
+        let style = TextRole::Body
+            .style(look)
+            .fg(dark.token("terminal-foreground"))
+            .bg(dark.token("terminal"));
+        let cy = b.y.saturating_sub(2).max(o.y);
+        f.buffer_mut()
+            .set_stringn(o.x + (o.width - cw) / 2, cy, caption, cw as usize, style);
+    }
+    stage.render_bar(area, f.buffer_mut(), &mut st);
+    y += area.height + 1;
+
+    let rows = 12;
+    let filled = CallStage::new(look, people()).bar(&bar).fill(true).scroll(4);
+    note(
+        f,
+        look,
+        x0,
+        y,
+        &format!("fill, {rows} rows: the tiles scrolled 4 rows, under the bar"),
+    );
+    y += 1;
+    let area = Rect::new(x0, y, w, rows);
+    let r = filled.tile_areas(area)[2];
+    video(f, look, r);
+    f.render_widget(&filled, area);
+    filled.render_bar(area, f.buffer_mut(), &mut CallBarState::default());
+    y += rows + 1;
     y - y0
 }
 
