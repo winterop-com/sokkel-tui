@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.8.0 (2026-12-01)
+
 ### Breaking
 
 - `MessageEvent::Send` carries the files held with the text: `Send(String, Vec<MessageFile>)`.
