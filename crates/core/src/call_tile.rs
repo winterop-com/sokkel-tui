@@ -4,12 +4,14 @@
 //! picture centered, their name at its foot on a dark chip, with a struck microphone while muted
 //! and a hand while raised, and a ring inside its edge while they speak.
 //!
-//! In cells (sokkel-tui's reading, proposal c16, after c10's for the video parts):
+//! In cells (the spec's `cells` note, and sokkel-tui's reading where it says nothing, proposal c16,
+//! after c10's for the video parts):
 //! - The video is the app's (c10, 0): a cell holds no picture. With [`CallTile::video`] the tile
 //!   leaves every cell to the app, which draws its picture first ([`CallTile::picture_area`], the
 //!   whole tile); the tile then draws only its name chip over it.
 //! - A tile `w` columns wide is `round(w * 9 / 32)` rows (c10, 1), at least three.
-//! - Without video the tile is the container's ground flattened over `terminal`; the person's
+//! - Without video the tile is its variant's ground, flat on `terminal`: `call-tile.plain` without
+//!   a color, `call-tile.<color>` (blue, green, jade, pink, teal, violet) with one. The person's
 //!   picture is the app's too, so the tile draws what PersonAvatar draws without one: their
 //!   initials (the page-title role) in a box of rounded corners in their color, the opaque
 //!   `kind-<color>` token of [`CallTile::color`], or without it the kind their name picks
@@ -19,20 +21,21 @@
 //! - The name chip is on the foot row, a column in (8 px): a pad, the struck microphone and a
 //!   column while muted, the hand and a column while raised, the name cut with an ellipsis, a pad,
 //!   on the name's ground in `terminal-foreground` at the help role. Its 8 px off the foot is no row.
-//! - With a color the web grounds the tile in the kind color at 25 percent (`kind-<color>/25`, a
-//!   note in the spec, not a resolved paint). A part never mixes a color (principle 20), so the
-//!   tile keeps the call's resolved ground and the color is its initials' box and ink alone
-//!   (unsettled, proposal c21).
+//! - In sixteen colors a variant's wash would take its index whole (a white or a colored block),
+//!   so the tile stands on the stage's `terminal` (ansi-black) and the color is its initials' alone,
+//!   the kind their name picks without one (the spec's `cells` note); the chip is `terminal` and
+//!   `terminal-foreground` (ansi-white), taken by name.
 //! - Speaking ([`CallTile::speaking`]): the ring 3 px wide in `good` inside the tile's edge is a
 //!   box in its ring color (`call-tile.base.speaking.speaking`) round the tile's outermost cells,
-//!   in `radius-surface`'s corners, over the video too; the picture and the name stand inside it.
-//!   Without color the box's glyphs carry it. The status line says it ([`CallTile::words_said`]).
+//!   in `radius-surface`'s corners, over the video too; the picture and the name chip stand inside
+//!   it, the chip a row up (the spec's `cells` note). Without color the box's glyphs carry it. The
+//!   status line says it ([`CallTile::words_said`]).
 //! - A tile drawn in a call stage wears the dark scheme: the stage draws it in its own look.
 
 use crate::cells::cols;
 use crate::chat::{self, legible};
 use crate::chip::Kind;
-use crate::look::{Look, Rgba};
+use crate::look::{Depth, Look, Rgba};
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -105,7 +108,8 @@ impl<'a> CallTile<'a> {
         self
     }
 
-    /// Their color (`color`): their initials' box and ink; without it the kind their name picks.
+    /// Their color (`color`): the tile's ground (its variant) and their initials' box and ink;
+    /// without it the plain ground and the kind their name picks.
     pub fn color(mut self, color: Kind) -> Self {
         self.color = Some(color);
         self
@@ -163,10 +167,16 @@ impl<'a> CallTile<'a> {
         s
     }
 
-    /// The person's color: their kind's opaque token, given or picked by their name.
-    fn kind_color(&self, look: &Look) -> Rgba {
+    /// The person's color: their kind's token, given or picked by their name.
+    fn kind_token(&self) -> String {
         let kind = self.color.unwrap_or_else(|| Kind::of(&self.name));
-        look.color(&format!("kind-{}", kind.key()))
+        format!("kind-{}", kind.key())
+    }
+
+    /// The paint key of the tile's ground: its variant, plain without a color.
+    fn container_key(&self) -> String {
+        let variant = self.color.map_or("plain", Kind::key);
+        format!("call-tile.{variant}.rest.container")
     }
 
     /// Draw the tile at `area` in `look`: its own, or the dark scheme a call stage wears.
@@ -177,10 +187,16 @@ impl<'a> CallTile<'a> {
         }
         let glyphs = look.glyphs();
         let t = |c: Rgba| look.terminal(c);
+        let sixteen = look.depth() == Depth::Ansi16;
         let term = look.color("terminal");
-        let ground = look.paint("call-tile.base.rest.container", "ground").unwrap_or(term);
+        // The variant's ground; in sixteen colors the stage's, by name (see the module's note).
+        let ground = if sixteen {
+            look.token("terminal")
+        } else {
+            t(look.paint(&self.container_key(), "ground").unwrap_or(term))
+        };
         if !self.video {
-            buf.set_style(area, Style::new().bg(t(ground)));
+            buf.set_style(area, Style::new().bg(ground));
             for y in area.top()..area.bottom() {
                 for x in area.left()..area.right() {
                     buf[(x, y)].set_symbol(" ");
@@ -194,7 +210,7 @@ impl<'a> CallTile<'a> {
                 .unwrap_or_else(|| look.color("good"));
             let mut st = Style::new().fg(t(ring));
             if !self.video {
-                st = st.bg(t(ground));
+                st = st.bg(ground);
             }
             Block::new()
                 .borders(Borders::ALL)
@@ -216,16 +232,16 @@ impl<'a> CallTile<'a> {
                 let x = area.x + (area.width - aw) / 2;
                 let y = area.y + (room - ah) / 2;
                 let r = Rect::new(x, y, aw, ah);
-                let c = self.kind_color(look);
+                let c = look.token(&self.kind_token());
                 let block = Block::new()
                     .borders(Borders::ALL)
                     .border_set(look.border_set("radius-surface"))
-                    .border_style(Style::new().fg(t(c)).bg(t(ground)));
+                    .border_style(Style::new().fg(c).bg(ground));
                 block.render(r, buf);
                 let ini = self.initials();
                 let iw = text::width(&ini) as u16;
                 if iw + 2 <= aw {
-                    let st = TextRole::PageTitle.style(look).fg(t(c)).bg(t(ground));
+                    let st = TextRole::PageTitle.style(look).fg(c).bg(ground);
                     chat::put(buf, x + (aw - iw) / 2, y + (ah - 1) / 2, &ini, iw, st);
                 }
             }
@@ -242,7 +258,14 @@ impl<'a> CallTile<'a> {
         let ink = look
             .paint("call-tile.base.rest.name", "ink")
             .unwrap_or_else(|| look.color("terminal-foreground"));
-        let st = TextRole::Help.style(look).patch(legible(look, Some(chip_ground), ink));
+        let st = if sixteen {
+            Style::new()
+                .bg(look.token("terminal"))
+                .fg(look.token("terminal-foreground"))
+        } else {
+            legible(look, Some(chip_ground), ink)
+        };
+        let st = TextRole::Help.style(look).patch(st);
         let mut marks = String::new();
         if self.muted {
             marks += glyphs.microphone_off;

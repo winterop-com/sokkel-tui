@@ -13,8 +13,8 @@
 //!   its bar's are the dark scheme's under both. The stage keeps the page's look in the dark scheme
 //!   ([`CallStage::dark`], [`CallStage::look`]) and draws its ground, its tiles and its bar in it,
 //!   whatever look the app built them with; the app draws its overlay and its videos in
-//!   [`CallStage::look`] too. In sixteen colors `terminal` and `terminal-foreground` have no index,
-//!   so the stage is the terminal's own colors there, dark only where the terminal is (c21).
+//!   [`CallStage::look`] too. In sixteen colors `terminal` is ansi-black and `terminal-foreground`
+//!   ansi-white (`colorDepth.ansi16`), taken by name, so the stage stays dark in a light terminal.
 //! - The stage is the container's ground (`terminal`) and ink (`terminal-foreground`) across its
 //!   area, its content clipped to it. Its side padding is a column (`cells.padX`), the tiles a
 //!   column apart (`cells.gap`); down, its 12 px pad is a blank row at regular and none at compact,
@@ -29,7 +29,8 @@
 //! - Its corners are square: a cell grid rounds only an edge, and the stage draws none.
 //! - Keyboard focus on a filled stage ([`CallStage::focused`]) is its inset ring: a box in the
 //!   focus ring's color (`call-stage.base.focus.container`) round the stage's outermost cells, over
-//!   the pad, the bar drawn over its last row. Its name ([`CallStageWords::label`]) is the status
+//!   the pad, the bar drawn over its last row, its tiles scrolling inside the box (the cells rule
+//!   for an inset ring). Its name ([`CallStageWords::label`]) is the status
 //!   line's tip ([`CallStage::tip`]).
 //! - The pictures are the app's (c10, 0): a tile with video leaves its cells to the app, which
 //!   draws its picture in [`CallStage::tile_areas`] before the stage; the stage leaves those cells
@@ -48,7 +49,7 @@ use crate::call_bar::{CallBar, CallBarState};
 use crate::call_tile::CallTile;
 use crate::cells::{cols, gap_rows};
 use crate::keys::{Key, KeyPress};
-use crate::look::{Look, Rgba};
+use crate::look::{Depth, Look, Rgba};
 use crate::tokens::Scheme;
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
@@ -337,7 +338,14 @@ impl Widget for &CallStage<'_> {
             .filter(|(_, tile)| tile.has_video())
             .map(|(&(y, r), _)| visible(area, y, r))
             .collect();
-        let style = Style::new().bg(t(ground)).fg(t(ink));
+        // In sixteen colors the call's own two by name, never a page role sharing their color.
+        let style = if look.depth() == Depth::Ansi16 {
+            Style::new()
+                .bg(look.token("terminal"))
+                .fg(look.token("terminal-foreground"))
+        } else {
+            Style::new().bg(t(ground)).fg(t(ink))
+        };
         for y in area.top()..area.bottom() {
             for x in area.left()..area.right() {
                 if video.iter().any(|v| v.contains((x, y).into())) {

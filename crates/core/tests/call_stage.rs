@@ -1,8 +1,10 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 use ratatui::widgets::Widget;
-use sokkel_tui::{CallBar, CallBarState, CallStage, CallTile, Density, Key, KeyPress, Kind, Look, Scheme, snapshot};
+use sokkel_tui::{
+    CallBar, CallBarState, CallStage, CallTile, Density, Depth, Key, KeyPress, Kind, Look, Scheme, snapshot,
+};
 
 const PEOPLE: [&str; 10] = [
     "ada",
@@ -125,7 +127,7 @@ fn everything_in_the_stage_wears_the_dark_scheme_in_either_scheme() {
         assert_eq!(buf[(59, 0)].fg, rgb(&night, key, "ink"));
         // One person takes the first of two columns; the second stays the stage's ground.
         assert_eq!(buf[(50, 3)].bg, rgb(&night, key, "ground"));
-        assert_eq!(buf[(5, 3)].bg, rgb(&night, "call-tile.base.rest.container", "ground"));
+        assert_eq!(buf[(5, 3)].bg, rgb(&night, "call-tile.plain.rest.container", "ground"));
         // The bar's own ground is the dark scheme's.
         let r = stage.bar_area(area, &st).unwrap();
         let bar_ground = rgb(&night, "call-bar.base.rest.bar", "ground");
@@ -249,4 +251,58 @@ fn a_tile_rings_while_its_person_speaks_and_wears_their_color() {
         (0..area.width).any(|x| (0..area.height).any(|y| b[(x, y)].symbol() == "A" && b[(x, y)].fg == violet)),
         "{text}"
     );
+}
+
+#[test]
+fn a_tile_stands_on_its_variant_ground_plain_without_a_color() {
+    let look = look(Scheme::Dark);
+    let area = Rect::new(0, 0, 40, CallTile::height(40));
+    let mut plain = Buffer::empty(area);
+    (&CallTile::new(&look, "ada")).render(area, &mut plain);
+    assert_eq!(plain[(1, 1)].bg, rgb(&look, "call-tile.plain.rest.container", "ground"));
+    for kind in Kind::ALL {
+        let mut buf = Buffer::empty(area);
+        (&CallTile::new(&look, "ada").color(kind)).render(area, &mut buf);
+        let key = format!("call-tile.{}.rest.container", kind.key());
+        assert_eq!(buf[(1, 1)].bg, rgb(&look, &key, "ground"), "{key}");
+    }
+}
+
+#[test]
+fn in_sixteen_colors_the_stage_stays_dark_in_a_light_terminal() {
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let look = look(scheme).with_depth(Depth::Ansi16);
+        let stage = CallStage::new(&look, [CallTile::new(&look, "ada").color(Kind::Violet)]);
+        let area = Rect::new(0, 0, 60, stage.height(60));
+        let mut buf = Buffer::empty(area);
+        (&stage).render(area, &mut buf);
+        let initials = |buf: &Buffer| {
+            let cells = (0..area.height).flat_map(|y| (0..area.width).map(move |x| (x, y)));
+            cells
+                .filter(|&p| buf[p].symbol() == "A")
+                .map(|p| buf[p].clone())
+                .next()
+                .unwrap()
+        };
+        // The tile stands on the stage; its color is the initials' (violet is ansi-magenta).
+        assert_eq!(buf[(5, 3)].bg, Color::Indexed(0), "{scheme:?}");
+        assert_eq!(initials(&buf).fg, Color::Indexed(5), "{scheme:?}");
+        look.finish(&mut buf);
+        // terminal is ansi-black and terminal-foreground ansi-white.
+        assert_eq!(buf[(0, 0)].bg, Color::Indexed(0), "{scheme:?}");
+        assert_eq!(buf[(0, 0)].fg, Color::Indexed(7), "{scheme:?}");
+        // An ink on ansi-black keeps its index through the legibility pass.
+        let a = initials(&buf);
+        assert_eq!((a.fg, a.bg), (Color::Indexed(5), Color::Indexed(0)), "{scheme:?}");
+        assert!(!a.modifier.contains(Modifier::REVERSED), "{scheme:?}");
+    }
+}
+
+#[test]
+fn in_sixteen_colors_a_page_sharing_the_call_ground_keeps_the_terminal_own() {
+    // Phosphor's dark page is its call ground: the page stays the terminal's own, the stage by name.
+    let look = Look::new("phosphor", Scheme::Dark).unwrap().with_depth(Depth::Ansi16);
+    assert_eq!(look.terminal(look.color("background")), Color::Reset);
+    assert_eq!(look.token("terminal"), Color::Indexed(0));
+    assert_eq!(look.token("terminal-foreground"), Color::Indexed(7));
 }

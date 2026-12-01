@@ -6,8 +6,8 @@
 //! with the first chosen, and confirms with Save, or with Delete in the destructive variant for a
 //! delete; Cancel makes no change.
 //!
-//! In cells (the spec has no `cells` note; sokkel-tui's reading, proposal c21): the dialog's own
-//! (c3): a box `sm` wide (46 columns), a box sized to its content below md too, as a confirm
+//! In cells (the spec's `cells` note, which says what sokkel-tui drew as proposal c21): the
+//! dialog's own (c3): a box `sm` wide (46 columns), a box sized to its content below md too, as a confirm
 //! dialog's (the anatomy's "a box sized to its content on a phone"). The question is the dialog's
 //! line under the title; the choices are the choice list's rows on the popover's ground, one row
 //! each (no descriptions), standing in the body.

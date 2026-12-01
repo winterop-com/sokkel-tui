@@ -254,13 +254,18 @@ the contract say so that it does?
 - Contract 0.38.2 (b6e8a0c): the call stage wears the dark scheme (its ground, tiles and bar in
   dark's paints on a light page too), its `cells` note (a column of side padding and gap, the bar
   on the last row a blank row under the tiles, square corners), focus and scroll keys with fill;
-  the call tile's color (its initials' kind color; the 25 percent ground waits on a resolved paint,
-  c21) and speaking ring; the message composer's attach, its files held as rows and pasted paths
-  taken as files; mentions in the markdown view; `RailFolds` for the rail's unfolding parents.
+  the call tile's color (its initials' kind color; its ground resolved per color in 0.38.3) and
+  speaking ring; the message composer's attach, its files held as rows and pasted paths taken as
+  files; mentions in the markdown view; `RailFolds` for the rail's unfolding parents.
+- Contract 0.38.3 (333429e): sixteen colors give the call's ground and ink an index (ansi-black,
+  ansi-white), so the stage stays dark in a light terminal; the call tile's grounds by color; the
+  reader's own mention as `mentionMe`; the repeat field's end words (`endsCount`, `endsUntil`,
+  `withEnd`); Enter on the series scope choices confirming a change only. Open: the call's
+  readings in sixteen colors (c21).
 - `agenda`, `repeat_field`, `series_scope_dialog`: the calendar parts in preview from contract
-  0.38.2, as proposal c21 reads them (no `cells` note yet). On the `calendar` sheet. Not yet: the
-  agenda's details popover (the app's, anchored by `Agenda::event_area`), the repeat field's
-  stepper buttons (Up and Down step instead).
+  0.38.2, as proposal c21 reads them, which 0.38.3's `cells` notes now say. On the `calendar`
+  sheet. Not yet: the agenda's details popover (the app's, anchored by `Agenda::event_area`), the
+  repeat field's stepper buttons (Up and Down step instead).
 - `crates/core/examples/07_runs.rs` (step 7, `cargo run --example 07_runs`): Tidevann's runs in a real
   terminal: the shell, the runs and jobs pages, the table sorting and selecting by keys, a filter
   menu, a New run dialog whose confirm stays busy a moment, the palette (Ctrl+K), the shortcuts

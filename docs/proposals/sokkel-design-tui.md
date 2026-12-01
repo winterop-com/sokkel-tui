@@ -1139,11 +1139,44 @@ preview with no `cells` note: this is the reading sokkel-tui drew, and what it a
 9. **The series scope dialog.** The dialog at `sm`, a box at every width; the choices a choice
    list without descriptions, a row each, on the popover's ground. Enter on the choices presses the
    verb, as Enter in a prompt's field submits. Asked for: whether Enter on the choices confirms.
-   Answered on sokkel-design main (not yet released): Enter confirms a change only; in a delete it
-   does nothing, and only a press on Delete deletes. sokkel-tui does so as of 0.8.1.
+   Answered in 0.38.3: Enter confirms a change only; in a delete it does nothing, and only a press
+   on Delete deletes.
 10. **The rail's unfolding.** sokkel-tui's rail is drawn from what the app gives each frame;
     `RailFolds` keeps the unfolded parents and follows the active entry when the app tells it
     (`RailFolds::follow`). Nothing asked.
+
+Answered in 0.38.3 (333429e), each as asked, and sokkel-tui draws them so: 1, `terminal` is
+ansi-black and `terminal-foreground` ansi-white in `colorDepth.ansi16`, so the stage stays dark in
+a light terminal; 2, the cells rules say an inset focus ring is a box in the ring's color round the
+piece's outermost cells, a scrolling region's content scrolling inside it (the call stage is the
+only such region drawn here); 3, the tile's grounds are variants resolved per color
+(`call-tile.plain.rest.container`, no longer `base`, and `call-tile.<color>.rest.container`); 4,
+the call tile's `cells` note says the speaking ring as read here; 5, the reader's own mention is a
+piece of its own, `mentionMe` (`warning/20` in `foreground`), and the markdown view's `cells` note
+gives the chip a column each side and no bold for 500; 6, the message composer's `cells` note
+makes a pasted path list the terminal's drop and a held file a row; 7, the agenda's `cells` note is
+this reading, and its events are the calendar's day list with its words (`calendar.allDay`), not a
+part of their own; 8, the repeat field's `cells` note is this reading, and the end has catalog
+words of its own (`endsCount`, `endsUntil` over `lastDay`, `withEnd`), `describe` saying the rule
+without it; 9, as above. 10 asked nothing.
+
+Two readings stand that the contract has not settled:
+
+- **The call in sixteen colors.** The call's two colors share their resolved value with a page
+  role in some themes (phosphor's and phosphor-bright's dark page is their call ground, darkroom's
+  dark sidebar too). Colors map to an index by their resolved value, so sokkel-tui maps the call's
+  two last, never over a page role, and the call's parts ask for them by name. A call tile's
+  variant ground is a wash (`kind-<color>/25`, `terminal-foreground/10`) that would take its index
+  whole, a solid colored or white tile; sokkel-tui stands the tile on the stage's `terminal`
+  there, its color on the initials alone, as the note says. Asked for: whether that is the
+  reading, or the variants' grounds want an index of their own in sixteen colors.
+- **Legibility on ansi-black.** The theme's `ansi-black` is a mid gray (`#6d7580`), under 3:1 with
+  most kinds, `good` and `ring` as the theme's `ansi-*` draw them. sokkel-tui's legibility pass
+  (c18) would turn those inks to reverse video, which in a dark terminal (its ansi-black a black)
+  draws its own dark ground on black, the initials and rings gone. So the pass leaves an ink on
+  ansi-black as it is: the initials in their kind, the speaking ring in `good`, the stage's ring in
+  `ring`. Asked for: whether that is the reading, or the call's inks want indices of their own on
+  ansi-black.
 
 ## (d) Where it lives
 

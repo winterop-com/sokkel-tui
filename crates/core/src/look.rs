@@ -167,7 +167,13 @@ impl Look {
             Ansi16::Default => 1,
             Ansi16::Reverse => 0,
         };
+        // The call's own two (`terminal`, `terminal-foreground`) and the paints made from them
+        // never take a color some other role has: a theme whose call ground is its page's keeps
+        // its page on the terminal's own colors. The call's parts ask for them by name
+        // ([`Look::token`]).
+        let own = |token: &str| token == "terminal" || token == "terminal-foreground";
         let mut map: HashMap<Rgba, Ansi16> = HashMap::new();
+        let mut later: Vec<(Rgba, Ansi16)> = Vec::new();
         let mut put = |c: Rgba, r: Ansi16| {
             let e = map.entry(c).or_insert(r);
             if rank(r) > rank(*e) {
@@ -177,7 +183,11 @@ impl Look {
         if let Some(colors) = self.tokens["colors"].as_object() {
             for (name, hex) in colors {
                 if let Some(c) = hex.as_str().and_then(Rgba::parse).filter(|c| c.is_opaque()) {
-                    put(c, role(name));
+                    if own(name) {
+                        later.push((c, role(name)));
+                    } else {
+                        put(c, role(name));
+                    }
                 }
             }
         }
@@ -193,10 +203,17 @@ impl Look {
                             !w.is_empty() && *w != "mix" && *w != "none" && !w.chars().all(|c| c.is_ascii_digit())
                         });
                     if let (Some(token), Some(c)) = (token, self.paint(key, field)) {
-                        put(c, role(token));
+                        if own(token) {
+                            later.push((c, role(token)));
+                        } else {
+                            put(c, role(token));
+                        }
                     }
                 }
             }
+        }
+        for (c, r) in later {
+            map.entry(c).or_insert(r);
         }
         map
     }
@@ -363,8 +380,11 @@ impl Look {
     /// index, quiet bright-black on yellow. An ink the theme's `ansi-*` tokens show at less than
     /// 3:1 on its ground is drawn in whichever of the terminal's two own colors reads farther from
     /// the index: its foreground, or its ground by reverse video (the index as the ground). A
-    /// block glyph is left as it is, its ink being its fill. Not settled by the contract (T1);
-    /// proposed in `docs/proposals/sokkel-design-tui.md` (c18).
+    /// block glyph is left as it is, its ink being its fill. So is an ink on ansi-black, the
+    /// call's ground (`terminal`): the theme's ansi-black is a gray under 3:1 with most indices,
+    /// where most terminals' is a black every index reads on, and reverse video there would draw
+    /// a dark terminal's own ground on its black. Not settled by the contract (T1); proposed in
+    /// `docs/proposals/sokkel-design-tui.md` (c18, c21).
     pub fn finish(&self, buf: &mut Buffer) {
         if self.depth != Depth::Ansi16 {
             return;
@@ -380,7 +400,7 @@ impl Look {
                     continue;
                 }
                 let Color::Indexed(g) = cell.bg else { continue };
-                if g >= 16 || cell.modifier.contains(Modifier::REVERSED) || is_block(cell.symbol()) {
+                if g == 0 || g >= 16 || cell.modifier.contains(Modifier::REVERSED) || is_block(cell.symbol()) {
                     continue;
                 }
                 let ink = match cell.fg {
@@ -459,8 +479,21 @@ impl Look {
         names[n as usize].as_str().map_or(Rgba(0, 0, 0, 255), |n| self.color(n))
     }
 
-    /// A color token in the terminal's depth.
+    /// A color token in the terminal's depth. In sixteen colors a token the contract gives an
+    /// index (`colorDepth.ansi16.paints`) takes it by its name, whatever other token shares its
+    /// color.
     pub fn token(&self, name: &str) -> Color {
+        if self.depth == Depth::Ansi16 {
+            let roles = &index()["colorDepth"]["ansi16"];
+            let at = roles["paints"].get(name).and_then(Value::as_str).and_then(|ansi| {
+                roles["tokens"]
+                    .as_array()
+                    .and_then(|a| a.iter().position(|n| n.as_str() == Some(ansi)))
+            });
+            if let Some(i) = at {
+                return Color::Indexed(i as u8);
+            }
+        }
         self.terminal(self.color(name))
     }
 

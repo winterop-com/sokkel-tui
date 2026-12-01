@@ -6,7 +6,7 @@
 //! color bar, title and detail, the line at now on today). Days with nothing on them are left out,
 //! or listed and said to be empty; when no day has anything, one line says so.
 //!
-//! In cells (the spec has no `cells` note; sokkel-tui's reading, proposal c21):
+//! In cells (the spec's `cells` note, which says what sokkel-tui drew as proposal c21):
 //! - A day's head is a row: the date in the action role, Today's in `primary-ink`, then Today or
 //!   Tomorrow a column after it in `muted-foreground`; its rule in `border` is the row under it,
 //!   the `rule` glyph across. Days stand a blank row apart at regular, none at compact (the head's

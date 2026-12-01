@@ -1,6 +1,6 @@
 {
     "$description": "The sokkel-design contract: its version, which moves in lockstep with sokkel-ui before 1.0, the foundations every part refers to, and every part and pattern with its status. A part is stable, held as sokkel-ui draws it, or preview: new in its round, specified in full, its sizes, paints and layout still free to move; and a renderer's state and drift say what is built and compared. How far each renderer has built a part is its own field, `renderers`, in the part's file. CHANGELOG.md says what each version changed.",
-    "version": "0.38.2",
+    "version": "0.38.3",
     "renderers": [
         {
             "id": "sokkel-ui",
@@ -76,6 +76,7 @@
             "No shadows or elevations: a popup or a dialog is its edge, drawn with the box glyphs.",
             "A one-row control (a button, a field's control, a select's trigger) draws its edge as edge-start and edge-end at its ends, inside its padding, in the edge's flat color; [ and ] in ASCII. A control whose edge is none draws neither.",
             "Keyboard focus on a one-row control is focus-ring-start and focus-ring-end in ring in the cell beside each end, outside its width, in the one-column gap the parts' cells keep between controls; > and < in ASCII; without color, the control in reverse video. A row of a table or a list takes focus-mark in ring at its start. The control's own paints stay as they are.",
+            "An inset focus ring (a ring inset all round) is a box in the ring's color round the piece's outermost cells, drawn over its padding; a region that scrolls and takes focus draws its ring so, its content scrolling inside the box.",
             "A surface other than the one a piece stands on: its paints' flatOn and fadedOn for that surface, where its spec names it in alsoStandsOn.",
             "Text is one size; a role keeps what textRoles gives it."
         ],
@@ -141,7 +142,7 @@
                 "card": "default",
                 "card-foreground": "default",
                 "popover": "default",
-                "popover-foreground": "default",
+                "popover-foreground": "default", "terminal": "ansi-black", "terminal-foreground": "ansi-white",
                 "field": "default",
                 "sidebar": "default",
                 "sidebar-foreground": "default",
