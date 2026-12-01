@@ -815,9 +815,13 @@ fn mentions_of_the_people_given_are_chips_the_readers_own_on_the_warning_wash() 
     let (ax, ay) = find(&buf, "@ada").unwrap();
     assert_eq!(
         buf[(ax, ay)].bg,
-        t(look.paint("markdown-view.base.rest.mark", "ground").unwrap())
+        t(look.paint("markdown-view.base.rest.mentionMe", "ground").unwrap())
     );
-    assert_eq!(buf[(ax, ay)].fg, t(look.color("foreground")), "the reader's own");
+    assert_eq!(
+        buf[(ax, ay)].fg,
+        t(look.paint("markdown-view.base.rest.mentionMe", "ink").unwrap()),
+        "the reader's own"
+    );
     let (nx, ny) = find(&buf, "@nobody").unwrap();
     assert_ne!(buf[(nx, ny)].bg, chip, "an @ naming no one stays text");
     let (lx, ly) = find(&buf, "@linus").unwrap();

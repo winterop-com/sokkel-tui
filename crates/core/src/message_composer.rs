@@ -50,8 +50,8 @@
 //! or quoted, `file://` too) holds them in place of the text ([`MessageComposer::paste`]). Send is
 //! open with files alone and hands them on with the text ([`MessageEvent::Send`]), letting them go;
 //! a change to them is heard as [`MessageEvent::Files`]. A terminal reports no drag over it, so
-//! the `over` state (the ring and the primary wash while files are dragged over) is not drawn
-//! (proposal c21).
+//! the `over` state (the ring and the primary wash while files are dragged over) is not drawn (the
+//! spec's `cells` note, as proposal c21 read it).
 //!
 //! Left out for now: the mention list (mention puts an @ in, or the app answers), the markdown
 //! preview and math, touch typing.

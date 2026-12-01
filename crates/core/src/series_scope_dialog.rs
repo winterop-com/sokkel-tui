@@ -6,16 +6,17 @@
 //! with the first chosen, and confirms with Save, or with Delete in the destructive variant for a
 //! delete; Cancel makes no change.
 //!
-//! In cells (the spec has no `cells` note; sokkel-tui's reading, proposal c21): the dialog's own
-//! (c3): a box `sm` wide (46 columns), a box sized to its content below md too, as a confirm
+//! In cells (the spec's `cells` note, which says what sokkel-tui drew as proposal c21): the
+//! dialog's own (c3): a box `sm` wide (46 columns), a box sized to its content below md too, as a confirm
 //! dialog's (the anatomy's "a box sized to its content on a phone"). The question is the dialog's
 //! line under the title; the choices are the choice list's rows on the popover's ground, one row
 //! each (no descriptions), standing in the body.
 //!
 //! Keys (the spec's `keyboard`): the choices are one stop, Up and Down choosing the previous or
 //! next scope (Left and Right too, as the choice list does); Escape closes it, making no change.
-//! Tab and Shift+Tab move round the choices, Cancel and the verb; Enter on the choices presses the
-//! verb, as Enter in a prompt's field submits.
+//! Tab and Shift+Tab move round the choices, Cancel and the verb. Enter on the choices confirms a
+//! change, as Save does; in a delete it does nothing, and only a press on Delete deletes, so Enter
+//! can never remove a whole series.
 
 use crate::cells::Width;
 use crate::choice_list::{ChoiceList, ChoiceOption};
@@ -292,7 +293,10 @@ impl<'a> SeriesScopeDialog<'a> {
             _ => {}
         }
         match state.focus {
-            SeriesScopeFocus::Choices if key.is(Key::Enter) => SeriesScopeEvent::Choose(self.chosen(state)),
+            SeriesScopeFocus::Choices if key.is(Key::Enter) => match self.action {
+                SeriesAction::Change => SeriesScopeEvent::Choose(self.chosen(state)),
+                SeriesAction::Delete => SeriesScopeEvent::Ignored,
+            },
             SeriesScopeFocus::Choices => match self.choices(state).handle(key) {
                 Some(k) => {
                     state.scope = self.scopes.get(k).copied();

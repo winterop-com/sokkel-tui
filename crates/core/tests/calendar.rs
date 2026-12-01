@@ -180,7 +180,12 @@ fn the_repeat_field_names_its_ready_rules_from_the_first_day_and_says_the_rule()
         .every(2)
         .on([0, 3])
         .ends(RepeatEnd::Count(10));
-    assert_eq!(f.describe(&rule), "Every 2 weeks on Monday and Thursday, 10 times");
+    // describe says the rule without its end; the summary adds the end in withEnd.
+    assert_eq!(f.describe(&rule), "Every 2 weeks on Monday and Thursday");
+    assert_eq!(f.summary(&rule), "Every 2 weeks on Monday and Thursday, 10 times");
+    assert_eq!(f.end_words(RepeatEnd::Count(1)).as_deref(), Some("once"));
+    assert_eq!(f.end_words(RepeatEnd::Never), None);
+    assert_eq!(f.last_day(day("2027-03-03")), "3 March 2027");
     assert_eq!(
         f.describe(&RepeatRule::new(Frequency::Monthly)),
         "Every month on the 3rd"
@@ -194,7 +199,7 @@ fn the_repeat_field_names_its_ready_rules_from_the_first_day_and_says_the_rule()
         "Every weekday"
     );
     assert_eq!(
-        f.describe(&RepeatRule::new(Frequency::Daily).ends(RepeatEnd::Until(day("2027-03-03")))),
+        f.summary(&RepeatRule::new(Frequency::Daily).ends(RepeatEnd::Until(day("2027-03-03")))),
         "Every day, until 3 March 2027"
     );
     assert_eq!(sokkel_tui::repeat_field::ordinal(21), "21st");
@@ -385,6 +390,8 @@ fn the_series_scope_dialog_asks_which_events_and_confirms_with_the_verb() {
     del.render(area, &mut buf, &st);
     let t = text(&buf);
     assert!(t.contains("Delete") && !t.contains("following"), "{t}");
+    // Enter on the choices never deletes: only a press on Delete does.
+    assert_eq!(del.handle(&mut st, key(Key::Enter)), SeriesScopeEvent::Ignored);
     st.focus = SeriesScopeFocus::Confirm;
     assert_eq!(
         del.handle(&mut st, key(Key::Enter)),

@@ -7,7 +7,8 @@
 //! times), and the rule said in a line under it. Its value is a [`RepeatRule`], or none for an
 //! event that does not repeat.
 //!
-//! In cells (the spec has no `cells` note; sokkel-tui's reading, proposal c21):
+//! In cells (the spec's `cells` note, and sokkel-tui's reading where it says nothing, proposal
+//! c21):
 //! - The choice is a select field ([`Select`]) under its label, as wide as the field. Its pieces
 //!   stand a blank row apart at regular and none at compact (`layout.gap`, 12 px).
 //! - Custom: Every, a number field (a [`TextField`] taking digits, 1 to 99; its stepper is Up and
@@ -21,7 +22,9 @@
 //! - Ends: a select of Never, On a day and After a number of times, beside the last day's date
 //!   field ([`DateField`], no earlier than the first day) or the times' number field (1 to 999),
 //!   two columns or one as Every and Period.
-//! - The summary: the rule said in a line in `muted-foreground` (its paint), cut with an ellipsis.
+//! - The summary: the rule said in a line in `muted-foreground` (its paint), cut with an ellipsis:
+//!   `describe` without its end, the end after it in `withEnd` (`endsCount`, or `endsUntil` over
+//!   `lastDay`), [`RepeatField::summary`].
 //!
 //! Keys (the spec's `keyboard`): Tab reaches the choice, then each field and weekday toggle in
 //! turn, handing on past the ends ([`RepeatEvent::Ignored`]); Enter or Space toggles a weekday. The
@@ -194,6 +197,13 @@ pub struct RepeatWords {
     pub ends_after: String,
     pub until: String,
     pub count: String,
+    /// The end by a count (`endsCount`): `once`, `{count} times`.
+    pub ends_count: Plural,
+    /// The end by a last day (`endsUntil`): `until {day}`, the day as [`RepeatField::last_day`]
+    /// says it.
+    pub ends_until: String,
+    /// The rule and its end (`withEnd`): `{line}, {end}`.
+    pub with_end: String,
 }
 
 impl Default for RepeatWords {
@@ -251,6 +261,9 @@ impl Default for RepeatWords {
             ends_after: "After a number of times".into(),
             until: "Last day".into(),
             count: "Times".into(),
+            ends_count: Plural::new("once", "{count} times"),
+            ends_until: "until {day}".into(),
+            with_end: "{line}, {end}".into(),
         }
     }
 }
@@ -458,7 +471,33 @@ impl<'a> RepeatField<'a> {
         }
     }
 
-    /// The rule said in one line (`describe`): `Every 2 weeks on Monday and Thursday, 10 times`.
+    /// The last day as the rule's end says it (`lastDay`): `3 March 2027`.
+    pub fn last_day(&self, day: Day) -> String {
+        self.date_words(day, true)
+    }
+
+    /// The rule's end in words (`endsCount`, or `endsUntil` over `lastDay`); none for never.
+    pub fn end_words(&self, end: RepeatEnd) -> Option<String> {
+        let w = &self.words;
+        match end {
+            RepeatEnd::Never => None,
+            RepeatEnd::Count(k) => Some(w.ends_count.say(k as usize)),
+            RepeatEnd::Until(d) => Some(w.ends_until.replace("{day}", &self.last_day(d))),
+        }
+    }
+
+    /// The summary's line: the rule said ([`RepeatField::describe`]), its end after it in
+    /// `withEnd`: `Every 2 weeks on Monday and Thursday, 10 times`.
+    pub fn summary(&self, rule: &RepeatRule) -> String {
+        let line = self.describe(rule);
+        match self.end_words(rule.end) {
+            Some(end) => self.words.with_end.replace("{line}", &line).replace("{end}", &end),
+            None => line,
+        }
+    }
+
+    /// The rule said in one line without its end (`describe`): `Every 2 weeks on Monday and
+    /// Thursday`.
     pub fn describe(&self, rule: &RepeatRule) -> String {
         let w = &self.words;
         let f = self.first;
@@ -470,7 +509,7 @@ impl<'a> RepeatField<'a> {
                 format!("{n} {}", p.say(n as usize))
             }
         };
-        let mut s = match rule.frequency {
+        let s = match rule.frequency {
             Frequency::Daily => format!("{} {}", w.every, unit(&w.days)),
             Frequency::Weekly => {
                 let days = if rule.weekdays.is_empty() {
@@ -490,14 +529,9 @@ impl<'a> RepeatField<'a> {
         };
         // A sentence's first word in capitals, the rest as the words are.
         let mut cs = s.chars();
-        if let Some(c) = cs.next() {
-            s = c.to_uppercase().chain(cs).collect();
-        }
-        match rule.end {
-            RepeatEnd::Never => s,
-            RepeatEnd::Count(1) => format!("{s}, once"),
-            RepeatEnd::Count(k) => format!("{s}, {k} times"),
-            RepeatEnd::Until(d) => format!("{s}, until {}", self.date_words(d, true)),
+        match cs.next() {
+            Some(c) => c.to_uppercase().chain(cs).collect(),
+            None => s,
         }
     }
 
@@ -1188,7 +1222,7 @@ impl StatefulWidget for &RepeatField<'_> {
             let ink = look
                 .paint("repeat-field.base.rest.summary", "ink")
                 .unwrap_or_else(|| look.color("muted-foreground"));
-            let s = text::truncate(&self.describe(&rule), r.width as usize, glyphs.ellipsis);
+            let s = text::truncate(&self.summary(&rule), r.width as usize, glyphs.ellipsis);
             buf.set_stringn(r.x, r.y, s, r.width as usize, TextRole::Help.style(look).fg(t(ink)));
         }
     }

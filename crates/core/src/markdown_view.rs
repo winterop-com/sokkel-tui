@@ -35,9 +35,8 @@
 //! the kind's ink, its body under the title; a folding one has its chevron at the title row's end.
 //! A highlight is on `mark`; a search's matches on `searchMark` in its ink. A mention
 //! ([`MarkdownView::mentions`]) is `@handle` as a chip on its paint's ground in `primary-ink`,
-//! padded a column each side (2 px is at least a column); one naming the reader on `mark`'s ground
-//! (`warning/25`, the nearest resolved paint to the spec's `warning/20`, which has none: c21) in
-//! `foreground`. Weight 500 is not bold in a cell. With [`MarkdownView::mentions`]'s `open` it is a
+//! padded a column each side; one naming the reader is the piece `mentionMe` (`warning/20` in
+//! `foreground`). Its 500 weight is not bold in a cell (the spec's `cells` note). With [`MarkdownView::mentions`]'s `open` it is a
 //! stop, the person's name its tip, Enter following them ([`MarkdownEvent::Mention`]). A part
 //! ([`MarkdownView::part`]) is the rows the app asked for, a blank row above and below (12 px). The
 //! footnotes follow a rule, numbered. The caret is `focus-mark` in `foreground` after the last
@@ -1309,8 +1308,8 @@ impl<'a> MarkdownView<'a> {
             let me = self.me.as_deref() == Some(person.id.as_str());
             let (ground, ink) = if me {
                 (
-                    self.paint("base.rest.mark", "ground", "muted"),
-                    look.color("foreground"),
+                    self.paint("base.rest.mentionMe", "ground", "muted"),
+                    self.paint("base.rest.mentionMe", "ink", "foreground"),
                 )
             } else {
                 (

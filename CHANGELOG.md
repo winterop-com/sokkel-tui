@@ -10,6 +10,44 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Breaking
+
+- `RepeatField::describe` says the rule without its end (`Every 2 weeks on Monday and Thursday`),
+  as the contract's `describe` now does; `RepeatField::summary` says it with its end.
+  `RepeatWords` has three new fields, `ends_count`, `ends_until` and `with_end`.
+
+### Added
+
+- The repeat field's end words from the catalog: `RepeatWords::ends_count` ("once", "{count}
+  times"), `ends_until` ("until {day}") and `with_end` ("{line}, {end}"), with
+  `RepeatField::summary` (the line under the field), `RepeatField::end_words` and
+  `RepeatField::last_day`.
+- `make specimens` draws each sheet in sixteen colors in the light scheme too
+  (`<sheet>-ansi16-light-80`).
+
+### Changed
+
+- Draws sokkel-design contract 0.38.3 (333429e), from 0.38.2 (b6e8a0c).
+- Sixteen colors: `terminal` is ansi-black and `terminal-foreground` ansi-white, so the call stage
+  stays dark in a light terminal. A token the contract gives an index takes it by name
+  (`Look::token`), and the call's two never take over a page role sharing their color (phosphor's
+  and darkroom's dark pages). The legibility pass leaves an ink on ansi-black as it is, so a call
+  tile's initials keep their kind and its rings their color there (proposal c21).
+- Call tile: its ground is its variant's, resolved per color (`call-tile.plain.rest.container`
+  without one, `call-tile.<color>.rest.container` with one), where it kept the call's ground
+  before; in sixteen colors it stands on the stage's ground, its color on the initials.
+- Markdown view: the mention naming the reader takes its own paint, `mentionMe` (`warning/20` in
+  `foreground`), in place of the highlight's.
+- The call stage's inset ring, the agenda, the message composer's files, the repeat field and the
+  series scope dialog draw what their new `cells` notes say, as they did; their docs name the
+  notes.
+
+### Fixed
+
+- Series scope dialog: Enter on the choices confirms a change only, as Save does. In a delete it
+  does nothing, and only a press on Delete deletes, so Enter can never remove a whole series
+  (contract 0.38.3, the answer to proposal c21).
+
 ## 0.8.0 (2026-12-01)
 
 ### Breaking
