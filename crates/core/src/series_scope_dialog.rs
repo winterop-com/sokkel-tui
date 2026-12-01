@@ -14,8 +14,9 @@
 //!
 //! Keys (the spec's `keyboard`): the choices are one stop, Up and Down choosing the previous or
 //! next scope (Left and Right too, as the choice list does); Escape closes it, making no change.
-//! Tab and Shift+Tab move round the choices, Cancel and the verb; Enter on the choices presses the
-//! verb, as Enter in a prompt's field submits.
+//! Tab and Shift+Tab move round the choices, Cancel and the verb. Enter on the choices confirms a
+//! change, as Save does; in a delete it does nothing, and only a press on Delete deletes, so Enter
+//! can never remove a whole series.
 
 use crate::cells::Width;
 use crate::choice_list::{ChoiceList, ChoiceOption};
@@ -292,7 +293,10 @@ impl<'a> SeriesScopeDialog<'a> {
             _ => {}
         }
         match state.focus {
-            SeriesScopeFocus::Choices if key.is(Key::Enter) => SeriesScopeEvent::Choose(self.chosen(state)),
+            SeriesScopeFocus::Choices if key.is(Key::Enter) => match self.action {
+                SeriesAction::Change => SeriesScopeEvent::Choose(self.chosen(state)),
+                SeriesAction::Delete => SeriesScopeEvent::Ignored,
+            },
             SeriesScopeFocus::Choices => match self.choices(state).handle(key) {
                 Some(k) => {
                     state.scope = self.scopes.get(k).copied();

@@ -10,6 +10,12 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Fixed
+
+- Series scope dialog: Enter on the choices confirms a change only, as Save does. In a delete it
+  does nothing, and only a press on Delete deletes, so Enter can never remove a whole series
+  (sokkel-design, answer to c21; in the next released contract).
+
 ## 0.8.0 (2026-12-01)
 
 ### Breaking

@@ -385,6 +385,8 @@ fn the_series_scope_dialog_asks_which_events_and_confirms_with_the_verb() {
     del.render(area, &mut buf, &st);
     let t = text(&buf);
     assert!(t.contains("Delete") && !t.contains("following"), "{t}");
+    // Enter on the choices never deletes: only a press on Delete does.
+    assert_eq!(del.handle(&mut st, key(Key::Enter)), SeriesScopeEvent::Ignored);
     st.focus = SeriesScopeFocus::Confirm;
     assert_eq!(
         del.handle(&mut st, key(Key::Enter)),

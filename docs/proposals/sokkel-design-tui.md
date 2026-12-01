@@ -1139,6 +1139,8 @@ preview with no `cells` note: this is the reading sokkel-tui drew, and what it a
 9. **The series scope dialog.** The dialog at `sm`, a box at every width; the choices a choice
    list without descriptions, a row each, on the popover's ground. Enter on the choices presses the
    verb, as Enter in a prompt's field submits. Asked for: whether Enter on the choices confirms.
+   Answered on sokkel-design main (not yet released): Enter confirms a change only; in a delete it
+   does nothing, and only a press on Delete deletes. sokkel-tui does so as of 0.8.1.
 10. **The rail's unfolding.** sokkel-tui's rail is drawn from what the app gives each frame;
     `RailFolds` keeps the unfolded parents and follows the active entry when the app tells it
     (`RailFolds::follow`). Nothing asked.
