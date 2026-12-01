@@ -128,7 +128,8 @@ the contract say so that it does?
   children under their labels, a status dot in a tone; collapsed, a parent's children in a flyout beside the rail, which
   the runtime opens), collapsed form, foot cell and edge; the top bar's
   search field, trail, palette button with its keys and actions, and below md the menu button, the
-  last crumb and the search icon; the status line's note with its live dot and tones, its facts,
+  last crumb and the search icon; the status line's note with its live dot and tones, its facts
+  (each whole, dropping whole from the end, the one left alone cut in its own box),
   and a focused control's tip in the note's place (principle 23); `ShellLayout` placing them, the
   drawer below md. The rail fits its longest label (`Rail::fit`, up to `maxSize`) or takes the app's
   `Rail::size`; a focused entry cut short says its whole label in the status line; a width the
@@ -243,6 +244,13 @@ the contract say so that it does?
   happens, the lines as badges, the stations and the links out as stops. On the `transit` sheet.
   Not yet: the camera wall's facts and asleep state of the same contract (the video parts are out
   of scope).
+- `call_stage`: the call stage in preview from contract 0.38.1 (ee697f2), as proposal c20 reads it
+  (no `cells` note yet). The call tiles in two, three or four columns by the people on the call,
+  fewer while a column would be narrower than the small column (19 columns), on the call's ground;
+  the call bar over its foot in the dark scheme with its rows at rest kept under the last tile; the
+  app's video and overlay drawn in their areas; with fill the tiles scrolled under the bar and
+  clipped to the stage. On the `chat` sheet. Not yet: the stage's rounded corners (a ground with
+  no edge has none in cells).
 - `crates/core/examples/07_runs.rs` (step 7, `cargo run --example 07_runs`): Tidevann's runs in a real
   terminal: the shell, the runs and jobs pages, the table sorting and selecting by keys, a filter
   menu, a New run dialog whose confirm stays busy a moment, the palette (Ctrl+K), the shortcuts

@@ -10,6 +10,27 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- `CallStage`, the call stage in preview from contract 0.38.1, drawn as sokkel-tui's reading while
+  its spec has no `cells` note (proposal c20): the call tiles in two columns for up to four people,
+  three for up to nine and four past that, fewer while a column would be narrower than the small
+  column (160 px, 19 columns), on the call's ground; the call bar over its foot, a column in and a
+  row off it at regular, with its rows at rest kept under the last tile so it never covers a name;
+  the app's video and overlay in `tile_areas` and `overlay_area`; `fill` with the tiles scrolled
+  under the bar and clipped to the stage. `CallStage::dark` gives the dark-scheme look the bar is
+  built with. On the `chat` gallery sheet.
+- `CallTile::has_video`.
+
+### Changed
+
+- Draws sokkel-design contract 0.38.1 (ee697f2), from 0.38.0 (7fd955e). The new paints are the call
+  stage's.
+- The status line's facts: each keeps its whole width, and one with no room left drops out of sight
+  whole, from the end, so only whole facts show; only the first fact, left alone in a strip too
+  narrow for it, has its value cut short in its own box. Before, the last fact shown had its value
+  cut and the first facts went.
+
 ## 0.7.1 (2026-11-30)
 
 ### Added

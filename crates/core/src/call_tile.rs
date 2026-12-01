@@ -93,6 +93,11 @@ impl<'a> CallTile<'a> {
         self
     }
 
+    /// Whether their video is shown: the app draws it in the tile's cells.
+    pub fn has_video(&self) -> bool {
+        self.video
+    }
+
     /// The rows a tile `width` columns wide takes: 16:9 in cells twice as tall as wide.
     pub fn height(width: u16) -> u16 {
         ((width as f64 * 9.0 / 32.0).round() as u16).max(3)

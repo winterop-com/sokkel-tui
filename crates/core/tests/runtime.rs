@@ -806,17 +806,19 @@ fn a_side_panel_taller_than_the_window_scrolls() {
 }
 
 #[test]
-fn the_status_line_keeps_each_fact_whole_but_the_last_which_gives_way() {
+fn the_status_line_keeps_each_fact_whole_and_drops_the_last_that_has_no_room() {
     let look = look();
     let line = StatusLine::new(&look).facts([
         Fact::new("12s ago"),
         Fact::labeled("Host", "nightly-export.example.org").code(),
     ]);
-    // One row: 38 columns inside the padding, 26 of them for the facts.
+    // One row: 38 columns inside the padding, 26 of them for the facts. The host has no room
+    // left and drops out of sight whole; the first fact stays whole.
     let area = Rect::new(0, 0, 40, 1);
     let mut buf = Buffer::empty(area);
     (&line).render(area, &mut buf);
     let row = sokkel_tui::snapshot::text(&buf);
     let row = row.lines().next().unwrap();
-    assert!(row.ends_with("12s ago  Host nightly-exp… "), "{row:?}");
+    assert!(row.ends_with(" 12s ago "), "{row:?}");
+    assert!(!row.contains("Host") && !row.contains('\u{2026}'), "{row:?}");
 }

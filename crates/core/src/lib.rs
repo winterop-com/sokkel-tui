@@ -60,6 +60,7 @@ pub mod banner;
 pub mod board_item_panel;
 pub mod button;
 pub mod call_bar;
+pub mod call_stage;
 pub mod call_tile;
 pub mod cells;
 mod chat;
@@ -150,6 +151,7 @@ pub use call_bar::{
     CallBar, CallBarItem, CallBarState, CallBarWords, CallControl, CallEvent, CallMenu, CallPlacement, CallShortcut,
     Device, DeviceKind, DeviceList,
 };
+pub use call_stage::CallStage;
 pub use call_tile::{CallTile, CallTileWords};
 pub use chip::{Chip, ChipEvent, ChipFace, ChipHue, ChipPart, ChipSize, ChipTone, ChipWords, Kind};
 pub use choice_list::{ChoiceList, ChoiceOption};

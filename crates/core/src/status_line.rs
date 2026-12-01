@@ -6,8 +6,10 @@
 //!
 //! In cells (the part's `cells` note) the strip is one row, a column of padding at each end, its
 //! items two columns apart; the facts take at most 70 percent of the width from the end and the note
-//! the rest, cut short. Each fact keeps its whole width but the last, whose value alone gives way. The rule over the strip is a row of the rule glyph at regular; at compact the
-//! strip's ground alone sets it apart.
+//! the rest, cut short. Each fact keeps its whole width; one with no room left drops out of sight
+//! whole, from the end, so only whole facts show, and a fact alone in a strip too narrow for it has
+//! its value cut short inside its own box. The rule over the strip is a row of the rule glyph at
+//! regular; at compact the strip's ground alone sets it apart.
 
 use crate::button::Tip;
 use crate::cells::by_density;
@@ -153,30 +155,36 @@ impl Widget for &StatusLine<'_> {
         let help = TextRole::Help.style(look).bg(t(ground));
 
         // The facts at the end, at most 70 percent of the width, two columns apart. Each keeps its
-        // whole width but the last, whose value alone gives way, cut short in its own box; when even
-        // that leaves the last no room for its label and an ellipsis, the first facts go.
+        // whole width; one with no room left drops out of sight whole, from the end, so only whole
+        // facts show. The first fact left alone in a room too narrow for it has its value cut
+        // short in its own box, while its label and an ellipsis fit; else no fact shows.
         let inner_w = area.width.saturating_sub(2);
         let room = (inner_w as usize) * 7 / 10;
         let ellipsis_w = text::width(glyphs.ellipsis);
         let label_w = |f: &Fact| f.label.as_ref().map_or(0, |l| text::width(l) + 1);
-        let mut first = 0;
-        let (used, last_value) = loop {
-            let shown = &self.facts[first..];
-            let Some((last, rest)) = shown.split_last() else {
-                break (0, String::new());
-            };
-            let before: usize = rest.iter().map(|f| f.width() + 2).sum();
-            let value_room = room.saturating_sub(before + label_w(last));
-            if text::width(&last.value) <= value_room || value_room > ellipsis_w {
-                let value = text::truncate(&last.value, value_room, glyphs.ellipsis);
-                break (before + label_w(last) + text::width(&value), value);
+        let mut used = 0;
+        let mut count = 0;
+        for f in &self.facts {
+            let w = f.width() + if count > 0 { 2 } else { 0 };
+            if used + w > room {
+                break;
             }
-            if rest.is_empty() {
-                break (0, String::new());
+            used += w;
+            count += 1;
+        }
+        let mut last_value = None;
+        if count == 0
+            && let Some(alone) = self.facts.first()
+        {
+            let value_room = room.saturating_sub(label_w(alone));
+            if value_room > ellipsis_w {
+                let value = text::truncate(&alone.value, value_room, glyphs.ellipsis);
+                used = label_w(alone) + text::width(&value);
+                count = 1;
+                last_value = Some(value);
             }
-            first += 1;
-        };
-        let shown = if used == 0 { &[][..] } else { &self.facts[first..] };
+        }
+        let shown = &self.facts[..count];
         let mut x = area.right() - 1 - used as u16;
         for (i, f) in shown.iter().enumerate() {
             if i > 0 {
@@ -187,7 +195,7 @@ impl Widget for &StatusLine<'_> {
                 x += text::width(l) as u16 + 1;
             }
             let value_ink = if f.code { ink("code.item") } else { ink("rest.item") };
-            let value = if i + 1 == shown.len() { &last_value } else { &f.value };
+            let value = last_value.as_ref().unwrap_or(&f.value);
             buf.set_string(x, y, value, help.fg(t(value_ink)));
             x += text::width(value) as u16;
         }
