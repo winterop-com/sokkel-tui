@@ -3,8 +3,8 @@ use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
 use sokkel_tui::cells::Width;
 use sokkel_tui::{
-    Button, Density, Fact, Look, NoteTone, Rail, RailEntry, RailFoot, RailGroup, Scheme, ShellLayout, StatusLine, Tip,
-    TopBar, TopBarFocus, snapshot,
+    Button, Density, Fact, Look, NoteTone, Rail, RailEntry, RailFolds, RailFoot, RailGroup, Scheme, ShellLayout,
+    StatusLine, Tip, TopBar, TopBarFocus, snapshot,
 };
 
 fn look() -> Look {
@@ -623,4 +623,47 @@ fn a_detail_pane_has_no_ground_of_its_own_and_scrolls_in_a_room_too_short() {
     let at = scroll.at(Position::new(x, y)).unwrap();
     let room = Scroll::content_area(area, rows);
     assert_eq!(pane.press(Rect { height: rows, ..room }, at), Some(0));
+}
+
+fn places(active: &str) -> Vec<RailGroup> {
+    let e = |label: &str| {
+        let e = RailEntry::new(label);
+        if label == active { e.active() } else { e }
+    };
+    vec![RailGroup::new(
+        Some("Workspace"),
+        [
+            e("Runs"),
+            e("Hosts").parent(false),
+            e("api.example.org").child(),
+            e("harbor.example.org").child(),
+            e("Projects").parent(false),
+            e("harbor").child(),
+        ],
+    )]
+}
+
+#[test]
+fn a_parent_the_active_entry_is_in_or_moves_into_unfolds_the_others_stay() {
+    let look = look();
+    // The active entry under a parent: it starts unfolded.
+    let mut folds = RailFolds::new().unfolded(["Projects"]);
+    assert!(folds.follow(&places("api.example.org")));
+    assert!(folds.is_open("Hosts") && folds.is_open("Projects"));
+    // The reader folds both; following the same active entry changes nothing.
+    folds.toggle("Hosts");
+    folds.toggle("Projects");
+    assert!(!folds.follow(&places("api.example.org")));
+    assert!(!folds.is_open("Hosts"));
+    // The active entry moves into Projects: it unfolds, Hosts stays folded.
+    assert!(folds.follow(&places("harbor")));
+    assert!(folds.is_open("Projects") && !folds.is_open("Hosts"));
+    // A parent that is itself the active entry starts unfolded.
+    let mut own = RailFolds::new();
+    own.follow(&places("Hosts"));
+    assert!(own.is_open("Hosts"));
+    // The rail draws the parents as the folds keep them.
+    let rail = Rail::new(&look, "T", "Tidevann").groups(places("harbor")).folds(&folds);
+    let text = draw(40, 12, &rail).join("\n");
+    assert!(text.contains("harbor") && !text.contains("api.example.org"), "{text}");
 }

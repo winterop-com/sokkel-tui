@@ -350,6 +350,26 @@ pub struct CallBar<'a> {
 }
 
 impl<'a> CallBar<'a> {
+    /// The same bar drawn in `look`: the call stage draws its bar in the dark scheme.
+    pub(crate) fn wearing<'b>(&self, look: &'b Look) -> CallBar<'b> {
+        CallBar {
+            look,
+            muted: self.muted,
+            camera_off: self.camera_off,
+            microphones: self.microphones.clone(),
+            cameras: self.cameras.clone(),
+            sharing: self.sharing,
+            hand: self.hand,
+            reactions: self.reactions.as_ref().map(|r| r.wearing(look)),
+            more: self.more.clone(),
+            leave: self.leave,
+            placement: self.placement,
+            shortcuts: self.shortcuts,
+            focused: self.focused,
+            words: self.words.clone(),
+        }
+    }
+
     pub fn new(look: &'a Look) -> CallBar<'a> {
         CallBar {
             look,

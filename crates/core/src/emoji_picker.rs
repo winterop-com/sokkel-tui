@@ -375,6 +375,20 @@ pub struct EmojiPicker<'a> {
 }
 
 impl<'a> EmojiPicker<'a> {
+    /// The same picker drawn in `look`: a part that wears a scheme draws what is inside it so.
+    pub(crate) fn wearing<'b>(&self, look: &'b Look) -> EmojiPicker<'b> {
+        EmojiPicker {
+            look,
+            groups: self.groups.clone(),
+            recent: self.recent.clone(),
+            tones: self.tones,
+            framed: self.framed,
+            loading: self.loading,
+            failed: self.failed,
+            words: self.words.clone(),
+        }
+    }
+
     pub fn new(look: &'a Look, groups: impl IntoIterator<Item = EmojiGroup>) -> EmojiPicker<'a> {
         EmojiPicker {
             look,

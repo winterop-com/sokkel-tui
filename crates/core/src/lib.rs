@@ -47,11 +47,14 @@
 //!   ([`Freshness`]) and [`tour`] ([`Tour`]).
 //! - Chat and call: [`emoji_picker`] ([`EmojiPicker`]), [`reaction_bar`] ([`ReactionBar`],
 //!   [`ReactionChips`]), [`composer`] ([`Composer`]), [`message_composer`] ([`MessageComposer`]),
-//!   [`call_bar`] ([`CallBar`]) and [`call_tile`] ([`CallTile`]).
+//!   [`call_bar`] ([`CallBar`]), [`call_tile`] ([`CallTile`]) and [`call_stage`] ([`CallStage`]).
+//! - The calendar's, in preview: [`agenda`] ([`Agenda`]), [`repeat_field`] ([`RepeatField`]) and
+//!   [`series_scope_dialog`] ([`SeriesScopeDialog`]).
 //! - The map's: [`map`] (the [`MapView`] projection the layers share, over the app's own map),
 //!   [`map_controls`] (compass, coordinates, follow, go-to, ruler), [`map_layers`] (tracks,
 //!   coverage, links, zones), [`track`] (glyph, card, roster) and [`playback_timeline`].
 
+pub mod agenda;
 pub mod alert_ticker;
 pub mod api_link;
 pub mod app;
@@ -109,12 +112,14 @@ pub mod prompt;
 pub mod rail;
 pub mod rating;
 pub mod reaction_bar;
+pub mod repeat_field;
 pub mod repeated_group;
 pub mod run_timeline;
 pub mod scroll;
 pub mod secret_field;
 pub mod section;
 pub mod select;
+pub mod series_scope_dialog;
 pub mod server_menu;
 pub mod service_notice;
 pub mod settings;
@@ -141,6 +146,7 @@ pub mod tree_select;
 pub mod unfoldable;
 pub mod yes_no_field;
 
+pub use agenda::{Agenda, AgendaEvent, AgendaItem, AgendaState, AgendaTime, AgendaWords, EmptyDays};
 pub use alert_ticker::{Alert, AlertTicker, TickerEvent, TickerState, TickerWords};
 pub use api_link::{ApiLink, ApiLinkEvent, ApiLinkWords, ApiPart};
 pub use badge::{Badge, BadgeVariant};
@@ -151,7 +157,7 @@ pub use call_bar::{
     CallBar, CallBarItem, CallBarState, CallBarWords, CallControl, CallEvent, CallMenu, CallPlacement, CallShortcut,
     Device, DeviceKind, DeviceList,
 };
-pub use call_stage::CallStage;
+pub use call_stage::{CallStage, CallStageWords};
 pub use call_tile::{CallTile, CallTileWords};
 pub use chip::{Chip, ChipEvent, ChipFace, ChipHue, ChipPart, ChipSize, ChipTone, ChipWords, Kind};
 pub use choice_list::{ChoiceList, ChoiceOption};
@@ -198,12 +204,12 @@ pub use map_layers::{
 pub use markdown_tree::{Block, CalloutKind, EmbedKind, Footnote, Inline, ListItem, MarkdownTree};
 pub use markdown_view::{
     FrontmatterMode, InlineCode, MarkdownEvent, MarkdownScale, MarkdownState, MarkdownView, MarkdownWords,
-    MeasureAlign, Slot,
+    MeasureAlign, MentionPerson, Slot,
 };
 pub use menu::{DropdownMenu, MenuEvent, MenuState};
 pub use message_composer::{
-    CodeLanguage, ComposerMode, MessageComposer, MessageEvent, MessageFormat, MessageMenu, MessageState, MessageStop,
-    MessageWords, ScheduleTime,
+    CodeLanguage, ComposerMode, MessageComposer, MessageEvent, MessageFile, MessageFormat, MessageMenu, MessageState,
+    MessageStop, MessageWords, ScheduleTime,
 };
 pub use meter::{Meter, MeterState, Optimum};
 pub use notification_inbox::{InboxEvent, InboxFocus, InboxState, InboxWords, Notice, NotificationInbox};
@@ -220,11 +226,16 @@ pub use playback_timeline::{PlaybackEvent, PlaybackFocus, PlaybackState, Playbac
 pub use popup::{Item, MenuAlign, PopupRow};
 pub use problem::{Problem, ProblemTone, ProblemWords};
 pub use prompt::{Prompt, PromptEvent, PromptFocus, PromptState, PromptWords};
-pub use rail::{BodyPlaces, Rail, RailBody, RailEntry, RailFoot, RailGroup, RailLayout, RailView, RailWords};
+pub use rail::{
+    BodyPlaces, Rail, RailBody, RailEntry, RailFolds, RailFoot, RailGroup, RailLayout, RailView, RailWords,
+};
 pub use rating::{Rating, RatingWords};
 pub use reaction_bar::{
     ChipsEvent, ChipsState, Reaction, ReactionBar, ReactionChip, ReactionChips, ReactionEvent, ReactionSize,
     ReactionState, ReactionWords, quick_reactions,
+};
+pub use repeat_field::{
+    Frequency, RepeatEnd, RepeatEvent, RepeatField, RepeatRule, RepeatState, RepeatStop, RepeatWords,
 };
 pub use repeated_group::{RepeatedEvent, RepeatedFocus, RepeatedGroup, RepeatedState, RepeatedWords};
 pub use run_timeline::{
@@ -234,6 +245,10 @@ pub use scroll::Scroll;
 pub use secret_field::{SecretEvent, SecretField, SecretFocus, SecretState, SecretWords};
 pub use section::{Section, SectionTone, SectionVariant};
 pub use select::{Select, SelectEvent, SelectOption, SelectState, SelectVariant};
+pub use series_scope_dialog::{
+    SeriesAction, SeriesScope, SeriesScopeDialog, SeriesScopeEvent, SeriesScopeFocus, SeriesScopeState,
+    SeriesScopeWords,
+};
 pub use server_menu::{OwnState, ServerCheck, ServerEvent, ServerMenu, ServerMenuState, ServerState, ServerWords};
 pub use service_notice::{
     NoticeEvent, NoticeKind, NoticeLayout, NoticeLink, NoticePart, ServiceNotice, ServiceNoticeWords,

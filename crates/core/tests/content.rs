@@ -9,8 +9,9 @@ use sokkel_tui::markdown_tree::EmbedKind;
 use sokkel_tui::{
     ActivityEvent, Block, BoardItemEvent, BoardItemPanel, CalloutKind, CardEvent, CardFocus, CardStatus, Charset,
     ChecklistStep, Depth, Inline, ItemCard, JsonTree, JsonTreeEvent, JsonTreeState, JsonTreeWords, Key, KeyPress,
-    Letter, Look, MarkdownEvent, MarkdownState, MarkdownTree, MarkdownView, Pointer, PointerKind, Scheme, Slot,
-    SortEvent, SortState, SortableGrid, SortableWords, Status, TaskAction, TaskCard, TaskEvent, TaskState, snapshot,
+    Letter, Look, MarkdownEvent, MarkdownState, MarkdownTree, MarkdownView, MentionPerson, Pointer, PointerKind,
+    Scheme, Slot, SortEvent, SortState, SortableGrid, SortableWords, Status, TaskAction, TaskCard, TaskEvent,
+    TaskState, snapshot,
 };
 
 fn look() -> Look {
@@ -786,4 +787,54 @@ fn a_link_between_notes_takes_the_glyph_sets_chevron() {
             assert!(snapshot::text(&buf).is_ascii(), "{}", snapshot::text(&buf));
         }
     }
+}
+
+#[test]
+fn mentions_of_the_people_given_are_chips_the_readers_own_on_the_warning_wash() {
+    let look = look();
+    let tree = MarkdownTree::parse(
+        "Ask @Grace or (@ada). Not @nobody, me@linus or `@ada`, nor [@ada](https://example.org).\n",
+    );
+    let people = [
+        MentionPerson::new("u1", "ada lovelace", "ada"),
+        MentionPerson::new("u2", "grace hopper", "grace"),
+        MentionPerson::new("u3", "linus t", "linus"),
+    ];
+    let view = MarkdownView::new(&look, &tree).mentions(people.clone(), Some("u1"), true);
+    let mut st = MarkdownState::new();
+    let buf = draw_md(&view, &mut st, 100, 6);
+    let t = |c| look.terminal(c);
+    let (gx, gy) = find(&buf, "@Grace").unwrap();
+    let chip = t(look.paint("markdown-view.base.rest.mention", "ground").unwrap());
+    assert_eq!(buf[(gx, gy)].bg, chip);
+    assert_eq!(buf[(gx - 1, gy)].bg, chip, "padded a column");
+    assert_eq!(
+        buf[(gx, gy)].fg,
+        t(look.paint("markdown-view.base.rest.mention", "ink").unwrap())
+    );
+    let (ax, ay) = find(&buf, "@ada").unwrap();
+    assert_eq!(
+        buf[(ax, ay)].bg,
+        t(look.paint("markdown-view.base.rest.mark", "ground").unwrap())
+    );
+    assert_eq!(buf[(ax, ay)].fg, t(look.color("foreground")), "the reader's own");
+    let (nx, ny) = find(&buf, "@nobody").unwrap();
+    assert_ne!(buf[(nx, ny)].bg, chip, "an @ naming no one stays text");
+    let (lx, ly) = find(&buf, "@linus").unwrap();
+    assert_ne!(buf[(lx, ly)].bg, chip, "not after a word");
+    // Two stops (the link is the third); Enter follows the person, the tip their name.
+    assert_eq!(view.stop_count(&st), 3);
+    view.handle(&mut st, key(Key::Tab));
+    assert_eq!(view.tip(&st).as_deref(), Some("grace hopper"));
+    assert_eq!(
+        view.handle(&mut st, key(Key::Enter)),
+        MarkdownEvent::Mention("u2".into())
+    );
+    // Without open they are chips and no stops.
+    let still = MarkdownView::new(&look, &tree).mentions(people, None, false);
+    let mut st = MarkdownState::new();
+    let buf = draw_md(&still, &mut st, 100, 6);
+    assert_eq!(still.stop_count(&st), 1);
+    let (ax, ay) = find(&buf, "@ada").unwrap();
+    assert_eq!(buf[(ax, ay)].bg, chip, "no reader given: every mention alike");
 }

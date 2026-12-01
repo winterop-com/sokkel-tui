@@ -33,7 +33,12 @@
 //! app asked for, two columns in. A callout is a box in its kind's edge on its kind's ground, padded
 //! a column (12 px; 10 px down is no row), its icon at the start and its title a column after it in
 //! the kind's ink, its body under the title; a folding one has its chevron at the title row's end.
-//! A highlight is on `mark`; a search's matches on `searchMark` in its ink. A part
+//! A highlight is on `mark`; a search's matches on `searchMark` in its ink. A mention
+//! ([`MarkdownView::mentions`]) is `@handle` as a chip on its paint's ground in `primary-ink`,
+//! padded a column each side (2 px is at least a column); one naming the reader on `mark`'s ground
+//! (`warning/25`, the nearest resolved paint to the spec's `warning/20`, which has none: c21) in
+//! `foreground`. Weight 500 is not bold in a cell. With [`MarkdownView::mentions`]'s `open` it is a
+//! stop, the person's name its tip, Enter following them ([`MarkdownEvent::Mention`]). A part
 //! ([`MarkdownView::part`]) is the rows the app asked for, a blank row above and below (12 px). The
 //! footnotes follow a rule, numbered. The caret is `focus-mark` in `foreground` after the last
 //! words (a cell does not pulse).
@@ -148,6 +153,8 @@ pub enum MarkdownEvent {
     },
     /// A tag was followed (`onTag`).
     Tag(String),
+    /// A mention was followed (`mentions.onOpen`): the person's id.
+    Mention(String),
     /// A code block's copy was pressed: the code, for the app to put on the clipboard.
     Copy(String),
     /// A folding callout was folded (false) or opened, by its place among the callouts.
@@ -183,6 +190,7 @@ enum Act {
     Link(String),
     Open(String, Option<String>),
     Tag(String),
+    Mention(String, String),
     Copy(usize, String),
     Fold(usize, bool),
 }
@@ -267,6 +275,8 @@ struct Ctx {
     ink: Rgba,
     role: TextRole,
     in_table: bool,
+    /// Inside a link: no mention is read.
+    in_link: bool,
     prose_w: u16,
 }
 
@@ -292,8 +302,29 @@ pub struct MarkdownView<'a> {
     missing: HashSet<String>,
     live: bool,
     highlight: Option<String>,
+    mentions: Vec<MentionPerson>,
+    me: Option<String>,
+    open_mentions: bool,
     surface: &'static str,
     words: MarkdownWords,
+}
+
+/// One of the people a view draws mentions of (`mentions.people`): their id, name and handle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MentionPerson {
+    pub id: String,
+    pub name: String,
+    pub handle: String,
+}
+
+impl MentionPerson {
+    pub fn new(id: impl Into<String>, name: impl Into<String>, handle: impl Into<String>) -> MentionPerson {
+        MentionPerson {
+            id: id.into(),
+            name: name.into(),
+            handle: handle.into(),
+        }
+    }
 }
 
 impl<'a> MarkdownView<'a> {
@@ -318,6 +349,9 @@ impl<'a> MarkdownView<'a> {
             missing: HashSet::new(),
             live: true,
             highlight: None,
+            mentions: Vec::new(),
+            me: None,
+            open_mentions: false,
             surface: "background",
             words: MarkdownWords::default(),
         }
@@ -409,6 +443,15 @@ impl<'a> MarkdownView<'a> {
     /// False draws every link as its words, for a text set inside something pressed as a whole.
     pub fn live(mut self, on: bool) -> Self {
         self.live = on;
+        self
+    }
+
+    /// Draws each `@handle` of these people as a chip (`mentions`), the reader's own (`me`, an id)
+    /// on the warning wash; with `open` each is a stop that follows the person (`onOpen`).
+    pub fn mentions(mut self, people: impl IntoIterator<Item = MentionPerson>, me: Option<&str>, open: bool) -> Self {
+        self.mentions = people.into_iter().collect();
+        self.me = me.map(String::from);
+        self.open_mentions = open;
         self
     }
 
@@ -504,6 +547,7 @@ impl<'a> MarkdownView<'a> {
             ink: self.paint("base.rest.body", "ink", "foreground"),
             role: TextRole::Body,
             in_table: false,
+            in_link: false,
             prose_w,
         };
         let full = Ctx { x: 0, w: width, ..ctx };
@@ -889,6 +933,7 @@ impl<'a> MarkdownView<'a> {
                 ink: ctx.ink,
                 role: TextRole::Body,
                 in_table: false,
+                in_link: false,
             };
             self.blocks(c, state, blocks, inner, inner);
         }
@@ -1045,6 +1090,7 @@ impl<'a> MarkdownView<'a> {
                     ink: if is_head { look.color("table-head-ink") } else { ctx.ink },
                     role: if is_head { TextRole::ColumnHead } else { TextRole::Body },
                     in_table: true,
+                    in_link: false,
                     prose_w: *w,
                 };
                 let mut runs = Vec::new();
@@ -1121,6 +1167,7 @@ impl<'a> MarkdownView<'a> {
         };
         for i in inlines {
             match i {
+                Inline::Text(s) if !ctx.in_link && !self.mentions.is_empty() => self.mention_runs(c, s, base, out),
                 Inline::Text(s) => self.text_runs(s, base, None, out),
                 Inline::SoftBreak => out.push((" ".into(), base, None)),
                 Inline::Break => out.push(("\n".into(), base, None)),
@@ -1163,10 +1210,10 @@ impl<'a> MarkdownView<'a> {
                             .fg(t(self.paint("base.rest.link", "ink", "primary-ink")))
                             .add_modifier(Modifier::UNDERLINED);
                         let mut inner = Vec::new();
-                        self.runs(c, children, ctx, st, &mut inner);
+                        self.runs(c, children, Ctx { in_link: true, ..ctx }, st, &mut inner);
                         out.extend(inner.into_iter().map(|(s, st, _)| (s, st, Some(k))));
                     } else {
-                        self.runs(c, children, ctx, base, out);
+                        self.runs(c, children, Ctx { in_link: true, ..ctx }, base, out);
                     }
                 }
                 Inline::Image { url, alt } => {
@@ -1250,6 +1297,48 @@ impl<'a> MarkdownView<'a> {
         }
     }
 
+    /// Words with the mentions of the people given drawn as chips, the rest as words.
+    fn mention_runs(&self, c: &mut Canvas, s: &str, base: Style, out: &mut Vec<Run>) {
+        let look = self.look;
+        let t = |x| look.terminal(x);
+        let mut at = 0;
+        for (start, end, person) in find_mentions(s, &self.mentions) {
+            if start > at {
+                self.text_runs(&s[at..start], base, None, out);
+            }
+            let me = self.me.as_deref() == Some(person.id.as_str());
+            let (ground, ink) = if me {
+                (
+                    self.paint("base.rest.mark", "ground", "muted"),
+                    look.color("foreground"),
+                )
+            } else {
+                (
+                    self.paint("base.rest.mention", "ground", "muted"),
+                    self.paint("base.rest.mention", "ink", "primary-ink"),
+                )
+            };
+            let mut st = base.fg(t(ink));
+            if let Some(g) = self.wash(ground, ink) {
+                st = st.bg(t(g));
+            }
+            let stop = (self.live && self.open_mentions).then(|| {
+                c.stops.push(Stop {
+                    act: Act::Mention(person.id.clone(), person.name.clone()),
+                    spans: Vec::new(),
+                    control: false,
+                });
+                c.stops.len() - 1
+            });
+            // Padded a column each side, the chip kept whole on its line.
+            out.push((format!("\u{a0}{}\u{a0}", &s[start..end]), st, stop));
+            at = end;
+        }
+        if at < s.len() {
+            self.text_runs(&s[at..], base, None, out);
+        }
+    }
+
     /// Words, with a search's matches marked.
     fn text_runs(&self, s: &str, st: Style, stop: Option<usize>, out: &mut Vec<Run>) {
         let Some(h) = &self.highlight else {
@@ -1314,6 +1403,7 @@ impl<'a> MarkdownView<'a> {
             Act::Link(url) => url.clone(),
             Act::Open(t, h) => wiki_words(t, h.as_deref(), None, self.glyphs().chevron),
             Act::Tag(t) => format!("#{t}"),
+            Act::Mention(_, name) => name.clone(),
             Act::Copy(..) => self.words.copy.clone(),
             Act::Fold(..) => return None,
         })
@@ -1327,6 +1417,7 @@ impl<'a> MarkdownView<'a> {
                 heading: h.clone(),
             },
             Act::Tag(t) => MarkdownEvent::Tag(t.clone()),
+            Act::Mention(id, _) => MarkdownEvent::Mention(id.clone()),
             Act::Copy(i, code) => {
                 state.copied = Some(*i);
                 MarkdownEvent::Copy(code.clone())
@@ -1455,6 +1546,41 @@ fn inline_of(b: &Block) -> Vec<Inline> {
             .collect(),
         _ => Vec::new(),
     }
+}
+
+/// Where `s` mentions one of `people`, as lib/mentions reads them: `@` after the start, a space or
+/// an opening mark, then a handle (letters, digits, `_`, `-`, `.`) matched in any case, a full stop
+/// after it not its own. Each its bytes' start and end and the person.
+fn find_mentions<'p>(s: &str, people: &'p [MentionPerson]) -> Vec<(usize, usize, &'p MentionPerson)> {
+    let mut out = Vec::new();
+    let handle_char = |c: char| c.is_alphanumeric() || c == '_' || c == '-' || c == '.';
+    let mut prev: Option<char> = None;
+    let mut it = s.char_indices().peekable();
+    while let Some((i, ch)) = it.next() {
+        let after_ok = prev.is_none_or(|p| p.is_whitespace() || "([{\"'\u{201c}\u{2018}".contains(p));
+        if ch == '@' && after_ok {
+            let rest = &s[i + 1..];
+            let len: usize = rest.chars().take_while(|&c| handle_char(c)).map(char::len_utf8).sum();
+            let mut handle = &rest[..len];
+            while let Some(h) = handle.strip_suffix('.') {
+                handle = h;
+            }
+            if let Some(p) = people
+                .iter()
+                .find(|p| !handle.is_empty() && p.handle.to_lowercase() == handle.to_lowercase())
+            {
+                let end = i + 1 + handle.len();
+                out.push((i, end, p));
+                while it.peek().is_some_and(|&(j, _)| j < end) {
+                    it.next();
+                }
+                prev = s[..end].chars().next_back();
+                continue;
+            }
+        }
+        prev = Some(ch);
+    }
+    out
 }
 
 /// Raw HTML's words, its tags dropped.

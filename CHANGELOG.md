@@ -10,6 +10,51 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Breaking
+
+- `MessageEvent::Send` carries the files held with the text: `Send(String, Vec<MessageFile>)`.
+  `MessageStop` has a new variant, `File(usize)`, for a held file's remove.
+- `CallStage::new` takes the page's look by reference for any lifetime and keeps the dark scheme's
+  own; the stage draws its tiles and its bar in the dark scheme whatever look they were built with.
+
+### Added
+
+- Three calendar parts in preview from contract 0.38.2, drawn as sokkel-tui's reading while their
+  specs have no `cells` note (proposal c21): `Agenda` (several days under heads that stay at the
+  top while their events scroll, Today and Tomorrow, all-day events first, the calendar's color
+  bar, the line at now, empty days hidden or shown, Tab through the events, Enter opening or
+  pressing one), `RepeatField` (the ready rules named from the first day, Custom with every so many
+  periods and the weekday toggles, the end as never, a last day or a count, the rule said under it;
+  `RepeatRule`, `RepeatField::describe`) and `SeriesScopeDialog` (this event, this and the following
+  ones, or all of them, as a choice list in a small dialog, Save or a destructive Delete). On a new
+  `calendar` gallery sheet.
+- The message composer's `attach` (`MessageComposer::attach_files`): add asks the app for its file
+  picker (`MessageEvent::PickFiles`), the files held (`MessageFile`, `MessageState::files`,
+  `add_files`, `set_files`) stand between the text and the row with their type, size and remove,
+  Send is open with files alone and hands them on, a change to them is `MessageEvent::Files`. A
+  paste of nothing but paths of files that exist (what a terminal types for files dropped on it)
+  holds them.
+- The call tile's `color` (`CallTile::color`, a `Kind`) and `speaking` (`CallTile::speaking`, the
+  ring in `good` inside its edge, said as "Speaking").
+- The call stage takes focus with fill: `CallStage::focused` (the inset ring), `handle` (Up, Down,
+  Page Up, Page Down, Space, Home and End scroll it), `focusable`, `tip` and `CallStageWords`
+  ("People on the call"); `CallStage::look`, the dark look its overlay and videos are drawn in.
+- Mentions in the markdown view (`MarkdownView::mentions`, `MentionPerson`): each `@handle` of the
+  people given drawn as a chip, the reader's own on the warning wash, a stop following the person
+  (`MarkdownEvent::Mention`) with `open`.
+- `RailFolds`: which parents of the rail are unfolded, a parent that is or holds the active entry
+  unfolding at the start and when the active entry moves to or into it; `Rail::folds` draws them.
+
+### Changed
+
+- Draws sokkel-design contract 0.38.2 (b6e8a0c), from 0.38.1 (ee697f2).
+- The call stage wears the dark scheme in either scheme (`scheme dark`): its ground, its tiles and
+  its bar are drawn with the dark scheme's paints on a light page too. A column's least width is
+  `sizes.column.width`; with a bar the tiles keep one blank row and the bar's rows under their last
+  row, and the bar stands on the stage's last row (its `cells` note); before, a row off the foot.
+- A call tile's initials take the person's kind color (`kind-*`, picked by their name without a
+  color) in place of a chart color.
+
 ## 0.7.2 (2026-12-01)
 
 ### Added

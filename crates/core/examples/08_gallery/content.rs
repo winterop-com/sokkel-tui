@@ -4,8 +4,8 @@
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
     ActivityEvent, BoardItemPanel, CardFocus, CardStatus, ChecklistStep, ItemCard, JsonTree, JsonTreeState, Key,
-    KeyPress, Letter, Look, MarkdownState, MarkdownTree, MarkdownView, SortState, SortableGrid, Status, TaskAction,
-    TaskCard, TaskState, TextRole,
+    KeyPress, Letter, Look, MarkdownState, MarkdownTree, MarkdownView, MentionPerson, SortState, SortableGrid, Status,
+    TaskAction, TaskCard, TaskState, TextRole,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -28,11 +28,11 @@ The export runs at **02:00** on `harbor.example.org` and writes to the *juniper*
 See [the runbook](https://docs.example.org/runbook) or [[Exports#Retries]].
 
 > [!warning] Retries
-> A failed run is retried twice, then grace is paged. #oncall
+> A failed run is retried twice, then @grace is paged. #oncall
 
-- [x] Move the cron to UTC
+- [x] Move the cron to UTC, @ada
 - [ ] Add ==larkspur== to the targets
-- Ask linus about the quota[^1]
+- Ask @linus about the quota[^1]
 
 | Job | Owner | Last run |
 |---|---|---|
@@ -49,11 +49,19 @@ curl -X POST https://harbor.example.org/jobs/nightly-export/run --data '{\"retri
 [^1]: Raised in the harbor review.
 ";
 
-/// The markdown view, a link focused: the rows it took.
+/// The markdown view, a link focused, mentions of grace and linus and the reader's own (ada):
+/// the rows it took.
 fn markdown(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     heading(f, look, x, y0, "Markdown view");
     let tree = MarkdownTree::parse(NOTE);
-    let view = MarkdownView::new(look, &tree).missing_notes(["Exports"]);
+    let people = [
+        MentionPerson::new("u1", "ada lovelace", "ada"),
+        MentionPerson::new("u2", "grace hopper", "grace"),
+        MentionPerson::new("u3", "linus t", "linus"),
+    ];
+    let view = MarkdownView::new(look, &tree)
+        .missing_notes(["Exports"])
+        .mentions(people, Some("u1"), true);
     let mut st = MarkdownState::new();
     st.area = Rect::new(x, y0 + 2, w, 40);
     view.handle(&mut st, KeyPress::new(Key::Tab));

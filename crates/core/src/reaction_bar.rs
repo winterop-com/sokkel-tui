@@ -180,6 +180,20 @@ pub struct ReactionBar<'a> {
 }
 
 impl<'a> ReactionBar<'a> {
+    /// The same bar drawn in `look`: a part that wears a scheme draws what is inside it so.
+    pub(crate) fn wearing<'b>(&self, look: &'b Look) -> ReactionBar<'b> {
+        ReactionBar {
+            look,
+            reactions: self.reactions.clone(),
+            selected: self.selected.clone(),
+            picker: self.picker.as_ref().map(|p| p.wearing(look)),
+            framed: self.framed,
+            size: self.size,
+            focused: self.focused,
+            words: self.words.clone(),
+        }
+    }
+
     /// A bar of the quick reactions ([`quick_reactions`]).
     pub fn new(look: &'a Look) -> ReactionBar<'a> {
         ReactionBar {

@@ -18,6 +18,11 @@
 //! under them (`places` above); the app draws it in [`RailLayout::body`]. Collapsed or a strip, the
 //! rail shows its places, the body kept as it was.
 //!
+//! Which parents are unfolded is the app's ([`RailEntry::parent`]); a [`RailFolds`] keeps it as
+//! the spec's `expanded` says: a parent that is or holds the active entry starts unfolded, one the
+//! active entry moves to or into later unfolds ([`RailFolds::follow`]), the others staying as the
+//! reader left them ([`RailFolds::toggle`]); [`Rail::folds`] draws them so.
+//!
 //! Not built: reordering (`onReorder`). Its keys are Alt with the arrows, and no part answers an
 //! Alt chord here (principle 17); the grip and a drag alone would leave it to the pointer.
 
@@ -28,6 +33,85 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::widgets::{Clear, Widget};
+
+/// Which parents of a rail are unfolded, by label (`expanded`), kept by the app between frames.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RailFolds {
+    open: std::collections::HashSet<String>,
+    /// The active entry last followed, by its group and label.
+    active: Option<(usize, String)>,
+}
+
+impl RailFolds {
+    pub fn new() -> RailFolds {
+        RailFolds::default()
+    }
+
+    /// The parents unfolded at the start besides the active one's (`defaultExpanded`).
+    pub fn unfolded<S: Into<String>>(mut self, labels: impl IntoIterator<Item = S>) -> Self {
+        self.open.extend(labels.into_iter().map(Into::into));
+        self
+    }
+
+    pub fn is_open(&self, label: &str) -> bool {
+        self.open.contains(label)
+    }
+
+    /// Fold or unfold a parent, as the reader asked: whether it is open now.
+    pub fn toggle(&mut self, label: &str) -> bool {
+        if !self.open.remove(label) {
+            self.open.insert(label.to_string());
+        }
+        self.is_open(label)
+    }
+
+    pub fn set(&mut self, label: &str, open: bool) {
+        if open {
+            self.open.insert(label.to_string());
+        } else {
+            self.open.remove(label);
+        }
+    }
+
+    /// Follow the active entry of `groups`: the first time, and whenever it has moved since, the
+    /// parent that is it or holds it unfolds; the others stay as they are. Whether one unfolded.
+    pub fn follow(&mut self, groups: &[RailGroup]) -> bool {
+        let mut found = None;
+        for (g, group) in groups.iter().enumerate() {
+            let mut parent: Option<&str> = None;
+            for e in &group.entries {
+                if e.depth == 0 {
+                    parent = e.parent.is_some().then_some(e.label.as_str());
+                }
+                if e.active {
+                    let holder = if e.parent.is_some() {
+                        Some(e.label.as_str())
+                    } else if e.depth > 0 {
+                        parent
+                    } else {
+                        None
+                    };
+                    found = Some(((g, e.label.clone()), holder.map(String::from)));
+                    break;
+                }
+            }
+            if found.is_some() {
+                break;
+            }
+        }
+        let Some((active, holder)) = found else {
+            return false;
+        };
+        if self.active.as_ref() == Some(&active) {
+            return false;
+        }
+        self.active = Some(active);
+        match holder {
+            Some(h) => self.open.insert(h),
+            None => false,
+        }
+    }
+}
 
 /// One place.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -275,6 +359,22 @@ impl<'a> Rail<'a> {
     pub fn groups(mut self, groups: impl IntoIterator<Item = RailGroup>) -> Self {
         self.groups = groups.into_iter().collect();
         self
+    }
+
+    /// Each parent folded or unfolded as `folds` keeps it, in place of what its entry said. Call
+    /// [`RailFolds::follow`] with the groups first, so a parent the active entry moved into opens.
+    pub fn folds(mut self, folds: &RailFolds) -> Self {
+        for e in self.groups.iter_mut().flat_map(|g| g.entries.iter_mut()) {
+            if e.parent.is_some() {
+                e.parent = Some(folds.is_open(&e.label));
+            }
+        }
+        self
+    }
+
+    /// The groups as given: for [`RailFolds::follow`].
+    pub fn group_list(&self) -> &[RailGroup] {
+        &self.groups
     }
 
     /// Collapsed to its icons; `collapsible` draws the head's control.

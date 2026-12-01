@@ -7,7 +7,7 @@
 //! `q` or Esc quits.
 //!
 //! With arguments it writes one sheet out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|transit> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
+//! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|transit|calendar> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
 //!
 //! `controls` is Button and TextField; `page` is PageState, PageHeader and Section; `table` is the
 //! table; `overlays` the dialog, the dropdown menu and the select; `palette` the command palette
@@ -21,7 +21,8 @@
 //! picker, the reaction bar and chips, the composers, the call bar, the call tile and the call
 //! stage, in preview; `map` the map's layers over a stand-in for the app's map, its controls, the
 //! track glyph, card and roster, and the playback timeline; `transit` the line badge, the departure
-//! board and the service notice, in preview.
+//! board and the service notice, in preview; `calendar` the agenda, the repeat field and the series
+//! scope dialog, in preview.
 
 use ratatui::{
     Frame, Terminal,
@@ -35,6 +36,7 @@ use sokkel_tui::{
     RequiredMark, Scheme, TextField, TextRole, snapshot,
 };
 
+mod calendar;
 mod chat;
 mod content;
 mod fields;
@@ -319,7 +321,7 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 }
 
 /// The sheets, and the rows each takes at a wide and at a narrow width.
-const SHEETS: [(&str, u16, u16); 13] = [
+const SHEETS: [(&str, u16, u16); 14] = [
     ("controls", 48, 70),
     ("page", 131, 182),
     ("table", 149, 149),
@@ -330,9 +332,10 @@ const SHEETS: [(&str, u16, u16); 13] = [
     ("fields", 140, 251),
     ("content", 100, 162),
     ("ops", 94, 127),
-    ("chat", 166, 188),
+    ("chat", 167, 196),
     ("map", 76, 119),
     ("transit", 89, 98),
+    ("calendar", 74, 126),
 ];
 
 fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {
@@ -349,6 +352,7 @@ fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {
         "chat" => chat::draw(f, look),
         "map" => map::draw(f, look),
         "transit" => transit::draw(f, look),
+        "calendar" => calendar::draw(f, look),
         _ => draw_controls(f, look),
     }
 }
@@ -503,7 +507,7 @@ fn main() {
     }
     if args.len() < 7 {
         eprintln!(
-            "usage: cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|transit> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
+            "usage: cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|transit|calendar> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
         );
         std::process::exit(2);
     }

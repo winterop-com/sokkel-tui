@@ -6,8 +6,9 @@ use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
     Attachment, CallBar, CallBarItem, CallBarState, CallControl, CallPlacement, CallStage, CallTile, ChipsState,
     CodeLanguage, Composer, ComposerFocus, ComposerLayout, ComposerMode, ComposerState, Device, DeviceList, Emoji,
-    EmojiGroup, EmojiGroupKind, EmojiPicker, Key, KeyPress, Look, MessageComposer, MessageState, MessageStop,
-    PickerFocus, PickerState, ReactionBar, ReactionChip, ReactionChips, ReactionState, ScheduleTime, TextRole, text,
+    EmojiGroup, EmojiGroupKind, EmojiPicker, Key, KeyPress, Kind, Look, MessageComposer, MessageFile, MessageState,
+    MessageStop, PickerFocus, PickerState, ReactionBar, ReactionChip, ReactionChips, ReactionState, ScheduleTime,
+    TextRole, text,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -320,6 +321,30 @@ fn messages(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     note(f, look, x0, y, "empty, the toolbar hidden: Send faint");
     f.render_stateful_widget(&empty, Rect::new(x0, y + 1, w, h), &mut st);
     y += 1 + h + 1;
+
+    // Files held with no text: Send open; a file's remove with focus.
+    let files = MessageComposer::new(look).attach_files(true).focused(true);
+    let mut st = MessageState::new("");
+    st.formatting = false;
+    st.add_files([
+        MessageFile::new("harbor-load.png", 24 * 1024),
+        MessageFile::new("nightly-export.log", 512),
+    ]);
+    st.focus = MessageStop::File(1);
+    st.keyboard = true;
+    let h = files.height(w, &st);
+    note(
+        f,
+        look,
+        x0,
+        y,
+        &format!(
+            "attach, two files held: Send open, focus: {}",
+            files.tip(&st).unwrap_or_default()
+        ),
+    );
+    f.render_stateful_widget(&files, Rect::new(x0, y + 1, w, h), &mut st);
+    y += 1 + h + 1;
     y - y0
 }
 
@@ -407,14 +432,22 @@ fn calls(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     y += menu_room + 3 + 1;
 
     heading(f, look, x0, y, "Call tile");
-    y += 2;
-    let tw = (w.saturating_sub(4)) / 3;
+    y += 3;
+    let tw = (w.saturating_sub(6)) / 4;
     let th = CallTile::height(tw);
     let tiles = [
         CallTile::new(look, "ada lovelace").muted(true),
         CallTile::new(look, "grace hopper").hand_raised(true),
         CallTile::new(look, "linus").video(true),
+        CallTile::new(look, "margaret").speaking(true).color(Kind::Violet),
     ];
+    note(
+        f,
+        look,
+        x0,
+        y - 1,
+        "muted, hand raised, the app's video, speaking in their color (violet)",
+    );
     for (k, t) in tiles.iter().enumerate() {
         let r = Rect::new(x0 + k as u16 * (tw + 2), y, tw, th);
         if t.words_said().starts_with("linus") {
@@ -430,9 +463,11 @@ fn calls(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     y - y0
 }
 
-/// The app's video in a tile's cells: here only its ground, the picture being the app's.
-fn video(f: &mut Frame, look: &Look, r: Rect) {
-    f.buffer_mut().set_style(r, Style::new().bg(look.token("terminal")));
+/// The app's video in a tile's cells, in the stage's look: here only its ground, the picture
+/// being the app's.
+fn video(f: &mut Frame, stage: &CallStage, r: Rect) {
+    f.buffer_mut()
+        .set_style(r, Style::new().bg(stage.look().token("terminal")));
 }
 
 /// The call stage: five people with the bar over its foot and a caption as the app's overlay;
@@ -441,17 +476,17 @@ fn stages(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     let mut y = y0;
     heading(f, look, x0, y, "Call stage");
     y += 2;
-    let dark = CallStage::dark(look);
-    let bar = CallBar::new(&dark)
+    // Built with the page's look: the stage draws its tiles and its bar in the dark scheme.
+    let bar = CallBar::new(look)
         .microphone(false)
         .camera(false)
         .share(false)
         .hand(false)
-        .reactions(ReactionBar::new(&dark))
+        .reactions(ReactionBar::new(look))
         .leave(true);
     let people = || {
         vec![
-            CallTile::new(look, "ada lovelace"),
+            CallTile::new(look, "ada lovelace").speaking(true),
             CallTile::new(look, "grace hopper").hand_raised(true),
             CallTile::new(look, "linus").video(true),
             CallTile::new(look, "margaret").muted(true),
@@ -472,17 +507,25 @@ fn stages(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     y += 1;
     let area = Rect::new(x0, y, w, stage.height(w));
     let r = stage.tile_areas(area)[2];
-    video(f, look, r);
+    video(f, &stage, r);
     f.render_widget(&stage, area);
-    note_in(f, look, r.x + 2, r.y + 1, "the app's video", r.width.saturating_sub(4));
+    note_in(
+        f,
+        stage.look(),
+        r.x + 2,
+        r.y + 1,
+        "the app's video",
+        r.width.saturating_sub(4),
+    );
     // The app's overlay: a caption over the tiles, a row clear of the bar.
     let mut st = CallBarState::default();
     if let Some(b) = stage.bar_area(area, &st) {
         let caption = "grace hopper: the nightly export is done";
         let o = stage.overlay_area(area);
         let cw = (text::width(caption) as u16).min(o.width.saturating_sub(4));
+        let dark = stage.look();
         let style = TextRole::Body
-            .style(look)
+            .style(dark)
             .fg(dark.token("terminal-foreground"))
             .bg(dark.token("terminal"));
         let cy = b.y.saturating_sub(2).max(o.y);
@@ -493,18 +536,25 @@ fn stages(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     y += area.height + 1;
 
     let rows = 12;
-    let filled = CallStage::new(look, people()).bar(&bar).fill(true).scroll(4);
+    let filled = CallStage::new(look, people())
+        .bar(&bar)
+        .fill(true)
+        .scroll(4)
+        .focused(true);
     note(
         f,
         look,
         x0,
         y,
-        &format!("fill, {rows} rows: the tiles scrolled 4 rows, under the bar"),
+        &format!(
+            "fill, {rows} rows, focus ({}): the tiles scrolled 4 rows, under the bar",
+            filled.tip().unwrap_or_default()
+        ),
     );
     y += 1;
     let area = Rect::new(x0, y, w, rows);
     let r = filled.tile_areas(area)[2];
-    video(f, look, r);
+    video(f, &filled, r);
     f.render_widget(&filled, area);
     filled.render_bar(area, f.buffer_mut(), &mut CallBarState::default());
     y += rows + 1;

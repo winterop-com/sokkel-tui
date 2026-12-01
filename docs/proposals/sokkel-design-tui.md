@@ -1081,6 +1081,68 @@ cells: its `cells.width` already says the 70 percent.
    wheel. Asked for: whether the stage takes Page Up and Page Down while the call has focus, or
    the app's own keys scroll it.
 
+Answered in 0.38.2 (b6e8a0c): 1, the column's least width is `sizes.column.width` (160); 2, the
+bar keeps its own height and 12 under the last row, and the `cells` note puts a blank row under the
+tiles and the bar on the stage's last row; 3, the stage wears the dark scheme (`scheme dark`), its
+paints resolved in dark under both schemes and every part inside it drawn with dark's; 4, its
+corners are square in cells; 6, a filled stage takes focus and Up, Down, Page Up, Page Down, Space,
+Home and End scroll it. sokkel-tui draws all of these now; 5 stands as it was.
+
+## (c21) Contract 0.38.2 in cells
+
+Contract 0.38.2 (b6e8a0c) settles most of c20 (see there) and brings three calendar parts in
+preview with no `cells` note: this is the reading sokkel-tui drew, and what it asks.
+
+1. **The call stage in sixteen colors.** `terminal` and `terminal-foreground` have no role in
+   `colorDepth.ansi16`, so the dark stage draws in the terminal's own colors there: dark only where
+   the terminal is. Asked for: an index for `terminal` (ansi-black) and `terminal-foreground`
+   (ansi-white), so the stage stays dark in a light terminal.
+2. **The stage's focus ring.** "The focus ring inside its edge" is drawn as a box in the ring's
+   color round the stage's outermost cells, over its side padding and its top pad (none at
+   compact, where it covers the tiles' first row), the bar over its last row. Asked for: whether a
+   region's inset ring in cells is such a box, the rule saying so for every scrolling region that
+   takes focus.
+3. **The call tile's color.** The ground "kind-<color>/25" is a note, not a resolved paint, and a
+   renderer mixes no color (principle 20); sokkel-tui keeps the call's ground and draws the color
+   on the initials alone. Asked for: `call-tile.<color>.rest.container` resolved per kind (as the
+   clip timeline's are), standing on `terminal`. Without color the initials take the kind their
+   name picks (`Kind::of`, c11's hash).
+4. **The speaking ring.** 3 px inside the edge is a box in `good` round the tile's outermost cells,
+   the picture and name chip inside it (the chip a row up while it shows). Asked for: a `cells`
+   note on the call tile saying so.
+5. **The reader's own mention.** `warning/20` in `foreground` is a note, not a paint; sokkel-tui
+   takes `markdown-view.base.rest.mark`'s ground (`warning/25`), the nearest resolved one. Asked
+   for: a `mention` state for the reader (`me`) resolved. The chip's 2 px pad is a column each
+   side; 500 is not bold in a cell.
+6. **The composer's files.** A terminal has no platform file picker: add asks the app
+   (`PickFiles`), which may offer a path prompt or a file tree. Files dragged onto a terminal
+   arrive as a paste of their paths (shell-escaped, quoted, or `file://`); a paste of nothing but
+   paths to files that exist is held as files. No drag over is reported, so the `over` state (the
+   ring and the `primary/5` wash) is not drawn. The attachment list has no part here: a file is a
+   row of its name, its type and size in `muted-foreground` at the help role, and its remove;
+   glyphs.json has no file mark and a cell no thumbnail. Asked for: a `cells` note on the
+   attachment list, and whether a pasted path list is the terminal's drop.
+7. **The agenda.** A head is a row and its rule the row under it; days a blank row apart at
+   regular. An event is a row: the focus mark's column, the times (24-hour, the day's list's `All
+   day`), `rule-start` in the calendar's color as the bar, the title, two columns, the detail. The
+   line at now is a row: the time in `critical-ink`, then `rule` in `critical`. The heads stay at
+   the top as two rows drawn over the list. The date's words (no catalog message) and `All day`
+   (`calendar.allDay`, not one of the agenda's words) are sokkel-tui's. Scroll keys (Up, Down, Page
+   Up, Page Down, Home, End) are the container's. Asked for: a `cells` note, `allDay` among the
+   agenda's words, and whether a day's list is to be a part of its own.
+8. **The repeat field.** Its select, number and date fields are the existing parts'. The number
+   field's stepper has no cell form: Up and Down step. A weekday toggle is a one-row control 4
+   columns wide (32 px) between edge glyphs, a column apart (6 px), round having no cell form. Two
+   columns from the small width (640 px, 76 columns). The rule's line names an end by a count as
+   "10 times" (one: "once") and a last day as "until 3 March 2027": the spec's `describe` has no
+   catalog message for either. Asked for: a `cells` note, and the describe's forms for its ends.
+9. **The series scope dialog.** The dialog at `sm`, a box at every width; the choices a choice
+   list without descriptions, a row each, on the popover's ground. Enter on the choices presses the
+   verb, as Enter in a prompt's field submits. Asked for: whether Enter on the choices confirms.
+10. **The rail's unfolding.** sokkel-tui's rail is drawn from what the app gives each frame;
+    `RailFolds` keeps the unfolded parents and follows the active entry when the app tells it
+    (`RailFolds::follow`). Nothing asked.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
