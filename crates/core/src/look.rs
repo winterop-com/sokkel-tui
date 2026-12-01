@@ -535,6 +535,26 @@ impl Look {
         }
     }
 
+    /// A box's lines with square corners, whatever the radius ladder says: for a part whose cells
+    /// say its corners are square (the call stage's).
+    pub(crate) fn square_border_set(&self) -> ratatui::symbols::border::Set<'static> {
+        let g = self.glyphs();
+        let b = match self.charset {
+            Charset::Ascii => &g.box_ascii,
+            Charset::Unicode => &g.box_square,
+        };
+        ratatui::symbols::border::Set {
+            top_left: b.top_start,
+            top_right: b.top_end,
+            bottom_left: b.bottom_start,
+            bottom_right: b.bottom_end,
+            vertical_left: b.down,
+            vertical_right: b.down,
+            horizontal_top: b.across,
+            horizontal_bottom: b.across,
+        }
+    }
+
     /// A box's glyphs, its tees included, by the radius role.
     pub fn box_glyphs(&self, role: &str) -> &'static crate::glyphs::BoxGlyphs {
         let g = self.glyphs();

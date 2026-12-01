@@ -38,6 +38,21 @@
 //! takes the keys while open, Escape closing it. The focused control's name is said in the status
 //! line ([`MessageComposer::tip`]).
 //!
+//! Files ([`MessageComposer::attach_files`], the spec's `attach`): add asks the app for its file
+//! picker ([`MessageEvent::PickFiles`]; a terminal has no platform picker, so the app opens its own,
+//! a path prompt or a file tree, and hands the files to [`MessageState::add_files`]). The files
+//! held stand between the text and the also-send row, a row each 12 px in (a column): the name in
+//! the body role, its type from its name's end and its size (`PNG, 24 KB`) in `muted-foreground`
+//! at the help role, then the remove (`x`, the attachment list's `remove` word its name), a stop
+//! of its own; the attachment list's thumbnail and file mark have no cell form and are left out.
+//! Its 8 px above the next is no row. A paste of nothing but paths of files that exist (what a
+//! terminal types when files are dragged onto it: one per line or apart by spaces, shell-escaped
+//! or quoted, `file://` too) holds them in place of the text ([`MessageComposer::paste`]). Send is
+//! open with files alone and hands them on with the text ([`MessageEvent::Send`]), letting them go;
+//! a change to them is heard as [`MessageEvent::Files`]. A terminal reports no drag over it, so
+//! the `over` state (the ring and the primary wash while files are dragged over) is not drawn
+//! (proposal c21).
+//!
 //! Left out for now: the mention list (mention puts an @ in, or the app answers), the markdown
 //! preview and math, touch typing.
 
@@ -143,6 +158,117 @@ impl ScheduleTime {
     }
 }
 
+/// A file held to send (`files`): its name, its size in bytes and, where it came from a path,
+/// the path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MessageFile {
+    pub name: String,
+    pub size: u64,
+    pub path: Option<String>,
+}
+
+impl MessageFile {
+    pub fn new(name: impl Into<String>, size: u64) -> MessageFile {
+        MessageFile {
+            name: name.into(),
+            size,
+            path: None,
+        }
+    }
+
+    pub fn path(mut self, path: impl Into<String>) -> Self {
+        self.path = Some(path.into());
+        self
+    }
+
+    /// Its type, from its name's end, upper case: `PNG`; none for a name without one.
+    pub fn kind(&self) -> Option<String> {
+        let (stem, ext) = self.name.rsplit_once('.')?;
+        (!stem.is_empty() && !ext.is_empty() && !ext.contains(' ')).then(|| ext.to_uppercase())
+    }
+
+    /// Its size as the attachment list says it: `512 B`, `24 KB`, `1.5 MB`.
+    pub fn size_words(&self) -> String {
+        let b = self.size as f64;
+        if self.size < 1024 {
+            format!("{} B", self.size)
+        } else if b < 1024.0 * 1024.0 {
+            format!("{} KB", (b / 1024.0).round())
+        } else if b < 1024.0 * 1024.0 * 1024.0 {
+            format!("{:.1} MB", b / 1024.0 / 1024.0).replace(".0 ", " ")
+        } else {
+            format!("{:.1} GB", b / 1024.0 / 1024.0 / 1024.0).replace(".0 ", " ")
+        }
+    }
+
+    /// Its type and size: `PNG, 24 KB`.
+    pub fn detail(&self) -> String {
+        match self.kind() {
+            Some(k) => format!("{k}, {}", self.size_words()),
+            None => self.size_words(),
+        }
+    }
+
+    /// The files a paste stands for: every word of it a path to a file that exists (one per line
+    /// or apart by spaces, shell-escaped or quoted, `file://` or `~/` too); none where any word is
+    /// not, or the paste is empty.
+    pub fn from_paste(words: &str) -> Option<Vec<MessageFile>> {
+        let mut out = Vec::new();
+        for word in shell_words(words) {
+            let path = word.strip_prefix("file://").unwrap_or(&word);
+            let path = match path.strip_prefix("~/") {
+                Some(rest) => format!("{}/{rest}", std::env::var("HOME").ok()?),
+                None => path.to_string(),
+            };
+            let p = std::path::Path::new(&path);
+            if !p.is_absolute() {
+                return None;
+            }
+            let meta = std::fs::metadata(p).ok().filter(|m| m.is_file())?;
+            let name = p.file_name()?.to_string_lossy().into_owned();
+            out.push(MessageFile::new(name, meta.len()).path(path));
+        }
+        (!out.is_empty()).then_some(out)
+    }
+}
+
+/// A paste's words as a shell reads them: apart by spaces and newlines, a backslash keeping the
+/// character after it, quotes keeping what is between them.
+fn shell_words(s: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut word = String::new();
+    let mut started = false;
+    let mut quote: Option<char> = None;
+    let mut chars = s.chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), c) => word.push(c),
+            (None, '\\') => {
+                if let Some(n) = chars.next() {
+                    word.push(n);
+                }
+                started = true;
+            }
+            (None, '\'' | '"') => {
+                quote = Some(c);
+                started = true;
+            }
+            (None, c) if c.is_whitespace() => {
+                if started || !word.is_empty() {
+                    out.push(std::mem::take(&mut word));
+                }
+                started = false;
+            }
+            (None, c) => word.push(c),
+        }
+    }
+    if started || !word.is_empty() {
+        out.push(word);
+    }
+    out
+}
+
 /// Write or preview (`mode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ComposerMode {
@@ -171,6 +297,8 @@ pub struct MessageWords {
     pub nothing_to_preview: String,
     pub code_language: String,
     pub plain_text: String,
+    /// A held file's remove, `{name}` written in (the attachment list's `remove`).
+    pub remove: String,
     /// The formats' names, in [`MessageFormat::ALL`]'s order.
     pub formats: [String; 9],
 }
@@ -195,6 +323,7 @@ impl Default for MessageWords {
             nothing_to_preview: "Nothing to preview".into(),
             code_language: "Language".into(),
             plain_text: "Plain text".into(),
+            remove: "Remove {name}".into(),
             formats: [
                 "Bold".into(),
                 "Italic".into(),
@@ -221,6 +350,8 @@ pub enum MessageStop {
     PreviewAction,
     #[default]
     Text,
+    /// A held file's remove, by its place.
+    File(usize),
     AlsoSend,
     Add,
     TextStyle,
@@ -250,15 +381,20 @@ pub enum MessageEvent {
     Moved,
     /// The text changed (`onChange`).
     Edited,
-    /// Enter or Send with something written (`onSend`), the text with it; the app clears it
-    /// ([`MessageState::clear`]).
-    Send(String),
+    /// Enter or Send with something written or files held (`onSend`), the text and the files with
+    /// it; the files are let go, the app clears the text ([`MessageState::clear`]).
+    Send(String, Vec<MessageFile>),
     /// A time chosen from the send menu (`onSchedule`), by its id.
     Schedule(String),
     /// The chevron with no schedule, or Custom time (`onSendLater`).
     SendLater,
     /// Add pressed (`onAttach`).
     Attach,
+    /// Add pressed with [`MessageComposer::attach_files`]: the app opens its file picker and
+    /// hands what is picked to [`MessageState::add_files`].
+    PickFiles,
+    /// The files held changed (`onFilesChange`): one removed, or a paste of paths held.
+    Files(Vec<MessageFile>),
     /// Emoji pressed with the app answering it (`onEmoji`).
     Emoji,
     /// Mention pressed with the app answering it (`onMention`).
@@ -280,6 +416,7 @@ pub enum MessageEvent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MessageState {
     draft: Draft,
+    files: Vec<MessageFile>,
     pub focus: MessageStop,
     pub mode: ComposerMode,
     /// The toolbar is shown (`defaultFormatting`).
@@ -303,6 +440,7 @@ impl Default for MessageState {
     fn default() -> MessageState {
         MessageState {
             draft: Draft::default(),
+            files: Vec::new(),
             focus: MessageStop::Text,
             mode: ComposerMode::Write,
             formatting: true,
@@ -345,6 +483,21 @@ impl MessageState {
         self.draft.cursor
     }
 
+    /// The files held to send (`files`).
+    pub fn files(&self) -> &[MessageFile] {
+        &self.files
+    }
+
+    /// Hold these files in place of those held: the app's own, a draft kept per conversation.
+    pub fn set_files(&mut self, files: impl IntoIterator<Item = MessageFile>) {
+        self.files = files.into_iter().collect();
+    }
+
+    /// Hold these files too: what the app's file picker picked.
+    pub fn add_files(&mut self, files: impl IntoIterator<Item = MessageFile>) {
+        self.files.extend(files);
+    }
+
     pub fn cursor_position(&self) -> Option<Position> {
         self.cursor_at
     }
@@ -378,6 +531,7 @@ enum EmojiSource<'a> {
 pub struct MessageComposer<'a> {
     look: &'a Look,
     attach: bool,
+    attach_files: bool,
     emoji: EmojiSource<'a>,
     mention: Option<bool>,
     actions: u16,
@@ -398,6 +552,7 @@ impl<'a> MessageComposer<'a> {
         MessageComposer {
             look,
             attach: false,
+            attach_files: false,
             emoji: EmojiSource::None,
             mention: None,
             actions: 0,
@@ -414,9 +569,19 @@ impl<'a> MessageComposer<'a> {
         }
     }
 
-    /// Offers add (`onAttach`).
+    /// Offers add, which the app answers itself (`onAttach`): [`MessageEvent::Attach`].
     pub fn attach(mut self, on: bool) -> Self {
         self.attach = on;
+        self
+    }
+
+    /// Offers add, which asks for the file picker, and holds the files picked or pasted until they
+    /// are sent (`attach`): [`MessageEvent::PickFiles`].
+    pub fn attach_files(mut self, on: bool) -> Self {
+        self.attach_files = on;
+        if on {
+            self.attach = true;
+        }
         self
     }
 
@@ -606,7 +771,17 @@ impl<'a> MessageComposer<'a> {
         } else {
             self.text_rows(state, width)
         };
-        2 + u16::from(state.formatting) + body + u16::from(self.also_send_to.is_some()) + 1
+        2 + u16::from(state.formatting) + body + self.file_rows(state) + u16::from(self.also_send_to.is_some()) + 1
+    }
+
+    /// The rows the files held take: one each, with [`MessageComposer::attach_files`].
+    fn file_rows(&self, state: &MessageState) -> u16 {
+        if self.attach_files { state.files.len() as u16 } else { 0 }
+    }
+
+    /// Nothing to send: no text but spaces, and no files held.
+    fn empty(&self, state: &MessageState) -> bool {
+        state.draft.is_blank() && (!self.attach_files || state.files.is_empty())
     }
 
     /// The stops a toolbar's format leaves shut: every format while previewing or disabled.
@@ -624,6 +799,7 @@ impl<'a> MessageComposer<'a> {
             MessageStop::Preview | MessageStop::PreviewAction => w.preview.clone(),
             MessageStop::AlsoSend => format!("{} {}", w.also_send, self.also_send_to.as_deref().unwrap_or("")),
             MessageStop::Add => w.attach.clone(),
+            MessageStop::File(_) => w.remove.replace("{name}", "").trim_end().to_string(),
             MessageStop::TextStyle => w.formatting.clone(),
             MessageStop::Emoji => w.emoji.clone(),
             MessageStop::Mention => w.mention.clone(),
@@ -642,6 +818,10 @@ impl<'a> MessageComposer<'a> {
         }
         if !self.focused || state.open.is_some() {
             return None;
+        }
+        if let MessageStop::File(i) = state.focus {
+            let f = state.files.get(i)?;
+            return Some(self.words.remove.replace("{name}", &f.name));
         }
         self.name(state.focus)
     }
@@ -786,11 +966,35 @@ impl<'a> MessageComposer<'a> {
     }
 
     fn send(&self, state: &mut MessageState) -> MessageEvent {
-        if self.disabled || state.draft.is_blank() {
+        if self.disabled || self.empty(state) {
             return MessageEvent::Ignored;
         }
         state.mode = ComposerMode::Write;
-        MessageEvent::Send(state.draft.value.clone())
+        let files = if self.attach_files {
+            std::mem::take(&mut state.files)
+        } else {
+            Vec::new()
+        };
+        if matches!(state.focus, MessageStop::File(_)) {
+            state.focus = MessageStop::Text;
+        }
+        MessageEvent::Send(state.draft.value.clone(), files)
+    }
+
+    /// Let held file `i` go; focus on the next, or back on the text.
+    fn remove_file(&self, state: &mut MessageState, i: usize) -> MessageEvent {
+        if i >= state.files.len() {
+            return MessageEvent::Ignored;
+        }
+        state.files.remove(i);
+        state.focus = if i < state.files.len() {
+            MessageStop::File(i)
+        } else if i > 0 {
+            MessageStop::File(i - 1)
+        } else {
+            MessageStop::Text
+        };
+        MessageEvent::Files(state.files.clone())
     }
 
     fn press(&self, state: &mut MessageState, s: MessageStop) -> MessageEvent {
@@ -825,7 +1029,9 @@ impl<'a> MessageComposer<'a> {
                 state.also_send = !state.also_send;
                 MessageEvent::AlsoSend(state.also_send)
             }
+            MessageStop::Add if self.attach_files => MessageEvent::PickFiles,
             MessageStop::Add => MessageEvent::Attach,
+            MessageStop::File(i) => self.remove_file(state, i),
             MessageStop::TextStyle => {
                 state.formatting = !state.formatting;
                 MessageEvent::Formatting(state.formatting)
@@ -848,13 +1054,13 @@ impl<'a> MessageComposer<'a> {
             MessageStop::More => MessageEvent::More,
             MessageStop::Send => self.send(state),
             MessageStop::Chevron if self.schedule.is_empty() => {
-                if state.draft.is_blank() {
+                if self.empty(state) {
                     MessageEvent::Ignored
                 } else {
                     MessageEvent::SendLater
                 }
             }
-            MessageStop::Chevron if !state.draft.is_blank() => self.open(state, MessageMenu::Schedule),
+            MessageStop::Chevron if !self.empty(state) => self.open(state, MessageMenu::Schedule),
             _ => MessageEvent::Ignored,
         }
     }
@@ -956,6 +1162,7 @@ impl<'a> MessageComposer<'a> {
         match state.focus {
             MessageStop::Text if !self.previewing(state) => self.edit(state, key),
             MessageStop::Text | MessageStop::Actions => MessageEvent::Ignored,
+            MessageStop::File(i) if matches!(key.key, Key::Delete | Key::Backspace) => self.remove_file(state, i),
             s if key.is_press() => self.press(state, s),
             _ => MessageEvent::Ignored,
         }
@@ -997,7 +1204,8 @@ impl<'a> MessageComposer<'a> {
         }
     }
 
-    /// Text pasted at the caret, its newlines kept.
+    /// Text pasted at the caret, its newlines kept; with [`MessageComposer::attach_files`], a paste
+    /// of nothing but paths of files held as files.
     pub fn paste(&self, state: &mut MessageState, words: &str) -> MessageEvent {
         if state.open == Some(MessageMenu::Emoji)
             && let EmojiSource::Picker(p) = &self.emoji
@@ -1007,7 +1215,17 @@ impl<'a> MessageComposer<'a> {
                 _ => MessageEvent::Moved,
             };
         }
-        if self.disabled || state.focus != MessageStop::Text || self.previewing(state) {
+        if self.disabled {
+            return MessageEvent::Ignored;
+        }
+        // Files dragged onto a terminal come as their paths: held, not typed.
+        if self.attach_files
+            && let Some(files) = MessageFile::from_paste(words)
+        {
+            state.files.extend(files);
+            return MessageEvent::Files(state.files.clone());
+        }
+        if state.focus != MessageStop::Text || self.previewing(state) {
             return MessageEvent::Ignored;
         }
         if state.draft.insert(words) {
@@ -1142,7 +1360,7 @@ impl<'a> MessageComposer<'a> {
 
     fn send_face(&self, piece: &str, state: &MessageState, s: MessageStop) -> Face {
         let look = self.look;
-        let empty = state.draft.is_blank() || self.disabled;
+        let empty = self.empty(state) || self.disabled;
         let st = if empty {
             "empty"
         } else if state.hover == Some(s) {
@@ -1344,6 +1562,41 @@ impl StatefulWidget for &MessageComposer<'_> {
             );
             state.stops.push((MessageStop::Text, r));
             y += rows;
+        }
+
+        // The files held, a row each.
+        if self.attach_files {
+            let x = inner.x + 1;
+            let help = TextRole::Help.style(look);
+            for (i, f) in state.files.iter().enumerate() {
+                if y >= inner.bottom() {
+                    break;
+                }
+                let room = inner.right().saturating_sub(x + 1);
+                let detail = f.detail();
+                let dw = crate::text::width(&detail) as u16;
+                let name_room = room.saturating_sub(dw + 1 + 1 + ACTION_COLS + 1) as usize;
+                let name = crate::text::truncate(&f.name, name_room.max(1), glyphs.ellipsis);
+                let nw = chat::put(buf, x, y, &name, room, body.patch(legible(look, Some(field), ink)));
+                let dx = x + nw + 1;
+                let dwn = chat::put(
+                    buf,
+                    dx,
+                    y,
+                    &detail,
+                    room.saturating_sub(nw + 1),
+                    help.patch(legible(look, Some(field), quiet)),
+                );
+                let s = MessageStop::File(i);
+                let rx = dx + dwn + 1;
+                if rx + ACTION_COLS <= inner.right() {
+                    let face = self.action_face(s, state, false);
+                    let ring = (kb && state.focus == s).then(|| ring_of("action", false));
+                    chat::control(look, buf, rx, y, ACTION_COLS, glyphs.close, Style::new(), face, ring);
+                    state.stops.push((s, Rect::new(rx, y, ACTION_COLS, 1)));
+                }
+                y += 1;
+            }
         }
 
         // Also send to.

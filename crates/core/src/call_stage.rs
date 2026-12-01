@@ -2,32 +2,35 @@
 //!
 //! A call's picture: the call tiles ([`CallTile`]) in two columns for up to four people, three for
 //! up to nine and four past that, fewer as the room narrows, on the call's dark ground, with the
-//! call bar ([`CallBar`]) floating over its foot and room kept under the last row so the bar never
-//! covers a name. What the app draws over the tiles and under the bar (captions, a reaction just
-//! given) is its overlay. With [`CallStage::fill`] the stage fills its room and the tiles scroll
-//! under the bar. The stage takes no focus and says no words; its tiles and bar keep their own.
+//! call bar ([`CallBar`]) floating over its foot and the bar's height kept under the last row so the
+//! bar never covers a name. What the app draws over the tiles and under the bar (captions, a
+//! reaction just given) is its overlay. With [`CallStage::fill`] the stage fills its room, the
+//! tiles scroll under the bar, and the stage takes focus to scroll them.
 //!
-//! In cells (the spec has no `cells` note; sokkel-tui's reading, proposal c20):
+//! In cells (the spec's `cells` note, and sokkel-tui's reading where it says nothing, proposals
+//! c20 and c21):
+//! - The stage wears the dark scheme in either scheme (`scheme dark`): its paints, its tiles' and
+//!   its bar's are the dark scheme's under both. The stage keeps the page's look in the dark scheme
+//!   ([`CallStage::dark`], [`CallStage::look`]) and draws its ground, its tiles and its bar in it,
+//!   whatever look the app built them with; the app draws its overlay and its videos in
+//!   [`CallStage::look`] too. In sixteen colors `terminal` and `terminal-foreground` have no index,
+//!   so the stage is the terminal's own colors there, dark only where the terminal is (c21).
 //! - The stage is the container's ground (`terminal`) and ink (`terminal-foreground`) across its
-//!   area, its content clipped to it. Its 12 px pad is a column across and a blank row down at
-//!   regular, none at compact; its tiles are a column apart (8 px) and no row (8 px), as the camera
-//!   wall's (c10, 6). A tile is [`CallTile::height`] rows for its width.
+//!   area, its content clipped to it. Its side padding is a column (`cells.padX`), the tiles a
+//!   column apart (`cells.gap`); down, its 12 px pad is a blank row at regular and none at compact,
+//!   and the tiles' 8 px no row. A tile is [`CallTile::height`] rows for its width.
 //! - The columns: two for up to four people, three for up to nine, four past that, and one fewer
-//!   while a column would be narrower than the small column (`Columns` `min="sm"`, 10rem, 160 px:
+//!   while a column would be narrower than the column's least width (`sizes.column.width`, 160 px:
 //!   19 columns), down to one. The columns are equal; what does not divide is left at the end.
-//! - With a bar, the 80 px under the last row is the bar's own rows at rest and its 12 px off the
-//!   foot (a blank row at regular, none at compact), so the bar at rest never covers a name: a
-//!   vertical length is never divided, and 80 px read as rows would not follow the bar's height.
-//!   The bar stands a column in from the sides (12 px). Its tray, while open, rises a row over the
-//!   tiles, as the web's does.
-//! - Everything in the stage wears the dark scheme. The resolved paints of the stage and the tiles
-//!   are already the call's dark ones in either scheme (they stand on `terminal`, dark in both), so
-//!   the stage and its tiles take the page's look; the call bar's paints follow the page's scheme,
-//!   so the app builds the bar with [`CallStage::dark`], the same look in the dark scheme.
-//!   Unsettled (c20): the anatomy's dark scheme would make the stage's ground the dark scheme's
-//!   `terminal` in a light page too, where the resolved paint is the light one's.
-//! - `radius-surface` rounds the stage on the web; a ground with no edge has no corner in cells, so
-//!   it is not drawn (c20). With fill it is square anyway.
+//! - With a bar it stands on the stage's last row, a column in from the sides, and the tiles keep
+//!   one blank row and the bar's own rows at rest under their last row (`cells` note), so the bar
+//!   at rest never covers a name; while a filled stage scrolls the bar stays on its last row. Its
+//!   tray, while open, rises a row over the tiles, as the web's does.
+//! - Its corners are square: a cell grid rounds only an edge, and the stage draws none.
+//! - Keyboard focus on a filled stage ([`CallStage::focused`]) is its inset ring: a box in the
+//!   focus ring's color (`call-stage.base.focus.container`) round the stage's outermost cells, over
+//!   the pad, the bar drawn over its last row. Its name ([`CallStageWords::label`]) is the status
+//!   line's tip ([`CallStage::tip`]).
 //! - The pictures are the app's (c10, 0): a tile with video leaves its cells to the app, which
 //!   draws its picture in [`CallStage::tile_areas`] before the stage; the stage leaves those cells
 //!   as they are and draws the name chip over them. A tile scrolled partly out of sight is clipped
@@ -35,56 +38,84 @@
 //! - Drawing goes in the web's order: the stage (ground and tiles) as a [`Widget`], the app's
 //!   overlay in [`CallStage::overlay_area`], then [`CallStage::render_bar`], the bar and its open
 //!   menu over both.
-//! - With fill the tiles scroll by [`CallStage::scroll`], the rows the app has moved them, up to
-//!   [`CallStage::max_scroll`]. The stage has no keys (the spec's `keyboard` is empty), so how a
-//!   keyboard reaches the scroll is the app's (c20).
+//!
+//! Keys (the spec's `keyboard`, a filled stage with focus; [`CallStage::handle`]): Up and Down
+//! scroll a row (a line), Page Up, Page Down and Space a view's worth, Home and End to the first or
+//! the last row. Tab reaches the stage before its tiles' and the bar's controls; the order of stops
+//! is the app's, and [`CallStage::focusable`] says whether the stage is one.
 
 use crate::call_bar::{CallBar, CallBarState};
 use crate::call_tile::CallTile;
 use crate::cells::{cols, gap_rows};
+use crate::keys::{Key, KeyPress};
 use crate::look::{Look, Rgba};
 use crate::tokens::Scheme;
 use ratatui::buffer::{Buffer, Cell};
 use ratatui::layout::Rect;
 use ratatui::style::Style;
-use ratatui::widgets::{StatefulWidget, Widget};
+use ratatui::widgets::{Block, Borders, StatefulWidget, Widget};
 
-/// The narrowest a column may get before the stage drops one: sokkel-ui's small column, 160 px.
-const SMALL_COLUMN_PX: f64 = 160.0;
-/// The stage's pad, and the bar's distance from its sides and foot (`sizes.stage`, `sizes.bar`).
+/// A column's least width before the stage drops one (`sizes.column.width`).
+const COLUMN_PX: f64 = 160.0;
+/// The stage's side padding and its tiles' gap across, in columns (`cells.padX`, `cells.gap`).
+const PAD_COLS: u16 = 1;
+const GAP_COLS: u16 = 1;
+/// The stage's pad down (`sizes.stage.padY`).
 const PAD_PX: f64 = 12.0;
-/// The room between columns and rows (`sizes.stage.gap`).
+/// The room between rows of tiles (`sizes.stage.gap`).
 const GAP_PX: f64 = 8.0;
+
+/// The stage's words, with the spec's English defaults.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallStageWords {
+    /// The filled stage's name, said when it takes focus to scroll its tiles (`callStage.label`).
+    pub label: String,
+}
+
+impl Default for CallStageWords {
+    fn default() -> CallStageWords {
+        CallStageWords {
+            label: "People on the call".into(),
+        }
+    }
+}
 
 /// A call's picture: its tiles in columns on the call's ground, the call bar over its foot.
 #[derive(Debug, Clone)]
 pub struct CallStage<'a> {
-    look: &'a Look,
+    /// The page's look in the dark scheme, which everything in the stage wears.
+    dark: Look,
     tiles: Vec<CallTile<'a>>,
     bar: Option<&'a CallBar<'a>>,
     fill: bool,
     scroll: u16,
+    focused: bool,
+    words: CallStageWords,
 }
 
 impl<'a> CallStage<'a> {
     /// The stage with the people on the call (`children`), a tile each, in the order they stand.
-    pub fn new(look: &'a Look, tiles: impl IntoIterator<Item = CallTile<'a>>) -> CallStage<'a> {
+    /// `look` is the page's; the stage wears it in the dark scheme.
+    pub fn new(look: &Look, tiles: impl IntoIterator<Item = CallTile<'a>>) -> CallStage<'a> {
         CallStage {
-            look,
+            dark: CallStage::dark(look),
             tiles: tiles.into_iter().collect(),
             bar: None,
             fill: false,
             scroll: 0,
+            focused: false,
+            words: CallStageWords::default(),
         }
     }
 
-    /// The call bar, floating over the stage's foot (`bar`). Build it with [`CallStage::dark`].
+    /// The call bar, floating over the stage's foot (`bar`). The stage draws it in the dark
+    /// scheme, whatever look it was built with.
     pub fn bar(mut self, bar: &'a CallBar<'a>) -> Self {
         self.bar = Some(bar);
         self
     }
 
-    /// Fills its room, the tiles scrolling under the bar (`fill`).
+    /// Fills its room, the tiles scrolling under the bar, the stage taking focus (`fill`).
     pub fn fill(mut self, fill: bool) -> Self {
         self.fill = fill;
         self
@@ -96,37 +127,58 @@ impl<'a> CallStage<'a> {
         self
     }
 
-    /// The look everything in the stage wears: `look` in the dark scheme, its density, depth and
-    /// characters kept. The call bar is built with it.
+    /// A filled stage has keyboard focus: its inset ring shows.
+    pub fn focused(mut self, focused: bool) -> Self {
+        self.focused = focused;
+        self
+    }
+
+    pub fn words(mut self, words: CallStageWords) -> Self {
+        self.words = words;
+        self
+    }
+
+    /// `look` in the dark scheme, its density, depth and characters kept: what the stage wears.
     pub fn dark(look: &Look) -> Look {
+        if look.scheme() == Scheme::Dark {
+            return look.clone();
+        }
         let dark = Look::new(look.theme(), Scheme::Dark).unwrap_or_else(|| look.clone());
         dark.with_density(look.density())
             .with_depth(look.depth())
             .with_charset(look.charset())
     }
 
+    /// The look everything in the stage is drawn in: the page's, in the dark scheme. The app's
+    /// overlay and videos take it too.
+    pub fn look(&self) -> &Look {
+        &self.dark
+    }
+
     pub fn tiles(&self) -> &[CallTile<'a>] {
         &self.tiles
     }
 
-    fn pad_x(&self) -> u16 {
-        cols(PAD_PX)
+    /// Whether the stage is a stop of its own: only filled.
+    pub fn focusable(&self) -> bool {
+        self.fill
+    }
+
+    /// What the status line says while the filled stage has focus: its name.
+    pub fn tip(&self) -> Option<String> {
+        (self.fill && self.focused).then(|| self.words.label.clone())
     }
 
     fn pad_y(&self) -> u16 {
-        gap_rows(self.look, PAD_PX)
-    }
-
-    fn gap_x(&self) -> u16 {
-        cols(GAP_PX)
+        gap_rows(&self.dark, PAD_PX)
     }
 
     fn gap_y(&self) -> u16 {
-        gap_rows(self.look, GAP_PX)
+        gap_rows(&self.dark, GAP_PX)
     }
 
     /// The columns of tiles a stage `width` wide holds: two for up to four people, three for up to
-    /// nine, four past that, fewer while a column would be narrower than the small column.
+    /// nine, four past that, fewer while a column would be narrower than its least width.
     pub fn columns(&self, width: u16) -> u16 {
         let people = self.tiles.len();
         let mut n: u16 = if people <= 4 {
@@ -136,9 +188,9 @@ impl<'a> CallStage<'a> {
         } else {
             4
         };
-        let inner = width.saturating_sub(2 * self.pad_x());
-        let min = cols(SMALL_COLUMN_PX);
-        while n > 1 && inner.saturating_sub(self.gap_x() * (n - 1)) / n < min {
+        let inner = width.saturating_sub(2 * PAD_COLS);
+        let min = cols(COLUMN_PX);
+        while n > 1 && inner.saturating_sub(GAP_COLS * (n - 1)) / n < min {
             n -= 1;
         }
         n
@@ -147,16 +199,13 @@ impl<'a> CallStage<'a> {
     /// A tile's width in a stage `width` wide.
     fn tile_width(&self, width: u16) -> u16 {
         let n = self.columns(width);
-        width
-            .saturating_sub(2 * self.pad_x())
-            .saturating_sub(self.gap_x() * (n - 1))
-            / n
+        width.saturating_sub(2 * PAD_COLS).saturating_sub(GAP_COLS * (n - 1)) / n
     }
 
-    /// The rows kept under the last row: the bar's at rest and its foot inset, or the pad.
+    /// The rows kept under the last row: a blank row and the bar's at rest, or the pad.
     fn foot(&self) -> u16 {
         match self.bar {
-            Some(bar) => bar.height(&CallBarState::default()) + self.pad_y(),
+            Some(bar) => 1 + bar.height(&CallBarState::default()),
             None => self.pad_y(),
         }
     }
@@ -179,6 +228,27 @@ impl<'a> CallStage<'a> {
         }
     }
 
+    /// A key while the filled stage has focus, in a stage at `area`: the scroll it moves the tiles
+    /// to, or `None` where the key is not the stage's (a stage without fill takes none).
+    pub fn handle(&self, area: Rect, key: KeyPress) -> Option<u16> {
+        if !self.fill || key.ctrl || key.alt {
+            return None;
+        }
+        let max = self.max_scroll(area);
+        let now = self.scroll.min(max);
+        // A view's worth: the rows the tiles show above the bar's room, less a row kept in sight.
+        let view = area.height.saturating_sub(self.foot()).saturating_sub(1).max(1);
+        Some(match key.key {
+            Key::Up => now.saturating_sub(1),
+            Key::Down => (now + 1).min(max),
+            Key::PageUp => now.saturating_sub(view),
+            Key::PageDown | Key::Char(' ') => (now + view).min(max),
+            Key::Home => 0,
+            Key::End => max,
+            _ => return None,
+        })
+    }
+
     /// Each tile where it stands in a stage at `area`, before clipping: its top row (above the
     /// stage while scrolled) and its columns and rows.
     fn places(&self, area: Rect) -> Vec<(i32, Rect)> {
@@ -189,7 +259,7 @@ impl<'a> CallStage<'a> {
         (0..self.tiles.len())
             .map(|i| {
                 let (row, col) = ((i / n) as u16, (i % n) as u16);
-                let x = area.x + self.pad_x() + col * (w + self.gap_x());
+                let x = area.x + PAD_COLS + col * (w + GAP_COLS);
                 let y = area.y as i32 + (self.pad_y() + row * (h + self.gap_y())) as i32 - scroll;
                 (y, Rect::new(x, 0, w, h))
             })
@@ -211,24 +281,25 @@ impl<'a> CallStage<'a> {
         area
     }
 
-    /// Where the bar stands in a stage at `area`: a column in from the sides, its foot inset off
-    /// the stage's foot, as tall as the bar is in `state`.
+    /// Where the bar stands in a stage at `area`: a column in from the sides, on the stage's last
+    /// row, as tall as the bar is in `state`.
     pub fn bar_area(&self, area: Rect, state: &CallBarState) -> Option<Rect> {
         let bar = self.bar?;
         let h = bar.height(state);
-        let inset = self.pad_x();
-        let bottom = area.bottom().saturating_sub(self.pad_y()).max(area.y);
+        let bottom = area.bottom();
         let top = bottom.saturating_sub(h).max(area.y);
-        let w = area.width.saturating_sub(2 * inset);
-        Some(Rect::new(area.x + inset, top, w, bottom - top))
+        let w = area.width.saturating_sub(2 * PAD_COLS);
+        Some(Rect::new(area.x + PAD_COLS, top, w, bottom - top))
     }
 
-    /// Draw the bar over the stage at `area`, and its open menu, kept inside the stage.
+    /// Draw the bar over the stage at `area`, in the dark scheme, and its open menu, kept inside
+    /// the stage.
     pub fn render_bar(&self, area: Rect, buf: &mut Buffer, state: &mut CallBarState) {
         let area = area.intersection(buf.area);
         let (Some(bar), Some(r)) = (self.bar, self.bar_area(area, state)) else {
             return;
         };
+        let bar = bar.wearing(&self.dark);
         bar.render(r, buf, state);
         bar.render_menu(area, buf, state);
     }
@@ -245,14 +316,14 @@ fn visible(area: Rect, y: i32, r: Rect) -> Rect {
 }
 
 impl Widget for &CallStage<'_> {
-    /// Draw the stage's ground and its tiles in `area`; a tile with video leaves its picture's
-    /// cells to the app.
+    /// Draw the stage's ground and its tiles in `area`, in the dark scheme; a tile with video
+    /// leaves its picture's cells to the app.
     fn render(self, area: Rect, buf: &mut Buffer) {
         let area = area.intersection(buf.area);
         if area.is_empty() {
             return;
         }
-        let look = self.look;
+        let look = &self.dark;
         let t = |c: Rgba| look.terminal(c);
         let key = "call-stage.base.rest.container";
         let ground = look.paint(key, "ground").unwrap_or_else(|| look.color("terminal"));
@@ -282,13 +353,13 @@ impl Widget for &CallStage<'_> {
                 continue;
             }
             if shown.height == r.height && y >= 0 {
-                tile.render(Rect::new(r.x, y as u16, r.width, r.height), buf);
+                tile.draw(look, Rect::new(r.x, y as u16, r.width, r.height), buf);
                 continue;
             }
             // Partly in sight: drawn whole aside, then the rows in sight copied in; a cell the
             // tile leaves alone (its video's) stays the app's.
             let mut aside = Buffer::empty(Rect::new(0, 0, r.width, r.height));
-            tile.render(aside.area, &mut aside);
+            tile.draw(look, aside.area, &mut aside);
             let skip = (shown.y as i32 - y) as u16;
             for dy in 0..shown.height {
                 for dx in 0..shown.width {
@@ -298,6 +369,17 @@ impl Widget for &CallStage<'_> {
                     }
                 }
             }
+        }
+        // Keyboard focus on a filled stage: the inset ring round its outermost cells.
+        if self.fill && self.focused && area.width >= 2 && area.height >= 2 {
+            let ring = look
+                .ring("call-stage.base.focus.container", "ring")
+                .unwrap_or_else(|| look.color("ring"));
+            Block::new()
+                .borders(Borders::ALL)
+                .border_set(look.square_border_set())
+                .border_style(Style::new().fg(t(ring)))
+                .render(area, buf);
         }
     }
 }

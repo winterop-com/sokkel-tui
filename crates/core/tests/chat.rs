@@ -6,8 +6,8 @@ use sokkel_tui::{
     Attachment, CallBar, CallBarItem, CallBarState, CallControl, CallEvent, CallTile, Charset, ChipsEvent, ChipsState,
     CodeLanguage, Composer, ComposerEvent, ComposerFocus, ComposerLayout, ComposerMode, ComposerState, Depth, Device,
     DeviceKind, DeviceList, Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, Key, KeyPress, Look, MessageComposer,
-    MessageEvent, MessageFormat, MessageState, MessageStop, PickerEvent, PickerFocus, PickerState, Pointer,
-    PointerKind, ReactionBar, ReactionChip, ReactionChips, ReactionEvent, ReactionState, ScheduleTime, Scheme,
+    MessageEvent, MessageFile, MessageFormat, MessageState, MessageStop, PickerEvent, PickerFocus, PickerState,
+    Pointer, PointerKind, ReactionBar, ReactionChip, ReactionChips, ReactionEvent, ReactionState, ScheduleTime, Scheme,
     snapshot,
 };
 
@@ -438,7 +438,10 @@ fn the_message_composer_sends_what_is_written_and_not_blank() {
     for k in typed("ok") {
         m.handle(&mut st, k);
     }
-    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Send("  ok".into()));
+    assert_eq!(
+        m.handle(&mut st, key(Key::Enter)),
+        MessageEvent::Send("  ok".into(), Vec::new())
+    );
 }
 
 #[test]
@@ -671,4 +674,83 @@ fn an_uploading_file_says_its_share_apart_by_the_glyph_sets_dot() {
     let ascii = look().with_charset(Charset::Ascii);
     let tip = Composer::new(&ascii).focused(true).attachments(files).tip(&st);
     assert_eq!(tip.as_deref(), Some("Cancel upload orders.csv  Uploading . 40%"));
+}
+
+#[test]
+fn attach_asks_for_the_picker_and_holds_the_files_until_send() {
+    let (look, mut st) = message();
+    let m = MessageComposer::new(&look).attach_files(true).focused(true);
+    st.focus = MessageStop::Add;
+    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::PickFiles);
+    // Send is open with files alone.
+    st.focus = MessageStop::Text;
+    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Ignored, "nothing yet");
+    st.add_files([
+        MessageFile::new("harbor.png", 24 * 1024),
+        MessageFile::new("nightly-export.log", 512),
+    ]);
+    assert_eq!(st.files()[0].detail(), "PNG, 24 KB");
+    assert_eq!(st.files()[1].detail(), "LOG, 512 B");
+    assert_eq!(MessageFile::new("README", 3 * 1024 * 1024 / 2).detail(), "1.5 MB");
+    let area = Rect::new(0, 0, 70, m.height(70, &st));
+    let mut buf = Buffer::empty(area);
+    m.render(area, &mut buf, &mut st);
+    // The toolbar, the text, then a row a file between the text and the row.
+    assert!(row(&buf, 3).contains("harbor.png") && row(&buf, 3).contains("PNG, 24 KB"));
+    assert!(row(&buf, 4).contains("nightly-export.log"));
+    let stops: Vec<MessageStop> = st.stops().iter().map(|(s, _)| *s).collect();
+    let text = stops.iter().position(|s| *s == MessageStop::Text).unwrap();
+    assert_eq!(
+        stops[text + 1],
+        MessageStop::File(0),
+        "Tab from the text reaches the files"
+    );
+    assert_eq!(stops[text + 2], MessageStop::File(1));
+    // The send arrow is on primary with files held.
+    let send = st.stops().iter().find(|(s, _)| *s == MessageStop::Send).unwrap().1;
+    let primary = look.terminal(look.paint("message-composer.base.rest.send", "ground").unwrap());
+    assert_eq!(buf[(send.x + 1, send.y)].bg, primary);
+    // A file's remove says its name, and lets it go.
+    st.focus = MessageStop::File(1);
+    assert_eq!(m.tip(&st).as_deref(), Some("Remove nightly-export.log"));
+    assert_eq!(
+        m.handle(&mut st, key(Key::Delete)),
+        MessageEvent::Files(vec![MessageFile::new("harbor.png", 24 * 1024)])
+    );
+    assert_eq!(st.focus, MessageStop::File(0));
+    st.focus = MessageStop::Text;
+    assert_eq!(
+        m.handle(&mut st, key(Key::Enter)),
+        MessageEvent::Send(String::new(), vec![MessageFile::new("harbor.png", 24 * 1024)])
+    );
+    assert!(st.files().is_empty(), "sent files are let go");
+}
+
+#[test]
+fn a_paste_of_paths_holds_the_files_and_other_words_are_typed() {
+    let (look, mut st) = message();
+    let dir = std::env::temp_dir().join(format!("sokkel-tui-paste-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let a = dir.join("sync inventory.csv");
+    std::fs::write(&a, b"sku,count\n").unwrap();
+    let escaped = a.to_string_lossy().replace(' ', "\\ ");
+    let m = MessageComposer::new(&look).attach_files(true).focused(true);
+    let ev = m.paste(&mut st, &format!("{escaped} "));
+    let MessageEvent::Files(files) = ev else {
+        panic!("{ev:?}")
+    };
+    assert_eq!(files[0].name, "sync inventory.csv");
+    assert_eq!(files[0].size, 10);
+    assert_eq!(st.value(), "", "not typed");
+    // Quoted and with file://, held too; a path that is not a file is typed.
+    let quoted = format!("'file://{}'", a.to_string_lossy());
+    assert!(matches!(m.paste(&mut st, &quoted), MessageEvent::Files(_)));
+    assert_eq!(st.files().len(), 2);
+    assert_eq!(m.paste(&mut st, "/no/such/file.txt"), MessageEvent::Edited);
+    assert_eq!(st.value(), "/no/such/file.txt");
+    // Without attach a path is words.
+    let plain = MessageComposer::new(&look).focused(true);
+    let mut st2 = MessageState::new("");
+    assert_eq!(plain.paste(&mut st2, &escaped), MessageEvent::Edited);
+    std::fs::remove_dir_all(&dir).ok();
 }

@@ -2,7 +2,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Color;
 use ratatui::widgets::Widget;
-use sokkel_tui::{CallBar, CallBarState, CallStage, CallTile, Density, Look, Scheme, snapshot};
+use sokkel_tui::{CallBar, CallBarState, CallStage, CallTile, Density, Key, KeyPress, Kind, Look, Scheme, snapshot};
 
 const PEOPLE: [&str; 10] = [
     "ada",
@@ -60,14 +60,18 @@ fn the_stage_is_as_tall_as_its_tiles_with_room_kept_for_the_bar() {
     let with_bar = CallStage::new(&look, tiles(&look, 4)).bar(&bar);
     assert_eq!(
         with_bar.height(80),
-        1 + 2 * 11 + 3 + 1,
-        "the bar's three rows and its inset"
+        1 + 2 * 11 + 1 + 3,
+        "a blank row and the bar's three rows, the bar on the last row"
     );
     let compact = look.clone().with_density(Density::Compact);
     let dark = CallStage::dark(&compact);
     let bar = CallBar::new(&dark).leave(true);
     let stage = CallStage::new(&compact, tiles(&compact, 4)).bar(&bar);
-    assert_eq!(stage.height(80), 2 * 11 + 3, "no blank rows at compact");
+    assert_eq!(
+        stage.height(80),
+        2 * 11 + 1 + 3,
+        "no pad at compact; the bar's blank row kept"
+    );
 }
 
 #[test]
@@ -87,7 +91,8 @@ fn the_bar_never_covers_a_name() {
     );
     assert_eq!(bar_area.x, 1, "a column in from the side");
     assert_eq!(bar_area.width, 118);
-    assert_eq!(bar_area.bottom(), area.bottom() - 1, "a row off the foot at regular");
+    assert_eq!(bar_area.bottom(), area.bottom(), "the bar on the stage's last row");
+    assert_eq!(bar_area.y, last + 1, "one blank row under the last row of tiles");
     let mut buf = Buffer::empty(area);
     (&stage).render(area, &mut buf);
     let mut st = CallBarState::default();
@@ -99,22 +104,33 @@ fn the_bar_never_covers_a_name() {
 }
 
 #[test]
-fn the_stage_wears_the_calls_ground_and_the_bar_the_dark_scheme_in_either_scheme() {
+fn everything_in_the_stage_wears_the_dark_scheme_in_either_scheme() {
+    let night = look(Scheme::Dark);
     for scheme in [Scheme::Light, Scheme::Dark] {
         let look = look(scheme);
         let dark = CallStage::dark(&look);
         assert_eq!(dark.scheme(), Scheme::Dark);
         assert_eq!(dark.density(), look.density());
-        let stage = CallStage::new(&look, tiles(&look, 1));
+        // The tiles and the bar built with the page's look are drawn in the dark scheme.
+        let bar = CallBar::new(&look).microphone(false).leave(true);
+        let stage = CallStage::new(&look, tiles(&look, 1)).bar(&bar);
+        assert_eq!(stage.look().scheme(), Scheme::Dark);
         let area = Rect::new(0, 0, 60, stage.height(60));
         let mut buf = Buffer::empty(area);
         (&stage).render(area, &mut buf);
+        let mut st = CallBarState::default();
+        stage.render_bar(area, &mut buf, &mut st);
         let key = "call-stage.base.rest.container";
-        assert_eq!(buf[(0, 0)].bg, rgb(&look, key, "ground"));
-        assert_eq!(buf[(59, 0)].fg, rgb(&look, key, "ink"));
+        assert_eq!(buf[(0, 0)].bg, rgb(&night, key, "ground"));
+        assert_eq!(buf[(59, 0)].fg, rgb(&night, key, "ink"));
         // One person takes the first of two columns; the second stays the stage's ground.
-        assert_eq!(buf[(50, 3)].bg, rgb(&look, key, "ground"));
-        assert_eq!(buf[(5, 3)].bg, rgb(&look, "call-tile.base.rest.container", "ground"));
+        assert_eq!(buf[(50, 3)].bg, rgb(&night, key, "ground"));
+        assert_eq!(buf[(5, 3)].bg, rgb(&night, "call-tile.base.rest.container", "ground"));
+        // The bar's own ground is the dark scheme's.
+        let r = stage.bar_area(area, &st).unwrap();
+        let bar_ground = rgb(&night, "call-bar.base.rest.bar", "ground");
+        let row: Vec<_> = (r.x..r.right()).map(|x| buf[(x, r.y + 1)].bg).collect();
+        assert!(row.contains(&bar_ground), "{scheme:?}: {row:?}");
     }
 }
 
@@ -157,4 +173,80 @@ fn with_fill_the_tiles_scroll_under_the_bar_clipped_to_the_stage() {
     // Without fill no scroll is kept.
     let plain = CallStage::new(&look, tiles(&look, 4)).scroll(5);
     assert_eq!(plain.max_scroll(area), 0);
+}
+
+#[test]
+fn a_filled_stage_takes_focus_and_the_keys_scroll_it() {
+    let look = look(Scheme::Light);
+    let bar = CallBar::new(&look).leave(true);
+    let area = Rect::new(0, 0, 80, 16);
+    let plain = CallStage::new(&look, tiles(&look, 4)).bar(&bar);
+    assert!(!plain.focusable());
+    assert_eq!(
+        plain.handle(area, KeyPress::new(Key::Down)),
+        None,
+        "no keys without fill"
+    );
+    let stage = CallStage::new(&look, tiles(&look, 4)).bar(&bar).fill(true);
+    assert!(stage.focusable());
+    let max = stage.max_scroll(area);
+    assert!(max > 0);
+    assert_eq!(stage.handle(area, KeyPress::new(Key::Down)), Some(1), "a line");
+    assert_eq!(stage.handle(area, KeyPress::new(Key::Up)), Some(0));
+    assert_eq!(stage.handle(area, KeyPress::new(Key::End)), Some(max));
+    let view = 16 - 4 - 1;
+    assert_eq!(
+        stage.handle(area, KeyPress::new(Key::PageDown)),
+        Some(view.min(max)),
+        "a view's worth"
+    );
+    assert_eq!(stage.handle(area, KeyPress::new(Key::Char(' '))), Some(view.min(max)));
+    let end = stage.clone().scroll(max);
+    assert_eq!(end.handle(area, KeyPress::new(Key::Home)), Some(0));
+    assert_eq!(
+        end.handle(area, KeyPress::new(Key::PageUp)),
+        Some(max.saturating_sub(view))
+    );
+    assert_eq!(end.handle(area, KeyPress::new(Key::Char('x'))), None);
+    // Focused, its name is the tip and the inset ring round its edge; the bar stays on the last row.
+    let focused = end.focused(true);
+    assert_eq!(focused.tip().as_deref(), Some("People on the call"));
+    let mut buf = Buffer::empty(area);
+    (&focused).render(area, &mut buf);
+    let mut st = CallBarState::default();
+    focused.render_bar(area, &mut buf, &mut st);
+    let night = CallStage::dark(&look);
+    let ring = night.terminal(night.ring("call-stage.base.focus.container", "ring").unwrap());
+    assert_eq!(buf[(0, 0)].fg, ring);
+    assert_eq!(buf[(0, 0)].symbol(), "┌", "square corners");
+    assert_eq!(buf[(79, 8)].fg, ring);
+    assert_eq!(focused.bar_area(area, &st).unwrap().bottom(), 16);
+}
+
+#[test]
+fn a_tile_rings_while_its_person_speaks_and_wears_their_color() {
+    let look = look(Scheme::Dark);
+    let quiet = CallTile::new(&look, "ada lovelace");
+    let speaking = CallTile::new(&look, "ada lovelace").speaking(true).color(Kind::Violet);
+    assert_eq!(speaking.words_said(), "ada lovelace, Speaking");
+    let area = Rect::new(0, 0, 40, CallTile::height(40));
+    let mut a = Buffer::empty(area);
+    (&quiet).render(area, &mut a);
+    let mut b = Buffer::empty(area);
+    (&speaking).render(area, &mut b);
+    let good = look.terminal(look.ring("call-tile.base.speaking.speaking", "ring").unwrap());
+    assert_eq!(b[(0, 0)].fg, good);
+    assert_eq!(b[(0, 5)].fg, good);
+    assert_eq!(b[(39, area.height - 1)].fg, good);
+    assert_ne!(a[(0, 0)].fg, good);
+    // The name stands inside the ring.
+    let text = snapshot::text(&b);
+    let foot = text.lines().nth(area.height as usize - 2).unwrap();
+    assert!(foot.contains("ada lovelace"), "{text}");
+    // Their color is their initials' box and ink.
+    let violet = look.terminal(look.color("kind-violet"));
+    assert!(
+        (0..area.width).any(|x| (0..area.height).any(|y| b[(x, y)].symbol() == "A" && b[(x, y)].fg == violet)),
+        "{text}"
+    );
 }
