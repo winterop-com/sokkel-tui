@@ -273,6 +273,13 @@ the contract say so that it does?
   widths and semibold, the board's rules kept on a short screen, the notice's times two columns
   apart and its focused link's ring in `ring`), with `replacement-bus`, `middle-dot` and
   `arrow-up-right` from glyphs.json.
+- Contract 0.38.6 (e5b95a8): the rail's `pressed` state. A press entry (`RailEntry::press`, the
+  spec's `onSelect` with no `href`) while active is pressed, marked more quietly than the place
+  shown: no wash and no bar, its icon alone in `sidebar-primary` (`pressed.iconEntry`,
+  `pressed.stripTile`), its label `foreground` in the label role (450), expanded, collapsed and in
+  a strip; `active` is the place alone, the one `RailFolds::follow` follows. The strip's active
+  label takes the label role too, as `stripEntry.active` asks. 06_shell's Details entry opens the
+  side panel and is pressed while it is open.
 - `agenda`, `repeat_field`, `series_scope_dialog`: the calendar parts in preview from contract
   0.38.2, as proposal c21 reads them, which 0.38.3's `cells` notes now say. On the `calendar`
   sheet. Not yet: the agenda's details popover (the app's, anchored by `Agenda::event_area`), the
