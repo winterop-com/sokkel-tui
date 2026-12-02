@@ -10,6 +10,21 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- `RailEntry::press`: a press entry (`onSelect`, no `href`), which acts and changes no place.
+  While active it is pressed (contract 0.38.6): no wash and no bar, the accent on its icon alone
+  (`sidebar-primary`), its label `foreground` at 450, expanded, collapsed and in a strip.
+  `RailEntry::is_pressed` and `RailEntry::is_place_shown` tell the two apart. `RailEntry` gains the
+  public field `press`, so a struct literal of it needs one.
+
+### Changed
+
+- Draws sokkel-design contract 0.38.6 (e5b95a8), from 0.38.5 (4db4c56).
+- Rail: `active` is the place shown alone; `RailFolds::follow` passes over a pressed entry, which
+  is no place. The strip's active label is in the label role (450), as `stripEntry.active` asks,
+  where it was in the help role.
+
 ## 0.11.0 (2026-12-02)
 
 ### Added

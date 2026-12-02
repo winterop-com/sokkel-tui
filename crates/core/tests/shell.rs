@@ -667,3 +667,100 @@ fn a_parent_the_active_entry_is_in_or_moves_into_unfolds_the_others_stay() {
     let text = draw(40, 12, &rail).join("\n");
     assert!(text.contains("harbor") && !text.contains("api.example.org"), "{text}");
 }
+
+/// Runs the place shown, Details a press entry pressed beside it.
+fn pressed_rail(look: &Look) -> Rail<'_> {
+    Rail::new(look, "T", "Tidevann").groups([RailGroup::new(
+        Some("Workspace"),
+        [
+            RailEntry::new("Runs").icon(">").active(),
+            RailEntry::new("Jobs").icon("#"),
+            RailEntry::new("Details").icon("=").press().active(),
+        ],
+    )])
+}
+
+/// The row whose text holds `words`, and the column where they start.
+fn find(buf: &Buffer, words: &str) -> (u16, u16) {
+    let l = lines(buf);
+    let y = l.iter().position(|r| r.contains(words)).expect(words);
+    let at = l[y].find(words).unwrap();
+    (l[y][..at].chars().count() as u16, y as u16)
+}
+
+#[test]
+fn a_pressed_entry_shows_the_accent_on_its_icon_alone_with_no_wash_and_no_bar() {
+    use ratatui::style::Modifier;
+    for scheme in [Scheme::Dark, Scheme::Light] {
+        let look = Look::new("tidevann", scheme).unwrap();
+        let t = |c| look.terminal(c);
+        let paint = |key: &str, field: &str| look.paint(&format!("rail.base.{key}"), field).unwrap();
+        let frame = t(paint("rest.frame", "ground"));
+        let accent = t(paint("pressed.iconEntry", "ink"));
+        assert_eq!(accent, t(look.color("sidebar-primary")));
+        assert_eq!(t(paint("pressed.entry", "ink")), t(look.color("foreground")));
+
+        // Expanded: no bar, the row on the rail's own ground, the icon in the accent, the label
+        // foreground at 450 (the label role).
+        let r = pressed_rail(&look);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 29, 8));
+        (&r).render(buf.area, &mut buf);
+        let (lx, y) = find(&buf, "Details");
+        assert_ne!(buf[(0, y)].symbol(), "▌", "no bar");
+        assert!((0..28).all(|x| buf[(x, y)].bg == frame), "no wash");
+        assert_eq!(buf[(lx - 2, y)].symbol(), "=");
+        assert_eq!(buf[(lx - 2, y)].fg, accent, "its icon in sidebar-primary");
+        assert_eq!(buf[(lx, y)].fg, t(paint("pressed.entry", "ink")));
+        assert!(buf[(lx, y)].modifier.contains(Modifier::BOLD), "at 450");
+        // The place shown keeps its bar and wash.
+        let (_, runs) = find(&buf, "Runs");
+        assert_eq!(buf[(0, runs)].symbol(), "▌");
+        assert_eq!(buf[(5, runs)].bg, t(paint("active.entry", "ground")));
+
+        // Collapsed: the icon alone in the accent, no ground, no bar.
+        let r = pressed_rail(&look).collapsed(true, true);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 7, 8));
+        (&r).render(buf.area, &mut buf);
+        let (ix, y) = find(&buf, "=");
+        assert_eq!(buf[(ix, y)].fg, accent);
+        assert!((0..6).all(|x| buf[(x, y)].bg == frame), "no ground");
+        assert_ne!(buf[(0, y)].symbol(), "▌");
+
+        // A strip: the tile's icon in the accent, the label foreground at 450, no ground.
+        let r = pressed_rail(&look).strip();
+        let mut buf = Buffer::empty(Rect::new(0, 0, 9, 12));
+        (&r).render(buf.area, &mut buf);
+        let (ix, y) = find(&buf, "=");
+        assert_eq!(buf[(ix, y)].fg, t(paint("pressed.stripTile", "ink")));
+        let (lx, ly) = find(&buf, "Det");
+        assert_eq!(ly, y + 1, "its label under its icon");
+        assert_eq!(buf[(lx, ly)].fg, t(paint("pressed.stripEntry", "ink")));
+        assert!(buf[(lx, ly)].modifier.contains(Modifier::BOLD), "at 450");
+        assert!((0..8).all(|x| buf[(x, y)].bg == frame && buf[(x, ly)].bg == frame));
+        assert!(buf[(0, y)].symbol() != "▌" && buf[(0, ly)].symbol() != "▌");
+    }
+}
+
+#[test]
+fn a_pressed_entry_is_no_place_the_folds_follow() {
+    let pressed = RailEntry::new("Details").press().active();
+    assert!(pressed.is_pressed() && !pressed.is_place_shown());
+    let place = RailEntry::new("Runs").active();
+    assert!(place.is_place_shown() && !place.is_pressed());
+    assert!(
+        !RailEntry::new("Details").press().is_pressed(),
+        "pressed only while active"
+    );
+    // A press under a parent, active: no place moved, so nothing unfolds.
+    let groups = vec![RailGroup::new(
+        None,
+        [
+            RailEntry::new("Runs"),
+            RailEntry::new("Hosts").parent(false),
+            RailEntry::new("Inspect a host").child().press().active(),
+        ],
+    )];
+    let mut folds = RailFolds::new();
+    assert!(!folds.follow(&groups));
+    assert!(!folds.is_open("Hosts"));
+}

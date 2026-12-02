@@ -1207,6 +1207,22 @@ to `default` takes terminal's index for a ground and terminal-foreground's for a
 staying reverse), so the call bar's `popover` stays dark in a light terminal too. sokkel-tui draws
 all three (`Look::wearing_dark`, worn by `CallStage::look`).
 
+## (c22) The rail's pressed entry in cells
+
+Contract 0.38.6 (e5b95a8) gives the rail a `pressed` state: a press entry while active, its icon
+alone in the accent. sokkel-tui draws it so, expanded, collapsed and in a strip, with no bar at the
+entry's start (the bar is the place shown's).
+
+1. **The expanded entry's icon.** `entry.pressed` says the icon is `sidebar-primary` in a note,
+   and no resolved paint carries it: `rail.base.pressed.entry` has the label's ink alone.
+   sokkel-tui takes `rail.base.pressed.iconEntry`'s ink for it, which is the same color. Asked
+   for: the icon's ink as a field of `entry.pressed` (an `icon` ink), so a renderer reads it from
+   the entry's own paint.
+2. **The strip's label at 450.** `stripEntry.active` and `stripEntry.pressed` are at 450; in cells
+   that is the label role (bold). sokkel-tui drew the strip's active label in the help role before
+   0.38.6 and draws both in the label role now. Nothing asked: noted so the `cells` note could say
+   a strip label is the label role while active or pressed.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

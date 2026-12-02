@@ -5,7 +5,8 @@
 //!
 //! Usage: cargo run --example 06_shell [-- light]
 //! Keys: Ctrl+K the palette, `?` the shortcuts, `/` the search (it narrows the runs by job), `,`
-//! the settings, `p` the side panel (its tabs and its edge are stops; a sheet below 120 columns),
+//! the settings, `p` the side panel (its tabs and its edge are stops; a sheet below 120 columns;
+//! Details in the rail is a press that does the same, pressed while the panel is open),
 //! `b` the rail's body (saved views, behind its back row), Escape closes what is open; the mouse
 //! on the rail's
 //! collapse, its entries, the menu button below md (90 columns: resize the terminal), the palette
@@ -53,7 +54,11 @@ const SELECTED: usize = 1;
 /// The rail's two forms, a setting: the full rail, or the strip of icons over short labels.
 const NAVIGATION: [&str; 2] = ["Full", "Strip"];
 
-fn rail<'a>(look: &'a Look, collapsed: bool, hosts_open: bool, strip: bool) -> Rail<'a> {
+/// The Details entry: a press that opens the side panel beside the runs, pressed while it is open.
+const DETAILS: (usize, usize) = (0, 7);
+
+fn rail<'a>(look: &'a Look, collapsed: bool, hosts_open: bool, strip: bool, panel: bool) -> Rail<'a> {
+    let details = RailEntry::new("Details").icon("◫").press();
     let rail = Rail::new(look, "T", "Tidevann");
     let rail = if strip { rail.strip() } else { rail };
     rail.groups([
@@ -69,6 +74,7 @@ fn rail<'a>(look: &'a Look, collapsed: bool, hosts_open: bool, strip: bool) -> R
                 RailEntry::new("api.example.org").child(),
                 RailEntry::new("harbor.example.org").child(),
                 RailEntry::new("juniper.example.org, read replica").child(),
+                if panel { details.active() } else { details },
             ],
         ),
         RailGroup::new(
@@ -113,7 +119,7 @@ impl ShellApp for Runs {
 
     fn chrome<'a>(&'a self, look: &'a Look) -> Chrome<'a> {
         Chrome {
-            rail: rail(look, false, self.hosts_open, self.strip)
+            rail: rail(look, false, self.hosts_open, self.strip, self.panel)
                 .body(self.body.then(|| RailBody::new().title("Saved views")), self.view),
             top: TopBar::new(look).trail(["Tidevann", "Runs"]).search(""),
             foot: StatusLine::new(look).note("Live", NoteTone::Live).live(true).facts([
@@ -142,10 +148,15 @@ impl ShellApp for Runs {
         draw_table(f, look, table, narrow, &self.query);
     }
 
-    /// A press on Hosts folds its hosts open or shut; a place chosen brings the body back.
+    /// A press on Hosts folds its hosts open or shut, one on Details opens or closes the side
+    /// panel; a place chosen brings the body back.
     fn entry(&mut self, group: usize, entry: usize) {
         if (group, entry) == (0, 3) {
             self.hosts_open = !self.hosts_open;
+        }
+        if (group, entry) == DETAILS {
+            self.panel = !self.panel;
+            return;
         }
         self.view = RailView::Body;
     }

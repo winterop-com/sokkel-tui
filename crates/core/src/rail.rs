@@ -83,7 +83,8 @@ impl RailFolds {
                 if e.depth == 0 {
                     parent = e.parent.is_some().then_some(e.label.as_str());
                 }
-                if e.active {
+                // A pressed entry is not a place: the place shown alone is followed.
+                if e.is_place_shown() {
                     let holder = if e.parent.is_some() {
                         Some(e.label.as_str())
                     } else if e.depth > 0 {
@@ -121,7 +122,11 @@ pub struct RailEntry {
     pub icon: Option<String>,
     pub count: Option<String>,
     pub unread: bool,
+    /// The place shown, or for a press entry what it chose shown beside it (pressed).
     pub active: bool,
+    /// A press (`onSelect` in place of `href`): it acts, changing no place, and while active it
+    /// is pressed, marked more quietly than the place shown.
+    pub press: bool,
     /// A line under the label, while the rail is expanded.
     pub description: Option<String>,
     /// 0 for a place of its own; 1 for an entry under the parent before it.
@@ -140,6 +145,7 @@ impl RailEntry {
             count: None,
             unread: false,
             active: false,
+            press: false,
             description: None,
             depth: 0,
             parent: None,
@@ -191,6 +197,24 @@ impl RailEntry {
     pub fn active(mut self) -> Self {
         self.active = true;
         self
+    }
+
+    /// A press entry (`onSelect`, no `href`): what it chooses (a panel, a column beside the
+    /// strip) is shown beside the place, which it never changes. While [`RailEntry::active`] it
+    /// is pressed: the accent on its icon alone, no wash and no bar.
+    pub fn press(mut self) -> Self {
+        self.press = true;
+        self
+    }
+
+    /// The place shown: active and no press.
+    pub fn is_place_shown(&self) -> bool {
+        self.active && !self.press
+    }
+
+    /// A press entry while active (the spec's `pressed`).
+    pub fn is_pressed(&self) -> bool {
+        self.active && self.press
     }
 }
 
@@ -807,13 +831,22 @@ impl Widget for &Rail<'_> {
                 if y >= bottom {
                     break;
                 }
-                let state = if entry.active { "active" } else { "rest" };
+                // The place shown wears the wash and the bar; a pressed entry neither, its icon
+                // alone in the accent (sidebar-primary) and its label foreground at 450.
+                let (place, pressed) = (entry.is_place_shown(), entry.is_pressed());
+                let state = if place {
+                    "active"
+                } else if pressed {
+                    "pressed"
+                } else {
+                    "rest"
+                };
                 let key = format!("{state}.entry");
                 let eg = paint(&key, "ground").unwrap_or(ground);
                 let ei = paint(&key, "ink").unwrap_or(ground);
                 let row = Rect::new(area.x, y, inner_w, 1);
                 buf.set_style(row, Style::new().bg(t(eg)));
-                if entry.active {
+                if place {
                     let bar = paint("active.entry", "edge").unwrap_or_else(|| look.color("primary"));
                     buf[(area.x, y)].set_symbol(glyphs.focus_mark).set_fg(t(bar));
                 }
@@ -828,12 +861,25 @@ impl Widget for &Rail<'_> {
                 } else {
                     st
                 };
+                // A pressed entry's icon: the icon entry's (collapsed, expanded) or the strip
+                // tile's ink.
+                let icon_st = if pressed {
+                    let part = if self.strip {
+                        "pressed.stripTile"
+                    } else {
+                        "pressed.iconEntry"
+                    };
+                    let ink = paint(part, "ink").unwrap_or_else(|| look.color("sidebar-primary"));
+                    st.fg(t(ink))
+                } else {
+                    st
+                };
                 if self.collapsed {
                     let icon = entry
                         .icon
                         .clone()
                         .unwrap_or_else(|| entry.label.chars().take(1).collect());
-                    buf.set_string(area.x + inner_w.saturating_sub(1) / 2, y, icon, st);
+                    buf.set_string(area.x + inner_w.saturating_sub(1) / 2, y, icon, icon_st);
                     if let Some((tone, _)) = &entry.status {
                         let dot = look.color(tone.tokens().0);
                         buf.set_string(area.x + inner_w - 2, y, glyphs.status_dot, Style::new().fg(t(dot)));
@@ -848,13 +894,22 @@ impl Widget for &Rail<'_> {
                         let room = inner_w.saturating_sub(2) as usize;
                         let label = text::cut(&entry.label, room, glyphs.ellipsis, self.cut);
                         let lx = area.x + 1 + (room as u16).saturating_sub(text::width(&label) as u16) / 2;
-                        let quiet = if entry.active {
+                        let quiet = if place {
                             ei
+                        } else if pressed {
+                            paint("pressed.stripEntry", "ink").unwrap_or(ei)
                         } else {
                             look.color("muted-foreground")
                         };
-                        buf.set_string(lx, y, label, TextRole::Help.style(look).fg(t(quiet)).bg(t(eg)));
-                        if entry.active {
+                        let label_st = TextRole::Help.style(look).fg(t(quiet)).bg(t(eg));
+                        // The strip entry's label at 450, active or pressed.
+                        let label_st = if entry.active {
+                            label_st.patch(TextRole::Label.style(look)).fg(t(quiet))
+                        } else {
+                            label_st
+                        };
+                        buf.set_string(lx, y, label, label_st);
+                        if place {
                             let bar = paint("active.entry", "edge").unwrap_or_else(|| look.color("primary"));
                             buf[(area.x, y)].set_symbol(glyphs.focus_mark).set_fg(t(bar));
                         }
@@ -868,7 +923,7 @@ impl Widget for &Rail<'_> {
                     // A child lines up under its parent's label; a parent's chevron at the end.
                     let mut x = area.x + 1 + 2 * entry.depth as u16;
                     if let Some(icon) = &entry.icon {
-                        buf.set_string(x, y, icon, st);
+                        buf.set_string(x, y, icon, icon_st);
                         x += 2;
                     }
                     let end_w = entry.count.as_ref().map_or(
