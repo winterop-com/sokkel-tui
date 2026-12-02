@@ -861,13 +861,15 @@ impl Widget for &Rail<'_> {
                 } else {
                     st
                 };
-                // A pressed entry's icon: the icon entry's (collapsed, expanded) or the strip
-                // tile's ink.
+                // A pressed entry's icon: the strip tile's, the collapsed rail's icon entry's, or
+                // the expanded entry's own mark (`entryIcon`, contract 0.38.7) ink.
                 let icon_st = if pressed {
                     let part = if self.strip {
                         "pressed.stripTile"
-                    } else {
+                    } else if self.collapsed {
                         "pressed.iconEntry"
+                    } else {
+                        "pressed.entryIcon"
                     };
                     let ink = paint(part, "ink").unwrap_or_else(|| look.color("sidebar-primary"));
                     st.fg(t(ink))

@@ -10,6 +10,19 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- `CodeEditorWords` and `CodeEditor::words`: the editor's own word `leave` (`codeEditor.leave`,
+  contract 0.38.8), "Tab indents. Press Escape, then Tab, to move on." The status line says it
+  (`CodeEditor::tip`) while an editable editor whose Tab indents has focus and no mark speaks on
+  the caret's line; sokkel-ui reads it to a screen reader.
+
+### Changed
+
+- Draws sokkel-design contract 0.38.8 (8166018), from 0.38.6 (e5b95a8).
+- Rail: a pressed expanded entry's icon takes `entryIcon`'s ink (c22, settled), where it took the
+  collapsed rail's `iconEntry`; the color is the same, `sidebar-primary`.
+
 ## 0.12.0 (2026-12-02)
 
 ### Added

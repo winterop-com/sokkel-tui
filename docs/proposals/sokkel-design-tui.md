@@ -1217,7 +1217,9 @@ entry's start (the bar is the place shown's).
    and no resolved paint carries it: `rail.base.pressed.entry` has the label's ink alone.
    sokkel-tui takes `rail.base.pressed.iconEntry`'s ink for it, which is the same color. Asked
    for: the icon's ink as a field of `entry.pressed` (an `icon` ink), so a renderer reads it from
-   the entry's own paint.
+   the entry's own paint. Settled by contract 0.38.7 (#197): a piece of its own, `entryIcon`, the
+   row's ink at rest and `sidebar-primary` while pressed; sokkel-tui reads
+   `rail.base.pressed.entryIcon` for the expanded entry's icon.
 2. **The strip's label at 450.** `stripEntry.active` and `stripEntry.pressed` are at 450; in cells
    that is the label role (bold). sokkel-tui drew the strip's active label in the help role before
    0.38.6 and draws both in the label role now. Nothing asked: noted so the `cells` note could say

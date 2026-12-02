@@ -7,12 +7,12 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Modifier;
 use sokkel_tui::{
-    ActiveLine, Charset, Clock, CodeEditor, ColorEvent, ColorField, ColorFocus, ColorState, ComputedField, DateEvent,
-    DateField, DateFocus, DateState, Day, EditorEvent, EditorState, EditorVariant, Key, KeyPress, Language, Look, Mark,
-    MarkTone, PeriodEvent, PeriodFocus, PeriodPicker, PeriodState, PeriodType, PeriodWords, Pointer, PointerKind,
-    RepeatedEvent, RepeatedFocus, RepeatedGroup, RepeatedState, RequiredMark, Scheme, SecretEvent, SecretField,
-    SecretFocus, SecretState, TimeEvent, TimeField, TimeFocus, TimeState, TreeEvent, TreeFocus, TreeNode, TreeSelect,
-    TreeState, YesNoEvent, YesNoField, YesNoFocus, YesNoState, snapshot,
+    ActiveLine, Charset, Clock, CodeEditor, CodeEditorWords, ColorEvent, ColorField, ColorFocus, ColorState,
+    ComputedField, DateEvent, DateField, DateFocus, DateState, Day, EditorEvent, EditorState, EditorVariant, Key,
+    KeyPress, Language, Look, Mark, MarkTone, PeriodEvent, PeriodFocus, PeriodPicker, PeriodState, PeriodType,
+    PeriodWords, Pointer, PointerKind, RepeatedEvent, RepeatedFocus, RepeatedGroup, RepeatedState, RequiredMark,
+    Scheme, SecretEvent, SecretField, SecretFocus, SecretState, TimeEvent, TimeField, TimeFocus, TimeState, TreeEvent,
+    TreeFocus, TreeNode, TreeSelect, TreeState, YesNoEvent, YesNoField, YesNoFocus, YesNoState, snapshot,
 };
 
 fn look() -> Look {
@@ -913,4 +913,26 @@ fn the_new_fields_draw_in_ascii() {
         fr.render_stateful_widget(&y, Rect::new(1, 0, 38, 2), &mut st)
     });
     assert!(row(&buf, 1).is_ascii(), "{}", row(&buf, 1));
+}
+
+#[test]
+fn an_editable_editor_says_how_to_leave_it_unless_a_mark_speaks() {
+    let look = look();
+    let st = EditorState::new("{}").focused(true);
+    let leave = "Tab indents. Press Escape, then Tab, to move on.";
+    assert_eq!(CodeEditor::new(&look).tip(&st).as_deref(), Some(leave));
+    // Read only, or the line variant whose Tab leaves: nothing to say.
+    assert_eq!(CodeEditor::new(&look).read_only(true).tip(&st), None);
+    assert_eq!(CodeEditor::new(&look).variant(EditorVariant::Line).tip(&st), None);
+    // A mark's message on the caret's line comes first.
+    let marked = CodeEditor::new(&look).marks([Mark::line(1, MarkTone::Error).message("Not valid JSON")]);
+    assert_eq!(marked.tip(&st).as_deref(), Some("Not valid JSON"));
+    // The words are the app's.
+    let w = CodeEditorWords {
+        leave: "Escape, then Tab".into(),
+    };
+    assert_eq!(
+        CodeEditor::new(&look).words(w).tip(&st).as_deref(),
+        Some("Escape, then Tab")
+    );
 }

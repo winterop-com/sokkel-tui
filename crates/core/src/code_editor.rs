@@ -21,7 +21,8 @@
 //!
 //! Keys: the editing keys, Enter keeping the line's indent, Tab and Shift+Tab indenting and
 //! outdenting the line by two spaces, Ctrl+Z and Ctrl+Y undoing and redoing, Ctrl+Enter running
-//! (`onRun`; Enter too in the line variant). Escape then Tab leaves the editor.
+//! (`onRun`; Enter too in the line variant). Escape then Tab leaves the editor, as the status line
+//! says while an editable editor has focus (`words.leave`).
 
 use crate::keys::{Key, KeyPress};
 use crate::look::{Depth, Look, Rgba};
@@ -397,6 +398,21 @@ fn scan(lang: Language, line: &str) -> Vec<(usize, usize, Token)> {
     out
 }
 
+/// The editor's own words (`CODE_EDITOR_WORDS`), with the spec's English defaults.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodeEditorWords {
+    /// How to leave an editor whose Tab indents (`codeEditor.leave`).
+    pub leave: String,
+}
+
+impl Default for CodeEditorWords {
+    fn default() -> CodeEditorWords {
+        CodeEditorWords {
+            leave: "Tab indents. Press Escape, then Tab, to move on.".into(),
+        }
+    }
+}
+
 /// A code editor. Build it each frame; draw it with its [`EditorState`], which holds the document.
 #[derive(Debug, Clone)]
 pub struct CodeEditor<'a> {
@@ -410,6 +426,7 @@ pub struct CodeEditor<'a> {
     invalid: bool,
     placeholder: Option<String>,
     runs: bool,
+    words: CodeEditorWords,
 }
 
 impl<'a> CodeEditor<'a> {
@@ -425,6 +442,7 @@ impl<'a> CodeEditor<'a> {
             invalid: false,
             placeholder: None,
             runs: false,
+            words: CodeEditorWords::default(),
         }
     }
 
@@ -477,7 +495,14 @@ impl<'a> CodeEditor<'a> {
         self
     }
 
-    /// What the status line says: the messages of the marks on the caret's line.
+    pub fn words(mut self, words: CodeEditorWords) -> Self {
+        self.words = words;
+        self
+    }
+
+    /// What the status line says: the messages of the marks on the caret's line; else, while the
+    /// editor is editable and its Tab indents, how to leave it (`words.leave`, which sokkel-ui reads
+    /// to a screen reader on the editable text).
     pub fn tip(&self, state: &EditorState) -> Option<String> {
         let line = state.line + 1;
         let said: Vec<&str> = self
@@ -486,7 +511,10 @@ impl<'a> CodeEditor<'a> {
             .filter(|m| m.line == line)
             .filter_map(|m| m.message.as_deref())
             .collect();
-        (!said.is_empty()).then(|| said.join(" "))
+        if !said.is_empty() {
+            return Some(said.join(" "));
+        }
+        (!self.read_only && self.variant != EditorVariant::Line).then(|| self.words.leave.clone())
     }
 
     fn gutter_width(&self, state: &EditorState) -> u16 {

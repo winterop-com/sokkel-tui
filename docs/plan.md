@@ -280,6 +280,12 @@ the contract say so that it does?
   a strip; `active` is the place alone, the one `RailFolds::follow` follows. The strip's active
   label takes the label role too, as `stripEntry.active` asks. 06_shell's Details entry opens the
   side panel and is pressed while it is open.
+- Contract 0.38.7 (652fdce): the rail's `entryIcon`, an expanded entry's mark, a piece of its own
+  (c22). The expanded pressed icon reads `pressed.entryIcon` (`sidebar-primary`), where it read
+  `pressed.iconEntry`; the collapsed rail keeps `iconEntry` and the strip `stripTile`.
+- Contract 0.38.8 (8166018): code-editor's `leave` word, how to leave an editor whose Tab indents.
+  The terminal has no screen reader, so the status line says it (`CodeEditor::tip`) while an
+  editable field or pane editor has focus and no mark's message speaks for the caret's line.
 - `agenda`, `repeat_field`, `series_scope_dialog`: the calendar parts in preview from contract
   0.38.2, as proposal c21 reads them, which 0.38.3's `cells` notes now say. On the `calendar`
   sheet. Not yet: the agenda's details popover (the app's, anchored by `Agenda::event_area`), the
