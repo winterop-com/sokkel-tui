@@ -286,6 +286,8 @@ the contract say so that it does?
 - Contract 0.38.8 (8166018): code-editor's `leave` word, how to leave an editor whose Tab indents.
   The terminal has no screen reader, so the status line says it (`CodeEditor::tip`) while an
   editable field or pane editor has focus and no mark's message speaks for the caret's line.
+- Contract 0.38.9 (52a551f): the code editor's line variant moves focus on Tab and says no leave
+  hint, sokkel-tui's reading made the contract's. Nothing to draw.
 - `agenda`, `repeat_field`, `series_scope_dialog`: the calendar parts in preview from contract
   0.38.2, as proposal c21 reads them, which 0.38.3's `cells` notes now say. On the `calendar`
   sheet. Not yet: the agenda's details popover (the app's, anchored by `Agenda::event_area`), the

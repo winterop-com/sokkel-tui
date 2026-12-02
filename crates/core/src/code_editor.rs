@@ -22,7 +22,8 @@
 //! Keys: the editing keys, Enter keeping the line's indent, Tab and Shift+Tab indenting and
 //! outdenting the line by two spaces, Ctrl+Z and Ctrl+Y undoing and redoing, Ctrl+Enter running
 //! (`onRun`; Enter too in the line variant). Escape then Tab leaves the editor, as the status line
-//! says while an editable editor has focus (`words.leave`).
+//! says while an editable editor has focus (`words.leave`). In the line variant Tab and Shift+Tab
+//! move focus as from a field and no leave hint is said (contract 0.38.9).
 
 use crate::keys::{Key, KeyPress};
 use crate::look::{Depth, Look, Rgba};
