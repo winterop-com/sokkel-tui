@@ -64,8 +64,11 @@ specimens:
 		done; \
 		target/debug/examples/08_gallery $$sheet tidevann dark 80 $$narrow specimens/$$sheet-ascii-nocolor-80 ascii nocolor || exit 1; \
 		for m in dark light; do \
-			target/debug/examples/08_gallery $$sheet tidevann $$m 80 $$narrow specimens/$$sheet-ansi16-$$m-80 ansi16 || exit 1; \
-			if command -v rsvg-convert >/dev/null; then rsvg-convert -z 2 specimens/$$sheet-ansi16-$$m-80.svg -o specimens/$$sheet-ansi16-$$m-80.png; fi; \
+			for w in "80 $$narrow" "120 $$tall"; do \
+				set -- $$w; \
+				target/debug/examples/08_gallery $$sheet tidevann $$m $$1 $$2 specimens/$$sheet-ansi16-$$m-$$1 ansi16 || exit 1; \
+				if command -v rsvg-convert >/dev/null; then rsvg-convert -z 2 specimens/$$sheet-ansi16-$$m-$$1.svg -o specimens/$$sheet-ansi16-$$m-$$1.png; fi; \
+			done; \
 		done; \
 	done
 	for s in "dark 120 30" "dark 80 24" "light 120 30" "light 80 24"; do \
