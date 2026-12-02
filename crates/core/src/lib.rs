@@ -161,7 +161,9 @@ pub use call_stage::{CallStage, CallStageWords};
 pub use call_tile::{CallTile, CallTileWords};
 pub use chip::{Chip, ChipEvent, ChipFace, ChipHue, ChipPart, ChipSize, ChipTone, ChipWords, Kind};
 pub use choice_list::{ChoiceList, ChoiceOption};
-pub use code_editor::{ActiveLine, CodeEditor, EditorEvent, EditorState, EditorVariant, Language, Mark, MarkTone};
+pub use code_editor::{
+    ActiveLine, CodeEditor, CodeEditorWords, EditorEvent, EditorState, EditorVariant, Language, Mark, MarkTone,
+};
 pub use color_field::{ColorEvent, ColorField, ColorFocus, ColorPicker, ColorState, ColorWords};
 pub use composer::{
     Attachment, AttachmentKind, Composer, ComposerEvent, ComposerFocus, ComposerHit, ComposerLayout, ComposerState,
