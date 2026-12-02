@@ -27,9 +27,8 @@
 //! The freshness is the app's words (`12 s ago`, [`TrackEntry::updated`]) in the freshness's rest
 //! ink: [`crate::Freshness`] counts from a clock the card is not handed. The chips are drawn with
 //! [`crate::Chip`]'s ground and ends (a column of padding each side on the chip's flat ground,
-//! `flatOn.card` on a card, an outline chip's edge in its pad cells, typed brackets without color,
-//! no wash in sixteen colors where it would take its word's index), the dot before the word in
-//! the affiliation's color, which a chip's icon cannot take.
+//! `flatOn.card` on a card, an outline chip's edge in its pad cells, typed brackets without color),
+//! the dot before the word in the affiliation's color, which a chip's icon cannot take.
 
 use crate::button::{Button, ButtonVariant, IconPlace};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
@@ -303,9 +302,7 @@ fn draw_chip(
         Some(StatusTone::Quiet) => "chip.neutral.rest.container",
     };
     let ink = look.paint(key, "ink").unwrap_or_else(|| look.color("foreground"));
-    // In sixteen colors a wash on its ink's index is left out ([`crate::chip`]'s rule): the chip
-    // keeps the ground it stands on, its word and dot carrying it.
-    let ground = crate::chip::wash(look, chip_ground(look, key, on_card), ink);
+    let ground = chip_ground(look, key, on_card);
     let edge = look.shows(key, "edge").then(|| look.paint(key, "edge")).flatten();
     let w = text::width(word) as u16 + 2 + if dot.is_some() { 2 } else { 0 } + if trail.is_some() { 2 } else { 0 };
     if x + w > end {

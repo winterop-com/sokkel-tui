@@ -261,6 +261,16 @@ fn the_reaction_bar_is_four_columns_a_reaction_a_column_apart_and_scrolls_in_a_n
     assert!(!st.buttons().iter().any(|(k, _)| *k == 0));
 }
 
+/// Whether a drawn cell's ink shows apart from its ground after [`Look::finish`]: reverse video
+/// on the terminal's own colors, or two different colors.
+fn shows(cell: &ratatui::buffer::Cell) -> bool {
+    if cell.modifier.contains(ratatui::style::Modifier::REVERSED) {
+        cell.fg != cell.bg
+    } else {
+        cell.fg != cell.bg || cell.fg == Color::Reset
+    }
+}
+
 #[test]
 fn a_given_reaction_is_drawn_pressed_and_in_sixteen_colors_its_wash_never_hides_its_ink() {
     let look = look().with_depth(Depth::Ansi16);
@@ -268,13 +278,21 @@ fn a_given_reaction_is_drawn_pressed_and_in_sixteen_colors_its_wash_never_hides_
     let mut st = ReactionState::default();
     let mut buf = Buffer::empty(Rect::new(0, 0, 50, 1));
     bar.render(Rect::new(0, 0, 50, 1), &mut buf, &mut st);
-    let edge = &buf[(5, 0)];
     assert_eq!(
-        edge.symbol(),
+        buf[(5, 0)].symbol(),
         look.glyphs().edge_start,
         "pressed: the ring as the edge in the pad"
     );
-    assert_ne!(edge.fg, edge.bg, "never the same slot");
+    // The wash keeps its index; the legibility rule (`Look::finish`) answers for the ink on it.
+    look.finish(&mut buf);
+    for x in 0..50 {
+        let cell = &buf[(x, 0)];
+        let sym = cell.symbol();
+        if sym.trim().is_empty() || sym.chars().any(|c| ('\u{2580}'..='\u{259f}').contains(&c)) {
+            continue;
+        }
+        assert!(shows(cell), "{sym:?} at {x} vanishes into its ground");
+    }
 }
 
 #[test]
@@ -624,10 +642,14 @@ fn a_muted_microphone_in_sixteen_colors_keeps_its_glyph_legible() {
     let mut buf = Buffer::empty(Rect::new(0, 0, 80, 3));
     bar.render(Rect::new(0, 0, 80, 3), &mut buf, &mut st);
     let r = st.controls()[0].1;
+    look.finish(&mut buf);
     let cell = &buf[(r.x + 1, r.y)];
     assert_eq!(cell.symbol(), look.glyphs().microphone_off);
-    assert_ne!(cell.fg, cell.bg);
-    assert_ne!(cell.fg, Color::Reset, "the critical ink carries it");
+    assert!(shows(cell), "the struck microphone reads on the critical wash");
+    // In the dark scheme the farther of the terminal's two colors on ansi-red is its ground: the
+    // glyph in reverse video, the red as its ground.
+    assert!(cell.modifier.contains(ratatui::style::Modifier::REVERSED));
+    assert_eq!(cell.fg, Color::Indexed(1));
 }
 
 #[test]

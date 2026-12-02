@@ -18,7 +18,7 @@
 //! is on the entry's hover ground; without color, reversed. Draw the list last, with
 //! [`IssueCount::list`].
 
-use crate::chip::{ends, put, ring, wash};
+use crate::chip::{ends, put, ring};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
 use crate::text::{self, Plural, TextRole};
@@ -369,14 +369,7 @@ impl ratatui::widgets::StatefulWidget for &IssueCount<'_> {
         let t = |c: Rgba| look.terminal(c);
         let rect = Rect::new(area.x, area.y, self.width().min(area.width), 1);
         let key = self.face_key(state);
-        let figure_ink = |k: &str, token: &str| look.paint(k, "ink").unwrap_or_else(|| look.color(token));
         let ground = self.paint(&key, "ground");
-        let ground = wash(look, ground, figure_ink("issue-count.base.rest.figure", "critical-ink"));
-        let ground = wash(
-            look,
-            ground,
-            figure_ink("issue-count.base.warning.figure", "warning-ink"),
-        );
         let edge = self.paint(&key, "edge");
         ends(look, buf, rect, ground, edge);
         let mut base = Style::new();

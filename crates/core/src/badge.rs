@@ -180,7 +180,6 @@ impl Widget for &Badge<'_> {
         let t = |c: Rgba| look.terminal(c);
         let rect = Rect::new(area.x, area.y, self.width().min(area.width), 1);
         let (ground, edge, ink) = self.colors();
-        let ground = crate::chip::wash(look, ground, ink);
         ends(look, buf, rect, ground, edge);
         let mut base = Style::new();
         if let Some(g) = ground {

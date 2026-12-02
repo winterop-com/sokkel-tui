@@ -375,10 +375,14 @@ fn a_chip_keeps_its_word_in_sixteen_colors() {
     let look = look().with_depth(Depth::Ansi16);
     let e = TrackEntry::new("tv-1", "Linus", TrackKind::Vehicle, Affiliation::Neutral);
     let c = TrackCard::new(&look, &e).framed(false);
-    let buf = draw(30, 2, |f| f.render_widget(&c, f.area()));
+    let mut buf = draw(30, 2, |f| f.render_widget(&c, f.area()));
+    look.finish(&mut buf);
     let word = &buf[(3, 1)];
     assert_eq!(word.symbol(), "N");
-    assert_ne!(word.bg, word.fg, "the word never stands in its own ground's color");
+    assert!(
+        word.modifier.contains(ratatui::style::Modifier::REVERSED) || word.bg != word.fg,
+        "the word never stands in its own ground's color"
+    );
 }
 
 fn roster_entries() -> Vec<TrackEntry> {

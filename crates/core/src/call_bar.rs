@@ -23,8 +23,7 @@
 //!   60 percent ring as the edge glyphs in the pad cells; off (muted, camera off) the critical wash
 //!   in `critical-ink`, the toggle and its chevron alike, the glyph struck. Keyboard focus is the
 //!   ring in the cell beside each end (a joined half takes it in its own pad cells, its neighbor
-//!   touching it); without color, reverse video. In sixteen colors a wash whose index is its ink's
-//!   is left out, the ink and the edge carrying it.
+//!   touching it); without color, reverse video.
 //! - The menus are [`crate::DropdownMenu`]s over the bar (its 12 px clear of it is the bar's edge
 //!   row); the tray is the reaction bar unframed, a row of its own over the controls.
 //!

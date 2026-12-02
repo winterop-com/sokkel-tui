@@ -8,7 +8,8 @@
 //! field's frame and control: the input, Clear (`x`) when the field is optional and holds a color,
 //! and the swatch, the picker's button, a column at the control's end in the value's color (the
 //! empty box glyph while there is none). The value's color is the app's data, drawn as given in the
-//! terminal's depth, never a paint. The picker is a box under the control: the area and the hue
+//! terminal's depth, never a paint; in sixteen colors it has no index and takes the terminal's
+//! default (`colorDepth.ansi16.appColor`). The picker is a box under the control: the area and the hue
 //! cannot be drawn as gradients without mixing colors, so each is a row of words the arrows change
 //! (the area's value words with a swatch of the color, the hue in degrees), then the swatches eight
 //! to a row, each a column with its pad columns, which hold its ring: the value's in `foreground`,
@@ -646,11 +647,12 @@ impl StatefulWidget for &ColorField<'_> {
         // The swatch: the picker's button, in the value's color; the empty box while there is none.
         let sx = end - 1;
         let shown_color = state.typed.as_ref().and_then(|t| read_color(t.value())).or(self.value);
+        // The value is the app's color: no index in sixteen colors (`colorDepth.ansi16.appColor`).
         let (glyph, ink) = match shown_color {
-            Some(col) => (glyphs.swatch, col),
-            None => (glyphs.checkbox_off, look.color("muted-foreground")),
+            Some(col) => (glyphs.swatch, look.app_ink(col)),
+            None => (glyphs.checkbox_off, t(look.color("muted-foreground"))),
         };
-        buf[(sx, y)].set_symbol(glyph).set_style(base.fg(t(ink)));
+        buf[(sx, y)].set_symbol(glyph).set_style(base.fg(ink));
         if state.focus == ColorFocus::Swatch && !frame.disabled {
             let ring = look.color("ring");
             if look.depth() == Depth::None {
@@ -790,7 +792,7 @@ impl Widget for ColorPicker<'_, '_> {
         let line = |buf: &mut Buffer, y: u16, focus: bool, lead: Option<Rgba>, words: String| {
             let mut x = inner.x + 1;
             if let Some(c) = lead {
-                buf.set_string(x, y, glyphs.swatch, base.fg(t(c)));
+                buf.set_string(x, y, glyphs.swatch, base.fg(look.app_ink(c)));
                 x += 2;
             }
             let mut st = TextRole::Body.style(look).patch(base).fg(t(ink));
@@ -837,7 +839,7 @@ impl Widget for ColorPicker<'_, '_> {
             if y >= inner.bottom() {
                 break;
             }
-            buf.set_string(x + 1, y, glyphs.swatch, base.fg(t(*c)));
+            buf.set_string(x + 1, y, glyphs.swatch, base.fg(look.app_ink(*c)));
             let focused = self.focus == ColorFocus::Swatches(k);
             let is_value = field.value == Some(*c);
             if focused || is_value {

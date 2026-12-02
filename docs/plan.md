@@ -236,7 +236,7 @@ the contract say so that it does?
   `map` sheet. Not yet: motion (a track's coasting and gliding, the ripple, pulse, halo and the
   flow are the app's frames or blends), a toned area's fill, the roster's filter bar.
 - `line_badge`, `departure_board`, `service_notice`: the transit parts in preview from contract
-  0.38.0 (7fd955e), as proposal c19 reads them (no `cells` note yet). The line badge in a hue, the
+  0.38.0 (7fd955e), as proposal c19 reads them, which 0.38.5's `cells` notes now say. The line badge in a hue, the
   foreground or the line's own color, a least width by size so a column lines up; the departure
   board's head, its departures lined up in columns a rule apart (a late one two rows, struck over
   its new time), the status said with its mark, narrow under 80 columns of its own width, empty,
@@ -266,6 +266,13 @@ the contract say so that it does?
   terminal's default would take draws on ansi-black in ansi-white (`Look::wearing_dark`), so the
   call bar stays dark in a light terminal; the palette's groups go by their best command under
   every filter, each listing its best first.
+- Contract 0.38.5 (4db4c56): the sixteen-color legibility rule is the contract's (c18), so the
+  parts' own answers for an ink on its own wash are gone and their washes keep their index; an
+  app's own color has no index (`Look::app_ground`, `Look::app_ink`: the line badge, the color
+  field's swatches); the transit parts' `cells` notes say c19's reading (the line badge's least
+  widths and semibold, the board's rules kept on a short screen, the notice's times two columns
+  apart and its focused link's ring in `ring`), with `replacement-bus`, `middle-dot` and
+  `arrow-up-right` from glyphs.json.
 - `agenda`, `repeat_field`, `series_scope_dialog`: the calendar parts in preview from contract
   0.38.2, as proposal c21 reads them, which 0.38.3's `cells` notes now say. On the `calendar`
   sheet. Not yet: the agenda's details popover (the app's, anchored by `Agenda::event_area`), the

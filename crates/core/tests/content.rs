@@ -766,9 +766,15 @@ fn markdown_in_ascii_and_sixteen_colors() {
     assert_eq!(buf[(0, 0)].symbol(), "+");
     assert!(row(&buf, 1).contains("Warning"));
     assert!(row(&buf, 5).starts_with("[x] done"));
-    // A wash whose ink takes its index is left out, so the words still show.
+    // The wash keeps its index; the legibility rule (`Look::finish`) shows the words on it.
+    let mut buf = buf;
+    look.finish(&mut buf);
     let (tx, ty) = find(&buf, "Warning").unwrap();
-    assert_ne!(buf[(tx, ty)].fg, buf[(tx, ty)].bg);
+    let cell = &buf[(tx, ty)];
+    assert!(
+        cell.modifier.contains(ratatui::style::Modifier::REVERSED) || cell.fg != cell.bg,
+        "the words read on the warning wash"
+    );
 }
 
 #[test]

@@ -251,13 +251,6 @@ impl Widget for &Banner<'_> {
         let glyphs = look.glyphs();
         let t = |c: Rgba| look.terminal(c);
         let (ground, ink) = self.colors();
-        // In sixteen colors a tone's wash and its ink fall to one index (both by the tone's
-        // token): the words then take the terminal's own ink (`foreground`), so they still read.
-        let ink = if t(ground) == t(ink) {
-            look.color("foreground")
-        } else {
-            ink
-        };
         let row = Rect { height: 1, ..area };
         buf.set_style(row, Style::new().bg(t(ground)));
         let mark = self.icon.as_deref().unwrap_or(match self.tone {

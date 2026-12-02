@@ -6,15 +6,16 @@
 //! foreground. A line's own color ([`LineBadge::color`], the app's, such as its operator's) fills it
 //! instead, the same in either scheme, its code in `on-fill` or the ink the app gives.
 //!
-//! In cells (the spec has no `cells` note; sokkel-tui's reading, proposal c19) a badge is one row at
-//! every size (16, 20 and 32 px are each one row): a pad column at each end (4, 6 and 8 px each
-//! round to one), the code centered in the badge role (semibold; `text.2xs` and `text.base` change
-//! nothing in a cell), at least sokkel-ui's minimum width (28, 36 and 56 px: 3, 4 and 7 columns),
-//! so codes of a few characters line up in a column. `radius-mini` has no corner in a one-row
-//! block. The ground is the paint's own (it is opaque); a line's own color is the app's, drawn as
-//! given. In sixteen colors a ground the terminal has no index for (the foreground, a line's own
-//! color) is reverse video, so the block still shows; without color the ends are typed brackets.
-//! The name is said in the status line while the pointer is over it ([`LineBadge::tip`]).
+//! In cells (its `cells` note, contract 0.38.5) a badge is one row at every size, a pad column at
+//! each end, the code centered in the badge role (semibold at every size), at least its size's
+//! least width (`minWidth` 28, 36 and 56 px: 3, 4 and 7 columns), so codes of a few characters line
+//! up in a column; a board or a notice sets every badge in a column as wide as the widest.
+//! `radius-mini` draws no corner in a one-row block. The ground is the paint's own (it is opaque);
+//! a line's own color is the app's, drawn as given, and in sixteen colors as
+//! `colorDepth.ansi16.appColor` says: it has no index, so its ground is reverse video on the
+//! terminal's own colors and an ink the app gives is the default. So is the foreground of a badge
+//! without a hue, which has no index either. Without color typed brackets mark the ends. The name
+//! is said in the status line while the pointer is over it ([`LineBadge::tip`]).
 
 use crate::chip::{ChipHue, ends, put};
 use crate::look::{Depth, Look, Rgba};
@@ -34,7 +35,8 @@ pub enum LineSize {
 }
 
 impl LineSize {
-    /// The least width in columns: sokkel-ui's 28, 36 and 56 px.
+    /// The least width in columns: the size's `minWidth` (28, 36 and 56 px), as its `cells`
+    /// sizes say (3, 4 and 7 columns).
     pub fn min_width(self) -> u16 {
         match self {
             LineSize::Sm => 3,
@@ -209,15 +211,21 @@ impl Widget for &LineBadge<'_> {
         let rect = Rect::new(area.x, area.y, self.width().min(area.width), 1);
         let (ground, ink) = self.colors();
         ends(look, buf, rect, Some(ground), None);
-        let mut st = TextRole::Badge
-            .style(look)
-            .bg(look.terminal(ground))
-            .fg(look.terminal(ink));
-        if look.depth() == Depth::Ansi16 && look.terminal(ground) == Color::Reset {
+        let mut st = TextRole::Badge.style(look);
+        if self.color.is_some() {
+            // The app's own color has no index (`colorDepth.ansi16.appColor`).
+            st = st.bg(look.app_ground(ground)).fg(match self.ink {
+                Some(i) => look.app_ink(i),
+                None => look.terminal(ink),
+            });
+        } else {
+            st = st.bg(look.terminal(ground)).fg(look.terminal(ink));
+        }
+        if look.depth() == Depth::Ansi16 && (self.color.is_some() || look.terminal(ground) == Color::Reset) {
             // No index for this ground: the block in reverse video on the terminal's own colors.
             st = st.bg(Color::Reset).fg(Color::Reset).add_modifier(Modifier::REVERSED);
             for x in rect.x..rect.right() {
-                buf[(x, rect.y)].set_style(Style::new().add_modifier(Modifier::REVERSED));
+                buf[(x, rect.y)].set_style(Style::new().bg(Color::Reset).add_modifier(Modifier::REVERSED));
             }
         }
         let inner = rect.width.saturating_sub(2) as usize;

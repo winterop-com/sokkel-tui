@@ -478,12 +478,6 @@ impl<'a> MarkdownView<'a> {
             .unwrap_or_else(|| self.look.color(or))
     }
 
-    /// A wash's ground under words in `ink`, where the terminal shows the two apart: in sixteen
-    /// colors a tone's wash and its ink can take the same index, and the words would vanish.
-    fn wash(&self, ground: Rgba, ink: Rgba) -> Option<Rgba> {
-        (self.look.terminal(ground) != self.look.terminal(ink)).then_some(ground)
-    }
-
     fn glyphs(&self) -> &'static Glyphs {
         self.look.glyphs()
     }
@@ -884,10 +878,7 @@ impl<'a> MarkdownView<'a> {
             format!("{}{}{}", b.top_start, b.across.repeat(w as usize - 2), b.top_end),
             est,
         );
-        let filled = self.wash(ground, ink);
-        if let Some(g) = filled {
-            c.decos.push(Deco::Fill(ctx.x + 1, w - 2, g));
-        }
+        c.decos.push(Deco::Fill(ctx.x + 1, w - 2, ground));
         c.decos.push(Deco::Glyph(ctx.x, b.down, est));
         c.decos.push(Deco::Glyph(ctx.x + w - 1, b.down, est));
         let icon = match kind {
@@ -936,7 +927,7 @@ impl<'a> MarkdownView<'a> {
             };
             self.blocks(c, state, blocks, inner, inner);
         }
-        c.decos.truncate(c.decos.len() - 2 - usize::from(filled.is_some()));
+        c.decos.truncate(c.decos.len() - 3);
         let bot = c.row();
         c.put(
             bot,
@@ -1262,10 +1253,7 @@ impl<'a> MarkdownView<'a> {
                 },
                 Inline::Tag(tag) => {
                     let ink = self.paint("base.rest.link", "ink", "primary-ink");
-                    let mut st = base.fg(t(ink));
-                    if let Some(g) = self.wash(self.paint("base.rest.tag", "ground", "muted"), ink) {
-                        st = st.bg(t(g));
-                    }
+                    let st = base.fg(t(ink)).bg(t(self.paint("base.rest.tag", "ground", "muted")));
                     let stop = self.live.then(|| {
                         c.stops.push(Stop {
                             act: Act::Tag(tag.clone()),
@@ -1317,10 +1305,7 @@ impl<'a> MarkdownView<'a> {
                     self.paint("base.rest.mention", "ink", "primary-ink"),
                 )
             };
-            let mut st = base.fg(t(ink));
-            if let Some(g) = self.wash(ground, ink) {
-                st = st.bg(t(g));
-            }
+            let st = base.fg(t(ink)).bg(t(ground));
             let stop = (self.live && self.open_mentions).then(|| {
                 c.stops.push(Stop {
                     act: Act::Mention(person.id.clone(), person.name.clone()),

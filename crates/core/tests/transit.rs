@@ -1,6 +1,6 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
-use ratatui::style::Modifier;
+use ratatui::style::{Color, Modifier};
 use ratatui::widgets::Widget;
 use sokkel_tui::{
     BoardSize, Charset, ChipHue, Departure, DepartureBoard, DepartureStatus, Depth, Key, KeyPress, Kind, LineBadge,
@@ -69,6 +69,50 @@ fn a_line_badge_in_its_own_color_and_its_name_as_a_tip() {
     let named = LineBadge::new(&look, "R10").name("Harbor to Larkspur");
     assert_eq!(named.tip(), None);
     assert_eq!(named.hovered(true).tip().as_deref(), Some("R10 Harbor to Larkspur"));
+}
+
+#[test]
+fn a_line_badges_own_color_has_no_index_in_sixteen_colors() {
+    // `colorDepth.ansi16.appColor`: a color the app gives has no index, even one equal to a theme
+    // color that has one: its ground is reverse video, an ink in it the terminal's default.
+    let sixteen = look().with_depth(Depth::Ansi16);
+    let primary = sixteen.color("primary");
+    assert!(matches!(sixteen.terminal(primary), Color::Indexed(_)));
+    let b = LineBadge::new(&sixteen, "F4")
+        .color(primary)
+        .ink(sixteen.color("critical"));
+    let mut buf = draw(6, 1, |a, buf| (&b).render(a, buf));
+    sixteen.finish(&mut buf);
+    for x in 0..b.width() {
+        let cell = &buf[(x, 0)];
+        assert!(cell.modifier.contains(Modifier::REVERSED), "reverse video at {x}");
+        assert_eq!(
+            (cell.fg, cell.bg),
+            (Color::Reset, Color::Reset),
+            "the terminal's own at {x}"
+        );
+    }
+    assert_eq!(sixteen.app_ink(primary), Color::Reset);
+    // In truecolor the line's own color is drawn as given.
+    let full = look();
+    let own = Rgba(0x8a, 0x2b, 0x5c, 255);
+    let b = LineBadge::new(&full, "F4").color(own);
+    let buf = draw(6, 1, |a, buf| (&b).render(a, buf));
+    assert_eq!(buf[(1, 0)].bg, Color::Rgb(0x8a, 0x2b, 0x5c));
+    assert_eq!(full.app_ground(own), Color::Rgb(0x8a, 0x2b, 0x5c));
+}
+
+#[test]
+fn a_line_badge_is_semibold_and_at_least_its_sizes_width_at_every_size() {
+    let look = look();
+    for (size, least) in [(LineSize::Sm, 3), (LineSize::Md, 4), (LineSize::Lg, 7)] {
+        assert_eq!(size.min_width(), least);
+        let b = LineBadge::new(&look, "1").size(size);
+        assert_eq!(b.width(), least);
+        let buf = draw(8, 1, |a, buf| (&b).render(a, buf));
+        let x = row(&buf, 0).find('1').unwrap() as u16;
+        assert!(buf[(x, 0)].modifier.contains(Modifier::BOLD), "{size:?} semibold");
+    }
 }
 
 #[test]
@@ -228,7 +272,7 @@ fn a_folded_notice_is_its_mark_stretch_and_times() {
         row(&buf, 0),
         format!(" {} {} Mill Road to Larkspur", g.chevron, g.status_dot)
     );
-    assert_eq!(row(&buf, 1), "   From 06:00 To 14:00 Updated 05:41");
+    assert_eq!(row(&buf, 1), "   From 06:00  To 14:00  Updated 05:41");
     assert_eq!(buf[(3, 0)].fg, look.terminal(look.color("info")));
     assert_eq!(buf[(3, 1)].fg, look.terminal(look.color("muted-foreground")));
     assert_eq!(buf[(8, 1)].fg, look.terminal(look.color("foreground")));
@@ -250,7 +294,7 @@ fn an_open_notice_lays_out_its_sections_and_links() {
     // and row.
     assert_eq!(n.height(60), 1 + 1 + 1 + 1 + 1 + 2 + 1 + 2 + 1 + 2);
     let buf = draw(60, 14, |a, buf| (&n).render(a, buf));
-    assert_eq!(row(&buf, 1), "   From 06:00 To 14:00 Updated 05:41");
+    assert_eq!(row(&buf, 1), "   From 06:00  To 14:00  Updated 05:41");
     assert_eq!(row(&buf, 3), "   Buses replace the trains.");
     assert_eq!(row(&buf, 5), "   Lines that may be affected");
     assert_eq!(row(&buf, 6), "    R10  Harbor to Larkspur");
@@ -304,4 +348,48 @@ fn a_notice_unfolds_by_keys_and_presses_and_follows_its_links() {
     let g = look.glyphs();
     assert_eq!(buf[(2, 12)].symbol(), g.ring_start);
     assert_eq!(buf[(10, 12)].symbol(), g.ring_end);
+}
+
+#[test]
+fn the_transit_glyphs_are_the_contracts() {
+    // glyphs.json 0.38.5: replacement-bus, middle-dot and arrow-up-right.
+    let look = look();
+    let g = look.glyphs();
+    assert_eq!((g.bus, g.separator, g.external), ("B", "\u{b7}", "\u{2197}"));
+    let ascii = look.clone().with_charset(Charset::Ascii);
+    let a = ascii.glyphs();
+    assert_eq!((a.bus, a.separator, a.external), ("B", "-", "^"));
+    let board = DepartureBoard::new(
+        &look,
+        [Departure::new("12:20", "North Pier")
+            .status(DepartureStatus::Replaced)
+            .track("3")],
+    );
+    let buf = draw(100, 4, |a, buf| (&board).render(a, buf));
+    let r = row(&buf, 2);
+    assert!(r.contains("Replacement bus B"), "{r}");
+    let mx = r.chars().position(|c| c == 'B').unwrap() as u16;
+    assert_eq!(buf[(mx, 2)].bg, look.terminal(look.color("warning")));
+}
+
+#[test]
+fn a_short_board_keeps_its_rules_between_departures() {
+    let look = look();
+    let board = DepartureBoard::new(&look, departures());
+    // Too short for the whole board: the rule under the first departure still stands.
+    let buf = draw(100, 5, |a, buf| (&board).render(a, buf));
+    assert!(row(&buf, 3).starts_with("\u{251c}\u{2500}"), "{}", row(&buf, 3));
+}
+
+#[test]
+fn a_focused_link_takes_the_ring_glyphs_in_ring() {
+    let look = look();
+    let n = notice(&look).open(true).focused(Some(NoticePart::Link(1)));
+    let buf = draw(60, 14, |a, buf| (&n).render(a, buf));
+    let g = look.glyphs();
+    let l = n.layout(Rect::new(0, 0, 60, 14)).links[1];
+    let (start, end) = (&buf[(l.x - 1, l.y)], &buf[(l.right(), l.y)]);
+    assert_eq!((start.symbol(), end.symbol()), (g.ring_start, g.ring_end));
+    assert_eq!(start.fg, look.terminal(look.color("ring")));
+    assert_eq!(end.fg, look.terminal(look.color("ring")));
 }

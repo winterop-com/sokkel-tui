@@ -111,6 +111,12 @@
             "unicode": "☆",
             "ascii": ".",
             "means": "A star not given (rating); a given one is the star icon."
+        },
+        "middle-dot": {"unicode": "·", "ascii": "-", "means": "Between short facts on one line: a departure's stops."},
+        "replacement-bus": {
+            "unicode": "B",
+            "ascii": "B",
+            "means": "A replacement bus on a departure board's mark (no codicon draws a bus, and a bus emoji is two cells wide)."
         }
     },
     "box": {
@@ -197,6 +203,7 @@
         "chevrons-up-down": {"nerdFont": "U+EAF5", "nerdFontName": "nf-cod-fold", "unicode": "↕", "ascii": "~"},
         "star": {"nerdFont": "U+EB59", "nerdFontName": "nf-cod-star_full", "unicode": "★", "ascii": "*"},
         "bell": {"nerdFont": "U+EAA2", "nerdFontName": "nf-cod-bell", "unicode": "⍾", "ascii": "!"},
-        "bell-off": {"nerdFont": "U+EC08", "nerdFontName": "nf-cod-bell_slash", "unicode": "∅", "ascii": "-"}
+        "bell-off": {"nerdFont": "U+EC08", "nerdFontName": "nf-cod-bell_slash", "unicode": "∅", "ascii": "-"},
+        "arrow-up-right": {"nerdFont": "U+EB14", "nerdFontName": "nf-cod-link_external", "unicode": "↗", "ascii": "^"}
     }
 }

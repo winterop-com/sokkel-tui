@@ -5,26 +5,25 @@
 //! status that changes the journey is said in `warning-ink` with its mark, and a troubled
 //! departure's note takes the stops' place.
 //!
-//! In cells (the spec has no `cells` note; sokkel-tui's reading, proposal c19) the board is a box in
-//! `radius-surface`'s corners, its edge `border`, on the container's `card` ground. Inside it the
-//! head is one row on `primary` (8 px down is no row): the title in the section-title role, the
-//! subtitle a column after it in the body role (80 percent is a blend, so it is lighter by weight
-//! only), the track column's head over the track column, and the clock at the end. Each departure
-//! is a row (40 and 56 px are one row), padded a column across (12 px), its columns a column apart
-//! (12 px) and lined up down the board: the time, the line's badge ([`crate::LineBadge`], every badge
-//! as wide as the widest), the destination, the status word and its mark, the track centered under
-//! its head, the stops or the note, and the operator's mark. The destination and the stops share
-//! what is left, one to 1.2, or the destination takes it all when no row has stops or a note.
-//! Departures are a rule apart: a row of the box's tees and `rule` in the row's rule color. A late
-//! departure takes a second row: its planned time struck through in `muted-foreground` over its new
-//! time in `warning-ink`. The mark is one cell on `warning` in the `background` ink: the
-//! triangle-alert icon when cancelled, `bus` (sokkel-tui's own `B`) when replaced, the info icon when
-//! the track changed. Under 80 columns of the board's own width (42rem is 672 px) each departure's
-//! stops or note go on a second row under its destination, the mark and the track stand at its end,
-//! and the status word is left out: the terminal has no screen reader to say it to, so the mark and
-//! the strike carry it. Nothing to leave: the empty words centered between two blank rows (24 px).
-//! `lg` sets the time, destination and head in the page-title role and the badges at `lg`; a cell
-//! has one row height, so it is otherwise `md`.
+//! In cells (its `cells` note, contract 0.38.5) the board is a box in `radius-surface`'s corners,
+//! its edge `border` so the board shows without color, on the container's `card` ground. Inside it
+//! the head is one row on `primary`: the title in the section-title role, the subtitle a column
+//! after it in the body role, the track column's head centered over the track column in the help
+//! role, and the clock at the end. Each departure is a row, padded a column across, its columns a
+//! column apart and lined up down the board: the time, the line's badge ([`crate::LineBadge`],
+//! every badge as wide as the widest), the destination, the status word and its mark, the track
+//! (bold) centered under its head, the stops or the note, and the operator. The destination and the
+//! stops share what is left, one to 1.2, or the destination takes it all when no row has stops or a
+//! note. Departures are a rule apart: a row of the box's tees and `rule` in the row's rule color,
+//! kept on a short screen. A late departure takes a second row: its planned time struck through in
+//! `muted-foreground` over its new time in `warning-ink`. The mark is one cell on `warning` in the
+//! `background` ink: `triangle-alert` cancelled, `info` a changed track, `replacement-bus` a
+//! replacement bus. Under 80 columns of the board's own width each departure's stops or note go on
+//! a second row under its destination, the mark and the track stand at its end, and the status word
+//! is left out, the mark, the strike and the note carrying it. Nothing to leave: the empty words
+//! centered between two blank rows. Stops are joined by `middle-dot`. `lg` sets the time,
+//! destination and head in the page-title role and the badges at `lg`; a cell has one row height,
+//! so it is otherwise `md`.
 
 use crate::chip::put;
 use crate::line_badge::{LineSize, TransitLine};
