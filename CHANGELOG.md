@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.13.0 (2026-12-02)
+
 ### Added
 
 - `CodeEditorWords` and `CodeEditor::words`: the editor's own word `leave` (`codeEditor.leave`,
