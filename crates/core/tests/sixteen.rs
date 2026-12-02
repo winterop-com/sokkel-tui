@@ -8,8 +8,8 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier};
 use ratatui::widgets::{StatefulWidget, Widget};
 use sokkel_tui::{
-    Banner, BannerTone, Button, ButtonVariant, Command, CommandGroup, CommandPalette, Depth, Look, Outcome, PageState,
-    PaletteState, Scheme, StateTone, TreeNode, TreeSelect, TreeState, snapshot,
+    Banner, BannerTone, Button, ButtonVariant, Chip, ChipTone, Command, CommandGroup, CommandPalette, Depth, Look,
+    Outcome, PageState, PaletteState, Scheme, StateTone, TreeNode, TreeSelect, TreeState, snapshot,
 };
 
 fn sixteen(scheme: Scheme) -> Look {
@@ -212,4 +212,39 @@ fn a_block_glyph_and_a_legible_ink_are_left_as_they_are() {
         .set_bg(Color::Rgb(1, 2, 3));
     true_color.finish(&mut buf);
     assert_eq!(buf[(0, 0)].fg, Color::Rgb(1, 2, 3));
+}
+
+#[test]
+fn a_chip_keeps_its_wash_and_the_rule_reads_its_words() {
+    // `colorDepth.ansi16.legibility`: a part needs no answer of its own for an ink on a wash of
+    // its own color. The wash keeps its index; the frame's pass makes the words read on it.
+    for scheme in [Scheme::Dark, Scheme::Light] {
+        let look = sixteen(scheme);
+        for (tone, index) in [(ChipTone::Critical, 1), (ChipTone::Warning, 3), (ChipTone::Good, 2)] {
+            let chip = Chip::new(&look, "failed").tone(tone);
+            let buf = draw(&look, 12, 1, |buf| (&chip).render(buf.area, buf));
+            let x = snapshot::text(&buf).find("failed").unwrap() as u16;
+            assert_eq!(
+                shown(&buf, x, 0).1,
+                Shown::Index(index),
+                "{scheme:?} {tone:?}: the wash stays"
+            );
+            assert_legible(&buf, "chip", scheme);
+        }
+    }
+}
+
+#[test]
+fn an_ink_on_ansi_black_keeps_its_index_under_three_to_one() {
+    // `colorDepth.ansi16.onBlack`: bright black on the theme's ansi-black reads under 3:1, and
+    // still keeps its index, the theme's black standing for the terminal's own.
+    let look = sixteen(Scheme::Dark);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 1, 1));
+    buf[(0, 0)]
+        .set_symbol("x")
+        .set_fg(Color::Indexed(8))
+        .set_bg(Color::Indexed(0));
+    look.finish(&mut buf);
+    assert_eq!(buf[(0, 0)].fg, Color::Indexed(8));
+    assert!(!buf[(0, 0)].modifier.contains(Modifier::REVERSED));
 }

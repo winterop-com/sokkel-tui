@@ -4,22 +4,22 @@
 //! planned, its stretch and times, unfolding into what happens, the lines and stations it may touch,
 //! and links out.
 //!
-//! In cells (the spec has no `cells` note; sokkel-tui's reading, proposal c19) it is an
-//! [`Unfoldable`]: its row the kind's mark (`status-dot`, 10 px is one cell, in the kind's `mark`
-//! paint) a column before the stretch; while folded, the times under it at the indent, wrapping as
-//! the room needs. Each time is its word in `muted-foreground` and its value in the foreground, a
-//! column between (the space), a column between times (12 px). Unfolded, what it holds starts at
-//! the indent: the times in the help role, what happens wrapped at most 65 columns wide (the reading
-//! measure, 65ch), then the lines, the stations and the links, each under its head in the help role
-//! and `muted-foreground` (6 px under a head is no row). The sections are a blank row apart at
-//! regular, none at compact (12 px). A line is its badge ([`crate::LineBadge`], `md`, each as wide as the
-//! widest so the names line up) a column before where it runs (8 px); the stations are joined by commas and wrapped; the links flow in a row, two
-//! columns apart (16 px), wrapping, each its label in `primary-ink` and a column then the external
-//! mark (sokkel-tui's own `↗`, ASCII `^`, as the chip's), underlined under the pointer. Tab reaches
-//! the row, then each link while unfolded ([`ServiceNotice::stops`]); keyboard focus on a link is the
-//! ring in the cells beside it, reverse video without color. The kind's name, said to a screen
-//! reader before the stretch, is the status line's tip while the row has focus, and a link's tip
-//! says it opens another site. Following a link is the app's ([`NoticeEvent::Follow`]).
+//! In cells (its `cells` note, contract 0.38.5) it is an [`Unfoldable`]: its row the kind's mark
+//! (`status-dot` in the kind's `mark` paint) a column before the stretch; while folded, the times
+//! under it at the indent, each whole, wrapping as the room needs. Each time is its word in
+//! `muted-foreground`, a column, its value in the foreground, two columns between times. Unfolded,
+//! what it holds starts at the indent: the times in the help role, what happens wrapped at most 65
+//! columns wide (65ch), then the lines, the stations and the links, each under its head in the
+//! help role and `muted-foreground`. The sections are a blank row apart at regular, none at
+//! compact. A line is its badge ([`crate::LineBadge`], `md`, each as wide as the widest so the
+//! names line up) a column before where it runs; the stations are joined by commas and wrapped;
+//! the links flow in a row, two columns apart, wrapping, each its label in `primary-ink`, a column,
+//! then `arrow-up-right`, underlined under the pointer. Tab reaches the row, then each link while
+//! unfolded ([`ServiceNotice::stops`]); a link with focus takes `focus-ring-start` and
+//! `focus-ring-end` in `ring` beside it, as a one-row control does (reverse video without color).
+//! The kind's name is the status line's tip while the row has focus, and a link's tip says its
+//! address and that it opens another site. Following a link is the app's
+//! ([`NoticeEvent::Follow`]).
 
 use crate::chip::{put, ring};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
@@ -31,6 +31,9 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
+
+/// The columns between two times (its `cells` note).
+const TIME_GAP: u16 = 2;
 
 /// The reading measure the body wraps at: 65 characters.
 pub const MEASURE: u16 = 65;
@@ -287,15 +290,15 @@ impl<'a> ServiceNotice<'a> {
             .collect()
     }
 
-    /// The times wrapped into rows at `width`: each time whole, a column between.
+    /// The times wrapped into rows at `width`: each time whole, two columns between.
     fn time_rows(&self, width: u16) -> Vec<Vec<(String, String)>> {
         let mut rows: Vec<Vec<(String, String)>> = Vec::new();
         let mut used = 0usize;
         for (word, value) in self.times() {
             let w = text::width(&word) + 1 + text::width(&value);
             match rows.last_mut() {
-                Some(row) if used + 1 + w <= width as usize => {
-                    used += 1 + w;
+                Some(row) if used + TIME_GAP as usize + w <= width as usize => {
+                    used += TIME_GAP as usize + w;
                     row.push((word, value));
                 }
                 _ => {
@@ -495,7 +498,7 @@ impl<'a> ServiceNotice<'a> {
         let mut x = x0;
         for (k, (word, value)) in row.iter().enumerate() {
             if k > 0 {
-                x += 1;
+                x += TIME_GAP;
             }
             x = put(buf, x, y, end, word, word_st) + 1;
             x = put(buf, x, y, end, value, value_st);
@@ -582,10 +585,7 @@ impl Widget for &ServiceNotice<'_> {
                         );
                         if self.focused == Some(part) {
                             let r = Rect::new(x, y, lw.min(end.saturating_sub(x) + 1), 1);
-                            let c = look
-                                .ring("unfoldable.base.focus.row", "ring")
-                                .unwrap_or_else(|| look.color("ring"));
-                            ring(look, buf, r, c);
+                            ring(look, buf, r, look.color("ring"));
                         }
                         x += lw + 2;
                     }

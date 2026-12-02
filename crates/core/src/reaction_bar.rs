@@ -22,8 +22,6 @@
 //!   Chips stand a column apart (4 px) and wrap with no blank row between rows. The add button is
 //!   three columns, the smile with a plus. Focus on a chip or the add button is the ring in the
 //!   cells beside it (ring at half strength, no offset).
-//! - In sixteen colors a wash whose index is its ink's (the pressed and mine primary washes) is
-//!   left out, the edge and the ink carrying it.
 //!
 //! Keys (the spec's `keyboard`): Left and Right move along the bar, the more button included,
 //! stopping at the ends; Enter or Space gives the reaction or opens the full list; Escape closes

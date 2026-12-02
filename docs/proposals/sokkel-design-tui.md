@@ -987,6 +987,15 @@ the foreground. A block glyph keeps its ink, which is its fill. Asked for: a rul
 `colorDepth.ansi16` for an ink on an index ground (this one, or `paints` naming an ink per ground),
 and whether the 3:1 floor is the contract's.
 
+Settled in 0.38.5 (4db4c56, sokkel-design #190), as read here: `colorDepth.ansi16.legibility` is the
+contract's rule, its floor 3:1, a block glyph keeping its ink and an ink on ansi-black its index
+(`onBlack`), and a part needs no answer of its own for an ink on a wash of its own color. So the
+parts' own answers are gone: the chip, badge, track chip, issue count, problem box, markdown
+washes and the chat and call controls keep their wash's index, and the banner its tone's ink; the
+frame's pass makes the words read on it. `colorDepth.ansi16.appColor` adds the app's own colors (a
+line's): no index, a ground in one reverse video, an ink in one the terminal's default
+(`Look::app_ground`, `Look::app_ink`; the line badge and the color field's swatches).
+
 ## (c19) Transit parts in cells
 
 Three parts new in preview in contract 0.38.0 (7fd955e): line badge, departure board and service
@@ -1042,6 +1051,16 @@ notice. None has a `cells` note; this is the reading sokkel-tui drew, asked for 
    site. Asked for: a focus paint for the links (sokkel-tui borrows the unfoldable row's ring);
    `arrow-up-right` (asked in c11 too); whether the times' 12 px gap may be two columns where one
    reads as a plain space between word and value.
+
+Settled in 0.38.5 (4db4c56, sokkel-design #190): each part has a `cells` note saying this reading,
+with the answers to what was asked. The line badge's sizes carry `minWidth` (28, 36 and 56) and it
+is semibold at every size; its own color draws as `colorDepth.ansi16.appColor` says. The board's
+edge is `border`, its rules between departures stay on a short screen, a late departure takes two
+rows, and glyphs.json holds `replacement-bus` (`B`) and `middle-dot` (`·`, ASCII `-`). The notice's
+times are two columns apart, a focused link takes `focus-ring-start` and `focus-ring-end` in
+`ring`, and glyphs.json holds `arrow-up-right`. sokkel-tui draws them so: the times now two columns
+apart, the link's ring in `ring` (it borrowed the unfoldable row's), the three glyphs from
+glyphs.json.
 
 ## (c20) The call stage in cells
 

@@ -399,23 +399,41 @@ impl Look {
         }
     }
 
+    /// A ground in a color the app gives as a value (a line's own color), in the terminal's depth.
+    /// Such a color has no index (`colorDepth.ansi16.appColor`): in sixteen colors the ground is
+    /// reverse video on the terminal's own colors, whatever theme color it happens to equal.
+    pub fn app_ground(&self, c: Rgba) -> Color {
+        match self.depth {
+            Depth::Ansi16 => REVERSE,
+            _ => self.terminal(c),
+        }
+    }
+
+    /// An ink in a color the app gives as a value: in sixteen colors the terminal's default
+    /// (`colorDepth.ansi16.appColor`).
+    pub fn app_ink(&self, c: Rgba) -> Color {
+        match self.depth {
+            Depth::Ansi16 => Color::Reset,
+            _ => self.terminal(c),
+        }
+    }
+
     /// What the frame needs after it is drawn: in sixteen colors, a cell a `reverse` paint grounds
     /// is drawn in reverse video on the terminal's own colors, and inside a part wearing the dark
     /// scheme ([`Look::wearing_dark`]) a `default` ground takes terminal's index and a `default`
     /// ink terminal-foreground's (`colorDepth.ansi16.darkScheme`). The runtime calls it each frame.
     ///
-    /// A ground in an index takes it whole, a role's wash too (`destructive/20` is ansi-red), so
-    /// the ink on it can fall to the same index (a destructive button's label, a tone's words on
-    /// its wash), or be one that barely shows on it: the terminal's own foreground on a bright
-    /// index, quiet bright-black on yellow. An ink the theme's `ansi-*` tokens show at less than
-    /// 3:1 on its ground is drawn in whichever of the terminal's two own colors reads farther from
-    /// the index: its foreground, or its ground by reverse video (the index as the ground). A
-    /// block glyph is left as it is, its ink being its fill. So is an ink on ansi-black, the
-    /// call's ground (`terminal`), as `colorDepth.ansi16.onBlack` says: the theme's ansi-black
-    /// stands for the terminal's own black, a gray under 3:1 with most indices in the theme where
-    /// most terminals' is a black every index reads on, and reverse video there would draw a dark
-    /// terminal's own ground on its black. The 3:1 swap itself is sokkel-tui's reading (T1),
-    /// proposed in `docs/proposals/sokkel-design-tui.md` (c18); 0.38.4 settled c21.
+    /// The legibility rule (`colorDepth.ansi16.legibility`, the contract's since 0.38.5): a ground
+    /// in an index takes it whole, a role's wash too (`destructive/20` is ansi-red), so the ink on
+    /// it can fall to the same index (a destructive button's label, a tone's words on its wash), or
+    /// be one that barely shows on it: the terminal's own foreground on a bright index, quiet
+    /// bright-black on yellow. An ink the theme's `ansi-*` tokens show at under 3:1 on its ground
+    /// is drawn in whichever of the terminal's two own colors reads farther from that ground: its
+    /// default foreground, or its default ground by reverse video (the index as the ground). A
+    /// block glyph keeps its ink, which is its fill. So does an ink on ansi-black, the call's ground
+    /// (`terminal`), as `colorDepth.ansi16.onBlack` says: the theme's ansi-black stands for the
+    /// terminal's own black, so no contrast measured against the theme's value swaps an ink on it.
+    /// A part needs no answer of its own for an ink on a wash of its own color: this is it.
     pub fn finish(&self, buf: &mut Buffer) {
         if self.depth != Depth::Ansi16 {
             return;
@@ -730,7 +748,8 @@ pub fn nearest_256(c: Rgba) -> u8 {
     best
 }
 
-/// The least contrast an ink needs on a sixteen-color ground ([`Look::finish`]).
+/// The least contrast an ink needs on a sixteen-color ground ([`Look::finish`]):
+/// `colorDepth.ansi16.legibility`'s 3:1.
 const LEGIBLE: f64 = 3.0;
 
 /// The index `colorDepth.ansi16.paints` gives a token by name, where it gives one (`terminal` is

@@ -1,6 +1,5 @@
 //! What the chat and call parts share (proposal c16): a control's face in cells, emoji drawn by
-//! their measured width, a ground left out where sixteen colors would give it its ink's own index,
-//! and the draft a composer edits.
+//! their measured width, and the draft a composer edits.
 //!
 //! An emoji is the app's data (a reaction, a pick): it is drawn grapheme by grapheme as ratatui
 //! measures it, two columns for most, never counted in characters.
@@ -29,15 +28,14 @@ pub(crate) enum Ring {
     Outside(Rgba),
 }
 
-/// A style of `ink` on `ground`. In sixteen colors a ground whose index is its ink's own (a
-/// pressed control's primary wash under primary ink, a muted microphone's critical wash under
-/// critical ink) is left out, so the words and glyphs never vanish into it: the ink alone says it.
+/// A style of `ink` on `ground`. In sixteen colors an ink on a wash of its own index (a pressed
+/// control's primary wash under primary ink, a muted microphone's critical wash under critical
+/// ink) is made legible by [`Look::finish`] (`colorDepth.ansi16.legibility`), never here.
 pub(crate) fn legible(look: &Look, ground: Option<Rgba>, ink: Rgba) -> Style {
-    let fg = look.terminal(ink);
-    let st = Style::new().fg(fg);
+    let st = Style::new().fg(look.terminal(ink));
     match ground {
-        Some(g) if !(look.depth() == Depth::Ansi16 && look.terminal(g) == fg) => st.bg(look.terminal(g)),
-        _ => st,
+        Some(g) => st.bg(look.terminal(g)),
+        None => st,
     }
 }
 
@@ -73,16 +71,6 @@ pub(crate) fn control(
     }
     let glyphs = look.glyphs();
     let bare = look.depth() == Depth::None;
-    // In sixteen colors a ground in its ink's or its edge's own index is left out whole.
-    let clash = |g: Rgba| {
-        look.depth() == Depth::Ansi16
-            && (look.terminal(g) == look.terminal(face.ink)
-                || face.edge.is_some_and(|e| look.terminal(e) == look.terminal(g)))
-    };
-    let face = Face {
-        ground: face.ground.filter(|&g| !clash(g)),
-        ..face
-    };
     let base = legible(look, face.ground, face.ink);
     let row = Rect::new(x, y, width, 1).intersection(whole);
     buf.set_style(row, base);

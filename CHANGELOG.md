@@ -10,6 +10,30 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- `Look::app_ground` and `Look::app_ink`: a color the app gives as a value (a line's own color) in
+  the terminal's depth; in sixteen colors it has no index, a ground in it reverse video and an ink
+  in it the terminal's default (`colorDepth.ansi16.appColor`).
+
+### Changed
+
+- Draws sokkel-design contract 0.38.5 (4db4c56), from 0.38.4 (c0a9c93).
+- Sixteen colors: the legibility pass in `Look::finish` is now the contract's rule
+  (`colorDepth.ansi16.legibility`, 3:1, block glyphs and inks on ansi-black kept), so the parts'
+  own answers for an ink on a wash of its own color are gone. A chip, badge, track chip, issue
+  count, problem box, markdown callout, tag and mention, and the chat and call controls (a pressed
+  reaction, a muted microphone) keep their wash's index, their words drawn by the pass in the
+  terminal's farther color, where before the wash was left out; a banner's words keep its tone's
+  ink for the pass to answer, where it swapped in `foreground` (proposal c18 settled).
+- Line badge: a line's own color has no index in sixteen colors, even one equal to a theme color:
+  its ground is reverse video and an ink the app gives the default. The color field's swatches
+  (the app's values) take the default ink there too.
+- Departure board, service notice: their `cells` notes now say what they drew (proposal c19
+  settled). The replacement bus's mark, the stops' separator and a link's external mark are
+  glyphs.json's `replacement-bus`, `middle-dot` and `arrow-up-right`; a notice's times stand two
+  columns apart, where one stood before; a focused link's ring is in `ring`.
+
 ## 0.10.0 (2026-12-02)
 
 ### Added

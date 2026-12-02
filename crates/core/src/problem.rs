@@ -280,7 +280,6 @@ impl Widget for &Problem<'_> {
             .surface_paint(&box_key, "ground")
             .unwrap_or_else(|| look.color("background"));
         let rule = look.paint(&box_key, "rule").unwrap_or_else(|| look.color("critical"));
-        let ground = crate::chip::wash(look, Some(ground), rule).unwrap_or_else(|| look.color("background"));
         let h = self.height(area.width).min(area.height);
         let rect = Rect::new(area.x, area.y, area.width, h);
         let base = Style::new().bg(t(ground));

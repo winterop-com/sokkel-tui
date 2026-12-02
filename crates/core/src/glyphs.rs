@@ -119,9 +119,9 @@ pub struct Glyphs {
     /// A rule at a block's start (`rule-start`): a problem's, and two px wide in the web, a quote's
     /// and an embed's.
     pub rule_start: &'static str,
-    /// sokkel-tui's own until glyphs.json holds them (proposal c11): an external link's arrow up
-    /// and right, and a copy button's icon.
+    /// An external link's arrow up and right (`arrow-up-right`).
     pub external: &'static str,
+    /// sokkel-tui's own until glyphs.json holds it (proposal c11): a copy button's icon.
     pub copy: &'static str,
     /// One dot of the graph tone's dot grid (`grid-dot`).
     pub dot: &'static str,
@@ -207,10 +207,9 @@ pub struct Glyphs {
     pub pause: &'static str,
     pub step_back: &'static str,
     pub step_forward: &'static str,
-    /// The transit parts' glyphs, sokkel-tui's own until glyphs.json holds them (proposal c19): a
-    /// separator between names in a run of text (`·`, ASCII `-`: a departure's stops), and a
-    /// replacement bus's mark (`B`).
+    /// Between short facts on one line (`middle-dot`): a departure's stops.
     pub separator: &'static str,
+    /// A replacement bus on a departure board's mark (`replacement-bus`).
     pub bus: &'static str,
 }
 
@@ -304,7 +303,7 @@ impl Glyphs {
             bare_end: "]",
             heavy_rule: glyph("rule-heavy"),
             rule_start: glyph("rule-start"),
-            external: own("↗", "^"),
+            external: icon("arrow-up-right"),
             copy: own("⧉", "c"),
             dot: glyph("grid-dot"),
             spark: {
@@ -391,8 +390,8 @@ impl Glyphs {
             pause: own("‖", "="),
             step_back: own("◂", "-"),
             step_forward: own("▸", "+"),
-            separator: own("\u{B7}", "-"),
-            bus: "B",
+            separator: glyph("middle-dot"),
+            bus: glyph("replacement-bus"),
         }
     }
 }

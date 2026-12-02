@@ -55,13 +55,6 @@ pub(crate) fn ends(look: &Look, buf: &mut Buffer, rect: Rect, ground: Option<Rgb
     }
 }
 
-/// A tinted ground as sixteen colors can show it: none where it lands on the same color as the ink
-/// drawn over it (a tone's wash and its ink both read as the tone's index), so the words stay
-/// readable on the terminal's own ground (proposal c11).
-pub(crate) fn wash(look: &Look, ground: Option<Rgba>, ink: Rgba) -> Option<Rgba> {
-    ground.filter(|&g| look.depth() != Depth::Ansi16 || look.terminal(g) != look.terminal(ink))
-}
-
 /// Keyboard focus on a one-row control in `rect`: the ring in the cell beside each end, outside
 /// it; without color, the control in reverse video.
 pub(crate) fn ring(look: &Look, buf: &mut Buffer, rect: Rect, ring: Rgba) {
@@ -526,7 +519,6 @@ impl Widget for &Chip<'_> {
         let w = self.width().min(area.width);
         let rect = Rect::new(area.x, area.y, w, 1);
         let (ground, edge, ink) = self.colors();
-        let ground = crate::chip::wash(look, ground, ink);
         ends(look, buf, rect, ground, edge);
         let mut base = Style::new();
         if let Some(g) = ground {
