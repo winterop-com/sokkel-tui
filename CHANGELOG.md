@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.13.2 (2026-12-03)
+
 ### Added
 
 - `make specimens` draws each sheet in sixteen colors at 120 columns too
