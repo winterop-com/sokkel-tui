@@ -10,6 +10,12 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Changed
+
+- Draws sokkel-design contract 0.38.9 (52a551f), from 0.38.8 (8166018). The contract takes
+  sokkel-tui's reading of the code editor's line variant: Tab and Shift+Tab move focus and no leave
+  hint is said, as drawn since 0.13.0.
+
 ## 0.13.0 (2026-12-02)
 
 ### Added
