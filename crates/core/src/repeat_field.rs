@@ -1089,14 +1089,8 @@ impl<'a> RepeatField<'a> {
             };
             c.unwrap_or_else(|| look.color(or))
         };
-        // In sixteen colors a pressed toggle's edge takes its ground's index and would wash the
-        // ground out; it is left out, so the ground shows. Without color only a pressed toggle
-        // keeps its edge glyphs, which tell it apart.
-        let edge = match look.depth() {
-            Depth::Ansi16 if pressed => None,
-            Depth::None if !pressed => None,
-            _ => Some(get("edge", "input")),
-        };
+        // Without color only a pressed toggle keeps its edge glyphs, which tell it apart.
+        let edge = (pressed || look.depth() != Depth::None).then(|| get("edge", "input"));
         Face {
             ground: Some(get("ground", "field")),
             ink: get("ink", "foreground"),

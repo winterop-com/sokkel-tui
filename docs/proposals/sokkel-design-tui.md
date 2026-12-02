@@ -1225,6 +1225,27 @@ entry's start (the bar is the place shown's).
    0.38.6 and draws both in the label role now. Nothing asked: noted so the `cells` note could say
    a strip label is the label role while active or pressed.
 
+## (c23) Sixteen colors after the legibility rule
+
+With `colorDepth.ansi16.legibility` (0.38.5) a part needs no answer of its own for an ink on a wash
+of its own color, so sokkel-tui went through the sixteen-color branches parts still had. The
+status wall's glow, the run timeline's handle, the playback strip's ground and the repeat field's
+pressed edge now keep their tokens' indices; the frame's pass reads the words on them. Two stay the
+parts' own, because the rule reads an ink's contrast and these lose a hue:
+
+1. **A reverse wash over marks in color.** `accent` is `reverse`, and a run timeline's chosen lane
+   washed so draws its runs in the terminal's own two colors: a failed run and a succeeded one look
+   alike. sokkel-tui leaves the lane's wash out in sixteen colors (its start edge carries the
+   choice), as it did before. Asked for: whether a `reverse` wash under marks that carry a state
+   should be left out (or drawn on the marks' row only), said once in `colorDepth.ansi16`, or in
+   run-timeline's cells note.
+2. **A wash over the app's map.** A zone's fill, a coverage cone's and a selected track's ring
+   ground are washes of `muted-foreground` and `map-selection`; whole, the zone is a block of
+   ansi-bright-black that hides the map under it, and the legibility pass turns the selected
+   zone's `map-selection` edge to the terminal's ink on it. sokkel-tui lays no ground over the map
+   in sixteen colors, the edges and the hatching carrying the zone. Asked for: the zone, coverage
+   and track layers' cells notes saying so, or `paints` naming the map washes `default`.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

@@ -34,8 +34,9 @@
 //! - The chosen lane is washed `accent` across, its name's 2 px start edge `focus-mark` in `primary`
 //!   at the name's first column. Hover is the name on `muted`, the track on the track hover's flat
 //!   ground. Keyboard focus on a name is `focus-mark` in `ring` there (a list row's focus). In
-//!   sixteen colors the wash and the handle's ground are left out: the accent is reverse video
-//!   there, which would take the runs' colors with it.
+//!   sixteen colors the wash is left out: the accent is reverse video there, which would take the
+//!   runs' colors with it. The handle keeps its ground, `primary`'s index, the frame's legibility
+//!   pass reading the upcoming runs on it.
 //! - The handle (with [`RunTimeline::shiftable`]) is the handle paint's flat ground on the chosen
 //!   lane's run row, from two columns after now (or the first upcoming run) to a column past the last
 //!   upcoming run (8 px), the grip (`grip-vertical`) in `primary` at its start; a cell has no dashed
@@ -850,10 +851,13 @@ impl StatefulWidget for &RunTimeline<'_> {
         let now_ink = look
             .paint(&key("rest", "nowLine"), "ground")
             .unwrap_or_else(|| look.color("primary"));
-        // In sixteen colors the accent wash is reverse video, which would take the runs' colors
-        // with it: the chosen lane keeps its start edge alone, and the handle its grip.
-        let sixteen = look.depth() == Depth::Ansi16;
-        let accent = look.paint(&key("selected", "lane"), "ground").filter(|_| !sixteen);
+        // In sixteen colors `accent` is `reverse` (`colorDepth.ansi16.paints`), and a lane in
+        // reverse video takes the runs' state colors with it: the chosen lane keeps its start edge
+        // alone. The legibility rule reads an ink on a wash, not a mark's hue under reverse video,
+        // so this stays the part's own (proposals, c23).
+        let accent = look
+            .paint(&key("selected", "lane"), "ground")
+            .filter(|_| look.depth() != Depth::Ansi16);
         let dragging = state.dragging();
         let ring = look
             .ring(&key("focus", "name"), "outline")
@@ -948,9 +952,7 @@ impl StatefulWidget for &RunTimeline<'_> {
                     let hs = if state.hover_handle { "hover" } else { "rest" };
                     let hg = look.paint(&key(hs, "handle"), "ground").unwrap_or(ground);
                     let hr = Rect::new(tx + start, y, stop - start, 1);
-                    if !sixteen {
-                        buf.set_style(hr, Style::new().bg(t(hg)));
-                    }
+                    buf.set_style(hr, Style::new().bg(t(hg)));
                     let gi = look
                         .paint(&key("rest", "grip"), "ink")
                         .unwrap_or_else(|| look.color("primary"));

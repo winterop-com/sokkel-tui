@@ -554,14 +554,9 @@ impl StatefulWidget for &PlaybackTimeline<'_> {
         let lw = live_btn.width();
         let geom_live = Rect::new(inner.right().saturating_sub(lw + 1), y, lw, 1);
         live_btn.render(geom_live, buf);
-        // The dot in `good` while live, `faint` otherwise; where that is the button's own ground
-        // (sixteen colors give `faint` and an outline button's ground both `ansi-bright-black`),
-        // the dot keeps the button's ink.
+        // The dot in `good` while live, `faint` otherwise.
         let dot = t(if live { look.color("good") } else { look.color("faint") });
-        let cell = &mut buf[(geom_live.x + 1, y)];
-        if cell.bg != dot {
-            cell.set_fg(dot);
-        }
+        buf[(geom_live.x + 1, y)].set_fg(dot);
         let rx = x0 + 13;
         let readout = self.readout(state);
         let rink = paint("readout", if live { "live" } else { "rest" }, "ink").unwrap_or(ink);
@@ -586,9 +581,7 @@ impl StatefulWidget for &PlaybackTimeline<'_> {
         // The strip.
         let strip = Rect::new(inner.x + 1, rule_y + 1, inner.width.saturating_sub(2), 2);
         let sground = paint("strip", "rest", "ground").unwrap_or_else(|| look.color("muted"));
-        if look.depth() != Depth::Ansi16 {
-            buf.set_style(strip, Style::new().bg(t(sground)));
-        }
+        buf.set_style(strip, Style::new().bg(t(sground)));
         let shown = self.shown(state);
         let head_col = self.column(strip, shown);
         let live_col = self.column(strip, self.live_edge());

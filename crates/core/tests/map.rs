@@ -489,7 +489,9 @@ fn the_live_dot_shows_on_an_outline_button_in_sixteen_colors() {
         let to = 6 * 3_600_000;
         let tl = PlaybackTimeline::new(&look, 0, to);
         let mut st = PlaybackState::at(Some(to - 3_600_000));
-        let buf = draw(60, 7, |f| f.render_stateful_widget(&tl, f.area(), &mut st));
+        let mut buf = draw(60, 7, |f| f.render_stateful_widget(&tl, f.area(), &mut st));
+        // The frame's legibility pass reads the dot on the button's ground.
+        look.finish(&mut buf);
         let dot = (0..60)
             .map(|x| &buf[(x, 1)])
             .find(|c| c.symbol() == "●")

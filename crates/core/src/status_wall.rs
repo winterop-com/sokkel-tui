@@ -21,9 +21,9 @@
 //!   `muted-foreground`; the detail in the help role; then, pushed to the foot, the freshness at
 //!   the line's end ([`crate::Freshness`]) and the series.
 //! - The glow (64 px, fading) is the glow paint's flat ground under the head's rows (the caption
-//!   and the name): a cell cannot fade, and the head is what 64 px covers. None while unknown, and
-//!   none in sixteen colors, where it lands on the status's own slot under the quiet caption. The
-//!   down pulse is not drawn.
+//!   and the name): a cell cannot fade, and the head is what 64 px covers. None while unknown. In
+//!   sixteen colors it takes its status's index, the frame's legibility pass reading the caption
+//!   and the name on it (`colorDepth.ansi16.legibility`). The down pulse is not drawn.
 //! - The series (32 px, flush with the foot and the sides) is one row of `spark-levels` across the
 //!   tile's inside, padding and all, in the series mark: the values resampled to the columns, the
 //!   lowest the first level and the highest the last; equal values, or one, the middle level. Its
@@ -471,9 +471,7 @@ impl<'a> StatusWall<'a> {
 
         // The glow under the head's rows.
         let head_rows = 1 + u16::from(tile.has_head_line());
-        // In sixteen colors the glow lands on its status's own slot, where the caption's quiet ink
-        // cannot be read: it is left out, the rule and the edge carrying the status.
-        let glow = (tile.status != WallStatus::Unknown && !hovered && look.depth() != Depth::Ansi16)
+        let glow = (tile.status != WallStatus::Unknown && !hovered)
             .then(|| look.paint(&key(s, "glow"), "ground"))
             .flatten();
         let head_ground = glow.unwrap_or(ground);
