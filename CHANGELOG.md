@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.12.0 (2026-12-02)
+
 ### Added
 
 - `RailEntry::press`: a press entry (`onSelect`, no `href`), which acts and changes no place.
