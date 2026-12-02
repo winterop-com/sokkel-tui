@@ -260,8 +260,12 @@ the contract say so that it does?
 - Contract 0.38.3 (333429e): sixteen colors give the call's ground and ink an index (ansi-black,
   ansi-white), so the stage stays dark in a light terminal; the call tile's grounds by color; the
   reader's own mention as `mentionMe`; the repeat field's end words (`endsCount`, `endsUntil`,
-  `withEnd`); Enter on the series scope choices confirming a change only. Open: the call's
-  readings in sixteen colors (c21).
+  `withEnd`); Enter on the series scope choices confirming a change only.
+- Contract 0.38.4 (c0a9c93): the call's readings in sixteen colors settled as c21 drew them (a
+  tile's color on its initials alone, an ink on ansi-black kept); inside the dark stage a paint the
+  terminal's default would take draws on ansi-black in ansi-white (`Look::wearing_dark`), so the
+  call bar stays dark in a light terminal; the palette's groups go by their best command under
+  every filter, each listing its best first.
 - `agenda`, `repeat_field`, `series_scope_dialog`: the calendar parts in preview from contract
   0.38.2, as proposal c21 reads them, which 0.38.3's `cells` notes now say. On the `calendar`
   sheet. Not yet: the agenda's details popover (the app's, anchored by `Agenda::event_area`), the

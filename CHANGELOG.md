@@ -10,6 +10,25 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- `Look::wearing_dark` and `Look::is_dark_part`: the look of a part that wears the dark scheme
+  and of every part drawn inside it. `CallStage::dark` and `CallStage::look` wear it.
+
+### Changed
+
+- Draws sokkel-design contract 0.38.4 (c0a9c93), from 0.38.3 (333429e).
+- Sixteen colors: inside a dark-scheme part a paint whose token the map leaves to the terminal's
+  `default` takes terminal's index (ansi-black) for a ground and terminal-foreground's (ansi-white)
+  for an ink, resolved by field in `Look::finish`; `reverse` stays reverse video
+  (`colorDepth.ansi16.darkScheme`). The call bar stays dark inside the stage in a light terminal,
+  where it showed the terminal's light ground before. An ink on ansi-black keeps its index
+  (`colorDepth.ansi16.onBlack`) and a call tile stands on the stage's ground with its color on the
+  initials, as 0.38.3 drew them; the contract now says both (proposal c21 settled).
+- Command palette: under a query the groups go by their best command, ties by rank and then in
+  the order given, under fuzzy and terms alike; each group lists its best first, and the app's
+  search results stay under the commands. Before, the groups kept their rank whatever matched.
+
 ## 0.9.0 (2026-12-02)
 
 ### Breaking

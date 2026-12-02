@@ -17,7 +17,9 @@
 //! all of them (the runtime's `See all`). A chooser's description stands over the search, in its
 //! own row. Groups are listed by their rank; a group's kind is left off its rows, and its verb (or
 //! a command's own) is the one beside Enter in the foot. Commands match by letters in order
-//! (`fuzzy`) or by every word typed (`terms`, [`PaletteFilter`]). A hint or a two-line row's second
+//! (`fuzzy`) or by every word typed (`terms`, [`PaletteFilter`]); whichever way, each group lists
+//! its best first and the groups go by their best command, ties by rank and then in the order
+//! given ([`CommandPalette::matches`]). A hint or a two-line row's second
 //! line takes a status ink with `tone`.
 //!
 //! Not drawn: artwork on a two-line row (a cell holds no picture; the icon stands in its place),
@@ -177,7 +179,8 @@ impl CommandGroup {
         }
     }
 
-    /// Where it is listed among the groups: lower first.
+    /// Where it is listed among the groups: lower first, and under a query among groups whose best
+    /// commands match alike.
     pub fn rank(mut self, rank: i32) -> Self {
         self.rank = rank;
         self
@@ -578,19 +581,21 @@ impl<'a> CommandPalette<'a> {
         self
     }
 
-    /// The commands that match the query, by group (lower rank first), best first within a group.
+    /// The commands that match the query, best first within a group, and the groups by their best
+    /// command, ties by rank (lower first) and then in the order given, whichever the filter
+    /// (0.38.4); with nothing typed every command scores alike, so the groups stand by rank. The
+    /// app's results stay under the commands, as it answered them.
     pub fn matches(&self, query: &str) -> Vec<(usize, Vec<usize>)> {
-        let mut order: Vec<usize> = (0..self.groups.len()).collect();
-        // The app's results stay under the commands, whatever their rank.
-        order.sort_by_key(|&g| (self.groups[g].results, self.groups[g].rank));
         let filter = self.filter;
-        order
-            .into_iter()
-            .map(|g| (g, &self.groups[g]))
+        // Each group that matches, with its best score and its commands best first.
+        let mut found: Vec<(usize, u32, Vec<usize>)> = self
+            .groups
+            .iter()
+            .enumerate()
             .filter_map(|(g, group)| {
                 // The app's results stand as it answered them.
                 if group.results {
-                    return (!group.commands.is_empty()).then(|| (g, (0..group.commands.len()).collect()));
+                    return (!group.commands.is_empty()).then(|| (g, 0, (0..group.commands.len()).collect()));
                 }
                 let mut hits: Vec<(u32, usize)> = group
                     .commands
@@ -608,9 +613,16 @@ impl<'a> CommandPalette<'a> {
                     })
                     .collect();
                 hits.sort_by_key(|&(s, c)| (std::cmp::Reverse(s), c));
-                (!hits.is_empty()).then(|| (g, hits.into_iter().map(|(_, c)| c).collect()))
+                let best = hits.first()?.0;
+                Some((g, best, hits.into_iter().map(|(_, c)| c).collect()))
             })
-            .collect()
+            .collect();
+        // A stable sort: groups alike in all three keep the order given.
+        found.sort_by_key(|&(g, best, _)| {
+            let group = &self.groups[g];
+            (group.results, std::cmp::Reverse(best), group.rank)
+        });
+        found.into_iter().map(|(g, _, cs)| (g, cs)).collect()
     }
 
     /// The rows that match, in order, as (group, command).

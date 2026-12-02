@@ -14,7 +14,10 @@
 //!   ([`CallStage::dark`], [`CallStage::look`]) and draws its ground, its tiles and its bar in it,
 //!   whatever look the app built them with; the app draws its overlay and its videos in
 //!   [`CallStage::look`] too. In sixteen colors `terminal` is ansi-black and `terminal-foreground`
-//!   ansi-white (`colorDepth.ansi16`), taken by name, so the stage stays dark in a light terminal.
+//!   ansi-white (`colorDepth.ansi16`), taken by name, so the stage stays dark in a light terminal;
+//!   and every paint inside it that the map leaves to the terminal's `default` (the bar's
+//!   `popover`, its buttons' inks) takes ansi-black for a ground and ansi-white for an ink, so the
+//!   bar stays dark too (`colorDepth.ansi16.darkScheme`, 0.38.4; [`Look::wearing_dark`]).
 //! - The stage is the container's ground (`terminal`) and ink (`terminal-foreground`) across its
 //!   area, its content clipped to it. Its side padding is a column (`cells.padX`), the tiles a
 //!   column apart (`cells.gap`); down, its 12 px pad is a blank row at regular and none at compact,
@@ -139,15 +142,19 @@ impl<'a> CallStage<'a> {
         self
     }
 
-    /// `look` in the dark scheme, its density, depth and characters kept: what the stage wears.
+    /// `look` in the dark scheme, its density, depth and characters kept, worn as a dark-scheme
+    /// part's ([`Look::wearing_dark`]): what the stage wears. In sixteen colors that keeps the
+    /// terminal's default off the stage under either scheme, since the app's dark scheme says
+    /// nothing of the terminal's own colors.
     pub fn dark(look: &Look) -> Look {
         if look.scheme() == Scheme::Dark {
-            return look.clone();
+            return look.clone().wearing_dark();
         }
         let dark = Look::new(look.theme(), Scheme::Dark).unwrap_or_else(|| look.clone());
         dark.with_density(look.density())
             .with_depth(look.depth())
             .with_charset(look.charset())
+            .wearing_dark()
     }
 
     /// The look everything in the stage is drawn in: the page's, in the dark scheme. The app's

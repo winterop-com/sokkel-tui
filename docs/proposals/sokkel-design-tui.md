@@ -1178,6 +1178,16 @@ Two readings stand that the contract has not settled:
   `ring`. Asked for: whether that is the reading, or the call's inks want indices of their own on
   ansi-black.
 
+Both settled in 0.38.4 (c0a9c93, sokkel-design #187), each as read here, and one more asked by
+none: the call tile's `cells` note says a variant's ground (a wash) takes no index in sixteen
+colors, the tile standing on the stage's `terminal` and the initials alone carrying the color; and
+`colorDepth.ansi16.onBlack` says an ink on ansi-black keeps its index, the theme's ansi-black
+standing for the terminal's own black, so no legibility pass swaps it. `colorDepth.ansi16.darkScheme`
+adds that inside a part wearing the dark scheme, and every part drawn in it, a token the map leaves
+to `default` takes terminal's index for a ground and terminal-foreground's for an ink (`reverse`
+staying reverse), so the call bar's `popover` stays dark in a light terminal too. sokkel-tui draws
+all three (`Look::wearing_dark`, worn by `CallStage::look`).
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

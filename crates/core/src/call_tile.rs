@@ -21,9 +21,10 @@
 //! - The name chip is on the foot row, a column in (8 px): a pad, the struck microphone and a
 //!   column while muted, the hand and a column while raised, the name cut with an ellipsis, a pad,
 //!   on the name's ground in `terminal-foreground` at the help role. Its 8 px off the foot is no row.
-//! - In sixteen colors a variant's wash would take its index whole (a white or a colored block),
-//!   so the tile stands on the stage's `terminal` (ansi-black) and the color is its initials' alone,
-//!   the kind their name picks without one (the spec's `cells` note); the chip is `terminal` and
+//! - In sixteen colors a variant's ground (a wash) takes no index of its own, so the tile stands on
+//!   the stage's `terminal` (ansi-black) and the color is its initials' alone, in their kind's
+//!   index, the kind their name picks without one (the spec's `cells` note, settled in 0.38.4);
+//!   the initials keep their index on ansi-black (`colorDepth.ansi16.onBlack`); the chip is `terminal` and
 //!   `terminal-foreground` (ansi-white), taken by name.
 //! - Speaking ([`CallTile::speaking`]): the ring 3 px wide in `good` inside the tile's edge is a
 //!   box in its ring color (`call-tile.base.speaking.speaking`) round the tile's outermost cells,
