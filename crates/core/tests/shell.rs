@@ -696,8 +696,9 @@ fn a_pressed_entry_shows_the_accent_on_its_icon_alone_with_no_wash_and_no_bar() 
         let t = |c| look.terminal(c);
         let paint = |key: &str, field: &str| look.paint(&format!("rail.base.{key}"), field).unwrap();
         let frame = t(paint("rest.frame", "ground"));
-        let accent = t(paint("pressed.iconEntry", "ink"));
+        let accent = t(paint("pressed.entryIcon", "ink"));
         assert_eq!(accent, t(look.color("sidebar-primary")));
+        assert_eq!(t(paint("pressed.iconEntry", "ink")), accent);
         assert_eq!(t(paint("pressed.entry", "ink")), t(look.color("foreground")));
 
         // Expanded: no bar, the row on the rail's own ground, the icon in the accent, the label

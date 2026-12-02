@@ -10,6 +10,12 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Changed
+
+- Draws sokkel-design contract 0.38.7 (652fdce), from 0.38.6 (e5b95a8).
+- Rail: a pressed expanded entry's icon takes `entryIcon`'s ink (c22, settled), where it took the
+  collapsed rail's `iconEntry`; the color is the same, `sidebar-primary`.
+
 ## 0.12.0 (2026-12-02)
 
 ### Added
