@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.10.0 (2026-12-02)
+
 ### Added
 
 - `Look::wearing_dark` and `Look::is_dark_part`: the look of a part that wears the dark scheme
