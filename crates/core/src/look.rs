@@ -97,6 +97,9 @@ pub struct Look {
     paints: &'static Value,
     /// In sixteen colors: what each opaque color of this theme and scheme draws as.
     ansi16: Option<Arc<HashMap<Rgba, Ansi16>>>,
+    /// The look of a part that wears the dark scheme, and of every part drawn inside it
+    /// ([`Look::wearing_dark`]).
+    dark_part: bool,
 }
 
 /// What a color draws as in sixteen colors.
@@ -113,6 +116,12 @@ enum Ansi16 {
 /// into the modifier: index 16 is never drawn at that depth.
 const REVERSE: Color = Color::Indexed(16);
 
+/// A cell's color that stands, inside a part wearing the dark scheme, for the terminal's default
+/// in sixteen colors, until [`Look::finish`] gives it terminal's index for a ground and
+/// terminal-foreground's for an ink (`colorDepth.ansi16.darkScheme`): index 17 is never drawn at
+/// that depth either.
+const DARK_DEFAULT: Color = Color::Indexed(17);
+
 impl Look {
     /// A look in a theme the contract has; `None` for a theme it lacks.
     pub fn new(theme: &str, scheme: Scheme) -> Option<Look> {
@@ -128,7 +137,24 @@ impl Look {
             tokens,
             paints,
             ansi16: None,
+            dark_part: false,
         })
+    }
+
+    /// This look as a part wearing the dark scheme draws in, and every part drawn inside it (the
+    /// call stage, [`crate::CallStage::look`]). It changes only sixteen colors: there a color its
+    /// token's role leaves to the terminal's `default` takes terminal's index (ansi-black) for a
+    /// ground and terminal-foreground's (ansi-white) for an ink, so the part and what it holds stay
+    /// dark in a light terminal; `reverse` stays reverse video (`colorDepth.ansi16.darkScheme`).
+    /// The scheme is the caller's to set: this does not change it.
+    pub fn wearing_dark(mut self) -> Look {
+        self.dark_part = true;
+        self
+    }
+
+    /// Whether this look is a dark-scheme part's ([`Look::wearing_dark`]).
+    pub fn is_dark_part(&self) -> bool {
+        self.dark_part
     }
 
     pub fn with_density(mut self, density: Density) -> Look {
@@ -365,6 +391,8 @@ impl Look {
             Depth::Ansi16 => match self.ansi16.as_ref().and_then(|m| m.get(&c)) {
                 Some(Ansi16::Index(i)) => Color::Indexed(*i),
                 Some(Ansi16::Reverse) => REVERSE,
+                // Inside a dark-scheme part the default is the call's own, by field ([`Look::finish`]).
+                _ if self.dark_part => DARK_DEFAULT,
                 _ => Color::Reset,
             },
             Depth::None => Color::Reset,
@@ -372,7 +400,9 @@ impl Look {
     }
 
     /// What the frame needs after it is drawn: in sixteen colors, a cell a `reverse` paint grounds
-    /// is drawn in reverse video on the terminal's own colors. The runtime calls it each frame.
+    /// is drawn in reverse video on the terminal's own colors, and inside a part wearing the dark
+    /// scheme ([`Look::wearing_dark`]) a `default` ground takes terminal's index and a `default`
+    /// ink terminal-foreground's (`colorDepth.ansi16.darkScheme`). The runtime calls it each frame.
     ///
     /// A ground in an index takes it whole, a role's wash too (`destructive/20` is ansi-red), so
     /// the ink on it can fall to the same index (a destructive button's label, a tone's words on
@@ -381,19 +411,27 @@ impl Look {
     /// 3:1 on its ground is drawn in whichever of the terminal's two own colors reads farther from
     /// the index: its foreground, or its ground by reverse video (the index as the ground). A
     /// block glyph is left as it is, its ink being its fill. So is an ink on ansi-black, the
-    /// call's ground (`terminal`): the theme's ansi-black is a gray under 3:1 with most indices,
-    /// where most terminals' is a black every index reads on, and reverse video there would draw
-    /// a dark terminal's own ground on its black. Not settled by the contract (T1); proposed in
-    /// `docs/proposals/sokkel-design-tui.md` (c18, c21).
+    /// call's ground (`terminal`), as `colorDepth.ansi16.onBlack` says: the theme's ansi-black
+    /// stands for the terminal's own black, a gray under 3:1 with most indices in the theme where
+    /// most terminals' is a black every index reads on, and reverse video there would draw a dark
+    /// terminal's own ground on its black. The 3:1 swap itself is sokkel-tui's reading (T1),
+    /// proposed in `docs/proposals/sokkel-design-tui.md` (c18); 0.38.4 settled c21.
     pub fn finish(&self, buf: &mut Buffer) {
         if self.depth != Depth::Ansi16 {
             return;
         }
         let shade = Sixteen::new(self);
+        let (dark_ground, dark_ink) = (ansi16_index("terminal"), ansi16_index("terminal-foreground"));
         let area = buf.area;
         for y in area.top()..area.bottom() {
             for x in area.left()..area.right() {
                 let cell = &mut buf[(x, y)];
+                if cell.bg == DARK_DEFAULT {
+                    cell.set_bg(dark_ground.map_or(Color::Reset, Color::Indexed));
+                }
+                if cell.fg == DARK_DEFAULT {
+                    cell.set_fg(dark_ink.map_or(Color::Reset, Color::Indexed));
+                }
                 if cell.bg == REVERSE || cell.fg == REVERSE {
                     cell.set_bg(Color::Reset).set_fg(Color::Reset);
                     cell.modifier.insert(Modifier::REVERSED);
@@ -483,16 +521,10 @@ impl Look {
     /// index (`colorDepth.ansi16.paints`) takes it by its name, whatever other token shares its
     /// color.
     pub fn token(&self, name: &str) -> Color {
-        if self.depth == Depth::Ansi16 {
-            let roles = &index()["colorDepth"]["ansi16"];
-            let at = roles["paints"].get(name).and_then(Value::as_str).and_then(|ansi| {
-                roles["tokens"]
-                    .as_array()
-                    .and_then(|a| a.iter().position(|n| n.as_str() == Some(ansi)))
-            });
-            if let Some(i) = at {
-                return Color::Indexed(i as u8);
-            }
+        if self.depth == Depth::Ansi16
+            && let Some(i) = ansi16_index(name)
+        {
+            return Color::Indexed(i);
         }
         self.terminal(self.color(name))
     }
@@ -700,6 +732,18 @@ pub fn nearest_256(c: Rgba) -> u8 {
 
 /// The least contrast an ink needs on a sixteen-color ground ([`Look::finish`]).
 const LEGIBLE: f64 = 3.0;
+
+/// The index `colorDepth.ansi16.paints` gives a token by name, where it gives one (`terminal` is
+/// ansi-black, 0).
+fn ansi16_index(name: &str) -> Option<u8> {
+    let roles = &index()["colorDepth"]["ansi16"];
+    let ansi = roles["paints"].get(name)?.as_str()?;
+    let at = roles["tokens"]
+        .as_array()?
+        .iter()
+        .position(|n| n.as_str() == Some(ansi))?;
+    Some(at as u8)
+}
 
 /// The sixteen indices and the terminal's own two colors as the theme's tokens draw them.
 struct Sixteen {

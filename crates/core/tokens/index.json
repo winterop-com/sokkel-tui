@@ -1,6 +1,6 @@
 {
     "$description": "The sokkel-design contract: its version, which moves in lockstep with sokkel-ui before 1.0, the foundations every part refers to, and every part and pattern with its status. A part is stable, held as sokkel-ui draws it, or preview: new in its round, specified in full, its sizes, paints and layout still free to move; and a renderer's state and drift say what is built and compared. How far each renderer has built a part is its own field, `renderers`, in the part's file. CHANGELOG.md says what each version changed.",
-    "version": "0.38.3",
+    "version": "0.38.4",
     "renderers": [
         {
             "id": "sokkel-ui",
@@ -135,6 +135,8 @@
                 "ansi-bright-cyan",
                 "ansi-bright-white"
             ],
+            "darkScheme": "Inside a part that wears the dark scheme (scheme dark), and in every part drawn inside it, a token `paints` gives `default` takes terminal's index (ansi-black) for a ground and terminal-foreground's (ansi-white) for an ink, so the part and what it holds stay dark in a light terminal; `reverse` stays reverse video.",
+            "onBlack": "An ink drawn on ansi-black keeps its index. The theme's ansi-black stands for the terminal's own black, whatever the theme resolves it to, so no contrast measured against the theme's value (a renderer's legibility pass) swaps an ink on it.",
             "paints": {
                 "$description": "By the token a paint field names (its source in paintSources, before any alpha or mix): `default` is the terminal's own default for that field (its foreground for an ink, its background for a ground, no color for an edge drawn as a glyph), `reverse` draws the piece in reverse video in place of a ground, and an ansi-* token is that index. A token the map leaves out takes `default`. A mix or an alpha takes the map's entry for the first token it names.",
                 "background": "default",
@@ -142,7 +144,9 @@
                 "card": "default",
                 "card-foreground": "default",
                 "popover": "default",
-                "popover-foreground": "default", "terminal": "ansi-black", "terminal-foreground": "ansi-white",
+                "popover-foreground": "default",
+                "terminal": "ansi-black",
+                "terminal-foreground": "ansi-white",
                 "field": "default",
                 "sidebar": "default",
                 "sidebar-foreground": "default",

@@ -3,9 +3,9 @@ use ratatui::layout::Rect;
 use sokkel_tui::cells::Width;
 use sokkel_tui::palette::score;
 use sokkel_tui::{
-    Command, CommandGroup, CommandPalette, Key, KeyPress, Keys, Look, PaletteEvent, PaletteState, PaletteWidth,
-    PaletteWords, Scheme, Setting, SettingsDialog, SettingsEvent, SettingsFocus, SettingsGroup, SettingsSection,
-    SettingsState, snapshot,
+    Command, CommandGroup, CommandPalette, Key, KeyPress, Keys, Look, PaletteEvent, PaletteFilter, PaletteState,
+    PaletteWidth, PaletteWords, Scheme, Setting, SettingsDialog, SettingsEvent, SettingsFocus, SettingsGroup,
+    SettingsSection, SettingsState, snapshot,
 };
 
 fn look() -> Look {
@@ -68,6 +68,55 @@ fn typing_narrows_and_keys_move_past_disabled_rows() {
     assert_eq!(s.active, 4, "it stops at the last");
     p.handle(&mut s, press(Key::Home));
     assert_eq!(s.active, 0);
+}
+
+#[test]
+fn the_groups_go_by_their_best_command_each_listing_its_best_first() {
+    let look = look();
+    let groups = [
+        CommandGroup::new(
+            "Go to",
+            [
+                Command::new("open", "Open sync-inventory"),
+                Command::new("jobs", "Jobs"),
+            ],
+        ),
+        CommandGroup::new(
+            "Runs",
+            [
+                Command::new("retry", "Retry sync-inventory"),
+                Command::new("sync", "Sync now"),
+            ],
+        )
+        .rank(1),
+        CommandGroup::new("People", [Command::new("ada", "Sync with ada")]).rank(2),
+        CommandGroup::new("Found", [Command::new("run:1", "sync-inventory at 11:58")])
+            .rank(-5)
+            .results(),
+    ];
+    for filter in [PaletteFilter::Fuzzy, PaletteFilter::Terms] {
+        let p = CommandPalette::new(&look, groups.clone()).filter(filter);
+        // Runs and People both start a label with the query: Runs by rank, then People; Go to
+        // only holds it in a word. The app's results stay under the commands, whatever their rank.
+        assert_eq!(
+            p.matches("sync"),
+            vec![(1, vec![1, 0]), (2, vec![0]), (0, vec![0]), (3, vec![0])],
+            "{filter:?}"
+        );
+        // With nothing typed, the groups stand by rank, each in its own order.
+        assert_eq!(
+            p.matches(""),
+            vec![(0, vec![0, 1]), (1, vec![0, 1]), (2, vec![0]), (3, vec![0])],
+            "{filter:?}"
+        );
+    }
+    // Groups alike in score and rank keep the order given.
+    let alike = [
+        CommandGroup::new("Runs", [Command::new("a", "Sync now")]),
+        CommandGroup::new("Jobs", [Command::new("b", "Sync later")]),
+    ];
+    let p = CommandPalette::new(&look, alike);
+    assert_eq!(p.matches("sync"), vec![(0, vec![0]), (1, vec![0])]);
 }
 
 #[test]

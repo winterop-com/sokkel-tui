@@ -299,6 +299,57 @@ fn in_sixteen_colors_the_stage_stays_dark_in_a_light_terminal() {
 }
 
 #[test]
+fn in_sixteen_colors_the_bar_stays_dark_inside_the_stage_in_a_light_terminal() {
+    // colorDepth.ansi16.darkScheme: inside the stage a `default` paint takes terminal's index for
+    // a ground and terminal-foreground's for an ink; `reverse` stays reverse video.
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let look = look(scheme).with_depth(Depth::Ansi16);
+        assert!(!look.is_dark_part());
+        assert!(CallStage::dark(&look).is_dark_part(), "{scheme:?}");
+        let bar = CallBar::new(&look).microphone(false).leave(true);
+        let stage = CallStage::new(&look, tiles(&look, 2)).bar(&bar);
+        let area = Rect::new(0, 0, 80, stage.height(80));
+        let mut buf = Buffer::empty(area);
+        (&stage).render(area, &mut buf);
+        let mut st = CallBarState::default();
+        stage.render_bar(area, &mut buf, &mut st);
+        look.finish(&mut buf);
+        let bar_area = stage.bar_area(area, &st).unwrap();
+        for y in area.top()..area.bottom() {
+            for x in area.left()..area.right() {
+                let cell = &buf[(x, y)];
+                let reversed = cell.modifier.contains(Modifier::REVERSED);
+                // No cell is left to the terminal's own ground, which is light in a light terminal.
+                assert!(
+                    reversed || matches!(cell.bg, Color::Indexed(i) if i < 16),
+                    "{scheme:?} ({x}, {y}) {:?} on {:?}",
+                    cell.symbol(),
+                    cell.bg
+                );
+                assert!(
+                    !matches!(cell.fg, Color::Indexed(i) if i >= 16),
+                    "{scheme:?} ({x}, {y}) {:?}",
+                    cell.fg
+                );
+            }
+        }
+        // The bar's own ground (popover, the terminal's default outside the stage) is ansi-black.
+        let mid = bar_area.y + bar_area.height / 2;
+        assert_eq!(buf[(bar_area.x + 1, mid)].bg, Color::Indexed(0), "{scheme:?}");
+    }
+    // Outside a dark-scheme part the default stays the terminal's own.
+    let page = look(Scheme::Light).with_depth(Depth::Ansi16);
+    assert_eq!(page.terminal(page.color("popover")), Color::Reset);
+    let dark = CallStage::dark(&page);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 1, 1));
+    buf[(0, 0)]
+        .set_bg(dark.terminal(dark.color("popover")))
+        .set_fg(dark.terminal(dark.color("popover-foreground")));
+    page.finish(&mut buf);
+    assert_eq!((buf[(0, 0)].bg, buf[(0, 0)].fg), (Color::Indexed(0), Color::Indexed(7)));
+}
+
+#[test]
 fn in_sixteen_colors_a_page_sharing_the_call_ground_keeps_the_terminal_own() {
     // Phosphor's dark page is its call ground: the page stays the terminal's own, the stage by name.
     let look = Look::new("phosphor", Scheme::Dark).unwrap().with_depth(Depth::Ansi16);
