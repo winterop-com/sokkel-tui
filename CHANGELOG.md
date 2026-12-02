@@ -10,6 +10,28 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- `make specimens` draws each sheet in sixteen colors at 120 columns too
+  (`<sheet>-ansi16-light-120`, `<sheet>-ansi16-dark-120`), and the shell below md with the drawer
+  over the open side panel, Details pressed (`tidevann-light-80-drawer-panel`,
+  `tidevann-dark-80-drawer-panel`).
+
+### Changed
+
+- Sixteen colors: parts leave an ink on a wash of their own color to the legibility rule
+  (`colorDepth.ansi16.legibility`, `Look::finish`). The status wall's glow takes its status's
+  index under the head's rows; the run timeline's handle keeps its ground, `primary`'s index; the
+  playback strip keeps its ground and the Live button's dot its `faint`; a pressed repeat toggle
+  keeps its edge. Two stay the parts' own, asked of the contract (proposals, c23): the run
+  timeline's chosen lane leaves its `reverse` accent wash out, which would take the runs' state
+  colors, and nothing lays a ground over the app's map.
+
+### Fixed
+
+- Map: with ASCII glyphs a measure's middle dot is glyphs.json's `middle-dot` (its ASCII form),
+  where it was a `-` of sokkel-tui's own.
+
 ## 0.13.1 (2026-12-02)
 
 ### Changed

@@ -446,11 +446,11 @@ pub fn bearing_words(bearing: f64) -> String {
 }
 
 /// Words the map writes, in the look's glyphs: with ASCII glyphs the marks a measure and a position
-/// are written with have typed forms. glyphs.json holds no separator or degree sign yet (proposal
-/// c17, 10), so these are sokkel-tui's own: the middle dot `·` is `-`; the degree sign is left out
-/// (`60.39 N`, a bearing's three digits `047`, as a chart writes them), before minutes (`60°23′`)
-/// a space; the prime and double prime are `'` and `"`. The words keep their width or lose a
-/// column, so a chip placed for them still fits.
+/// are written with have typed forms. The middle dot `·` is glyphs.json's `middle-dot`, its ASCII
+/// form. glyphs.json holds no degree sign or primes yet (proposal c17, 10), so these are
+/// sokkel-tui's own: the degree sign is left out (`60.39 N`, a bearing's three digits `047`, as a
+/// chart writes them), before minutes (`60°23′`) a space; the prime and double prime are `'` and
+/// `"`. The words keep their width or lose a column, so a chip placed for them still fits.
 pub fn map_words(look: &Look, words: &str) -> String {
     if look.charset() != crate::glyphs::Charset::Ascii {
         return words.to_string();
@@ -459,7 +459,7 @@ pub fn map_words(look: &Look, words: &str) -> String {
     let mut out = String::with_capacity(words.len());
     for (k, &c) in chars.iter().enumerate() {
         match c {
-            '\u{b7}' => out.push('-'),
+            '\u{b7}' => out.push_str(look.glyphs().separator),
             '\u{2032}' => out.push('\''),
             '\u{2033}' => out.push('"'),
             '\u{b0}' if chars.get(k + 1).is_some_and(|n| n.is_ascii_digit()) => out.push(' '),
@@ -687,7 +687,10 @@ pub(crate) fn id_hash(id: &str) -> u64 {
 }
 
 /// Whether the look can lay a flat ground over the app's map: a ground in sixteen colors would
-/// take an index meant for an ink, and with no color there is none.
+/// take an index meant for an ink, and with no color there is none. The legibility rule
+/// (`colorDepth.ansi16.legibility`) reads the words on such a wash, but a zone in ansi-bright-black
+/// hides the map under it and turns a selected zone's edge to the terminal's ink, so this stays
+/// sokkel-tui's own until the map layers' cells say (proposals, c23).
 pub(crate) fn grounds(look: &Look) -> bool {
     matches!(look.depth(), Depth::TrueColor | Depth::Ansi256)
 }

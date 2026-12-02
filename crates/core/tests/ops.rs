@@ -746,9 +746,14 @@ fn sixteen_colors_keep_the_wall_and_the_timeline_readable() {
     let wall = StatusWall::new(&look, tiles());
     let mut buf = Buffer::empty(Rect::new(0, 0, 120, 12));
     (&wall).render(Rect::new(0, 0, 120, 12), &mut buf, &mut WallState::default());
-    assert_eq!(
-        buf[(5, 1)].bg,
-        look.terminal(look.color("card")),
-        "no glow under the caption"
+    // The glow keeps its status's index (`good/10` is ansi-green) under the caption ...
+    assert_eq!(buf[(5, 1)].bg, look.token("good"), "the glow under the caption");
+    // ... and the frame's legibility pass reads the caption on it.
+    look.finish(&mut buf);
+    let cell = &buf[(5, 1)];
+    assert_eq!(cell.symbol(), "t", "in Postgres");
+    assert!(
+        cell.fg == ratatui::style::Color::Reset || cell.modifier.contains(ratatui::style::Modifier::REVERSED),
+        "the caption in the terminal's own colors: {cell:?}"
     );
 }
