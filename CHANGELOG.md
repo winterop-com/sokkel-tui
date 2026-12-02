@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.11.0 (2026-12-02)
+
 ### Added
 
 - `Look::app_ground` and `Look::app_ink`: a color the app gives as a value (a line's own color) in
