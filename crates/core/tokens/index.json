@@ -1,6 +1,6 @@
 {
     "$description": "The sokkel-design contract: its version, which moves in lockstep with sokkel-ui before 1.0, the foundations every part refers to, and every part and pattern with its status. A part is stable, held as sokkel-ui draws it, or preview: new in its round, specified in full, its sizes, paints and layout still free to move; and a renderer's state and drift say what is built and compared. How far each renderer has built a part is its own field, `renderers`, in the part's file. CHANGELOG.md says what each version changed.",
-    "version": "0.38.9",
+    "version": "0.38.10",
     "renderers": [
         {
             "id": "sokkel-ui",
@@ -139,6 +139,8 @@
             "legibility": "After a frame is drawn, an ink the theme's ansi-* tokens show at under 3:1 on its ground is drawn in whichever of the terminal's two own colors reads farther from that ground: its default foreground, or its default ground by drawing the piece in reverse video with the index as the ground. A block glyph keeps its ink, which is its fill, and an ink on ansi-black keeps its index (onBlack). A part needs no answer of its own for an ink on a wash of its own color.",
             "appColor": "A color the app gives as a value (a line's own color) has no index: a ground in it is reverse video on the terminal's own colors, and an ink in it is default.",
             "onBlack": "An ink drawn on ansi-black keeps its index. The theme's ansi-black stands for the terminal's own black, whatever the theme resolves it to, so no contrast measured against the theme's value (a renderer's legibility pass) swaps an ink on it.",
+            "stateWash": "A wash that maps to reverse is left out under marks that carry a state in their color (a run timeline's chosen lane over its runs): reversed, every mark takes the terminal's own two colors and the states read alike. The choice is carried by an edge instead.",
+            "mapWash": "A map layer lays no ground over the map: a zone's fill, a coverage cone's and a selected track's ring wash are left out, and their edges and hatching carry them, so the map under them stays read.",
             "paints": {
                 "$description": "By the token a paint field names (its source in paintSources, before any alpha or mix): `default` is the terminal's own default for that field (its foreground for an ink, its background for a ground, no color for an edge drawn as a glyph), `reverse` draws the piece in reverse video in place of a ground, and an ansi-* token is that index. A token the map leaves out takes `default`. A mix or an alpha takes the map's entry for the first token it names.",
                 "background": "default",

@@ -686,11 +686,10 @@ pub(crate) fn id_hash(id: &str) -> u64 {
     })
 }
 
-/// Whether the look can lay a flat ground over the app's map: a ground in sixteen colors would
-/// take an index meant for an ink, and with no color there is none. The legibility rule
-/// (`colorDepth.ansi16.legibility`) reads the words on such a wash, but a zone in ansi-bright-black
-/// hides the map under it and turns a selected zone's edge to the terminal's ink, so this stays
-/// sokkel-tui's own until the map layers' cells say (proposals, c23).
+/// Whether the look can lay a flat ground over the app's map. In sixteen colors a map layer lays
+/// none (`colorDepth.ansi16.mapWash`, the zone, coverage and track layers' cells notes): a zone's
+/// fill, a cone's and a selected track's ring wash are left out, their edges and hatching carrying
+/// them. With no color there is none.
 pub(crate) fn grounds(look: &Look) -> bool {
     matches!(look.depth(), Depth::TrueColor | Depth::Ansi256)
 }
