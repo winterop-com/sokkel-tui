@@ -10,6 +10,18 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Fixed
+
+- Table: in sixteen colors a selected row in a dark theme shows its selection in reverse video, as
+  a hovered row does. Its ground (`secondary`) has the same color as `muted` there, and the look's
+  color lookup gave it `muted`'s terminal default. The row now goes by the token its paint names;
+  the rest of the parts still go by color until the contract answers proposal c24.
+
+### Added
+
+- `Look::ansi16_by_source(key, field)`: in sixteen colors, a paint field as the token its source
+  names draws, whatever other token shares its color.
+
 ## 0.14.1 (2026-12-03)
 
 Draws sokkel-design contract 0.38.11 (69eacee).
