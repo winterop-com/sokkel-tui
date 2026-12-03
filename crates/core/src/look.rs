@@ -535,14 +535,16 @@ impl Look {
     /// (`terminal`), as `colorDepth.ansi16.onBlack` says: the theme's ansi-black stands for the
     /// terminal's own black, so no contrast measured against the theme's value swaps an ink on it.
     /// A part needs no answer of its own for an ink on a wash of its own color: this is it. Words on
-    /// the terminal's own ground are read against the theme's background in the frame's scheme:
-    /// under 3:1 they take the terminal's foreground, losing their hue; a mark there (a state's
-    /// glyph, an edge, a block fill) keeps its index (contract 0.38.12).
+    /// the terminal's own ground in a hue are read against the theme's background in the frame's
+    /// scheme: under 3:1 they take the terminal's foreground, losing their hue; quiet words
+    /// (ansi-bright-black) and a mark there (a state's glyph, an edge, a block fill) keep their
+    /// index (contract 0.38.12, be1a3e1).
     pub fn finish(&self, buf: &mut Buffer) {
         if self.depth != Depth::Ansi16 {
             return;
         }
         let shade = Sixteen::new(self);
+        let quiet = ansi16_index_of("ansi-bright-black");
         let (dark_ground, dark_ink) = (ansi16_index("terminal"), ansi16_index("terminal-foreground"));
         let area = buf.area;
         for y in area.top()..area.bottom() {
@@ -559,12 +561,14 @@ impl Look {
                     cell.modifier.insert(Modifier::REVERSED);
                     continue;
                 }
-                // Words on the terminal's own ground, read against the theme's background: under
-                // 3:1 they take the terminal's foreground and lose their hue. A mark (a state's
-                // glyph, an edge, a block fill) keeps its index whatever it measures.
+                // Words in a hue on the terminal's own ground, read against the theme's background:
+                // under 3:1 they take the terminal's foreground and lose their hue. Quiet words
+                // (ansi-bright-black) and a mark (a state's glyph, an edge, a block fill) keep
+                // their index whatever they measure.
                 if cell.bg == Color::Reset && !cell.modifier.contains(Modifier::REVERSED) {
                     if let Color::Indexed(i) = cell.fg
                         && i < 16
+                        && Some(i) != quiet
                         && !is_mark(cell.symbol())
                         && contrast(shade.ansi[i as usize], shade.ground) < LEGIBLE
                     {

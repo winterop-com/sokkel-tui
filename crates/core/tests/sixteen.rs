@@ -433,6 +433,18 @@ fn words_on_the_plain_ground_read_and_marks_keep_their_tone() {
             "{:?}: a block fill keeps yellow",
             look.scheme()
         );
+        // Quiet words stay quiet: ansi-bright-black keeps its index (be1a3e1).
+        buf[(0, 0)]
+            .set_symbol("q")
+            .set_fg(Color::Indexed(8))
+            .set_bg(Color::Reset);
+        look.finish(&mut buf);
+        assert_eq!(
+            buf[(0, 0)].fg,
+            Color::Indexed(8),
+            "{:?}: a quiet word keeps its gray",
+            look.scheme()
+        );
     }
 }
 

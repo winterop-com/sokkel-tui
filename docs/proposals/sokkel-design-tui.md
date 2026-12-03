@@ -1290,7 +1290,9 @@ tell a state; and an ink or an edge named for a `reverse` token (`secondary-fore
 terminal's own, its piece in reverse video where its ground is. The owner confirmed both (#219),
 and answered the follow-ups: code-editor's `lineMark` draws in reverse video with the text marks; a
 block fill under half of its token takes ansi-bright-black; and (#220) legibility also reads words
-on the terminal's own ground against the theme's background, a mark there keeping its index.
+on the terminal's own ground against the theme's background, a mark there keeping its index; and
+(#222, be1a3e1, after 0.38.12) quiet words in ansi-bright-black keep their index there too.
+sokkel-tui v0.15.0 builds be1a3e1.
 
 ## (d) Where it lives
 
