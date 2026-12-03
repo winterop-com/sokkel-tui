@@ -100,12 +100,18 @@ fn a_destructive_button_keeps_its_label_in_sixteen_colors() {
             assert!(snapshot::text(&buf).contains("Delete"));
             assert_legible(&buf, "destructive button", scheme);
             // `destructive/20` is a faint wash at rest (`colorDepth.ansi16.faintWash`): the ground
-            // is the terminal's own and the label carries the tone in ansi-red.
+            // is the terminal's own and the label carries the tone in ansi-red where red reads on
+            // the theme's background (dark); under 3:1 (light) it is the terminal's own ink.
             let x = snapshot::text(&buf).find("Delete").unwrap() as u16;
+            let ink = if scheme == Scheme::Dark {
+                Shown::Index(1)
+            } else {
+                Shown::TermInk
+            };
             assert_eq!(
                 shown(&buf, x, 0),
-                (Shown::Index(1), Shown::TermGround),
-                "red on the plain ground"
+                (ink, Shown::TermGround),
+                "the label on the plain ground"
             );
         }
     }
@@ -229,10 +235,14 @@ fn a_toned_chip_at_rest_is_plain_and_carries_its_tone_in_its_words() {
             let chip = Chip::new(&look, "failed").tone(tone);
             let buf = draw(&look, 12, 1, |buf| (&chip).render(buf.area, buf));
             let x = snapshot::text(&buf).find("failed").unwrap() as u16;
+            // In light, red and yellow words read under 3:1 on the background and take the
+            // terminal's own ink (`colorDepth.ansi16.legibility`); green reads.
+            let keeps = scheme == Scheme::Dark || tone == ChipTone::Good;
+            let ink = if keeps { Shown::Index(index) } else { Shown::TermInk };
             assert_eq!(
                 shown(&buf, x, 0),
-                (Shown::Index(index), Shown::TermGround),
-                "{scheme:?} {tone:?}: the tone in the words"
+                (ink, Shown::TermGround),
+                "{scheme:?} {tone:?}: the words"
             );
             assert_legible(&buf, "chip", scheme);
         }
@@ -383,5 +393,68 @@ fn a_faint_wash_is_plain_at_rest_and_reverse_where_it_tells_a_state() {
         by("button.default.rest.container"),
         Color::Indexed(4),
         "a full ground keeps its index"
+    );
+}
+
+#[test]
+fn words_on_the_plain_ground_read_and_marks_keep_their_tone() {
+    // `colorDepth.ansi16.legibility` (0.38.12): words on the terminal's own ground under 3:1
+    // against the theme's background take the terminal's foreground; a mark keeps its index.
+    let light = sixteen(Scheme::Light);
+    let dark = sixteen(Scheme::Dark);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 3, 1));
+    let tri = light.glyphs().issue_warning;
+    for (look, word_keeps) in [(&light, false), (&dark, true)] {
+        buf[(0, 0)]
+            .set_symbol("w")
+            .set_fg(Color::Indexed(3))
+            .set_bg(Color::Reset);
+        buf[(1, 0)]
+            .set_symbol(tri)
+            .set_fg(Color::Indexed(3))
+            .set_bg(Color::Reset);
+        buf[(2, 0)]
+            .set_symbol("▅")
+            .set_fg(Color::Indexed(3))
+            .set_bg(Color::Reset);
+        buf[(0, 0)].modifier = Modifier::empty();
+        look.finish(&mut buf);
+        let want = if word_keeps { Color::Indexed(3) } else { Color::Reset };
+        assert_eq!(buf[(0, 0)].fg, want, "{:?}: a yellow word", look.scheme());
+        assert_eq!(
+            buf[(1, 0)].fg,
+            Color::Indexed(3),
+            "{:?}: a warning's glyph keeps yellow",
+            look.scheme()
+        );
+        assert_eq!(
+            buf[(2, 0)].fg,
+            Color::Indexed(3),
+            "{:?}: a block fill keeps yellow",
+            look.scheme()
+        );
+    }
+}
+
+#[test]
+fn a_faint_block_fill_stays_dim_and_a_line_mark_is_reverse() {
+    // `colorDepth.ansi16.faintWash` (0.38.12).
+    let look = sixteen(Scheme::Dark);
+    let ahead = look.fill_ink("playback-timeline.base.rest.barAhead").unwrap();
+    assert_eq!(
+        look.terminal(ahead),
+        Color::Indexed(8),
+        "unplayed bars in ansi-bright-black"
+    );
+    let played = look.fill_ink("playback-timeline.base.rest.barPlayed").unwrap();
+    assert_eq!(
+        look.terminal(played),
+        Color::Indexed(4),
+        "played bars keep primary's blue"
+    );
+    assert_eq!(
+        look.ansi16_by_source("code-editor.base.warning.lineMark", "ground"),
+        Some(Color::Indexed(16)),
+        "a marked line is reverse video"
     );
 }

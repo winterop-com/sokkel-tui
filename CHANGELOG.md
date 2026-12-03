@@ -10,7 +10,7 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
-Draws sokkel-design contract 0.38.12.
+Draws sokkel-design contract 0.38.12 (825e75c).
 
 ### Changed
 
@@ -23,6 +23,16 @@ Draws sokkel-design contract 0.38.12.
   matches are reverse video; and the tokens the map once left out (charts, code, the map, tracks)
   take their own indices. Most parts look different in sixteen colors.
 - `Look::ansi16_by_source` answers by the same rules.
+- Sixteen colors (legibility, 0.38.12): words on the terminal's own ground that read under 3:1
+  against the theme's background take the terminal's foreground; a mark there (a state's glyph, an
+  edge, a block fill) keeps its index. In a light terminal red, yellow and blue words lose their
+  hue; their glyphs keep it.
+- code-editor: a marked line draws in reverse video in sixteen colors.
+- playback-timeline: the bars not yet played stay dim (ansi-bright-black) in sixteen colors.
+
+### Added
+
+- `Look::fill_ink(key)`: a paint's ground drawn as block glyphs, as an ink.
 
 ## 0.14.2 (2026-12-04)
 

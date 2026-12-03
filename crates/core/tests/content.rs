@@ -766,14 +766,17 @@ fn markdown_in_ascii_and_sixteen_colors() {
     assert_eq!(buf[(0, 0)].symbol(), "+");
     assert!(row(&buf, 1).contains("Warning"));
     assert!(row(&buf, 5).starts_with("[x] done"));
-    // The wash keeps its index; the legibility rule (`Look::finish`) shows the words on it.
+    // The callout's wash is faint and at rest: the terminal's own ground (`faintWash`), the words
+    // read on it by the legibility rule (`Look::finish`).
     let mut buf = buf;
     look.finish(&mut buf);
     let (tx, ty) = find(&buf, "Warning").unwrap();
     let cell = &buf[(tx, ty)];
     assert!(
-        cell.modifier.contains(ratatui::style::Modifier::REVERSED) || cell.fg != cell.bg,
-        "the words read on the warning wash"
+        cell.modifier.contains(ratatui::style::Modifier::REVERSED)
+            || cell.fg != cell.bg
+            || cell.bg == ratatui::style::Color::Reset,
+        "the words read on the callout"
     );
 }
 

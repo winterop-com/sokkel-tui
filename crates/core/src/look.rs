@@ -191,6 +191,7 @@ impl Look {
         let mut uses: Vec<(Rgba, Ansi16)> = Vec::new();
         let mut plain: Vec<(Rgba, Ansi16)> = Vec::new();
         let mut fields: HashMap<(String, String), Option<Ansi16>> = HashMap::new();
+        let mut fills: HashMap<String, Ansi16> = HashMap::new();
         if let Some(colors) = self.tokens["colors"].as_object() {
             for (name, hex) in colors {
                 if let Some(c) = hex.as_str().and_then(Rgba::parse).filter(|c| c.is_opaque()) {
@@ -236,6 +237,23 @@ impl Look {
                             plain.push((c, r));
                         }
                     }
+                    // A ground a part draws as block glyphs (a timeline's bars) is an ink, and under
+                    // half of its token ansi-bright-black (`faintWash`): its role as a fill.
+                    if let Some(src) = source.as_str().filter(|s| field == "ground" && *s != "none") {
+                        let f = if faint(src) {
+                            ansi16_index_of("ansi-bright-black").map_or(Ansi16::Default, Ansi16::Index)
+                        } else {
+                            match role(token) {
+                                Ansi16::Reverse => Ansi16::Default,
+                                r => r,
+                            }
+                        };
+                        fills.insert(key.clone(), f);
+                        for c in paint_colors(paint, field) {
+                            uses.push((c, f));
+                            plain.push((c, f));
+                        }
+                    }
                 }
             }
         }
@@ -273,7 +291,12 @@ impl Look {
                 swap.insert((*c, r), stand_in);
             }
         }
-        Map16 { by_color, swap, fields }
+        Map16 {
+            by_color,
+            swap,
+            fields,
+            fills,
+        }
     }
 
     /// The token a paint's source names first, before any alpha or mix (`primary/80`,
@@ -375,13 +398,26 @@ impl Look {
     /// A paint's field, opaque: its `flat` form where the resolved one blends or inherits, else
     /// the resolved one. `None` where the paint has no such field.
     pub fn paint(&self, key: &str, field: &str) -> Option<Rgba> {
+        self.paint_as(key, field, |k| self.field_role(k, field))
+    }
+
+    /// A paint's ground drawn as block glyphs (a timeline's bars, a chart's volume), opaque. A
+    /// fill is an ink: in sixteen colors it keeps its token's index, and under half of its token
+    /// takes ansi-bright-black so it stays dim (`colorDepth.ansi16.faintWash`). Elsewhere it is
+    /// [`Look::paint`]'s ground.
+    pub fn fill_ink(&self, key: &str) -> Option<Rgba> {
+        self.paint_as(key, "ground", |k| self.ansi16.as_ref()?.fills.get(k).copied())
+    }
+
+    /// A paint's field, opaque, handed out as the given role reads it in sixteen colors.
+    fn paint_as(&self, key: &str, field: &str, role: impl Fn(&str) -> Option<Ansi16>) -> Option<Rgba> {
         let own = |k: &str| -> Option<Rgba> {
             let p = self.paints.get(k)?;
             let c = match p.get("flat").and_then(|f| f.get(field)).and_then(Value::as_str) {
                 Some(flat) => Rgba::parse(flat)?,
                 None => Rgba::parse(p.get(field)?.as_str()?).filter(|c| c.is_opaque())?,
             };
-            Some(self.as_role(c, self.field_role(k, field)))
+            Some(self.as_role(c, role(k)))
         };
         own(key).or_else(|| own(&rest_of(key)))
     }
@@ -498,7 +534,10 @@ impl Look {
     /// block glyph keeps its ink, which is its fill. So does an ink on ansi-black, the call's ground
     /// (`terminal`), as `colorDepth.ansi16.onBlack` says: the theme's ansi-black stands for the
     /// terminal's own black, so no contrast measured against the theme's value swaps an ink on it.
-    /// A part needs no answer of its own for an ink on a wash of its own color: this is it.
+    /// A part needs no answer of its own for an ink on a wash of its own color: this is it. Words on
+    /// the terminal's own ground are read against the theme's background in the frame's scheme:
+    /// under 3:1 they take the terminal's foreground, losing their hue; a mark there (a state's
+    /// glyph, an edge, a block fill) keeps its index (contract 0.38.12).
     pub fn finish(&self, buf: &mut Buffer) {
         if self.depth != Depth::Ansi16 {
             return;
@@ -518,6 +557,19 @@ impl Look {
                 if cell.bg == REVERSE || cell.fg == REVERSE {
                     cell.set_bg(Color::Reset).set_fg(Color::Reset);
                     cell.modifier.insert(Modifier::REVERSED);
+                    continue;
+                }
+                // Words on the terminal's own ground, read against the theme's background: under
+                // 3:1 they take the terminal's foreground and lose their hue. A mark (a state's
+                // glyph, an edge, a block fill) keeps its index whatever it measures.
+                if cell.bg == Color::Reset && !cell.modifier.contains(Modifier::REVERSED) {
+                    if let Color::Indexed(i) = cell.fg
+                        && i < 16
+                        && !is_mark(cell.symbol())
+                        && contrast(shade.ansi[i as usize], shade.ground) < LEGIBLE
+                    {
+                        cell.set_fg(Color::Reset);
+                    }
                     continue;
                 }
                 let Color::Indexed(g) = cell.bg else { continue };
@@ -844,6 +896,17 @@ struct Map16 {
     swap: HashMap<(Rgba, Ansi16), Rgba>,
     /// Each paint field's role, by key and field, where its source names a token.
     fields: HashMap<(String, String), Option<Ansi16>>,
+    /// Each paint's ground as a block fill draws it ([`Look::fill_ink`]), by key.
+    fills: HashMap<String, Ansi16>,
+}
+
+/// The index of an `ansi-*` name among the sixteen (`ansi-red` is 1).
+fn ansi16_index_of(ansi: &str) -> Option<u8> {
+    index()["colorDepth"]["ansi16"]["tokens"]
+        .as_array()?
+        .iter()
+        .position(|n| n.as_str() == Some(ansi))
+        .map(|i| i as u8)
 }
 
 /// The role a color token draws as in sixteen colors (`colorDepth.ansi16.paints`): `reverse`, an
@@ -868,13 +931,14 @@ fn ansi16_role(token: &str) -> Ansi16 {
 /// rest in its tone, as the contract's toned row is, so it keeps the plain ground. A mark on a run
 /// of text draws in reverse video. Any other ground keeps its token's role.
 fn ground_role(sources: &serde_json::Map<String, Value>, key: &str, source: &str, base: Ansi16) -> Ansi16 {
-    const TEXT_MARKS: [(&str, &str); 7] = [
+    const TEXT_MARKS: [(&str, &str); 8] = [
         ("markdown-view", "mark"),
         ("markdown-view", "searchMark"),
         ("markdown-view", "mentionMe"),
         ("markdown-view", "reached"),
         ("code-editor", "selection"),
         ("code-editor", "rangeMark"),
+        ("code-editor", "lineMark"),
         ("tree-select", "match"),
     ];
     const ACTED: [&str; 17] = [
@@ -992,8 +1056,8 @@ impl Sixteen {
     fn new(look: &Look) -> Sixteen {
         Sixteen {
             ansi: std::array::from_fn(|i| look.ansi(i as u8)),
-            ink: look.color("foreground"),
-            ground: look.color("background"),
+            ink: parse(look.color_hex("foreground")),
+            ground: parse(look.color_hex("background")),
         }
     }
 }
@@ -1018,6 +1082,36 @@ fn contrast(a: Rgba, b: Rgba) -> f64 {
 }
 
 /// Whether a cell's symbol is a block element (U+2580 to U+259F), whose ink is the fill.
+/// Whether a cell holds a mark rather than words: a block glyph, a box's line, or one of the
+/// contract's own glyphs (a state's dot, a warning's triangle, a critical issue's `!`).
+fn is_mark(symbol: &str) -> bool {
+    use std::collections::HashSet;
+    use std::sync::OnceLock;
+    static MARKS: OnceLock<HashSet<String>> = OnceLock::new();
+    let marks = MARKS.get_or_init(|| {
+        fn walk(v: &Value, out: &mut HashSet<String>) {
+            match v {
+                // A glyph is a mark unless it is a letter, a digit or the punctuation words
+                // carry: the critical `!` is a mark, the `.` of a number is not.
+                Value::String(s)
+                    if !s
+                        .chars()
+                        .all(|c| c.is_alphanumeric() || ".,:;-/*'\"()%_#@+=<>~^`[]{}?".contains(c)) =>
+                {
+                    out.insert(s.clone());
+                }
+                Value::Array(a) => a.iter().for_each(|v| walk(v, out)),
+                Value::Object(o) => o.values().for_each(|v| walk(v, out)),
+                _ => {}
+            }
+        }
+        let mut out = HashSet::new();
+        walk(crate::tokens::glyphs(), &mut out);
+        out
+    });
+    is_block(symbol) || symbol.chars().any(|c| ('\u{2500}'..='\u{257f}').contains(&c)) || marks.contains(symbol)
+}
+
 fn is_block(symbol: &str) -> bool {
     symbol.chars().any(|c| ('\u{2580}'..='\u{259f}').contains(&c))
 }
