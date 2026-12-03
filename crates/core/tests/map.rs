@@ -380,8 +380,10 @@ fn a_chip_keeps_its_word_in_sixteen_colors() {
     let word = &buf[(3, 1)];
     assert_eq!(word.symbol(), "N");
     assert!(
-        word.modifier.contains(ratatui::style::Modifier::REVERSED) || word.bg != word.fg,
-        "the word never stands in its own ground's color"
+        word.modifier.contains(ratatui::style::Modifier::REVERSED)
+            || word.bg != word.fg
+            || word.bg == ratatui::style::Color::Reset,
+        "the word never stands in its own ground's color (the plain ground is the terminal's own)"
     );
 }
 

@@ -10,6 +10,32 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+Draws sokkel-design contract 0.38.12 and the legibility wording after it (be1a3e1, sokkel-design
+#222).
+
+### Changed
+
+- Sixteen colors (colorDepth.ansi16, 0.38.12, c24): every paint field draws as the token its
+  source names, whatever other token resolves to the same color. A ground under half of its token
+  is the terminal's own at rest (a toned row, a banner, a callout, a badge or a chip at rest is
+  plain, its tone in its words and edge) and reverse video where it tells a state; a `reverse`
+  ground is reverse video only where it differs from the rest ground (a secondary button at rest
+  is plain); markdown-view's marks, code-editor's selection and range marks and tree-select's
+  matches are reverse video; and the tokens the map once left out (charts, code, the map, tracks)
+  take their own indices. Most parts look different in sixteen colors.
+- `Look::ansi16_by_source` answers by the same rules.
+- Sixteen colors (legibility, 0.38.12 and be1a3e1): words in a hue on the terminal's own ground
+  that read under 3:1 against the theme's background take the terminal's foreground; quiet words
+  (ansi-bright-black) and a mark there (a state's glyph, an edge, a block fill) keep their index.
+  In a light terminal red, yellow and blue words lose their hue; their glyphs keep it, and quiet
+  text stays quiet.
+- code-editor: a marked line draws in reverse video in sixteen colors.
+- playback-timeline: the bars not yet played stay dim (ansi-bright-black) in sixteen colors.
+
+### Added
+
+- `Look::fill_ink(key)`: a paint's ground drawn as block glyphs, as an ink.
+
 ## 0.14.2 (2026-12-04)
 
 ### Fixed

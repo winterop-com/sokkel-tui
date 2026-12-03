@@ -2040,20 +2040,6 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             let ink = if k == state.active && table.focused { ink } else { quiet };
             buf.set_string(bx, y, glyphs.more, Style::new().fg(t(ink)).bg(t(ground)));
         }
-        // In sixteen colors a selected row's ground goes by the token its paint names
-        // (`secondary`, reverse video), not by its color: a dark theme's `secondary` is its
-        // `muted`, which is the terminal's own ground, and the row would show no selection. Only
-        // this row is answered so (proposal c24 asks about the rest).
-        if key == "table.base.selected.row"
-            && let Some(by_source) = look.ansi16_by_source(&key, "ground")
-            && by_source != t(ground)
-        {
-            for x in body.x..body.right() {
-                if buf[(x, y)].bg == t(ground) {
-                    buf[(x, y)].set_bg(by_source);
-                }
-            }
-        }
     }
 
     state.edit_cursor = edit_cursor;

@@ -1278,6 +1278,22 @@ has not done that, because the letter of the map changes parts the eye has accep
 Until the contract answers, sokkel-tui goes by the color everywhere but the table's selected row
 (`Look::ansi16_by_source`).
 
+Settled in 0.38.12 (825e75c; sokkel-design #218, #219, #220), as read here: `colorDepth.ansi16.faintWash` gives a
+ground under half of its token `default` where it is the piece's rest ground and reverse video where
+it tells a state, and draws markdown-view's mark, searchMark, mentionMe and reached, code-editor's
+selection and rangeMark, and tree-select's match in reverse video; `colorDepth.ansi16.reverse` draws
+a `reverse` ground in reverse video only where it differs from the rest ground; and `paints` names
+every token. sokkel-tui now draws every paint field by its source. Two readings of its own: a tone
+in a key's state (`toneCritical`, `warning`, `down`) is the piece at rest in its tone, so only the
+states a reader acts in (hover, selected, open, chosen, pressed, on, off, shown, active, focus)
+tell a state; and an ink or an edge named for a `reverse` token (`secondary-foreground`) is the
+terminal's own, its piece in reverse video where its ground is. The owner confirmed both (#219),
+and answered the follow-ups: code-editor's `lineMark` draws in reverse video with the text marks; a
+block fill under half of its token takes ansi-bright-black; and (#220) legibility also reads words
+on the terminal's own ground against the theme's background, a mark there keeping its index; and
+(#222, be1a3e1, after 0.38.12) quiet words in ansi-bright-black keep their index there too.
+sokkel-tui v0.15.0 builds be1a3e1.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

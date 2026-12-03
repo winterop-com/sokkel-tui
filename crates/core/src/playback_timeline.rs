@@ -585,8 +585,13 @@ impl StatefulWidget for &PlaybackTimeline<'_> {
         let shown = self.shown(state);
         let head_col = self.column(strip, shown);
         let live_col = self.column(strip, self.live_edge());
-        let played = paint("barPlayed", "rest", "ground").unwrap_or_else(|| look.color("primary"));
-        let ahead = paint("barAhead", "rest", "ground").unwrap_or_else(|| look.color("muted-foreground"));
+        // The bars are fills drawn as block glyphs: inks (`colorDepth.ansi16.faintWash`).
+        let played = look
+            .fill_ink("playback-timeline.base.rest.barPlayed")
+            .unwrap_or_else(|| look.color("primary"));
+        let ahead = look
+            .fill_ink("playback-timeline.base.rest.barAhead")
+            .unwrap_or_else(|| look.color("muted-foreground"));
         let mut levels = vec![0u32; strip.width as usize];
         let n = self.activity.len();
         if n > 0 {
