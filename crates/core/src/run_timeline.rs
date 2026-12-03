@@ -851,10 +851,8 @@ impl StatefulWidget for &RunTimeline<'_> {
         let now_ink = look
             .paint(&key("rest", "nowLine"), "ground")
             .unwrap_or_else(|| look.color("primary"));
-        // In sixteen colors `accent` is `reverse` (`colorDepth.ansi16.paints`), and a lane in
-        // reverse video takes the runs' state colors with it: the chosen lane keeps its start edge
-        // alone. The legibility rule reads an ink on a wash, not a mark's hue under reverse video,
-        // so this stays the part's own (proposals, c23).
+        // In sixteen colors the chosen lane draws no wash, its start edge carrying the choice, so
+        // its runs keep their states' colors (`colorDepth.ansi16.stateWash`, the cells note).
         let accent = look
             .paint(&key("selected", "lane"), "ground")
             .filter(|_| look.depth() != Depth::Ansi16);

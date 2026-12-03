@@ -10,6 +10,28 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+Draws sokkel-design contract 0.38.10 (e2cb5c9).
+
+### Added
+
+- `MarkdownView::line(line, now_ms)` (markdown-view `line`): opens the text at a line of its
+  source. Once drawn, the innermost block written across the line, or the first written after it,
+  is scrolled into view and marked on `warning/10` (the new `reached` piece) for 2 seconds; it
+  opens again when the line or the text changes. In cells the block is no stop of its own: the
+  focus leaves the stops, and the next Tab moves to the first stop at the block.
+- `MarkdownTree::positions` (`BlockLines`: a block's path in the tree and its 1-based lines) and
+  `MarkdownTree::block_at`. A text read here carries its blocks' lines, `%%` comments and the
+  frontmatter counted; a tree read with `from_mdast` takes its nodes' `position`.
+
+### Changed
+
+- `MarkdownTree` has a new public field, `positions`: a tree built as a struct literal needs it
+  (`..Default::default()`). The tree's types derive `Hash`.
+- MarkdownState has two new fields, `opened` and `reached`.
+- The run timeline's chosen lane and the map layers cite the contract for what they drew in
+  sixteen colors (`colorDepth.ansi16.stateWash`, `colorDepth.ansi16.mapWash`): proposal c23 is
+  settled.
+
 ## 0.13.2 (2026-12-03)
 
 ### Added

@@ -203,7 +203,7 @@ pub use map_layers::{
     Cluster, Cone, CoverageLayer, Dash, Link, LinkLayer, LinkPath, LinkWords, MapPick, RangeRings, Sweep, Track,
     TrackLayer, Zone, ZoneFill, ZoneLayer,
 };
-pub use markdown_tree::{Block, CalloutKind, EmbedKind, Footnote, Inline, ListItem, MarkdownTree};
+pub use markdown_tree::{Block, BlockLines, CalloutKind, EmbedKind, Footnote, Inline, ListItem, MarkdownTree};
 pub use markdown_view::{
     FrontmatterMode, InlineCode, MarkdownEvent, MarkdownScale, MarkdownState, MarkdownView, MarkdownWords,
     MeasureAlign, MentionPerson, Slot,

@@ -848,3 +848,89 @@ fn mentions_of_the_people_given_are_chips_the_readers_own_on_the_warning_wash() 
     let (ax, ay) = find(&buf, "@ada").unwrap();
     assert_eq!(buf[(ax, ay)].bg, chip, "no reader given: every mention alike");
 }
+
+#[test]
+fn markdown_reads_the_lines_each_block_was_written_on() {
+    let text = "---\ntitle: harbor\n---\n# Runs\n\nnightly-export %% a note\nover lines %% ran.\n\n- ada\n- grace\n\n  reviews\n\n> [!warning] Slow\n>\n> On juniper.\n";
+    let tree = MarkdownTree::parse(text);
+    let at = |path: &[u16]| tree.positions.iter().find(|p| p.path == path).map(|p| (p.start, p.end));
+    assert_eq!(at(&[0]), Some((1, 3)), "the frontmatter");
+    assert_eq!(at(&[1]), Some((4, 4)), "the heading");
+    assert_eq!(at(&[2]), Some((6, 7)), "a paragraph across a dropped comment");
+    assert_eq!(at(&[3]), Some((9, 12)), "the list");
+    assert_eq!(at(&[3, 1]), Some((10, 12)), "its second item");
+    assert_eq!(at(&[3, 1, 1]), Some((12, 12)), "the item's second paragraph");
+    assert_eq!(at(&[4]), Some((14, 16)), "the callout");
+    assert_eq!(
+        at(&[4, 0]),
+        Some((16, 16)),
+        "the callout's body, its title's paragraph dropped"
+    );
+    assert_eq!(tree.block_at(12).map(|p| p.path.clone()), Some(vec![3, 1, 1]));
+    assert_eq!(
+        tree.block_at(8).map(|p| p.path.clone()),
+        Some(vec![3, 0, 0]),
+        "the innermost first after a blank line"
+    );
+    assert_eq!(tree.block_at(99), None);
+}
+
+#[test]
+fn markdown_reads_an_mdast_trees_positions() {
+    let pos = |a: u64, b: u64| serde_json::json!({"start": {"line": a}, "end": {"line": b}});
+    let root = serde_json::json!({
+        "type": "root",
+        "children": [
+            {"type": "heading", "depth": 1, "position": pos(1, 1), "children": [{"type": "text", "value": "Runs"}]},
+            {"type": "blockquote", "position": pos(3, 4), "children": [
+                {"type": "paragraph", "position": pos(3, 4), "children": [{"type": "text", "value": "ok"}]}
+            ]}
+        ]
+    });
+    let tree = MarkdownTree::from_mdast(&root);
+    assert_eq!(tree.block_at(4).map(|p| p.path.clone()), Some(vec![1, 0]));
+}
+
+#[test]
+fn markdown_opens_at_a_line_and_marks_the_block_it_reached() {
+    let look = look();
+    let mut text = String::new();
+    for k in 1..=12 {
+        text += &format!("Run {k} of [nightly-export](https://example.org/{k}).\n\n");
+    }
+    let tree = MarkdownTree::parse(&text);
+    let area = Rect::new(0, 0, 40, 6);
+    let mut st = MarkdownState::new();
+    // Line 17 is the ninth paragraph.
+    let view = MarkdownView::new(&look, &tree).line(17, 1000);
+    let mut buf = Buffer::empty(area);
+    (&view).render(area, &mut buf, &mut st);
+    assert_eq!(find(&buf, "Run 9 of").map(|p| p.1), Some(0), "scrolled to the block");
+    let reached = look.terminal(look.paint("markdown-view.base.rest.reached", "ground").unwrap());
+    assert_eq!(buf[(30, 0)].bg, reached, "marked as reached");
+
+    // Drawn again for anything else, it keeps where the reader scrolled.
+    st.top = 0;
+    let view = MarkdownView::new(&look, &tree).line(17, 2500);
+    let mut buf = Buffer::empty(area);
+    (&view).render(area, &mut buf, &mut st);
+    assert_eq!(st.top, 0);
+
+    // After 2 seconds the mark is gone.
+    st.top = 16;
+    let view = MarkdownView::new(&look, &tree).line(17, 3100);
+    let mut buf = Buffer::empty(area);
+    (&view).render(area, &mut buf, &mut st);
+    assert_ne!(buf[(30, 0)].bg, reached);
+
+    // The next Tab moves to the first stop at the block.
+    assert_eq!(view.handle(&mut st, key(Key::Tab)), MarkdownEvent::Moved);
+    assert_eq!(st.focus, Some(8));
+
+    // Another line opens again.
+    let view = MarkdownView::new(&look, &tree).line(3, 4000);
+    let mut buf = Buffer::empty(area);
+    (&view).render(area, &mut buf, &mut st);
+    assert_eq!(find(&buf, "Run 2 of").map(|p| p.1), Some(0));
+    assert_eq!(st.focus, None);
+}

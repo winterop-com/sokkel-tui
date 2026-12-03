@@ -18,7 +18,7 @@ use pulldown_cmark::{CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEn
 use serde_json::Value;
 
 /// A callout's kind, the five it draws as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CalloutKind {
     Note,
     Tip,
@@ -59,7 +59,7 @@ impl CalloutKind {
 }
 
 /// What an embed holds.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum EmbedKind {
     /// A note the app draws.
     Note,
@@ -74,7 +74,7 @@ pub enum EmbedKind {
 }
 
 /// A run of text and what is inside it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Inline {
     Text(String),
     /// A single line break: a space.
@@ -114,14 +114,14 @@ pub enum Inline {
 }
 
 /// One item of a list: a task item's box, and its blocks.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ListItem {
     pub task: Option<bool>,
     pub blocks: Vec<Block>,
 }
 
 /// A block of the text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Block {
     /// The YAML frontmatter, first in the root.
     Frontmatter(String),
@@ -167,17 +167,32 @@ pub enum Block {
 }
 
 /// A footnote's definition.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Footnote {
     pub label: String,
     pub blocks: Vec<Block>,
 }
 
+/// Where a block was written in its source (mdast's `position`, 1-based lines).
+///
+/// `path` finds the block in the tree: its place among the root's blocks, then among a quote's or
+/// a callout's blocks; a list's place is followed by an item's, which is a node of its own, then
+/// by a block's place among the item's blocks.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BlockLines {
+    pub path: Vec<u16>,
+    pub start: u32,
+    pub end: u32,
+}
+
 /// A text read into its tree.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct MarkdownTree {
     pub blocks: Vec<Block>,
     pub footnotes: Vec<Footnote>,
+    /// The lines each block was written across, where the tree knows them (a text read here; a
+    /// tree read elsewhere with its nodes' `position`). Footnotes' blocks are not listed.
+    pub positions: Vec<BlockLines>,
 }
 
 /// Image file endings (the contract's list).
@@ -193,7 +208,8 @@ impl MarkdownTree {
     pub fn parse_with(text: &str, marker: &str) -> MarkdownTree {
         let text = text.replace("\r\n", "\n");
         let (front, body) = split_frontmatter(&text);
-        let body = drop_percent_comments(body);
+        let before = text[..text.len() - body.len()].matches('\n').count() as u32;
+        let (body, marks) = drop_percent_comments(body);
         let mut opts = Options::empty();
         opts.insert(Options::ENABLE_TABLES);
         opts.insert(Options::ENABLE_FOOTNOTES);
@@ -201,13 +217,31 @@ impl MarkdownTree {
         opts.insert(Options::ENABLE_TASKLISTS);
         opts.insert(Options::ENABLE_MATH);
         opts.insert(Options::ENABLE_WIKILINKS);
+        let line_of = |at: usize| -> u32 {
+            let k = marks.partition_point(|&(o, _)| o <= at).saturating_sub(1);
+            marks.get(k).map_or(0, |m| m.1) + before + 1
+        };
         let mut b = Builder::new(marker);
-        for ev in Parser::new_ext(&body, opts) {
-            b.event(ev);
+        for (ev, range) in Parser::new_ext(&body, opts).into_offset_iter() {
+            // The last line written on, blank lines after it left out.
+            let written = body.get(range.clone()).map_or(0, |w| w.trim_end().len());
+            let lines = (line_of(range.start), line_of(range.start + written.saturating_sub(1)));
+            b.event(ev, lines);
         }
         let mut tree = b.finish();
         if let Some(f) = front {
             tree.blocks.insert(0, Block::Frontmatter(f.to_string()));
+            for p in &mut tree.positions {
+                p.path[0] += 1;
+            }
+            tree.positions.insert(
+                0,
+                BlockLines {
+                    path: vec![0],
+                    start: 1,
+                    end: before.max(1),
+                },
+            );
         }
         tree
     }
@@ -230,6 +264,21 @@ impl MarkdownTree {
         out
     }
 
+    /// The block a `line` of the source opens at (1-based): the innermost one written across it,
+    /// else the first written after it. None where the tree knows no lines.
+    pub fn block_at(&self, line: u32) -> Option<&BlockLines> {
+        self.positions
+            .iter()
+            .filter(|p| p.start <= line && line <= p.end)
+            .max_by_key(|p| p.path.len())
+            .or_else(|| {
+                self.positions
+                    .iter()
+                    .filter(|p| p.start > line)
+                    .min_by_key(|p| (p.start, std::cmp::Reverse(p.path.len())))
+            })
+    }
+
     /// The frontmatter's YAML, where the text has one.
     pub fn frontmatter(&self) -> Option<&str> {
         match self.blocks.first() {
@@ -243,6 +292,7 @@ impl MarkdownTree {
     pub fn from_mdast(root: &Value) -> MarkdownTree {
         let mut footnotes = Vec::new();
         let mut blocks = Vec::new();
+        let mut positions = Vec::new();
         let defs = definitions(root);
         for n in children(root) {
             if n["type"] == "footnoteDefinition" {
@@ -251,10 +301,15 @@ impl MarkdownTree {
                     blocks: mdast_blocks(n, &defs),
                 });
             } else if let Some(b) = mdast_block(n, &defs) {
+                mdast_positions(n, vec![blocks.len() as u16], &defs, &mut positions);
                 blocks.push(b);
             }
         }
-        MarkdownTree { blocks, footnotes }
+        MarkdownTree {
+            blocks,
+            footnotes,
+            positions,
+        }
     }
 }
 
@@ -358,34 +413,60 @@ fn reads_as_property(l: &str) -> bool {
 
 /// The text with `%%` comments dropped, outside fenced code: from a `%%` to the next, over any
 /// number of lines; one written escaped (`\%%`) or left open stays words.
-fn drop_percent_comments(text: &str) -> String {
-    let mut out = String::new();
+/// Also where the kept text's source lines start (a byte of it, and the line counted from 0), so a
+/// block's position names the lines it was written across.
+fn drop_percent_comments(text: &str) -> (String, Vec<(usize, u32)>) {
+    let mut out = Kept::default();
     let mut prose = String::new();
     let mut fence: Option<String> = None;
     for line in text.split_inclusive('\n') {
         let t = line.trim_start();
         match &fence {
             Some(f) => {
-                out += line;
+                out.keep(line);
                 if t.starts_with(f.as_str()) {
                     fence = None;
                 }
             }
             None if t.starts_with("```") || t.starts_with("~~~") => {
-                out += &strip_comments(&prose);
+                strip_comments(&prose, &mut out);
                 prose.clear();
                 fence = Some(t[..3].to_string());
-                out += line;
+                out.keep(line);
             }
             None => prose += line,
         }
     }
-    out += &strip_comments(&prose);
-    out
+    strip_comments(&prose, &mut out);
+    (out.text, out.marks)
 }
 
-fn strip_comments(s: &str) -> String {
-    let mut out = String::new();
+/// The text kept, where its source lines start, and the source line it has reached.
+#[derive(Default)]
+struct Kept {
+    text: String,
+    marks: Vec<(usize, u32)>,
+    at: u32,
+}
+
+impl Kept {
+    fn keep(&mut self, s: &str) {
+        self.marks.push((self.text.len(), self.at));
+        for ch in s.chars() {
+            self.text.push(ch);
+            if ch == '\n' {
+                self.at += 1;
+                self.marks.push((self.text.len(), self.at));
+            }
+        }
+    }
+
+    fn skip(&mut self, s: &str) {
+        self.at += s.matches('\n').count() as u32;
+    }
+}
+
+fn strip_comments(s: &str, out: &mut Kept) {
     let mut rest = s;
     loop {
         let open = rest
@@ -394,12 +475,13 @@ fn strip_comments(s: &str) -> String {
             .find(|&k| !rest[..k].ends_with('\\'));
         match open.and_then(|k| rest[k + 2..].find("%%").map(|e| (k, k + 2 + e + 2))) {
             Some((k, end)) => {
-                out += &rest[..k];
+                out.keep(&rest[..k]);
+                out.skip(&rest[k..end]);
                 rest = &rest[end..];
             }
             None => {
-                out += rest;
-                return out;
+                out.keep(rest);
+                return;
             }
         }
     }
@@ -432,6 +514,8 @@ enum Open {
 #[derive(Debug)]
 struct Frame {
     open: Open,
+    /// The source line it opened on.
+    start: u32,
     blocks: Vec<Block>,
     inlines: Vec<Inline>,
     items: Vec<ListItem>,
@@ -446,6 +530,7 @@ impl Frame {
     fn new(open: Open) -> Frame {
         Frame {
             open,
+            start: 0,
             blocks: Vec::new(),
             inlines: Vec::new(),
             items: Vec::new(),
@@ -470,6 +555,9 @@ struct Builder {
     stack: Vec<Frame>,
     footnotes: Vec<Footnote>,
     marker: String,
+    positions: Vec<BlockLines>,
+    /// The lines of the block about to be pushed.
+    lines: Option<(u32, u32)>,
 }
 
 impl Builder {
@@ -478,7 +566,26 @@ impl Builder {
             stack: vec![Frame::new(Open::Root)],
             footnotes: Vec::new(),
             marker: marker.to_string(),
+            positions: Vec::new(),
+            lines: None,
         }
+    }
+
+    /// The path of the place a block pushed now takes: each open container's place in the one
+    /// around it, then the place after the top's blocks. None inside a footnote.
+    fn path_here(&self) -> Option<Vec<u16>> {
+        let mut path = Vec::new();
+        for w in self.stack.windows(2) {
+            let (outer, inner) = (&w[0], &w[1]);
+            match inner.open {
+                Open::Footnote(_) => return None,
+                Open::Quote | Open::List(_) => path.push(outer.blocks.len() as u16),
+                Open::Item => path.push(outer.items.len() as u16),
+                _ => {}
+            }
+        }
+        path.push(self.stack.last()?.blocks.len() as u16);
+        Some(path)
     }
 
     fn top(&mut self) -> &mut Frame {
@@ -486,9 +593,11 @@ impl Builder {
     }
 
     fn push_block(&mut self, b: Block) {
-        let top = self.top();
-        top.flush();
-        top.blocks.push(b);
+        self.top().flush();
+        if let (Some((start, end)), Some(path)) = (self.lines.take(), self.path_here()) {
+            self.positions.push(BlockLines { path, start, end });
+        }
+        self.top().blocks.push(b);
     }
 
     fn push_inline(&mut self, i: Inline) {
@@ -507,7 +616,8 @@ impl Builder {
         Some(id)
     }
 
-    fn event(&mut self, ev: Event) {
+    fn event(&mut self, ev: Event, (start, end): (u32, u32)) {
+        self.lines = None;
         match ev {
             Event::Start(tag) => {
                 let open = match tag {
@@ -553,9 +663,11 @@ impl Builder {
                 ) {
                     self.top().flush();
                 }
-                self.stack.push(Frame::new(open));
+                let mut f = Frame::new(open);
+                f.start = start;
+                self.stack.push(f);
             }
-            Event::End(end) => self.end(end),
+            Event::End(tag) => self.end(tag, end),
             Event::Text(t) => {
                 let top = self.top();
                 match top.open {
@@ -581,15 +693,20 @@ impl Builder {
             Event::FootnoteReference(l) => self.push_inline(Inline::FootnoteRef(l.to_string())),
             Event::SoftBreak => self.push_inline(Inline::SoftBreak),
             Event::HardBreak => self.push_inline(Inline::Break),
-            Event::Rule => self.push_block(Block::Rule),
+            Event::Rule => {
+                self.lines = Some((start, end));
+                self.push_block(Block::Rule)
+            }
             Event::TaskListMarker(done) => self.top().task = Some(done),
         }
     }
 
-    fn end(&mut self, _end: TagEnd) {
+    fn end(&mut self, _end: TagEnd, end: u32) {
         let Some(mut f) = self.stack.pop() else {
             return;
         };
+        let end = end.max(f.start);
+        self.lines = Some((f.start, end));
         if matches!(f.open, Open::Quote | Open::Item | Open::Footnote(_)) {
             f.flush();
         }
@@ -611,7 +728,23 @@ impl Builder {
             }),
             Open::Quote => {
                 f.flush();
-                self.push_block(quote(f.blocks));
+                let (n, lines) = (f.blocks.len(), self.lines);
+                let b = quote(f.blocks);
+                // A callout whose marker's paragraph held only its title drops that paragraph.
+                if let (Block::Callout { blocks, .. }, Some(at)) = (&b, self.path_here())
+                    && blocks.len() + 1 == n
+                {
+                    let d = at.len();
+                    self.positions
+                        .retain(|p| !(p.path.starts_with(&at) && p.path.get(d) == Some(&0)));
+                    for p in &mut self.positions {
+                        if p.path.len() > d && p.path.starts_with(&at) {
+                            p.path[d] -= 1;
+                        }
+                    }
+                }
+                self.lines = lines;
+                self.push_block(b);
             }
             Open::List(start) => self.push_block(Block::List { start, items: f.items }),
             Open::Item => {
@@ -620,6 +753,12 @@ impl Builder {
                     task: f.task,
                     blocks: f.blocks,
                 };
+                // The item's own place: its list's path, then its place among the items.
+                if let (Some(mut path), Some((start, end))) = (self.path_here(), self.lines.take()) {
+                    path.pop();
+                    path.push(self.stack.last().map_or(0, |l| l.items.len()) as u16);
+                    self.positions.push(BlockLines { path, start, end });
+                }
                 if let Some(Frame {
                     open: Open::List(_),
                     items,
@@ -713,13 +852,15 @@ impl Builder {
 
     fn finish(mut self) -> MarkdownTree {
         while self.stack.len() > 1 {
-            self.end(TagEnd::Paragraph);
+            let start = self.stack.last().map_or(0, |f| f.start);
+            self.end(TagEnd::Paragraph, start);
         }
         let mut root = self.stack.pop().unwrap_or_else(|| Frame::new(Open::Root));
         root.flush();
         MarkdownTree {
             blocks: root.blocks,
             footnotes: self.footnotes,
+            positions: self.positions,
         }
     }
 }
@@ -992,6 +1133,48 @@ fn definitions(root: &Value) -> std::collections::HashMap<String, String> {
 }
 
 type Defs = std::collections::HashMap<String, String>;
+
+/// A node's lines (`position.start.line`, `position.end.line`), and its children's in the tree's
+/// paths: a quote's and a callout's blocks, a list's items and their blocks.
+fn mdast_positions(n: &Value, path: Vec<u16>, defs: &Defs, out: &mut Vec<BlockLines>) {
+    let line = |n: &Value, at: &str| n["position"][at]["line"].as_u64().map(|l| l as u32);
+    if let (Some(start), Some(end)) = (line(n, "start"), line(n, "end")) {
+        out.push(BlockLines {
+            path: path.clone(),
+            start,
+            end,
+        });
+    }
+    let blocks = |n: &Value, path: &[u16], out: &mut Vec<BlockLines>| {
+        let mut k = 0u16;
+        for c in children(n) {
+            if c["type"] != "calloutTitle" && mdast_block(c, defs).is_some() {
+                let mut p = path.to_vec();
+                p.push(k);
+                mdast_positions(c, p, defs, out);
+                k += 1;
+            }
+        }
+    };
+    match n["type"].as_str() {
+        Some("blockquote" | "callout") => blocks(n, &path, out),
+        Some("list") => {
+            for (i, item) in children(n).enumerate() {
+                let mut p = path.clone();
+                p.push(i as u16);
+                if let (Some(start), Some(end)) = (line(item, "start"), line(item, "end")) {
+                    out.push(BlockLines {
+                        path: p.clone(),
+                        start,
+                        end,
+                    });
+                }
+                blocks(item, &p, out);
+            }
+        }
+        _ => {}
+    }
+}
 
 fn mdast_blocks(n: &Value, defs: &Defs) -> Vec<Block> {
     children(n).filter_map(|c| mdast_block(c, defs)).collect()

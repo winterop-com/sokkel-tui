@@ -1246,6 +1246,11 @@ parts' own, because the rule reads an ink's contrast and these lose a hue:
    in sixteen colors, the edges and the hatching carrying the zone. Asked for: the zone, coverage
    and track layers' cells notes saying so, or `paints` naming the map washes `default`.
 
+Settled in 0.38.10 (e2cb5c9, sokkel-design #212), as read here: `colorDepth.ansi16.stateWash` leaves
+a reverse wash out under marks that carry a state, an edge carrying the choice, and
+`colorDepth.ansi16.mapWash` lays no ground over the map; run-timeline, zone-layer, coverage-layer
+and track-layer cite them in their cells notes. sokkel-tui drew both already and now cites them.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

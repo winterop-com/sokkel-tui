@@ -61,6 +61,7 @@ use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::StatefulWidget;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 
 /// The words a markdown view says, with the spec's English defaults: the callouts' titles, and
 /// the code blocks' copy (parts/code-block's words).
@@ -175,6 +176,11 @@ pub struct MarkdownState {
     pub copied: Option<usize>,
     /// Where it was last drawn.
     pub area: Rect,
+    /// The line it was last opened at (`line`), with the text it was opened in (a hash).
+    pub opened: Option<(u32, u64)>,
+    /// The block that line reached, by its path in the tree, and when (the app's clock, ms): it is
+    /// marked for 2 seconds, and the next Tab moves to the first stop at it or after.
+    pub reached: Option<(Vec<u16>, u64)>,
 }
 
 impl MarkdownState {
@@ -221,6 +227,11 @@ enum Deco {
 #[derive(Debug, Default)]
 struct Canvas {
     lines: Vec<Line>,
+    /// The path of the block being laid, and whether blocks' rows are kept (not in footnotes).
+    path: Vec<u16>,
+    unkept: bool,
+    /// Each block's rows by its path in the tree.
+    spots: Vec<(Vec<u16>, usize, usize)>,
     decos: Vec<Deco>,
     stops: Vec<Stop>,
     slots: Vec<(Slot, usize, u16, u16, u16)>,
@@ -306,6 +317,7 @@ pub struct MarkdownView<'a> {
     open_mentions: bool,
     surface: &'static str,
     words: MarkdownWords,
+    line: Option<(u32, u64)>,
 }
 
 /// One of the people a view draws mentions of (`mentions.people`): their id, name and handle.
@@ -353,6 +365,7 @@ impl<'a> MarkdownView<'a> {
             open_mentions: false,
             surface: "background",
             words: MarkdownWords::default(),
+            line: None,
         }
     }
 
@@ -454,6 +467,16 @@ impl<'a> MarkdownView<'a> {
         self
     }
 
+    /// Opens the text at this line of its source, 1-based (`line`), `now_ms` the app's clock: once
+    /// drawn, the innermost block written across the line (or the first after it) is scrolled into
+    /// view and marked as reached (`reached`, on `warning/10`) for 2 seconds. It opens again when
+    /// the line or the text changes, never on a draw for anything else. In cells the block is no
+    /// stop of its own: the focus leaves the stops, and the next Tab moves to the first at it.
+    pub fn line(mut self, line: u32, now_ms: u64) -> Self {
+        self.line = Some((line, now_ms));
+        self
+    }
+
     /// Marks each place these words stand, in any case, outside code and math.
     pub fn highlight(mut self, words: impl Into<String>) -> Self {
         let w = words.into();
@@ -546,19 +569,28 @@ impl<'a> MarkdownView<'a> {
         let full = Ctx { x: 0, w: width, ..ctx };
         // Footnotes are numbered in the order they are first referred to.
         let mut blocks: Vec<Block> = Vec::new();
-        for b in &self.tree.blocks {
+        let mut ids: Vec<Option<u16>> = Vec::new();
+        for (i, b) in self.tree.blocks.iter().enumerate() {
             match b {
                 Block::Frontmatter(f) => match self.frontmatter {
                     FrontmatterMode::Hide => {}
-                    FrontmatterMode::Show => blocks.push(Block::Code {
-                        lang: Some("yaml".into()),
-                        code: f.clone(),
-                    }),
+                    FrontmatterMode::Show => {
+                        blocks.push(Block::Code {
+                            lang: Some("yaml".into()),
+                            code: f.clone(),
+                        });
+                        ids.push(Some(i as u16));
+                    }
                     FrontmatterMode::Markdown => {
-                        blocks.extend(MarkdownTree::parse(&format!("---\n\n{f}\n---\n")).blocks);
+                        let more = MarkdownTree::parse(&format!("---\n\n{f}\n---\n")).blocks;
+                        ids.extend(more.iter().map(|_| None));
+                        blocks.extend(more);
                     }
                 },
-                other => blocks.push(other.clone()),
+                other => {
+                    blocks.push(other.clone());
+                    ids.push(Some(i as u16));
+                }
             }
         }
         if self.inline {
@@ -569,7 +601,8 @@ impl<'a> MarkdownView<'a> {
                 }
             }
         } else {
-            self.blocks(&mut c, state, &blocks, ctx, full);
+            self.blocks_of(&mut c, state, &blocks, Some(&ids), ctx, full);
+            c.unkept = true;
             if !self.tree.footnotes.is_empty() && !c.notes.is_empty() {
                 c.row();
                 let rule = c.row();
@@ -628,14 +661,33 @@ impl<'a> MarkdownView<'a> {
 
     /// Blocks one under the other, a blank row apart.
     fn blocks(&self, c: &mut Canvas, state: &MarkdownState, blocks: &[Block], ctx: Ctx, full: Ctx) {
+        self.blocks_of(c, state, blocks, None, ctx, full);
+    }
+
+    /// Blocks one under the other, their places in the tree `ids` (their order where none).
+    fn blocks_of(
+        &self,
+        c: &mut Canvas,
+        state: &MarkdownState,
+        blocks: &[Block],
+        ids: Option<&[Option<u16>]>,
+        ctx: Ctx,
+        full: Ctx,
+    ) {
         let mut first = true;
-        for b in blocks {
+        for (k, b) in blocks.iter().enumerate() {
             let before = c.lines.len();
             if !first {
                 c.row();
             }
             let drawn = c.lines.len();
+            let id = ids.map_or(Some(k as u16), |v| v.get(k).copied().flatten());
+            c.path.push(id.unwrap_or(u16::MAX));
             self.block(c, state, b, ctx, full);
+            if !c.unkept && id.is_some() && c.lines.len() > drawn {
+                c.spots.push((c.path.clone(), drawn, c.lines.len()));
+            }
+            c.path.pop();
             if c.lines.len() == drawn {
                 // Nothing drawn (a comment, a hidden part): no gap for it.
                 c.lines.truncate(before);
@@ -817,7 +869,8 @@ impl<'a> MarkdownView<'a> {
             })
             .collect();
         let inset = (markers.iter().map(|m| text::width(m)).max().unwrap_or(1) as u16 + 1).max(2);
-        for (it, marker) in items.iter().zip(markers) {
+        for (k, (it, marker)) in items.iter().zip(markers).enumerate() {
+            c.path.push(k as u16);
             let first = c.lines.len();
             let inner = Ctx {
                 x: ctx.x + inset,
@@ -844,7 +897,43 @@ impl<'a> MarkdownView<'a> {
                 None => ctx.ink,
             };
             c.put(first, ctx.x, marker, TextRole::Body.style(look).fg(look.terminal(ink)));
+            if !c.unkept {
+                c.spots.push((c.path.clone(), first, c.lines.len()));
+            }
+            c.path.pop();
         }
+    }
+
+    /// The rows of the block a line reached: its own, else its nearest drawn container's.
+    fn reached_rows(&self, c: &Canvas, state: &MarkdownState) -> Option<(usize, usize)> {
+        let (path, _) = state.reached.as_ref()?;
+        (1..=path.len()).rev().find_map(|n| {
+            c.spots
+                .iter()
+                .find(|(p, _, _)| p.as_slice() == &path[..n])
+                .map(|&(_, a, b)| (a, b))
+        })
+    }
+
+    /// Opens the text at its `line` where the line or the text changed since it was last opened.
+    fn open_line(&self, state: &mut MarkdownState) -> bool {
+        let Some((line, now)) = self.line else {
+            return false;
+        };
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.tree.hash(&mut h);
+        let key = (line, h.finish());
+        if state.opened == Some(key) {
+            return false;
+        }
+        state.opened = Some(key);
+        let Some(at) = self.tree.block_at(line) else {
+            return false;
+        };
+        state.reached = Some((at.path.clone(), now));
+        state.focus = None;
+        state.keyboard = false;
+        true
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1452,7 +1541,14 @@ impl<'a> MarkdownView<'a> {
         };
         match key.key {
             Key::Tab if n > 0 => match at {
-                None => go(state, 0),
+                None => {
+                    let from = self.reached_rows(&c, state).map_or(0, |(a, _)| a);
+                    let k = c
+                        .stops
+                        .iter()
+                        .position(|s| s.spans.first().is_some_and(|&(r, _, _)| r >= from));
+                    go(state, k.unwrap_or(0))
+                }
                 Some(a) if a + 1 < n => go(state, a + 1),
                 _ => MarkdownEvent::Ignored,
             },
@@ -1833,6 +1929,9 @@ fn highlight(lang: &str, line: &str) -> Vec<(String, &'static str)> {
     out
 }
 
+/// How long the block a line reached stays marked (the spec's 2 seconds).
+const REACHED_MS: u64 = 2000;
+
 impl StatefulWidget for &MarkdownView<'_> {
     type State = MarkdownState;
 
@@ -1843,10 +1942,33 @@ impl StatefulWidget for &MarkdownView<'_> {
             return;
         }
         let look = self.look;
+        let opened = self.open_line(state);
         let c = self.lay(state, area.width);
         let end = (c.lines.len() as u16).saturating_sub(area.height);
+        let reached = self.reached_rows(&c, state);
+        if let (true, Some((a, _))) = (opened, reached) {
+            state.top = a as u16;
+        }
         state.top = state.top.min(end);
         let bare = look.depth() == Depth::None;
+        // The block a line reached, on `reached` for 2 seconds after it was opened.
+        let marked = match (&state.reached, self.line, reached) {
+            (Some((_, at)), Some((_, now)), Some(rows)) if now.saturating_sub(*at) < REACHED_MS => Some(rows),
+            _ => None,
+        };
+        if let Some((a, b)) = marked {
+            let ground = self.paint("base.rest.reached", "ground", "warning");
+            for i in a.max(state.top as usize)..b {
+                let y = area.y + (i as u16 - state.top);
+                if y >= area.bottom() {
+                    break;
+                }
+                buf.set_style(
+                    Rect::new(area.x, y, area.width, 1),
+                    Style::new().bg(look.terminal(ground)),
+                );
+            }
+        }
         for (i, line) in c.lines.iter().enumerate().skip(state.top as usize) {
             let y = area.y + (i as u16 - state.top);
             if y >= area.bottom() {
