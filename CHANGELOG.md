@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.15.0 (2026-12-04)
+
 Draws sokkel-design contract 0.38.12 and the legibility wording after it (be1a3e1, sokkel-design
 #222).
 
