@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.14.2 (2026-12-04)
+
 ### Fixed
 
 - Table: in sixteen colors a selected row in a dark theme shows its selection in reverse video, as
