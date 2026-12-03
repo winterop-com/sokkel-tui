@@ -1251,6 +1251,33 @@ a reverse wash out under marks that carry a state, an edge carrying the choice, 
 `colorDepth.ansi16.mapWash` lays no ground over the map; run-timeline, zone-layer, coverage-layer
 and track-layer cite them in their cells notes. sokkel-tui drew both already and now cites them.
 
+## (c24) Sixteen colors by a paint's source, not its color
+
+`colorDepth.ansi16.paints` gives a paint field the role of the token its source names. sokkel-tui
+looked colors up by their resolved value, and tokens share values: every dark theme's `secondary`
+is its `muted`, so a selected table row (`secondary`, reverse) took `muted`'s `default` and showed
+no selection. sokkel-tui now draws that row by its source, in reverse video like a hovered row.
+Going by the source everywhere would right about 3,100 paint fields across the themes. sokkel-tui
+has not done that, because the letter of the map changes parts the eye has accepted:
+
+1. **A faint mix takes its token's index whole.** "A mix or an alpha takes the map's entry for the
+   first token it names", so a critical row (`mix-oklab(critical 8%, card)`) and a warning row
+   become solid ansi-red and ansi-yellow bars across the table, where they are now plain. Asked
+   for: whether a wash this faint keeps its index, or takes `default` below some strength, the row
+   carrying its tone in its words and marks.
+2. **`reverse` sources turn quiet controls into blocks.** A secondary button, a server menu's
+   version chip and a segmented control's secondary group are `secondary` or `accent` grounds and
+   would draw in reverse video at rest. Asked for: whether `reverse` is meant for a resting control,
+   or for hover and selection only.
+3. **Tokens the map leaves out.** `chart-1` to `chart-5`, `code-*`, `invalid-ring`,
+   `map-selection`, `track-*`, `sidebar-primary`, `table-head-*`, `page-foot-*` and others take
+   `default` by the map, so an invalid field's focus ring and the charts would lose their hue. Many
+   reach an index today only because their color matches a mapped token's. Asked for: `paints`
+   naming them.
+
+Until the contract answers, sokkel-tui goes by the color everywhere but the table's selected row
+(`Look::ansi16_by_source`).
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

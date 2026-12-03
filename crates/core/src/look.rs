@@ -547,6 +547,35 @@ impl Look {
         self.terminal(self.color(name))
     }
 
+    /// In sixteen colors, a paint field as the token its source names draws
+    /// (`colorDepth.ansi16.paints`), whatever other token shares its color; `None` at another
+    /// depth, or where the source names no token the map gives a role. [`Look::terminal`] goes by
+    /// the color, and a color two roles share takes the stronger one: a part whose paint would be
+    /// lost so asks here (the table's selected row).
+    pub fn ansi16_by_source(&self, key: &str, field: &str) -> Option<Color> {
+        if self.depth != Depth::Ansi16 {
+            return None;
+        }
+        let roles = &index()["colorDepth"]["ansi16"];
+        let sources = &resolved()["paintSources"][self.scheme.key()];
+        let source = sources
+            .get(key)
+            .and_then(|p| p.get(field))
+            .or_else(|| sources.get(rest_of(key)).and_then(|p| p.get(field)))?
+            .as_str()?;
+        let token = source
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+            .find(|w| roles["paints"].get(*w).is_some())?;
+        match roles["paints"][token].as_str()? {
+            "reverse" => Some(REVERSE),
+            ansi => match ansi16_index_of(ansi) {
+                Some(i) => Some(Color::Indexed(i)),
+                None if self.dark_part => Some(DARK_DEFAULT),
+                None => Some(Color::Reset),
+            },
+        }
+    }
+
     /// A paint field in the terminal's depth; panics where the contract paints none.
     pub fn fill(&self, key: &str, field: &str) -> Color {
         self.terminal(
@@ -751,6 +780,15 @@ pub fn nearest_256(c: Rgba) -> u8 {
 /// The least contrast an ink needs on a sixteen-color ground ([`Look::finish`]):
 /// `colorDepth.ansi16.legibility`'s 3:1.
 const LEGIBLE: f64 = 3.0;
+
+/// The index of an `ansi-*` name among the sixteen (`ansi-red` is 1).
+fn ansi16_index_of(ansi: &str) -> Option<u8> {
+    index()["colorDepth"]["ansi16"]["tokens"]
+        .as_array()?
+        .iter()
+        .position(|n| n.as_str() == Some(ansi))
+        .map(|i| i as u8)
+}
 
 /// The index `colorDepth.ansi16.paints` gives a token by name, where it gives one (`terminal` is
 /// ansi-black, 0).

@@ -248,3 +248,56 @@ fn an_ink_on_ansi_black_keeps_its_index_under_three_to_one() {
     assert_eq!(buf[(0, 0)].fg, Color::Indexed(8));
     assert!(!buf[(0, 0)].modifier.contains(Modifier::REVERSED));
 }
+
+#[test]
+fn a_selected_row_draws_in_reverse_where_its_ground_shares_a_color_with_muted() {
+    // A dark theme's `secondary` (a selected row's ground) is the same color as its `muted`:
+    // the row's ground goes by the token its source names (`colorDepth.ansi16.paints`), so it is
+    // reverse video, and a muted ground stays the terminal's own.
+    use sokkel_tui::{Cell, Column, Row, Table, TableState};
+    for scheme in [Scheme::Dark, Scheme::Light] {
+        let look = sixteen(scheme);
+        let c = vec![Column::new("Job"), Column::new("State")];
+        let r = vec![
+            Row::new([Cell::text("nightly-export"), Cell::status("running")]),
+            Row::new([Cell::text("rebuild-index"), Cell::status("succeeded")]),
+        ];
+        let table = Table::new(&look, &c, &r).selectable(true);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 80, 8));
+        let mut s = TableState::default();
+        s.selected.insert(1);
+        table.render(buf.area, &mut buf, &mut s);
+        look.finish(&mut buf);
+        let row = |job: &str| {
+            (0..buf.area.height)
+                .find(|&y| {
+                    (0..buf.area.width)
+                        .map(|x| buf[(x, y)].symbol())
+                        .collect::<String>()
+                        .contains(job)
+                })
+                .unwrap_or_else(|| panic!("{job} is drawn:\n{}", snapshot::text(&buf)))
+        };
+        let (picked, plain) = (row("rebuild-index"), row("nightly-export"));
+        let x = (0..buf.area.width).find(|&x| buf[(x, picked)].symbol() == "r").unwrap();
+        assert!(
+            buf[(x, picked)].modifier.contains(Modifier::REVERSED),
+            "{scheme:?}: the selected row is reverse video"
+        );
+        assert!(
+            !buf[(x, plain)].modifier.contains(Modifier::REVERSED),
+            "{scheme:?}: a row not selected is not"
+        );
+    }
+    let look = sixteen(Scheme::Dark);
+    assert_eq!(
+        look.color_hex("secondary"),
+        look.color_hex("muted"),
+        "the clash this is about"
+    );
+    assert_eq!(
+        look.terminal(look.color("muted")),
+        Color::Reset,
+        "muted: the terminal's own ground"
+    );
+}
