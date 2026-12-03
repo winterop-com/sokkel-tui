@@ -822,3 +822,56 @@ fn the_status_line_keeps_each_fact_whole_and_drops_the_last_that_has_no_room() {
     assert!(row.ends_with(" 12s ago "), "{row:?}");
     assert!(!row.contains("Host") && !row.contains('\u{2026}'), "{row:?}");
 }
+
+/// Places whose page on b holds two controls and, opened, puts the focus on the second itself.
+struct Puts(Places, bool);
+
+impl sokkel_tui::app::ShellApp for Puts {
+    fn route(&self) -> String {
+        self.0.route()
+    }
+    fn go(&mut self, route: &str) {
+        self.0.go(route)
+    }
+    fn chrome<'a>(&'a self, look: &'a Look) -> sokkel_tui::app::Chrome<'a> {
+        self.0.chrome(look)
+    }
+    fn page(&mut self, f: &mut ratatui::Frame, area: Rect, cx: &mut sokkel_tui::app::Cx) {
+        self.0.page(f, area, cx);
+        let row = |k: u16| Rect {
+            y: area.y + 1 + k,
+            height: 1,
+            ..area
+        };
+        let (first, second) = (sokkel_tui::FocusId::new("first"), sokkel_tui::FocusId::new("second"));
+        cx.focus.stop(first, row(0));
+        cx.focus.stop(second, row(1));
+        // Opened at b, once, as a markdown view opened at a line puts it.
+        if self.0.at == "b" && !self.1 {
+            self.1 = true;
+            cx.focus.set(second);
+        }
+        let says = if cx.focus.is(second) { "second has focus" } else { "" };
+        f.buffer_mut()
+            .set_string(area.x, area.y + 3, says, ratatui::style::Style::new());
+    }
+    fn shortcuts(&self) -> Vec<sokkel_tui::Binding<String>> {
+        self.0.shortcuts()
+    }
+    fn command(&mut self, id: &str) -> sokkel_tui::app::Ran {
+        self.0.command(id)
+    }
+}
+
+#[test]
+fn a_route_change_leaves_the_focus_where_the_new_page_put_it() {
+    let keys: Vec<KeyPress> = ["b", "x"].iter().filter_map(|k| KeyPress::named(k)).collect();
+    let app = Puts(Places { at: "a".into() }, false);
+    let text = sokkel_tui::snapshot::text(&sokkel_tui::app::shot(app, look(), (120, 30), |_| {}, &keys));
+    assert!(text.contains("at b") && text.contains("second has focus"), "{text}");
+    // A page that puts it nowhere: its first stop takes it, as before.
+    let keys: Vec<KeyPress> = ["b", "x"].iter().filter_map(|k| KeyPress::named(k)).collect();
+    let app = Puts(Places { at: "a".into() }, true);
+    let text = sokkel_tui::snapshot::text(&sokkel_tui::app::shot(app, look(), (120, 30), |_| {}, &keys));
+    assert!(text.contains("at b") && !text.contains("second has focus"), "{text}");
+}

@@ -10,6 +10,18 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+Draws sokkel-design contract 0.38.11 (69eacee).
+
+### Changed
+
+- The shell (patterns/shell, 0.38.11): a route change leaves the focus where a part of the new
+  page put it while it drew, on a stop of its own (as a markdown view opened at a line does),
+  rather than moving it to the page's first stop.
+
+### Added
+
+- `Focus::named_after(mark, id)`: whether a stop was named this frame after a mark.
+
 ## 0.14.0 (2026-12-03)
 
 Draws sokkel-design contract 0.38.10 (e2cb5c9).
