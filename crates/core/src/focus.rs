@@ -212,6 +212,11 @@ impl Focus {
         self.stops.iter().skip(mark).find(|s| s.layer == top).map(|s| s.id)
     }
 
+    /// Whether `id` is among the stops this frame has named after `mark`.
+    pub fn named_after(&self, mark: usize, id: FocusId) -> bool {
+        self.next.iter().skip(mark).any(|s| s.id == id)
+    }
+
     /// Give focus to a stop, as the app does after a route change or an action.
     pub fn set(&mut self, id: FocusId) {
         self.current = Some(id);

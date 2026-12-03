@@ -634,8 +634,10 @@ struct Host<A> {
     going_forward: bool,
     /// An arrow went along the routes: focus stays where it was.
     stay: bool,
-    /// The page's first stop gets focus after this frame (a route change).
+    /// The page's first stop gets focus after this frame (a route change), unless the page put it
+    /// on a stop of its own while it drew (`page_put`).
     to_page: bool,
+    page_put: bool,
     page_mark: usize,
     /// What had focus when a layer opened, to get it back when it closes.
     opened_from: Option<FocusId>,
@@ -738,6 +740,7 @@ impl<A: ShellApp> Host<A> {
             stay: false,
             // The first page takes focus as any page a route opens does, routed or not.
             to_page: true,
+            page_put: false,
             page_mark: 0,
             opened_from: None,
             was_open: false,
@@ -969,6 +972,7 @@ impl<A: ShellApp> Host<A> {
             self.app.rail_body(f, r, &mut cx);
         }
         self.page_mark = cx.focus.mark();
+        let before = cx.focus.current();
         // A page taller than its view is drawn whole off screen, its stops named where they stand
         // in it, and shown from the scroll; presses are moved by the scroll to match.
         let rows = self
@@ -1023,6 +1027,13 @@ impl<A: ShellApp> Host<A> {
             self.scroll = 0;
             self.app.page(f, page, &mut cx);
         }
+        // A part of the new page that moved the focus into it itself (a markdown view opened at a
+        // line) keeps it (patterns/shell, 0.38.11).
+        self.page_put = cx.focus.current() != before
+            && cx
+                .focus
+                .current()
+                .is_some_and(|id| cx.focus.named_after(self.page_mark, id));
         // Below lg the side panel is a sheet over the page: the page under the scrim, out of
         // reach, the sheet drawn over it.
         if self.shell.panel_sheet().is_some() {
@@ -1142,7 +1153,9 @@ impl<A: ShellApp> Host<A> {
         }
         if self.to_page {
             self.to_page = false;
-            if let Some(id) = self.focus.first_after(self.page_mark) {
+            if !self.page_put
+                && let Some(id) = self.focus.first_after(self.page_mark)
+            {
                 self.focus.set(id);
             }
         }

@@ -1,5 +1,5 @@
 {
     "$description": "The sokkel-design commit whose resolved tokens crates/core embeds. make tokens fetches that file at this commit from GitHub; make tokens-check fails when the embedded copy is not it. Move the pin with make tokens REF=<commit>.",
     "repo": "winterop-com/sokkel-design",
-    "commit": "e2cb5c933f84fca32503cc7a9d9cdc5bbae3571f"
+    "commit": "69eaceec955bbd4c9e6050aa0e78a5cfe65ee6e3"
 }
