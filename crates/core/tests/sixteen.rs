@@ -99,9 +99,14 @@ fn a_destructive_button_keeps_its_label_in_sixteen_colors() {
             let buf = draw(&look, 14, 1, |buf| b.render(buf.area, buf));
             assert!(snapshot::text(&buf).contains("Delete"));
             assert_legible(&buf, "destructive button", scheme);
-            // The red ground stays: the label is what changes.
+            // `destructive/20` is a faint wash at rest (`colorDepth.ansi16.faintWash`): the ground
+            // is the terminal's own and the label carries the tone in ansi-red.
             let x = snapshot::text(&buf).find("Delete").unwrap() as u16;
-            assert_eq!(shown(&buf, x, 0).1, Shown::Index(1), "on ansi-red");
+            assert_eq!(
+                shown(&buf, x, 0),
+                (Shown::Index(1), Shown::TermGround),
+                "red on the plain ground"
+            );
         }
     }
 }
@@ -215,9 +220,9 @@ fn a_block_glyph_and_a_legible_ink_are_left_as_they_are() {
 }
 
 #[test]
-fn a_chip_keeps_its_wash_and_the_rule_reads_its_words() {
-    // `colorDepth.ansi16.legibility`: a part needs no answer of its own for an ink on a wash of
-    // its own color. The wash keeps its index; the frame's pass makes the words read on it.
+fn a_toned_chip_at_rest_is_plain_and_carries_its_tone_in_its_words() {
+    // `colorDepth.ansi16.faintWash`: a chip's tone wash is under half of its token, so at rest the
+    // chip keeps the plain ground and its words carry the tone's index.
     for scheme in [Scheme::Dark, Scheme::Light] {
         let look = sixteen(scheme);
         for (tone, index) in [(ChipTone::Critical, 1), (ChipTone::Warning, 3), (ChipTone::Good, 2)] {
@@ -225,9 +230,9 @@ fn a_chip_keeps_its_wash_and_the_rule_reads_its_words() {
             let buf = draw(&look, 12, 1, |buf| (&chip).render(buf.area, buf));
             let x = snapshot::text(&buf).find("failed").unwrap() as u16;
             assert_eq!(
-                shown(&buf, x, 0).1,
-                Shown::Index(index),
-                "{scheme:?} {tone:?}: the wash stays"
+                shown(&buf, x, 0),
+                (Shown::Index(index), Shown::TermGround),
+                "{scheme:?} {tone:?}: the tone in the words"
             );
             assert_legible(&buf, "chip", scheme);
         }
@@ -299,5 +304,84 @@ fn a_selected_row_draws_in_reverse_where_its_ground_shares_a_color_with_muted() 
         look.terminal(look.color("muted")),
         Color::Reset,
         "muted: the terminal's own ground"
+    );
+}
+
+#[test]
+fn every_paint_field_draws_as_its_source_in_every_theme() {
+    // `colorDepth.ansi16.paints`: a paint field takes the role of the first token its source
+    // names, whatever other token resolves to the same color in that theme; a ground by
+    // `faintWash` and `reverse` too ([`Look::ansi16_by_source`]).
+    use sokkel_tui::tokens::{resolved, themes};
+    let mut wrong = Vec::new();
+    let mut seen = 0;
+    for theme in themes() {
+        for scheme in [Scheme::Light, Scheme::Dark] {
+            let look = Look::new(theme, scheme).unwrap().with_depth(Depth::Ansi16);
+            let sources = resolved()["paintSources"][scheme.key()].as_object().unwrap();
+            for (key, fields) in sources {
+                if resolved()["paints"][theme][scheme.key()].get(key).is_none() {
+                    continue;
+                }
+                for field in fields.as_object().unwrap().keys() {
+                    let (Some(want), Some(c)) = (look.ansi16_by_source(key, field), look.paint(key, field)) else {
+                        continue;
+                    };
+                    seen += 1;
+                    if look.terminal(c) != want {
+                        wrong.push(format!("{theme} {scheme:?} {key}.{field}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(seen > 10_000, "the walk reached the paints: {seen}");
+    assert!(
+        wrong.is_empty(),
+        "{} fields off their role, as {:?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(8)]
+    );
+}
+
+#[test]
+fn a_faint_wash_is_plain_at_rest_and_reverse_where_it_tells_a_state() {
+    // `colorDepth.ansi16.faintWash` and `reverse` (contract 0.38.12).
+    let look = sixteen(Scheme::Dark);
+    let by = |key: &str| look.ansi16_by_source(key, "ground").unwrap();
+    assert_eq!(
+        by("table.base.toneCritical.row"),
+        Color::Reset,
+        "a toned row stays plain"
+    );
+    assert_eq!(
+        by("table.base.selected.row"),
+        Color::Indexed(16),
+        "a selected row is reverse"
+    );
+    assert_eq!(
+        by("table.base.hover.row"),
+        Color::Indexed(16),
+        "a hovered row is reverse"
+    );
+    assert_eq!(
+        by("button.secondary.rest.container"),
+        Color::Reset,
+        "a secondary button at rest"
+    );
+    assert_eq!(
+        by("markdown-view.base.rest.mark"),
+        Color::Indexed(16),
+        "a text mark is reverse"
+    );
+    assert_eq!(
+        by("button.destructive.rest.container"),
+        Color::Reset,
+        "a faint wash at rest"
+    );
+    assert_eq!(
+        by("button.default.rest.container"),
+        Color::Indexed(4),
+        "a full ground keeps its index"
     );
 }

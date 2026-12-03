@@ -10,6 +10,20 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+Draws sokkel-design contract 0.38.12.
+
+### Changed
+
+- Sixteen colors (colorDepth.ansi16, 0.38.12, c24): every paint field draws as the token its
+  source names, whatever other token resolves to the same color. A ground under half of its token
+  is the terminal's own at rest (a toned row, a banner, a callout, a badge or a chip at rest is
+  plain, its tone in its words and edge) and reverse video where it tells a state; a `reverse`
+  ground is reverse video only where it differs from the rest ground (a secondary button at rest
+  is plain); markdown-view's marks, code-editor's selection and range marks and tree-select's
+  matches are reverse video; and the tokens the map once left out (charts, code, the map, tracks)
+  take their own indices. Most parts look different in sixteen colors.
+- `Look::ansi16_by_source` answers by the same rules.
+
 ## 0.14.2 (2026-12-04)
 
 ### Fixed

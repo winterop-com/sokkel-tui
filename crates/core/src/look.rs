@@ -96,14 +96,14 @@ pub struct Look {
     tokens: &'static Value,
     paints: &'static Value,
     /// In sixteen colors: what each opaque color of this theme and scheme draws as.
-    ansi16: Option<Arc<HashMap<Rgba, Ansi16>>>,
+    ansi16: Option<Arc<Map16>>,
     /// The look of a part that wears the dark scheme, and of every part drawn inside it
     /// ([`Look::wearing_dark`]).
     dark_part: bool,
 }
 
 /// What a color draws as in sixteen colors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Ansi16 {
     /// The terminal's own default for the field.
     Default,
@@ -168,80 +168,139 @@ impl Look {
         self
     }
 
-    /// The sixteen-color map: each color token of the theme by its role, then each paint's flat
-    /// colors by the token its source names.
-    fn ansi16_map(&self) -> HashMap<Rgba, Ansi16> {
-        let roles = &index()["colorDepth"]["ansi16"];
-        let names: Vec<&str> = roles["tokens"]
-            .as_array()
-            .map_or(Vec::new(), |a| a.iter().filter_map(Value::as_str).collect());
-        let role = |token: &str| -> Ansi16 {
-            match roles["paints"].get(token).and_then(Value::as_str) {
-                Some("reverse") => Ansi16::Reverse,
-                Some(ansi) => names
-                    .iter()
-                    .position(|n| *n == ansi)
-                    .map_or(Ansi16::Default, |i| Ansi16::Index(i as u8)),
-                None => Ansi16::Default,
-            }
-        };
-        // Tokens share resolved colors, so a color can stand for several roles: an index wins
-        // over the terminal's default, and the default over reverse, which keeps reverse video for
-        // the grounds only hover and selection paint.
+    /// The sixteen-color map. Each color token draws as its role (`colorDepth.ansi16.paints`), and
+    /// each paint field as the role of the token its source names. Tokens share resolved colors, so
+    /// one color can stand for several roles (a dark theme's `secondary` is its `muted`): such a
+    /// color, read through [`Look::color`] or [`Look::paint`] for a token the map names, is handed
+    /// out as a stand-in a step away from it, one per role, so each draws as its own. A ground's
+    /// role reads its strength and its state too ([`ground_role`]). A clashing color reached some
+    /// other way takes the strongest of its roles: an index, then the terminal's default, then
+    /// reverse.
+    fn ansi16_map(&self) -> Map16 {
+        let role = |token: &str| ansi16_role(token);
         let rank = |r: Ansi16| match r {
             Ansi16::Index(_) => 2,
             Ansi16::Default => 1,
             Ansi16::Reverse => 0,
         };
         // The call's own two (`terminal`, `terminal-foreground`) and the paints made from them
-        // never take a color some other role has: a theme whose call ground is its page's keeps
-        // its page on the terminal's own colors. The call's parts ask for them by name
-        // ([`Look::token`]).
+        // never give a color the role some other token gives it: a theme whose call ground is its
+        // page's keeps its page on the terminal's own colors. The call's parts ask for them by
+        // name ([`Look::token`]) or read them through [`Look::color`].
         let own = |token: &str| token == "terminal" || token == "terminal-foreground";
-        let mut map: HashMap<Rgba, Ansi16> = HashMap::new();
-        let mut later: Vec<(Rgba, Ansi16)> = Vec::new();
-        let mut put = |c: Rgba, r: Ansi16| {
-            let e = map.entry(c).or_insert(r);
-            if rank(r) > rank(*e) {
-                *e = r;
-            }
-        };
+        let mut uses: Vec<(Rgba, Ansi16)> = Vec::new();
+        let mut plain: Vec<(Rgba, Ansi16)> = Vec::new();
+        let mut fields: HashMap<(String, String), Option<Ansi16>> = HashMap::new();
         if let Some(colors) = self.tokens["colors"].as_object() {
             for (name, hex) in colors {
                 if let Some(c) = hex.as_str().and_then(Rgba::parse).filter(|c| c.is_opaque()) {
-                    if own(name) {
-                        later.push((c, role(name)));
-                    } else {
-                        put(c, role(name));
+                    uses.push((c, role(name)));
+                    if !own(name) {
+                        plain.push((c, role(name)));
                     }
                 }
             }
         }
         if let Some(sources) = resolved()["paintSources"][self.scheme.key()].as_object() {
-            for (key, fields) in sources {
-                let Some(fields) = fields.as_object() else { continue };
-                for (field, source) in fields {
-                    let Some(source) = source.as_str() else { continue };
-                    // The first token the source names: `primary/80`, `mix(card, primary 10%)`.
-                    let token = source
-                        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
-                        .find(|w| {
-                            !w.is_empty() && *w != "mix" && *w != "none" && !w.chars().all(|c| c.is_ascii_digit())
-                        });
-                    if let (Some(token), Some(c)) = (token, self.paint(key, field)) {
-                        if own(token) {
-                            later.push((c, role(token)));
-                        } else {
-                            put(c, role(token));
+            for (key, by_field) in sources {
+                let Some(by_field) = by_field.as_object() else { continue };
+                let Some(paint) = self.paints.get(key) else { continue };
+                for (field, source) in by_field {
+                    // `none` shows the surface the piece stands on; `inherit` names no token, and
+                    // its field takes no role of its own (nor its rest's).
+                    let token = match source.as_str() {
+                        Some("none") => by_field.get("standsOn").and_then(Value::as_str),
+                        s => s,
+                    }
+                    .and_then(|s| self.source_token(s));
+                    let Some(token) = token else {
+                        fields.insert((key.clone(), field.clone()), None);
+                        continue;
+                    };
+                    let r = match source.as_str() {
+                        Some(src) if field == "ground" && src != "none" => ground_role(sources, key, src, role(token)),
+                        // `reverse` stands in place of a ground: an ink or an edge named for it
+                        // (`secondary-foreground`) is the terminal's own, and its piece is reverse
+                        // video where its ground is.
+                        _ => match role(token) {
+                            Ansi16::Reverse => Ansi16::Default,
+                            r => r,
+                        },
+                    };
+                    if ansi16_maps(token) {
+                        fields.insert((key.clone(), field.clone()), Some(r));
+                    }
+                    for c in paint_colors(paint, field) {
+                        uses.push((c, r));
+                        if !own(token) {
+                            plain.push((c, r));
                         }
                     }
                 }
             }
         }
-        for (c, r) in later {
-            map.entry(c).or_insert(r);
+        let mut roles: HashMap<Rgba, Vec<Ansi16>> = HashMap::new();
+        for (c, r) in &uses {
+            let rs = roles.entry(*c).or_default();
+            if !rs.contains(r) {
+                rs.push(*r);
+            }
         }
-        map
+        let mut by_color: HashMap<Rgba, Ansi16> = HashMap::new();
+        for (c, rs) in &roles {
+            let others: Vec<&Ansi16> = rs.iter().filter(|r| plain.contains(&(*c, **r))).collect();
+            let pick = if others.is_empty() { rs.iter().collect() } else { others };
+            by_color.insert(
+                *c,
+                **pick.iter().max_by_key(|r| rank(***r)).unwrap_or(&&Ansi16::Default),
+            );
+        }
+        // A stand-in for each role of a clashing color: the nearest blue step no color takes.
+        let mut swap: HashMap<(Rgba, Ansi16), Rgba> = HashMap::new();
+        let mut clashing: Vec<(&Rgba, &Vec<Ansi16>)> = roles.iter().filter(|(_, rs)| rs.len() > 1).collect();
+        clashing.sort_by_key(|(c, _)| (c.0, c.1, c.2));
+        for (c, rs) in clashing {
+            let mut rs = rs.clone();
+            rs.sort_by_key(|r| rank(*r));
+            for r in rs {
+                let stand_in = (1..=255i16)
+                    .flat_map(|d| [d, -d])
+                    .filter_map(|d| u8::try_from(c.2 as i16 + d).ok())
+                    .map(|b| Rgba(c.0, c.1, b, 255))
+                    .find(|s| !by_color.contains_key(s))
+                    .unwrap_or(*c);
+                by_color.insert(stand_in, r);
+                swap.insert((*c, r), stand_in);
+            }
+        }
+        Map16 { by_color, swap, fields }
+    }
+
+    /// The token a paint's source names first, before any alpha or mix (`primary/80`,
+    /// `mix-oklab(foreground 55%, card)`), where it names one: `inherit` and `none` name none.
+    fn source_token<'s>(&self, source: &'s str) -> Option<&'s str> {
+        source
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+            .find(|w| self.has_color(w) || index()["colorDepth"]["ansi16"]["paints"].get(*w).is_some())
+    }
+
+    /// A color as one role reads it in sixteen colors: its stand-in where the color stands for
+    /// other roles too ([`Look::ansi16_map`]), else itself.
+    fn as_role(&self, c: Rgba, r: Option<Ansi16>) -> Rgba {
+        match (&self.ansi16, r) {
+            (Some(m), Some(r)) => m.swap.get(&(c, r)).copied().unwrap_or(c),
+            _ => c,
+        }
+    }
+
+    /// The role a paint field draws as in sixteen colors, by its source's token.
+    fn field_role(&self, key: &str, field: &str) -> Option<Ansi16> {
+        let m = self.ansi16.as_ref()?;
+        let at = |k: &str| m.fields.get(&(k.to_string(), field.to_string())).copied();
+        match at(key) {
+            Some(r) => r,
+            None => at(&rest_of(key)).flatten(),
+        }
     }
 
     pub fn with_charset(mut self, charset: Charset) -> Look {
@@ -287,7 +346,8 @@ impl Look {
     pub fn color(&self, name: &str) -> Rgba {
         let c = parse(self.color_hex(name));
         debug_assert!(c.is_opaque(), "{name} is translucent: read it through its paint");
-        c
+        let r = (self.ansi16.is_some() && ansi16_maps(name)).then(|| ansi16_role(name));
+        self.as_role(c, r)
     }
 
     /// A resolved paint, or its `rest` where the contract does not paint the state: picking a
@@ -317,10 +377,11 @@ impl Look {
     pub fn paint(&self, key: &str, field: &str) -> Option<Rgba> {
         let own = |k: &str| -> Option<Rgba> {
             let p = self.paints.get(k)?;
-            if let Some(flat) = p.get("flat").and_then(|f| f.get(field)).and_then(Value::as_str) {
-                return Rgba::parse(flat);
-            }
-            Rgba::parse(p.get(field)?.as_str()?).filter(|c| c.is_opaque())
+            let c = match p.get("flat").and_then(|f| f.get(field)).and_then(Value::as_str) {
+                Some(flat) => Rgba::parse(flat)?,
+                None => Rgba::parse(p.get(field)?.as_str()?).filter(|c| c.is_opaque())?,
+            };
+            Some(self.as_role(c, self.field_role(k, field)))
         };
         own(key).or_else(|| own(&rest_of(key)))
     }
@@ -331,6 +392,7 @@ impl Look {
         self.paint_of(key)
             .and_then(|p| p.get("flatOn")?.get(surface)?.get(field)?.as_str())
             .and_then(Rgba::parse)
+            .map(|c| self.as_role(c, self.field_role(key, field)))
             .or_else(|| self.paint(key, field))
     }
 
@@ -341,6 +403,7 @@ impl Look {
         p.and_then(|p| p.get("solidOn")?.get(surface)?.get(field)?.as_str())
             .or_else(|| p.and_then(|p| p.get("solid")?.get(field)?.as_str()))
             .and_then(Rgba::parse)
+            .map(|c| self.as_role(c, self.field_role(key, field)))
             .or_else(|| self.paint_on(key, field, surface))
     }
 
@@ -354,7 +417,7 @@ impl Look {
                 .get("disabled")?
                 .get(field)?
                 .as_str()?;
-            Rgba::parse(hex)
+            Some(self.as_role(Rgba::parse(hex)?, self.field_role(k, field)))
         };
         own(key).or_else(|| own(&rest_of(key)))
     }
@@ -365,16 +428,18 @@ impl Look {
         self.paint_of(key)
             .and_then(|p| p.get("faded")?.get(state)?.get(field)?.as_str())
             .and_then(Rgba::parse)
+            .map(|c| self.as_role(c, self.field_role(key, field)))
             .or_else(|| self.faded(key, field))
     }
 
     /// The color of a paint's `ring` or `outline` (`{color, width}`), opaque.
     pub fn ring(&self, key: &str, field: &str) -> Option<Rgba> {
         let p = self.paint_of(key)?;
-        if let Some(flat) = p.get("flat").and_then(|f| f.get(field)).and_then(Value::as_str) {
-            return Rgba::parse(flat);
-        }
-        Rgba::parse(p.get(field)?.get("color")?.as_str()?).filter(|c| c.is_opaque())
+        let c = match p.get("flat").and_then(|f| f.get(field)).and_then(Value::as_str) {
+            Some(flat) => Rgba::parse(flat)?,
+            None => Rgba::parse(p.get(field)?.get("color")?.as_str()?).filter(|c| c.is_opaque())?,
+        };
+        Some(self.as_role(c, self.field_role(key, field)))
     }
 
     /// Whether a paint field shows at all: a color that is not fully transparent. A transparent
@@ -388,7 +453,7 @@ impl Look {
         match self.depth {
             Depth::TrueColor => Color::Rgb(c.0, c.1, c.2),
             Depth::Ansi256 => Color::Indexed(nearest_256(c)),
-            Depth::Ansi16 => match self.ansi16.as_ref().and_then(|m| m.get(&c)) {
+            Depth::Ansi16 => match self.ansi16.as_ref().and_then(|m| m.by_color.get(&c)) {
                 Some(Ansi16::Index(i)) => Color::Indexed(*i),
                 Some(Ansi16::Reverse) => REVERSE,
                 // Inside a dark-scheme part the default is the call's own, by field ([`Look::finish`]).
@@ -532,7 +597,9 @@ impl Look {
     /// The theme's sixteen as the terminal shows them in a sokkel terminal (`ansi-*`), by index.
     pub fn ansi(&self, n: u8) -> Rgba {
         let names = &index()["colorDepth"]["ansi16"]["tokens"];
-        names[n as usize].as_str().map_or(Rgba(0, 0, 0, 255), |n| self.color(n))
+        names[n as usize]
+            .as_str()
+            .map_or(Rgba(0, 0, 0, 255), |n| parse(self.color_hex(n)))
     }
 
     /// A color token in the terminal's depth. In sixteen colors a token the contract gives an
@@ -548,32 +615,19 @@ impl Look {
     }
 
     /// In sixteen colors, a paint field as the token its source names draws
-    /// (`colorDepth.ansi16.paints`), whatever other token shares its color; `None` at another
-    /// depth, or where the source names no token the map gives a role. [`Look::terminal`] goes by
-    /// the color, and a color two roles share takes the stronger one: a part whose paint would be
-    /// lost so asks here (the table's selected row).
+    /// (`colorDepth.ansi16.paints`, `faintWash`, `reverse`), whatever other token shares its color;
+    /// `None` at another depth, or where the source names no token. [`Look::paint`] already hands
+    /// out a color that draws so: this is the same answer for a part that wants the cell's color.
     pub fn ansi16_by_source(&self, key: &str, field: &str) -> Option<Color> {
         if self.depth != Depth::Ansi16 {
             return None;
         }
-        let roles = &index()["colorDepth"]["ansi16"];
-        let sources = &resolved()["paintSources"][self.scheme.key()];
-        let source = sources
-            .get(key)
-            .and_then(|p| p.get(field))
-            .or_else(|| sources.get(rest_of(key)).and_then(|p| p.get(field)))?
-            .as_str()?;
-        let token = source
-            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
-            .find(|w| roles["paints"].get(*w).is_some())?;
-        match roles["paints"][token].as_str()? {
-            "reverse" => Some(REVERSE),
-            ansi => match ansi16_index_of(ansi) {
-                Some(i) => Some(Color::Indexed(i)),
-                None if self.dark_part => Some(DARK_DEFAULT),
-                None => Some(Color::Reset),
-            },
-        }
+        Some(match self.field_role(key, field)? {
+            Ansi16::Reverse => REVERSE,
+            Ansi16::Index(i) => Color::Indexed(i),
+            Ansi16::Default if self.dark_part => DARK_DEFAULT,
+            Ansi16::Default => Color::Reset,
+        })
     }
 
     /// A paint field in the terminal's depth; panics where the contract paints none.
@@ -781,13 +835,138 @@ pub fn nearest_256(c: Rgba) -> u8 {
 /// `colorDepth.ansi16.legibility`'s 3:1.
 const LEGIBLE: f64 = 3.0;
 
-/// The index of an `ansi-*` name among the sixteen (`ansi-red` is 1).
-fn ansi16_index_of(ansi: &str) -> Option<u8> {
-    index()["colorDepth"]["ansi16"]["tokens"]
-        .as_array()?
-        .iter()
-        .position(|n| n.as_str() == Some(ansi))
-        .map(|i| i as u8)
+/// The sixteen-color map of a look ([`Look::ansi16_map`]).
+#[derive(Debug)]
+struct Map16 {
+    /// What each color draws as, a stand-in included.
+    by_color: HashMap<Rgba, Ansi16>,
+    /// A clashing color's stand-in for one of its roles.
+    swap: HashMap<(Rgba, Ansi16), Rgba>,
+    /// Each paint field's role, by key and field, where its source names a token.
+    fields: HashMap<(String, String), Option<Ansi16>>,
+}
+
+/// The role a color token draws as in sixteen colors (`colorDepth.ansi16.paints`): `reverse`, an
+/// `ansi-*` index, or the terminal's default for a token the map leaves out.
+fn ansi16_role(token: &str) -> Ansi16 {
+    let roles = &index()["colorDepth"]["ansi16"];
+    match roles["paints"].get(token).and_then(Value::as_str) {
+        Some("reverse") => Ansi16::Reverse,
+        Some(ansi) => roles["tokens"]
+            .as_array()
+            .and_then(|a| a.iter().position(|n| n.as_str() == Some(ansi)))
+            .map_or(Ansi16::Default, |i| Ansi16::Index(i as u8)),
+        None => Ansi16::Default,
+    }
+}
+
+/// A paint's ground in sixteen colors (`colorDepth.ansi16.faintWash`, `reverse`). A ground that
+/// holds under half of its token, or one the map gives `reverse`, tells a state: it draws in
+/// reverse video where it differs from the piece's rest ground in a state the reader acts in
+/// (hover, selected, open, chosen, pressed, on or off, shown, a focused cell), and takes the terminal's
+/// default where it is the rest ground. A tone (`toneCritical`, `warning`, `down`) is the piece at
+/// rest in its tone, as the contract's toned row is, so it keeps the plain ground. A mark on a run
+/// of text draws in reverse video. Any other ground keeps its token's role.
+fn ground_role(sources: &serde_json::Map<String, Value>, key: &str, source: &str, base: Ansi16) -> Ansi16 {
+    const TEXT_MARKS: [(&str, &str); 7] = [
+        ("markdown-view", "mark"),
+        ("markdown-view", "searchMark"),
+        ("markdown-view", "mentionMe"),
+        ("markdown-view", "reached"),
+        ("code-editor", "selection"),
+        ("code-editor", "rangeMark"),
+        ("tree-select", "match"),
+    ];
+    const ACTED: [&str; 17] = [
+        "hover",
+        "selected",
+        "open",
+        "opened",
+        "subOpen",
+        "highlighted",
+        "chosen",
+        "pressed",
+        "on",
+        "off",
+        "shown",
+        "active",
+        "focus",
+        "cellFocus",
+        "holding",
+        "over",
+        "marked",
+    ];
+    let parts: Vec<&str> = key.split('.').collect();
+    let [part, variant, state, piece] = parts[..] else {
+        return base;
+    };
+    if TEXT_MARKS.contains(&(part, piece)) {
+        return Ansi16::Reverse;
+    }
+    if !(base == Ansi16::Reverse || faint(source)) {
+        return base;
+    }
+    let rest = sources.get(&format!("{part}.{variant}.rest.{piece}"));
+    let rest_ground = rest
+        .and_then(|p| p.get("ground"))
+        .or_else(|| sources.get(key).and_then(|p| p.get("standsOn")))
+        .and_then(Value::as_str);
+    let acted = state.split('+').any(|s| ACTED.contains(&s));
+    if state != "rest" && acted && rest_ground != Some(source) {
+        Ansi16::Reverse
+    } else {
+        Ansi16::Default
+    }
+}
+
+/// Whether a paint's source holds under half of the token it names: an alpha under 50
+/// (`primary/15`), or a mix with under 50 percent of its first token (`mix-oklab(critical 8%,
+/// card)`).
+fn faint(source: &str) -> bool {
+    if let Some((_, alpha)) = source.split_once('/')
+        && !source.contains('(')
+    {
+        return alpha.trim().parse::<u32>().is_ok_and(|a| a < 50);
+    }
+    if source.starts_with("mix")
+        && let Some(inner) = source.split_once('(').map(|(_, r)| r)
+        && let Some(first) = inner.split(',').next()
+        && let Some(pct) = first.split_whitespace().nth(1)
+    {
+        return pct.trim_end_matches('%').parse::<f64>().is_ok_and(|p| p < 50.0);
+    }
+    false
+}
+
+/// Whether `colorDepth.ansi16.paints` names this token.
+fn ansi16_maps(token: &str) -> bool {
+    index()["colorDepth"]["ansi16"]["paints"].get(token).is_some()
+}
+
+/// Every opaque color a paint gives one field: its own, `flat`, `solid`, and on each surface.
+fn paint_colors(paint: &Value, field: &str) -> Vec<Rgba> {
+    let mut out: Vec<Rgba> = Vec::new();
+    let mut add = |v: Option<&Value>| {
+        if let Some(c) = v
+            .and_then(Value::as_str)
+            .and_then(Rgba::parse)
+            .filter(|c| c.is_opaque())
+        {
+            out.push(c);
+        }
+    };
+    add(paint.get(field));
+    add(paint.get(field).and_then(|f| f.get("color")));
+    add(paint.get("flat").and_then(|f| f.get(field)));
+    add(paint.get("solid").and_then(|f| f.get(field)));
+    for by in ["flatOn", "solidOn", "faded"] {
+        if let Some(on) = paint.get(by).and_then(Value::as_object) {
+            for surface in on.values() {
+                add(surface.get(field));
+            }
+        }
+    }
+    out
 }
 
 /// The index `colorDepth.ansi16.paints` gives a token by name, where it gives one (`terminal` is

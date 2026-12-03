@@ -265,7 +265,8 @@ fn the_reaction_bar_is_four_columns_a_reaction_a_column_apart_and_scrolls_in_a_n
 /// on the terminal's own colors, or two different colors.
 fn shows(cell: &ratatui::buffer::Cell) -> bool {
     if cell.modifier.contains(ratatui::style::Modifier::REVERSED) {
-        cell.fg != cell.bg
+        // Reverse video of the terminal's own two colors shows: they swap.
+        cell.fg != cell.bg || cell.fg == Color::Reset
     } else {
         cell.fg != cell.bg || cell.fg == Color::Reset
     }
@@ -283,7 +284,7 @@ fn a_given_reaction_is_drawn_pressed_and_in_sixteen_colors_its_wash_never_hides_
         look.glyphs().edge_start,
         "pressed: the ring as the edge in the pad"
     );
-    // The wash keeps its index; the legibility rule (`Look::finish`) answers for the ink on it.
+    // The pressed wash tells a state: reverse video (`colorDepth.ansi16.faintWash`).
     look.finish(&mut buf);
     for x in 0..50 {
         let cell = &buf[(x, 0)];
@@ -645,11 +646,11 @@ fn a_muted_microphone_in_sixteen_colors_keeps_its_glyph_legible() {
     look.finish(&mut buf);
     let cell = &buf[(r.x + 1, r.y)];
     assert_eq!(cell.symbol(), look.glyphs().microphone_off);
-    assert!(shows(cell), "the struck microphone reads on the critical wash");
-    // In the dark scheme the farther of the terminal's two colors on ansi-red is its ground: the
-    // glyph in reverse video, the red as its ground.
+    assert!(shows(cell), "the struck microphone reads on its state's wash");
+    // `critical/15` is a faint wash that tells a state (the microphone turned off): reverse video
+    // on the terminal's own colors (`colorDepth.ansi16.faintWash`).
     assert!(cell.modifier.contains(ratatui::style::Modifier::REVERSED));
-    assert_eq!(cell.fg, Color::Indexed(1));
+    assert_eq!(cell.fg, Color::Reset);
 }
 
 #[test]
