@@ -541,6 +541,13 @@ fn search_stop() -> FocusId {
 fn palette_stop() -> FocusId {
     FocusId::new("sokkel.palette")
 }
+fn menu_stop() -> FocusId {
+    FocusId::new("sokkel.menu")
+}
+/// The drawer, as a focus layer: Tab stays inside it while it is open.
+fn drawer_layer() -> FocusId {
+    FocusId::new("sokkel.drawer")
+}
 fn account_stop() -> FocusId {
     FocusId::new("sokkel.account")
 }
@@ -645,6 +652,8 @@ struct Host<A> {
     quit: bool,
     /// The side panel's scroll, where its content is taller than the panel.
     panel_scroll: crate::scroll::Scroll,
+    /// The drawer was drawn last frame: its focus layer is open.
+    in_drawer: bool,
 }
 
 /// Run `app` in sokkel's frame, starting in `look`, or in the look it kept when it has an
@@ -743,6 +752,7 @@ impl<A: ShellApp> Host<A> {
             outside: None,
             quit: false,
             panel_scroll: crate::scroll::Scroll::default(),
+            in_drawer: false,
         };
         host.route = host.app.route();
         host.shell.kiosk = host.app.kiosk();
@@ -900,6 +910,8 @@ impl<A: ShellApp> Host<A> {
             .find(|&k| self.focus.ring(panel_tab_stop(k)));
         self.shell.top_focus = if self.focus.ring(palette_stop()) {
             crate::top_bar::TopBarFocus::Palette
+        } else if self.focus.ring(menu_stop()) {
+            crate::top_bar::TopBarFocus::Menu
         } else {
             crate::top_bar::TopBarFocus::None
         };
@@ -917,7 +929,20 @@ impl<A: ShellApp> Host<A> {
                 .page_needs(self.app.page_width())
                 .render(window, f.buffer_mut(), &mut self.shell)
         };
+        // The drawer is a layer of focus while it is drawn: Tab and Shift+Tab stay inside it, and
+        // closing it gives focus back to what opened it (the menu button, from the keyboard).
+        let drawer = self.shell.drawer_shown();
+        if drawer && !self.in_drawer {
+            self.focus.open_layer(drawer_layer(), None);
+        } else if !drawer && self.in_drawer && self.focus.top_layer() == Some(drawer_layer()) {
+            self.focus.close_layer();
+        }
+        self.in_drawer = drawer;
         self.focus.begin();
+        // The top bar's menu button below md, before its search (parts/top-bar).
+        if let Some(r) = self.shell.menu_area() {
+            self.focus.stop(menu_stop(), r);
+        }
         if !self.shell.drawer {
             if let Some(r) = self.shell.rail_back_area() {
                 self.focus.stop(rail_back_stop(), r);
@@ -1112,7 +1137,8 @@ impl<A: ShellApp> Host<A> {
             let chrome = self.app.chrome(look);
             Shell::new(look, chrome.rail, chrome.top, chrome.foot).render_drawer(f.buffer_mut(), &mut self.shell);
         }
-        if self.shell.drawer {
+        if self.in_drawer {
+            self.focus.enter_layer(drawer_layer());
             for &((g, e), r) in self.shell.entries() {
                 self.focus.stop(entry_stop(g, e), r);
             }
@@ -1126,6 +1152,7 @@ impl<A: ShellApp> Host<A> {
                         .set_fg(self.look.terminal(ring));
                 }
             }
+            self.focus.leave_layer();
         }
         self.focus.end();
         // Keyboard focus on a page stop out of view: the page scrolls to it.
@@ -1259,6 +1286,10 @@ impl<A: ShellApp> Host<A> {
             })
         {
             self.banner_press(hit);
+            return true;
+        }
+        if key.is_press() && self.focus.is(menu_stop()) {
+            self.shell.toggle_drawer();
             return true;
         }
         if key.is_press() && self.focus.is(palette_stop()) {
@@ -1894,7 +1925,8 @@ impl<A: ShellApp> Program for Host<A> {
         let ended_search = self.focus.is(search_stop()) && !self.shell.searching;
         let cx = KeyContext {
             typing: (self.focus.typing() && !ended_search) || self.app.typing(),
-            under_layer: false,
+            // Under the drawer only the keys that act under a layer (Ctrl+K) do.
+            under_layer: self.in_drawer,
             now_ms: self.now,
         };
         if let Some(act) = self.keys.handle(key, cx) {
@@ -1912,6 +1944,10 @@ impl<A: ShellApp> Program for Host<A> {
             return false;
         }
         if self.frame_key(key) {
+            return false;
+        }
+        // The page under the drawer takes no keys.
+        if self.in_drawer {
             return false;
         }
         let mut cx = Cx {

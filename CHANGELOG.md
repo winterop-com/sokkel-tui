@@ -15,6 +15,14 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 - Below md the account in the drawer's foot is a Tab stop after the drawer's entries, as it is in
   the rail's foot: Enter or Space opens the account menu, and closing it gives focus back to the
   account. It opened only with a press before.
+- Below md the top bar's menu button is a Tab stop, the first, with the frame's focus look; Enter
+  or Space opens the drawer. While the drawer is open focus stays inside it (Tab and Shift+Tab go
+  round its entries and the account, the keys of the page under it are quiet, Ctrl+K still opens
+  the palette), and Escape closes it and gives focus back to the menu button.
+
+### Added
+
+- `ShellState::menu_area` (the menu button as drawn) and `ShellState::drawer_shown`.
 
 ### Changed
 
