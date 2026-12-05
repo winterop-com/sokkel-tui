@@ -215,7 +215,7 @@ fn wall(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
         look,
         x,
         y + 1,
-        "Harbor gate large (from 80 columns), Juniper yard alert, Ferry ramp focused",
+        "Harbor gate large (from 80 columns), Juniper yard alert, Ferry ramp focused, the pointer over Quay north",
     );
     let cams = [
         Camera::new("gate", "Harbor gate", CameraState::Live).detections(3),
@@ -232,7 +232,7 @@ fn wall(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
         .focus_change(true)
         .min(WallMin::Xs)
         .elapsed_ms(300);
-    let mut st = CameraWallState::default().focused(4);
+    let mut st = CameraWallState::default().focused(4).hovered(3);
     let h = part.height(w);
     let area = Rect::new(x, y + 3, w, h);
     for (_, pic) in part.pictures(area, &st) {
@@ -252,7 +252,7 @@ fn gallery(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
         look,
         x,
         y + 1,
-        "the crops are the app's; v-7 picked, the vessel an alert and focused",
+        "the crops are the app's; v-7 picked, the vessel an alert and focused, the pointer over v-12",
     );
     let sightings = [
         Sighting::new("p-23", "Harbor gate", "14:02:04")
@@ -281,7 +281,7 @@ fn gallery(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
             .confidence(0.74),
     ];
     let part = DetectionGallery::new(look, &sightings).selected("v-7").selects(true);
-    let mut st = GalleryState::default().focused(2);
+    let mut st = GalleryState::default().focused(2).hovered(4);
     let h = part.height(w);
     let area = Rect::new(x, y + 3, w, h);
     for (_, pic) in part.pictures(area) {

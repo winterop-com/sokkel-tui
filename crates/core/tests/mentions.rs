@@ -258,3 +258,38 @@ fn the_message_composer_mention_button_puts_an_at_in_and_opens_the_list() {
     // Closed, Enter sends.
     assert!(matches!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Send(..)));
 }
+
+#[test]
+fn home_and_end_belong_to_the_open_list_in_both_composers_and_the_caret_stays() {
+    // sokkel-design e5af65b (c16, item 9): Home and End reach the first and the last person
+    // suggested while the list is open; the caret stays where it is.
+    let look = look();
+    let c = composer(&look);
+    let mut st = ComposerState::new("ask ");
+    typed(&c, &mut st, "@");
+    let caret = st.cursor();
+    assert_eq!(c.handle(&mut st, key(Key::End)), ComposerEvent::Moved);
+    assert_eq!(st.mentions.active, 3);
+    assert_eq!(st.cursor(), caret, "End leaves the caret");
+    assert_eq!(c.handle(&mut st, key(Key::Home)), ComposerEvent::Moved);
+    assert_eq!(st.mentions.active, 0);
+    assert_eq!(st.cursor(), caret, "Home leaves the caret");
+    assert_eq!(st.value(), "ask @");
+
+    let m = MessageComposer::new(&look)
+        .focused(true)
+        .mentions(Mentions::list(people()));
+    let mut st = MessageState::new("ask ");
+    for ch in "@".chars() {
+        m.handle(&mut st, key(Key::Char(ch)));
+    }
+    assert!(st.mentions.is_open());
+    let caret = st.cursor();
+    assert_eq!(m.handle(&mut st, key(Key::End)), MessageEvent::Moved);
+    assert_eq!(st.mentions.active, 3);
+    assert_eq!(st.cursor(), caret, "End leaves the caret");
+    assert_eq!(m.handle(&mut st, key(Key::Home)), MessageEvent::Moved);
+    assert_eq!(st.mentions.active, 0);
+    assert_eq!(st.cursor(), caret, "Home leaves the caret");
+    assert_eq!(st.value(), "ask @");
+}

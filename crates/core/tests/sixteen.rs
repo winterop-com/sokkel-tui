@@ -506,3 +506,50 @@ fn a_mention_chip_has_a_ground_apart_from_body_text_in_both_schemes() {
         );
     }
 }
+
+#[test]
+fn the_readers_own_mention_shows_its_focus_apart_from_its_rest() {
+    let tree = MarkdownTree::parse("Ask @grace about it.\n");
+    let people = [MentionPerson::new("u2", "grace hopper", "grace")];
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let look = sixteen(scheme);
+        let view = MarkdownView::new(&look, &tree).mentions(people.clone(), Some("u2"), true);
+        let rest = draw(&look, 40, 2, |buf| {
+            view.render(buf.area, buf, &mut MarkdownState::new())
+        });
+        let text = snapshot::text(&rest);
+        let x = text.find("@grace").unwrap() as u16;
+        // At rest the reader's own is reverse video (faintWash), padding and all.
+        for cx in x - 1..=x + 6 {
+            assert!(
+                rest[(cx, 0)].modifier.contains(Modifier::REVERSED),
+                "{scheme:?}: mentionMe at rest at {cx}"
+            );
+        }
+        let mut st = MarkdownState::new();
+        st.focus = Some(0);
+        st.keyboard = true;
+        let focused = draw(&look, 40, 2, |buf| view.render(buf.area, buf, &mut st));
+        assert_legible(&focused, "mentionMe focused", scheme);
+        // Focused, the ring in its padding columns on the terminal's own ground, the words still
+        // reversed: not the look it has at rest.
+        let g = look.glyphs();
+        let Color::Indexed(i) = look.token("ring") else {
+            panic!("ring has an index in sixteen colors")
+        };
+        let ring = Shown::Index(i);
+        for (cx, glyph) in [(x - 1, g.ring_start), (x + 6, g.ring_end)] {
+            let cell = &focused[(cx, 0)];
+            assert_eq!(cell.symbol(), glyph, "{scheme:?}: the ring at {cx}");
+            assert_eq!(shown(&focused, cx, 0), (ring, Shown::TermGround), "{scheme:?}: at {cx}");
+        }
+        for cx in x..x + 6 {
+            assert!(
+                focused[(cx, 0)].modifier.contains(Modifier::REVERSED),
+                "{scheme:?}: the words stay reversed at {cx}"
+            );
+        }
+        let row = |b: &Buffer| (x - 1..=x + 6).map(|cx| shown(b, cx, 0)).collect::<Vec<_>>();
+        assert_ne!(row(&rest), row(&focused), "{scheme:?}: focus looks like rest");
+    }
+}

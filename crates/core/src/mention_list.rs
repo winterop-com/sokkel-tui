@@ -12,7 +12,8 @@
 //! ([`Mentions::search`]): the app reads each query once from [`MentionState::asked`] and answers
 //! with [`MentionState::answer`]; an answer to an older query is dropped.
 //!
-//! In cells (the spec has no `cells` note; sokkel-tui's reading, proposal c16):
+//! In cells, as parts/composer's `cells.pieces.mentionList` note says (sokkel-design e5af65b, from
+//! proposal c16, item 9; parts/message-composer's points to it):
 //! - The list is the popup's box (the dropdown menu's paints: `popup`, the `item` rows, the
 //!   highlighted row on `accent` in `accent-foreground` as every list of choices wears it), 256 px
 //!   (30 columns) wide or the composer's width less two columns, and at most 256 px (15 rows)
@@ -27,8 +28,8 @@
 //!   the spinner while the app's search answers (`mentions.searching`).
 //!
 //! Keys (the composer's `keyboard`), while the list is open: Down and Up move through the people,
-//! stopping at the first and last; Home and End reach them, as every list of choices does (the
-//! contract's decided highlight rule; sokkel-ui leaves them to the caret); Enter or Tab puts the
+//! stopping at the first and last; Home and End reach them, as every list of choices does, the
+//! caret staying where it is (the keyboard list since sokkel-design e5af65b); Enter or Tab puts the
 //! one chosen in as `@handle` with a space after it (unless one follows) and the caret after that
 //! space, Enter never sending; while the app's search has not answered what is typed, Enter and
 //! Tab pick no one and are held. Escape closes the list until the next `@`. Every other key edits

@@ -12,10 +12,10 @@
 //!   `critical-ink`, its 450 the body weight), then the lane's flat ground across the track.
 //! - A span is the columns from its start to its end, rounded outward so it never vanishes (at
 //!   least a column), filling its row: `critical` on the alerts lane, else `track-<affiliation>`,
-//!   or `primary`. **Not settled (open questions, C10):** the span at 85 percent over the lane is
-//!   not among the resolved paints, for `primary` or a track color, so every span is drawn at full
-//!   strength, the span's ground, which is what the pointer over it shows. Without color a span is
-//!   the `swatch` glyph across its columns.
+//!   or `primary`, at full strength, the span's ground, at rest and under the pointer alike: the
+//!   85 percent over the lane is not drawn in cells, since the lane under it is translucent and
+//!   cannot be resolved (open questions, C10, decided in sokkel-design e5af65b). Without color a
+//!   span is the `swatch` glyph across its columns.
 //! - The playhead is the column at the moment, `scroll-track` in `foreground` over the lane's and
 //!   the span's ground in each lane's row.
 //! - The axis is one row: each tick's time in `muted-foreground` at its column, on a step a reader
@@ -362,7 +362,7 @@ impl StatefulWidget for &DetectionTimeline<'_> {
             }
             for &k in &lane.spans {
                 let span = &self.spans[k];
-                // C10: the span at 85 percent over the lane is not resolved; drawn at full strength.
+                // C10, decided: in cells a span is drawn at its full-strength form, its hover form.
                 let color = if lane.alert {
                     look.color("critical")
                 } else {

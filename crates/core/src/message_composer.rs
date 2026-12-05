@@ -6,7 +6,8 @@
 //! under it with add, the text style toggle, emoji and mention, the app's actions, and Send with an
 //! optional schedule menu.
 //!
-//! In cells (sokkel-tui's reading, proposal c16; the spec has no `cells` note yet):
+//! In cells (sokkel-tui's reading, proposal c16; the spec's `cells` note says only the files and,
+//! since sokkel-design e5af65b, that the mention list is the composer's):
 //! - The box is drawn in box glyphs in its edge (`border-strong`, `ring` while anything in it has
 //!   focus), rounded by `radius-composer`. Inside, from the top: the toolbar's row (while shown),
 //!   the text (one row at least, 240 px read as 13 at most), the also-send row, the controls' row;
