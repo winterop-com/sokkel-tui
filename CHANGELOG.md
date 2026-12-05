@@ -15,6 +15,12 @@ stepped-back form and selected wash in cells are primary's; the video parts in c
 
 ### Fixed
 
+- In sixteen colors a mention chip in the markdown view (and so in the message composer's preview)
+  has a ground: its faint `primary/12` wash took the terminal's ground and, in a light theme, its
+  `primary-ink` the terminal's ink, so the chip read as body text. The chip now takes its ink's
+  index (ansi-blue) as its ground, padding and all, and `Look::finish` draws its words in whichever
+  of the terminal's two colors reads on it, in both schemes; a focused one is reverse video on the
+  terminal's own colors. The reader's own (`mentionMe`) is unchanged.
 - Below md the account in the drawer's foot is a Tab stop after the drawer's entries, as it is in
   the rail's foot: Enter or Space opens the account menu, and closing it gives focus back to the
   account. It opened only with a press before.

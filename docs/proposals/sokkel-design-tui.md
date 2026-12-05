@@ -870,6 +870,13 @@ their notes.
    `primary-ink`, critical at 15 percent under `critical-ink`, both mapped to one index) would hide
    the glyph: sokkel-tui leaves such a ground out, the ink and the edge glyphs carrying the state.
    Asked for: `colorDepth.ansi16` to say so, or to map the washes to `reverse` or `default`.
+   One exception: markdown-view's mention, whose `primary/12` faintWash makes `default` and whose
+   `primary-ink` the legibility pass turns to the terminal's ink in a light theme, leaving the chip
+   no mark at all. sokkel-tui draws its ground in its ink's index (ansi-blue), the words in
+   whichever of the terminal's two colors reads on it (`legibility`, an ink on a wash of its own
+   color), so it is a chip in both schemes. Asked for: `faintWash` to name mention among the marks
+   on a run of text with a ground of their own index, or to say what a chip with nothing but its
+   ink should draw.
 8. **Glyphs asked for.** A smile with a plus (sokkel-tui's own: `⍨`, ASCII `+`), a microphone and a
    struck one (`⌽` `⌀`, `m` `x`), a camera and a struck one (`⊡` `⊠`, `c` `x`), share screen (`⇪`,
    `^`), a raised hand (`Ψ`, `Y`), leave (`⇥`, `>`), stop (`■`, `#`), send (`➤`, `>`), the

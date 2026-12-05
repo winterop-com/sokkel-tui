@@ -36,7 +36,10 @@
 //! A highlight is on `mark`; a search's matches on `searchMark` in its ink. A mention
 //! ([`MarkdownView::mentions`]) is `@handle` as a chip on its paint's ground in `primary-ink`,
 //! padded a column each side; one naming the reader is the piece `mentionMe` (`warning/20` in
-//! `foreground`). Its 500 weight is not bold in a cell (the spec's `cells` note). With [`MarkdownView::mentions`]'s `open` it is a
+//! `foreground`). In sixteen colors a mention's faint wash would leave it no ground and its ink
+//! the terminal's own in a light theme, so the chip takes its ink's index as its ground (T1), its
+//! words in whichever of the terminal's two colors reads on it. Its 500 weight is not bold in a
+//! cell (the spec's `cells` note). With [`MarkdownView::mentions`]'s `open` it is a
 //! stop, the person's name its tip, Enter following them ([`MarkdownEvent::Mention`]). A part
 //! ([`MarkdownView::part`]) is the rows the app asked for, a blank row above and below (12 px). The
 //! footnotes follow a rule, numbered. The caret is `focus-mark` in `foreground` after the last
@@ -60,7 +63,7 @@ use crate::mention_list::find_mentions;
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::StatefulWidget;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
@@ -1378,7 +1381,19 @@ impl<'a> MarkdownView<'a> {
                     self.paint("base.rest.mention", "ink", "primary-ink"),
                 )
             };
-            let st = base.fg(t(ink)).bg(t(ground));
+            let mut st = base.fg(t(ink)).bg(t(ground));
+            // Sixteen colors (T1): `primary/12` is a faint wash at rest and takes the terminal's
+            // ground (`colorDepth.ansi16.faintWash`), and `primary-ink` on it is read against a
+            // light theme's background, where it falls under 3:1 and takes the terminal's ink
+            // (`legibility`): the chip would be body text. It takes its ink's index as its ground,
+            // and [`Look::finish`] draws its words in whichever of the terminal's two colors reads
+            // on that index (an ink on a wash of its own color), so it is a chip in either scheme.
+            if !me
+                && look.depth() == Depth::Ansi16
+                && let Some(i @ Color::Indexed(_)) = st.fg
+            {
+                st = st.bg(i);
+            }
             let stop = (self.live && self.open_mentions).then(|| {
                 c.stops.push(Stop {
                     act: Act::Mention(person.id.clone(), person.name.clone()),
@@ -1940,6 +1955,7 @@ impl StatefulWidget for &MarkdownView<'_> {
         };
         let ring = look.color("ring");
         let glyphs = look.glyphs();
+        let mention_chip = matches!(&stop.act, Act::Mention(id, _) if self.me.as_deref() != Some(id.as_str()));
         for &(row, x, w) in &stop.spans {
             let Some(y) = (row as u16).checked_sub(state.top).map(|d| area.y + d) else {
                 continue;
@@ -1948,7 +1964,17 @@ impl StatefulWidget for &MarkdownView<'_> {
                 continue;
             }
             let r = Rect::new(area.x + x, y, w, 1).intersection(area);
-            if !stop.control || bare {
+            if mention_chip && look.depth() == Depth::Ansi16 {
+                // A chip on its ink's index, reversed, is the same index on itself: in sixteen
+                // colors a focused mention is reverse video on the terminal's own two colors.
+                buf.set_style(
+                    r,
+                    Style::new()
+                        .fg(Color::Reset)
+                        .bg(Color::Reset)
+                        .add_modifier(Modifier::REVERSED),
+                );
+            } else if !stop.control || bare {
                 buf.set_style(r, Style::new().add_modifier(Modifier::REVERSED));
             } else {
                 if r.x > area.x {
