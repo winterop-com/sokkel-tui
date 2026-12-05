@@ -833,7 +833,7 @@ their notes.
    terminal program only under the kitty keyboard protocol: the line feed (Ctrl+J, what a terminal
    sends for it) breaks the line, and a pasted newline is kept. Asked for: a renderer note naming
    that key where Shift with Enter is not reported. Left out for now: dictation, the drop overlay,
-   the mention list, the video dialog.
+   the video dialog. The mention list is 9.
 4. **Message composer.** The same box. The toolbar a row: actions three columns a column apart, a
    group rule the box's `down` glyph with a column either side, the groups that do not fit behind
    More; from 448 px (53 columns) Write and Preview as two extra-small buttons, the chosen one
@@ -868,6 +868,21 @@ their notes.
    `^`), a raised hand (`Ψ`, `Y`), leave (`⇥`, `>`), stop (`■`, `#`), send (`➤`, `>`), the
    message formats (link `⊸`, code block `⊞`), each one cell wide and never one an emoji font
    draws, with a Nerd Font form where one exists.
+9. **The mention list.** Both composers' suggestions, one piece. The popup's box in the dropdown
+   menu's paints (the chosen row on `accent` in `accent-foreground`, as every list of choices),
+   256 px wide (30 columns, the composer's width less two at most) and at most 256 px tall (15
+   rows, its box included), scrolling to keep the chosen row in view. It stands over the caret's
+   line, its last row touching the line (the 4 px offset is no row), or under the line where the
+   window has no room above; its words start under the `@`, the box kept inside the composer's
+   width. A person is a row: the name, their detail beside it in the quiet ink (the web's second
+   line in one row, as a file's), `@handle` at the row's end in the help role (the web's small
+   monospace). The avatar is left out: its picture is the app's and sokkel-tui draws no avatar
+   part. With no one to show, one row of `mentions.empty`, or the spinner and
+   `mentions.searching`. Keys as the composer's `keyboard` list says, and Home and End reaching the
+   ends as the decided highlight rule says of every list of choices (sokkel-ui leaves them to the
+   caret). The status line says the list's label and the person chosen (`mentions.label`, which
+   the web gives a screen reader). Asked for: a `cells` note on the composer's `mentionList`, and
+   whether Home and End belong to the list or the caret while it is open.
 
 ## (c17) Map and track parts in cells
 
