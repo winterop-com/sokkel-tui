@@ -928,3 +928,43 @@ fn the_account_menu_has_no_scheme_and_its_appearance_opens_the_settings_there() 
     // The palette still switches the scheme.
     assert!(shot(&["ctrl-k", "l", "i", "g", "h", "t"]).contains("Switch light and dark"));
 }
+
+#[test]
+fn below_md_tab_reaches_the_account_in_the_drawer_and_keys_open_its_menu() {
+    let shot = |names: &[&str]| {
+        let keys: Vec<KeyPress> = names.iter().filter_map(|k| KeyPress::named(k)).collect();
+        let open_drawer = |st: &mut ShellState| st.drawer = true;
+        sokkel_tui::snapshot::text(&sokkel_tui::app::shot(Signed, look(), (80, 24), open_drawer, &keys))
+    };
+    let at_rest = shot(&[]);
+    assert!(at_rest.contains("ada") && !at_rest.contains("Appearance"), "{at_rest}");
+    // Tab goes along the stops to the account in the drawer's foot; Enter opens its menu.
+    let tabs = (1..16)
+        .map(|n| vec!["tab"; n])
+        .find(|k| {
+            let mut k = k.clone();
+            k.push("enter");
+            shot(&k).contains("Appearance")
+        })
+        .expect("the account in the drawer reached by Tab");
+    for press in ["enter", "space"] {
+        let mut k = tabs.clone();
+        k.push(press);
+        let menu = shot(&k);
+        assert!(
+            menu.contains("Settings") && menu.contains("Appearance"),
+            "{press}: {menu}"
+        );
+    }
+    // Escape closes the menu, the drawer stays, and focus is back on the account: Enter opens it
+    // again.
+    let mut k = tabs.clone();
+    k.extend(["enter", "esc"]);
+    let closed = shot(&k);
+    assert!(
+        !closed.contains("Appearance") && closed.contains("Tidevann"),
+        "{closed}"
+    );
+    k.push("enter");
+    assert!(shot(&k).contains("Appearance"), "focus returned to the account");
+}
