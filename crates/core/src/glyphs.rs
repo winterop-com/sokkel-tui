@@ -102,6 +102,9 @@ pub struct Glyphs {
     pub box_rounded: BoxGlyphs,
     pub box_square: BoxGlyphs,
     pub box_ascii: BoxGlyphs,
+    /// A chosen outline (`box.heavy`: a selected detection's box), square whatever its corner
+    /// role; in ASCII it is `box.ascii`'s.
+    pub box_heavy: BoxGlyphs,
     /// The required star, a typed character.
     pub required: &'static str,
     /// The edge of a one-row control at its ends (`edge-start`, `edge-end`; T3).
@@ -185,8 +188,8 @@ pub struct Glyphs {
     pub line_rise: &'static str,
     pub line_fall: &'static str,
     pub line_heavy_down: &'static str,
-    /// The eight ways an arrow points, north first, clockwise: a compass's needle. North and
-    /// south are glyphs.json's `arrow-up` and `arrow-down`.
+    /// The eight ways an arrow points, north first, clockwise: a compass's needle, and a camera
+    /// pad's. All glyphs.json's: `arrow-*` and `diagonal-*` (the diagonals since c10).
     pub arrows: [&'static str; 8],
     /// A triangle turned the eight ways, north first, clockwise: an aircraft's and any other
     /// track's shape turned to its heading.
@@ -198,7 +201,8 @@ pub struct Glyphs {
     pub sensor: &'static str,
     pub satellite: &'static str,
     pub other: &'static str,
-    /// Following (`crosshair`), the ruler (`ruler`) and go (`corner-down-left`).
+    /// Following (`crosshair`, glyphs.json's since c10), the ruler (`ruler`) and go
+    /// (`corner-down-left`).
     pub crosshair: &'static str,
     pub ruler: &'static str,
     pub go: &'static str,
@@ -211,6 +215,20 @@ pub struct Glyphs {
     pub separator: &'static str,
     /// A replacement bus on a departure board's mark (`replacement-bus`).
     pub bus: &'static str,
+    /// The video parts' glyphs (proposal c10, glyphs.json since sokkel-design bff250b): a camera
+    /// pad's arrows left and right, its four diagonals (up and left, up and right, down and left,
+    /// down and right), home (`house`), zoom in and out, a camera wall's detections (`scan-eye`),
+    /// enlarge and shrink (`maximize-2`, `minimize-2`) and a camera offline (`video-off`).
+    pub arrow_left: &'static str,
+    pub arrow_right: &'static str,
+    pub diagonals: [&'static str; 4],
+    pub house: &'static str,
+    pub zoom_in: &'static str,
+    pub zoom_out: &'static str,
+    pub scan_eye: &'static str,
+    pub maximize_2: &'static str,
+    pub minimize_2: &'static str,
+    pub video_off: &'static str,
 }
 
 fn leak(s: &str) -> &'static str {
@@ -294,6 +312,10 @@ impl Glyphs {
             box_rounded: boxed("rounded"),
             box_square: boxed("square"),
             box_ascii: boxed("ascii"),
+            box_heavy: match charset {
+                Charset::Unicode => boxed("heavy"),
+                Charset::Ascii => boxed("ascii"),
+            },
             required: "*",
             edge_start: glyph("edge-start"),
             edge_end: glyph("edge-end"),
@@ -360,13 +382,13 @@ impl Glyphs {
             line_heavy_down: own("┃", "|"),
             arrows: [
                 icon("arrow-up"),
-                own("↗", "/"),
-                own("→", ">"),
-                own("↘", "\\"),
+                glyph("diagonal-up-right"),
+                icon("arrow-right"),
+                glyph("diagonal-down-right"),
                 icon("arrow-down"),
-                own("↙", "/"),
-                own("←", "<"),
-                own("↖", "\\"),
+                glyph("diagonal-down-left"),
+                icon("arrow-left"),
+                glyph("diagonal-up-left"),
             ],
             headings: [
                 own("▲", "^"),
@@ -383,7 +405,7 @@ impl Glyphs {
             sensor: own("⊙", "o"),
             satellite: own("⊞", "%"),
             other: own("○", "*"),
-            crosshair: own("⌖", "+"),
+            crosshair: icon("crosshair"),
             ruler: own("⟷", "="),
             go: own("↵", ">"),
             play: own("►", ">"),
@@ -392,6 +414,21 @@ impl Glyphs {
             step_forward: own("▸", "+"),
             separator: glyph("middle-dot"),
             bus: glyph("replacement-bus"),
+            arrow_left: icon("arrow-left"),
+            arrow_right: icon("arrow-right"),
+            diagonals: [
+                glyph("diagonal-up-left"),
+                glyph("diagonal-up-right"),
+                glyph("diagonal-down-left"),
+                glyph("diagonal-down-right"),
+            ],
+            house: icon("house"),
+            zoom_in: icon("zoom-in"),
+            zoom_out: icon("zoom-out"),
+            scan_eye: icon("scan-eye"),
+            maximize_2: icon("maximize-2"),
+            minimize_2: icon("minimize-2"),
+            video_off: glyph("video-off"),
         }
     }
 }

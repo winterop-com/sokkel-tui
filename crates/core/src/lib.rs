@@ -53,6 +53,11 @@
 //! - The map's: [`map`] (the [`MapView`] projection the layers share, over the app's own map),
 //!   [`map_controls`] (compass, coordinates, follow, go-to, ruler), [`map_layers`] (tracks,
 //!   coverage, links, zones), [`track`] (glyph, card, roster) and [`playback_timeline`].
+//! - The video parts, over the app's own pictures (proposal c10, principle 21): [`detections`]
+//!   (detections, spans, the picture handed back), [`detection_timeline`]
+//!   ([`DetectionTimeline`]), [`camera_control`] ([`CameraControl`]), [`detection_overlay`]
+//!   ([`DetectionOverlay`]), [`video_follow`] ([`VideoFollow`]), [`camera_wall`] ([`CameraWall`])
+//!   and [`detection_gallery`] ([`DetectionGallery`]).
 
 pub mod agenda;
 pub mod alert_ticker;
@@ -78,6 +83,7 @@ pub mod date_field;
 pub mod departure_board;
 pub mod description_list;
 pub mod detail_pane;
+pub mod detections;
 pub mod dialog;
 pub mod emoji_picker;
 mod field_frame;
@@ -178,6 +184,7 @@ pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, Dat
 pub use departure_board::{BoardSize, Departure, DepartureBoard, DepartureBoardWords, DepartureStatus};
 pub use description_list::{DescriptionItem, DescriptionList, ListLayout, ListSize, TermWidth};
 pub use detail_pane::{DetailLayout, DetailPane, PaneSection};
+pub use detections::{Detection, DetectionSpan, Picture, Sample, Share};
 pub use dialog::{Confirm, Dialog, DialogEvent, DialogFocus, DialogLayout, DialogWidth, DialogWords};
 pub use emoji_picker::{
     Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, EmojiWords, PickerEvent, PickerFocus, PickerHit, PickerState,

@@ -12,6 +12,9 @@ use ratatui::layout::Rect;
 /// The px a column stands for (`cells.pxPerColumn`).
 pub const PX_PER_COL: f64 = 8.4;
 
+/// The px a row stands for (`cells.pxPerRow`): a row is two columns tall.
+pub const PX_PER_ROW: f64 = 16.8;
+
 /// Below this many columns the window is drawn as a phone draws it (`cells.breakpoints.md`).
 pub const MD_COLS: u16 = 90;
 /// From this many columns the shell's side panel is a column (`cells.breakpoints.lg`).
@@ -23,6 +26,18 @@ pub const CHECK_SIZES: [(u16, u16); 4] = [(60, 20), (80, 24), (120, 40), (200, 5
 /// The contract's own numbers, to check the constants against.
 pub fn contract_px_per_col() -> f64 {
     index()["cells"]["pxPerColumn"].as_f64().unwrap_or(PX_PER_COL)
+}
+
+/// The contract's px per row, to check [`PX_PER_ROW`] against.
+pub fn contract_px_per_row() -> f64 {
+    index()["cells"]["pxPerRow"].as_f64().unwrap_or(PX_PER_ROW)
+}
+
+/// The rows a picture `wide` by `tall` takes at `width` columns, by the cell's shape
+/// (`cells.rules`: `pxPerRow / pxPerColumn`, halves rounding up): a 16:9 picture is
+/// `round(w * 9 / 32)` rows, a square one `round(w / 2)`.
+pub fn picture_rows(width: u16, wide: f64, tall: f64) -> u16 {
+    (width as f64 * tall / wide * PX_PER_COL / PX_PER_ROW).round() as u16
 }
 
 /// What the window's width makes of the frame.
