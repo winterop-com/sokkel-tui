@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.16.0 (2026-12-05)
+
 Draws sokkel-design e5af65b (sokkel-design #245: camera-wall's tile stands on `terminal`, C10's
 span decided, the mention list's `cells` note and Home and End; #241, C10's second point: a track
 color's stepped-back form and selected wash in cells are primary's; the video parts in cells since
