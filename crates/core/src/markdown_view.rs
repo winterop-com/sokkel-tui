@@ -48,7 +48,9 @@
 //! Keyboard focus moves through the links, the copies and the folding titles in the text's order.
 //! A focused link is drawn in reverse video (a ring beside it would cover the words beside it);
 //! a copy and a folding title, one-row controls, take `focus-ring-start` and `focus-ring-end` in
-//! `ring`. The view scrolls itself: it draws only the rows in its room, from
+//! `ring`. In sixteen colors a focused mention is reverse video on the terminal's own colors; the
+//! reader's own (`mentionMe`), reverse video at rest there, takes the ring in its padding columns
+//! instead, its words still reversed. The view scrolls itself: it draws only the rows in its room, from
 //! [`MarkdownState::top`], and keeps the focused stop in view; [`MarkdownView::height`] measures it
 //! for a [`crate::Scroll`] instead.
 
@@ -1956,6 +1958,7 @@ impl StatefulWidget for &MarkdownView<'_> {
         let ring = look.color("ring");
         let glyphs = look.glyphs();
         let mention_chip = matches!(&stop.act, Act::Mention(id, _) if self.me.as_deref() != Some(id.as_str()));
+        let mention_me = matches!(&stop.act, Act::Mention(id, _) if self.me.as_deref() == Some(id.as_str()));
         for &(row, x, w) in &stop.spans {
             let Some(y) = (row as u16).checked_sub(state.top).map(|d| area.y + d) else {
                 continue;
@@ -1974,6 +1977,15 @@ impl StatefulWidget for &MarkdownView<'_> {
                         .bg(Color::Reset)
                         .add_modifier(Modifier::REVERSED),
                 );
+            } else if mention_me && look.depth() == Depth::Ansi16 && r.width >= 3 {
+                // The reader's own is reverse video at rest in sixteen colors (`faintWash`), so
+                // reverse video cannot tell its focus: as a chip's focus, the ring in its padding
+                // columns at each end, on the terminal's own ground, the words still reversed.
+                for (x, glyph) in [(r.x, glyphs.ring_start), (r.right() - 1, glyphs.ring_end)] {
+                    let cell = &mut buf[(x, y)];
+                    cell.set_symbol(glyph).set_fg(look.terminal(ring)).set_bg(Color::Reset);
+                    cell.modifier.remove(Modifier::REVERSED);
+                }
             } else if !stop.control || bare {
                 buf.set_style(r, Style::new().add_modifier(Modifier::REVERSED));
             } else {

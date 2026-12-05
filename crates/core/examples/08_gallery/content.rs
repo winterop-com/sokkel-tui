@@ -61,14 +61,24 @@ fn markdown(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     ];
     let view = MarkdownView::new(look, &tree)
         .missing_notes(["Exports"])
-        .mentions(people, Some("u1"), true);
+        .mentions(people.clone(), Some("u1"), true);
     let mut st = MarkdownState::new();
     st.area = Rect::new(x, y0 + 2, w, 40);
     view.handle(&mut st, KeyPress::new(Key::Tab));
     let h = view.height(&st, w);
     let area = Rect::new(x, y0 + 2, w, h).intersection(f.area());
     f.render_stateful_widget(&view, area, &mut st);
-    h + 2
+    // The reader's own mention with keyboard focus, beside one at rest.
+    let y = y0 + 2 + h + 1;
+    note(f, look, x, y, "the reader's own mention focused, then at rest:");
+    let line = MarkdownTree::parse("Over to @ada, then back to @ada.\n");
+    let mine = MarkdownView::new(look, &line).mentions(people, Some("u1"), true);
+    let mut st = MarkdownState::new();
+    st.area = Rect::new(x, y + 1, w, 1);
+    mine.handle(&mut st, KeyPress::new(Key::Tab));
+    let area = Rect::new(x, y + 1, w, 1).intersection(f.area());
+    f.render_stateful_widget(&mine, area, &mut st);
+    h + 5
 }
 
 fn run_value() -> serde_json::Value {
