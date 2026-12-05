@@ -33,7 +33,8 @@ the contract say so that it does?
 - `keys`: keys as the parts read them, matched by the typed character; Mod is Ctrl, no Alt.
 - `app`: the runtime. `run` drives a screen (the terminal taken and given back, a frame each
   `motion-fast`, the mouse captured while wanted); `run_shell` runs an app in the frame with the
-  palette, the settings (choices it draws itself), the account menu, the shortcuts dialog, the
+  palette, the settings (choices it draws itself), the account menu (no scheme of its own,
+  principle 9: its Appearance opens the settings there), the shortcuts dialog, the
   search, one focus through the frame and the page, the app's own layers, and the look kept under
   the web's keys; `shot` draws a frame after scripted keys. A back stack (an app's routes, Escape back
   with nothing open, the settings closing first), focus to the new page's first stop on a route change and back
@@ -163,7 +164,7 @@ the contract say so that it does?
   Stop waiting; the refusal; Ctrl+K and Escape closing it, not while a command runs) and the
   settings dialog (the column with its search and groups, the pane with each setting's control
   where the layout puts it, Reset to defaults asking first, below md a list then a section with
-  Back); radio rows (`Item::radio`, the account menu's scheme). A dialog's header bar (`header(rows)`,
+  Back); radio rows (`Item::radio`, a track's affiliation, a sort order). A dialog's header bar (`header(rows)`,
   its title on the footer's ground), its status row (a status line or a refusal) and the nested
   shade (`Dialog::shade`); what lies under a layer under the scrim (T2). The palette's two-line rows
   (`Command::detail`) and its foot (`foot(name, keys)`: the app's name, Enter's verb, the keys that
