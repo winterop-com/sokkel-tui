@@ -10,6 +10,12 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Fixed
+
+- Below md the account in the drawer's foot is a Tab stop after the drawer's entries, as it is in
+  the rail's foot: Enter or Space opens the account menu, and closing it gives focus back to the
+  account. It opened only with a press before.
+
 ### Changed
 
 - The account menu has no scheme of its own (principle 9, contract 0.31.0, sokkel-ui #685): its

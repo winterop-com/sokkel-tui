@@ -1116,6 +1116,16 @@ impl<A: ShellApp> Host<A> {
             for &((g, e), r) in self.shell.entries() {
                 self.focus.stop(entry_stop(g, e), r);
             }
+            // The account in the drawer's foot, after its entries, as in the rail's foot.
+            if let Some(r) = self.shell.account() {
+                self.focus.stop(account_stop(), r);
+                if self.focus.ring(account_stop()) {
+                    let ring = self.look.color("ring");
+                    f.buffer_mut()[(r.x, r.y)]
+                        .set_symbol(self.look.glyphs().focus_mark)
+                        .set_fg(self.look.terminal(ring));
+                }
+            }
         }
         self.focus.end();
         // Keyboard focus on a page stop out of view: the page scrolls to it.
