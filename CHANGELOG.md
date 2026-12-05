@@ -10,6 +10,19 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Changed
+
+- The account menu has no scheme of its own (principle 9, contract 0.31.0, sokkel-ui #685): its
+  Light and Dark radio rows are gone. Light and dark are chosen in Settings at Appearance and in
+  the palette (Switch light and dark); the menu's Appearance opens the settings at Appearance.
+- `settings::look_section` is titled Appearance (id `appearance`, was Look and `look`), as the
+  section the contract and the account menu name.
+
+### Removed
+
+- `AccountWords::scheme`, `AccountWords::light` and `AccountWords::dark`: the words of the account
+  menu's scheme rows, which are gone. A breaking change for code that names them.
+
 ## 0.15.0 (2026-12-04)
 
 Draws sokkel-design contract 0.38.12 and the legibility wording after it (be1a3e1, sokkel-design

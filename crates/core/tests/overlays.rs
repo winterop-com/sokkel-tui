@@ -356,9 +356,9 @@ fn a_radio_row_shows_its_dot_and_keeps_the_menu_open() {
     let m = DropdownMenu::new(
         &look,
         [
-            PopupRow::Label("Scheme".into()),
-            Item::new("Light").radio(false).into(),
-            Item::new("Dark").radio(true).into(),
+            PopupRow::Label("Density".into()),
+            Item::new("Regular").radio(false).into(),
+            Item::new("Compact").radio(true).into(),
         ],
     );
     let mut st = MenuState {
@@ -374,7 +374,7 @@ fn a_radio_row_shows_its_dot_and_keeps_the_menu_open() {
     // A radio row's mark is the status dot in the gutter, a check row's the check (cells note).
     let dot = look.glyphs().status_dot;
     assert!(
-        snapshot::text(&buf).contains(&format!("{dot} Dark")),
+        snapshot::text(&buf).contains(&format!("{dot} Compact")),
         "{}",
         snapshot::text(&buf)
     );

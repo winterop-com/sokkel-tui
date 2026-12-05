@@ -875,3 +875,56 @@ fn a_route_change_leaves_the_focus_where_the_new_page_put_it() {
     let text = sokkel_tui::snapshot::text(&sokkel_tui::app::shot(app, look(), (120, 30), |_| {}, &keys));
     assert!(text.contains("at b") && !text.contains("second has focus"), "{text}");
 }
+
+/// An app with someone signed in: the account menu has a name to head it.
+struct Signed;
+
+impl sokkel_tui::app::ShellApp for Signed {
+    fn chrome<'a>(&'a self, look: &'a Look) -> sokkel_tui::app::Chrome<'a> {
+        sokkel_tui::app::Chrome {
+            rail: Rail::new(look, "T", "Tidevann")
+                .groups([RailGroup::new(None, [RailEntry::new("Runs")])])
+                .foot(sokkel_tui::RailFoot {
+                    letter: "a".into(),
+                    color: "kind-violet".into(),
+                    name: "ada".into(),
+                }),
+            top: TopBar::new(look),
+            foot: StatusLine::new(look),
+        }
+    }
+
+    fn page(&mut self, _f: &mut ratatui::Frame, _area: Rect, _cx: &mut sokkel_tui::app::Cx) {}
+}
+
+#[test]
+fn the_account_menu_has_no_scheme_and_its_appearance_opens_the_settings_there() {
+    let shot = |names: &[&str]| {
+        let keys: Vec<KeyPress> = names.iter().filter_map(|k| KeyPress::named(k)).collect();
+        sokkel_tui::snapshot::text(&sokkel_tui::app::shot(Signed, look(), (120, 30), |_| {}, &keys))
+    };
+    // Tab goes along the frame's stops to the account; Enter opens its menu.
+    let opened = (1..12)
+        .map(|n| {
+            let mut k = vec!["tab"; n];
+            k.push("enter");
+            k
+        })
+        .find(|k| shot(k).contains("Keyboard shortcuts"))
+        .expect("the account menu reached and opened");
+    let menu = shot(&opened);
+    assert!(menu.contains("Appearance"), "{menu}");
+    for word in ["Scheme", "Light", "Dark"] {
+        assert!(!menu.contains(word), "no {word} row in the account menu: {menu}");
+    }
+    // Settings is highlighted first; Down then Enter chooses Appearance.
+    let mut keys = opened.clone();
+    keys.extend(["down", "enter"]);
+    let settings = shot(&keys);
+    assert!(
+        settings.contains("Light or dark."),
+        "the settings at Appearance: {settings}"
+    );
+    // The palette still switches the scheme.
+    assert!(shot(&["ctrl-k", "l", "i", "g", "h", "t"]).contains("Switch light and dark"));
+}

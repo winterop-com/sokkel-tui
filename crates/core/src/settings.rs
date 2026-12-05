@@ -901,14 +901,15 @@ impl SettingsDialog<'_> {
     }
 }
 
-/// The look as settings: the theme, the scheme and the density, each a choice. Every app can show
-/// it; [`look_chose`] gives the look a choice in it makes.
+/// The look as settings, the Appearance section: the theme, the scheme and the density, each a
+/// choice. Every app can show it, and it is where light and dark are chosen (principle 9);
+/// [`look_chose`] gives the look a choice in it makes.
 pub fn look_section(look: &Look) -> SettingsSection {
     let themes = crate::tokens::themes();
     let theme = themes.iter().position(|t| *t == look.theme()).unwrap_or(0);
     SettingsSection::new(
-        "look",
-        "Look",
+        "appearance",
+        "Appearance",
         [
             Setting::new("theme", "Theme", 0)
                 .description("The colors, from the contract's themes.")

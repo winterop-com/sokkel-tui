@@ -213,9 +213,6 @@ pub struct AccountWords {
     pub settings: String,
     pub appearance: String,
     pub shortcuts: String,
-    pub scheme: String,
-    pub light: String,
-    pub dark: String,
 }
 
 impl Default for AccountWords {
@@ -224,9 +221,6 @@ impl Default for AccountWords {
             settings: "Settings".into(),
             appearance: "Appearance".into(),
             shortcuts: "Keyboard shortcuts".into(),
-            scheme: "Scheme".into(),
-            light: "Light".into(),
-            dark: "Dark".into(),
         }
     }
 }
@@ -522,7 +516,6 @@ enum AccountAct {
     Settings,
     Appearance,
     Shortcuts,
-    Scheme(Scheme),
     App(String),
 }
 
@@ -1474,8 +1467,9 @@ impl<A: ShellApp> Host<A> {
         SettingsDialog::new(&self.look, [SettingsGroup::new(None, sections)]).window(self.width)
     }
 
-    /// The account menu, as sokkel-ui's: the name, Settings, Appearance, the app's rows, the
-    /// scheme, then Sign out or Sign in.
+    /// The account menu, as sokkel-ui's: the name, Settings, Appearance, the app's rows, then Sign
+    /// out or Sign in. No scheme of its own (principle 9): light and dark are chosen in Settings at
+    /// Appearance, which its Appearance row opens, and in the palette.
     fn account_menu(&self) -> (Vec<PopupRow>, Vec<AccountAct>) {
         let words = AccountWords::default();
         let chrome = self.app.chrome(&self.look);
@@ -1508,19 +1502,6 @@ impl<A: ShellApp> Host<A> {
         for (id, item) in app.rows {
             push(&mut rows, item.into(), AccountAct::App(id));
         }
-        push(&mut rows, PopupRow::Separator, AccountAct::None);
-        push(&mut rows, PopupRow::Label(words.scheme), AccountAct::None);
-        let dark = self.look.scheme() == Scheme::Dark;
-        push(
-            &mut rows,
-            Item::new(words.light).radio(!dark).into(),
-            AccountAct::Scheme(Scheme::Light),
-        );
-        push(
-            &mut rows,
-            Item::new(words.dark).radio(dark).into(),
-            AccountAct::Scheme(Scheme::Dark),
-        );
         if let Some((id, item)) = app.leave {
             push(&mut rows, PopupRow::Separator, AccountAct::None);
             push(&mut rows, item.into(), AccountAct::App(id));
@@ -1532,7 +1513,6 @@ impl<A: ShellApp> Host<A> {
         match event {
             MenuEvent::Closed => self.layer = Layer::None,
             MenuEvent::Action(i, _) => {
-                let (theme, density) = (self.look.theme().to_string(), self.look.density());
                 self.layer = Layer::None;
                 match acts.get(i).cloned().unwrap_or(AccountAct::None) {
                     AccountAct::Settings => {
@@ -1542,12 +1522,14 @@ impl<A: ShellApp> Host<A> {
                             self.settings.shown = (0, 2);
                         }
                     }
-                    AccountAct::Appearance => self.open(Layer::Settings),
-                    AccountAct::Shortcuts => self.open(Layer::Shortcuts),
-                    AccountAct::Scheme(s) => {
-                        self.relook(s, density, &theme);
-                        self.layer = Layer::Account;
+                    AccountAct::Appearance => {
+                        self.open(Layer::Settings);
+                        // The appearance section, the first of the first group; below md in it,
+                        // Back leading to the list.
+                        self.settings.shown = (0, 0);
+                        self.settings.in_section = true;
                     }
+                    AccountAct::Shortcuts => self.open(Layer::Shortcuts),
                     AccountAct::App(id) => self.invoke(&id),
                     AccountAct::None => {}
                 }
