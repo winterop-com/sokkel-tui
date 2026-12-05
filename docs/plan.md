@@ -223,7 +223,8 @@ the contract say so that it does?
   the add button opening the bar); the composer (a wrapping draft measured by grapheme, files with
   their uploads, attach, the app's tools, Send and Stop, stacked or an inline pill that opens) and
   the message composer (the toolbar fitting its groups with More, the code block's languages, Write
-  and Preview, also send, the row, Send with its schedule, an emoji picker at the caret); the
+  and Preview, the preview drawn by `markdown_view` with the composer's mentions and scrolling past
+  21 rows, also send, the row, Send with its schedule, an emoji picker at the caret); the
   mention list both composers share (`mention_list`: `Mentions` from the app's list or its search,
   `MentionState`), a popup over the caret's line in the dropdown menu's paints, filtering as the
   query is typed, Down, Up, Home, End, Enter and Tab to pick, Escape until the next `@`, the
@@ -232,7 +233,7 @@ the contract say so that it does?
   bar (toggles with their device menus, the tray of reactions, more, Leave, the narrow and mid
   rooms, Ctrl+D and Ctrl+E, floating or docked) and the call tile (16:9 in cells, the initials or
   the app's video, the name chip with its marks). On the `chat` sheet. Not yet: dictation, the drop
-  overlay, the markdown preview, a person's avatar in the mention list.
+  overlay, a person's avatar in the mention list.
 - The map's parts, from their specs at contract e2ecabf, none with a `cells` note yet (proposal
   c17 is sokkel-tui's reading): `map` (`MapView`, the projection over the app's own map, the
   corners, affiliations, kinds and the measures), `map_controls` (compass, coordinates with the

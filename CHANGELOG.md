@@ -58,9 +58,24 @@ stepped-back form and selected wash in cells are primary's; the video parts in c
   `zoom_out`, `scan_eye`, `maximize_2`, `minimize_2`, `video_off`, `box_heavy`; the compass's
   arrows and the map's crosshair are glyphs.json's now (the same characters).
 - `ShellState::menu_area` (the menu button as drawn) and `ShellState::drawer_shown`.
+- The message composer's markdown preview: Preview draws the draft through `MarkdownView` at the
+  message scale, as a sent message is (headings, lists, code blocks with their languages, links),
+  the people the composer's `Mentions` knows drawn as mentions, in the text's place inside the
+  box, at least as tall as the text was and 21 rows (384 px) at most, scrolling past that (Up,
+  Down, PageUp, PageDown, Home, End, Space and the wheel; `MessageState::preview` keeps the scroll
+  and the focus in it). Tab steps through the preview's links and copies before going on, Enter
+  follows or copies (`MessageEvent::Preview`, the markdown view's event) and never sends. An
+  empty draft says `Nothing to preview` in `muted-foreground`. `MessageWords::markdown` (the
+  preview's markdown words), `MessageWords::by_id` (`messageComposer.*`), `MessageComposer::math`.
+  On the `chat` sheet.
 
 ### Changed
 
+- While previewing, nothing is typed, pasted or put in: the emoji picker and the composer's own
+  mention are shut with the formats, as sokkel-ui has them, and hiding the toolbar goes back to
+  Write. The preview was the draft as plain text, its marks as typed. `MessageWords` gains
+  `markdown` and `MessageEvent` gains `Preview`: a breaking change for code that builds the words
+  field by field or matches the events with no wildcard.
 - The account menu has no scheme of its own (principle 9, contract 0.31.0, sokkel-ui #685): its
   Light and Dark radio rows are gone. Light and dark are chosen in Settings at Appearance and in
   the palette (Switch light and dark); the menu's Appearance opens the settings at Appearance.

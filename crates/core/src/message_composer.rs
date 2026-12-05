@@ -20,9 +20,11 @@
 //! - From 448 px (53 columns) of its own width, Write and Preview are two extra-small buttons at the
 //!   toolbar's end, the chosen one secondary; narrower, the one Preview action (`eye`), pressed while
 //!   previewing.
-//! - The preview is the message as plain text wrapped in the text's place, at least as tall as the
-//!   text was and 384 px (21 rows) at most: sokkel-tui has no markdown in cells yet, so the marks
-//!   stay as typed.
+//! - The preview is the message as a sent one is drawn: the draft through the
+//!   [`crate::MarkdownView`] at the message scale, with the people the composer knows as mentions
+//!   (its list's and those picked from its search), in the text's place and a column in, at least
+//!   as tall as the text was and 384 px (21 rows) at most, scrolling past that. A draft with no
+//!   text says `nothingToPreview` in `muted-foreground`.
 //! - Add is the plus on `secondary`; Send the send arrow on `primary`, faint with no ground while
 //!   nothing is written. With a schedule its chevron touches it, the chevron's edge (`primary-foreground`
 //!   at 25 percent) the edge glyph in its first cell. Focus is the ring in the cells beside a
@@ -59,13 +61,24 @@
 //! [`MessageComposer::render_layer`]. While it is open it takes Down, Up, Home, End, Enter, Tab
 //! and Escape; Enter picks and never sends. Not while previewing.
 //!
-//! Left out for now: the markdown preview and math, touch typing.
+//! Previewing ([`ComposerMode::Preview`]): nothing is typed, pasted or put in. The formats, the
+//! emoji picker and the composer's own mention are shut, as on the web; Write (or the Preview
+//! action again) goes back to the text, as do hiding the toolbar and sending. With focus on the
+//! preview, Up, Down, PageUp, PageDown, Home, End and Space scroll it, and Tab steps through its
+//! links and code blocks' copies before going on ([`MessageState::preview`] keeps its scroll and
+//! its focus); Enter follows the link or copies, heard as [`MessageEvent::Preview`], and never
+//! sends. The wheel scrolls it; a press on a link or a copy acts on it.
+//!
+//! Left out for now: touch typing. Math in the preview is the markdown view's (its source, a cell
+//! draws no formula).
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::chat::{self, Draft, Face, Ring, legible};
 use crate::emoji_picker::{EmojiPicker, PickerEvent, PickerState};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
+use crate::markdown_tree::MarkdownTree;
+use crate::markdown_view::{MarkdownEvent, MarkdownState, MarkdownView, MarkdownWords};
 use crate::mention_list::{MentionState, Mentions, Took};
 use crate::menu::{DropdownMenu, MenuEvent, MenuState};
 use crate::popup::{Item, PopupRow};
@@ -307,6 +320,9 @@ pub struct MessageWords {
     pub remove: String,
     /// The formats' names, in [`MessageFormat::ALL`]'s order.
     pub formats: [String; 9],
+    /// The words the preview's markdown says (`words.markdown`): its callouts' titles, a code
+    /// block's copy.
+    pub markdown: MarkdownWords,
 }
 
 impl Default for MessageWords {
@@ -341,7 +357,51 @@ impl Default for MessageWords {
                 "Code".into(),
                 "Code block".into(),
             ],
+            markdown: MarkdownWords::default(),
         }
+    }
+}
+
+impl MessageWords {
+    /// A word by its message id (`messageComposer.nothingToPreview` and the rest); the
+    /// suggestions' words are the mention list's ([`crate::MentionWords::by_id`]).
+    pub fn by_id(&self, id: &str) -> Option<&str> {
+        let key = id.strip_prefix("messageComposer.")?;
+        if let Some(f) = key.strip_prefix("format.") {
+            let keys = [
+                "bold",
+                "italic",
+                "underline",
+                "strike",
+                "link",
+                "ordered",
+                "bullets",
+                "code",
+                "codeBlock",
+            ];
+            let i = keys.iter().position(|k| *k == f)?;
+            return Some(&self.formats[i]);
+        }
+        Some(match key {
+            "placeholder" => &self.placeholder,
+            "send" => &self.send,
+            "sendLater" => &self.send_later,
+            "customTime" => &self.custom_time,
+            "alsoSend" => &self.also_send,
+            "attach" => &self.attach,
+            "formatting" => &self.formatting,
+            "emoji" => &self.emoji,
+            "mention" => &self.mention,
+            "more" => &self.more,
+            "moreFormatting" => &self.more_formatting,
+            "mode" => &self.mode,
+            "write" => &self.write,
+            "preview" => &self.preview,
+            "nothingToPreview" => &self.nothing_to_preview,
+            "codeLanguage" => &self.code_language,
+            "plainText" => &self.plain_text,
+            _ => return None,
+        })
     }
 }
 
@@ -411,6 +471,9 @@ pub enum MessageEvent {
     AlsoSend(bool),
     /// Write or Preview chosen (`onModeChange`).
     Mode(ComposerMode),
+    /// A link followed, or a code block's copy pressed, in the preview: the markdown view's
+    /// event, for the app to answer.
+    Preview(MarkdownEvent),
     /// The toolbar shown or hidden.
     Formatting(bool),
     /// A menu or the picker opened, or closed (focus back on its control).
@@ -442,6 +505,8 @@ pub struct MessageState {
     text_rows: u16,
     /// The mention list's query, choice and place.
     pub mentions: MentionState,
+    /// The preview's scroll and the stop in it with focus, while previewing.
+    pub preview: MarkdownState,
 }
 
 impl Default for MessageState {
@@ -464,6 +529,7 @@ impl Default for MessageState {
             actions: None,
             text_rows: 1,
             mentions: MentionState::default(),
+            preview: MarkdownState::default(),
         }
     }
 }
@@ -550,6 +616,7 @@ pub struct MessageComposer<'a> {
     send_later: bool,
     also_send_to: Option<String>,
     preview: bool,
+    math: bool,
     formats: Vec<MessageFormat>,
     languages: Vec<CodeLanguage>,
     disabled: bool,
@@ -572,6 +639,7 @@ impl<'a> MessageComposer<'a> {
             send_later: false,
             also_send_to: None,
             preview: true,
+            math: true,
             formats: MessageFormat::ALL.to_vec(),
             languages: Vec::new(),
             disabled: false,
@@ -663,6 +731,12 @@ impl<'a> MessageComposer<'a> {
     /// Offers Write and Preview (`preview`), on by default.
     pub fn preview(mut self, on: bool) -> Self {
         self.preview = on;
+        self
+    }
+
+    /// Reads LaTeX math in the preview (`math`), on by default; off, every `$` is a dollar.
+    pub fn math(mut self, on: bool) -> Self {
+        self.math = on;
         self
     }
 
@@ -778,9 +852,53 @@ impl<'a> MessageComposer<'a> {
         state.draft.rows(width.saturating_sub(4), 1, TEXT_MAX_ROWS)
     }
 
+    /// The draft read as markdown, for the preview.
+    fn preview_tree(state: &MessageState) -> MarkdownTree {
+        MarkdownTree::parse(&state.draft.value)
+    }
+
+    /// The preview: the draft as a sent message is drawn, the people the composer knows as
+    /// mentions (no stops of their own: following a person is the sent message's).
+    fn preview_view<'t>(&'t self, tree: &'t MarkdownTree, state: &MessageState) -> MarkdownView<'t> {
+        let people = self
+            .mentions
+            .as_ref()
+            .map(|m| m.known(&state.mentions))
+            .unwrap_or_default();
+        MarkdownView::new(self.look, tree)
+            .mentions(people, None, false)
+            .math(self.math)
+            .words(self.words.markdown.clone())
+    }
+
+    /// The preview's rows at `width` columns: at least the text's, at most 384 px, one for the
+    /// empty draft's words.
     fn preview_rows(&self, state: &MessageState, width: u16) -> u16 {
-        let n = chat::lines(&state.draft.value, width.saturating_sub(4).max(1) as usize).len() as u16;
+        let n = if state.draft.is_blank() {
+            1
+        } else {
+            let tree = Self::preview_tree(state);
+            self.preview_view(&tree, state)
+                .height(&state.preview, width.saturating_sub(4).max(1))
+        };
         n.clamp(state.text_rows.max(1), PREVIEW_MAX_ROWS)
+    }
+
+    /// Switch to `mode`: the preview opens at its top with no focus in it.
+    fn set_mode(state: &mut MessageState, mode: ComposerMode) {
+        if mode == ComposerMode::Preview && state.mode != mode {
+            state.preview = MarkdownState::default();
+        }
+        state.mode = mode;
+    }
+
+    /// A key or a press in the preview, as the composer says it.
+    fn preview_event(ev: MarkdownEvent) -> MessageEvent {
+        match ev {
+            MarkdownEvent::Ignored => MessageEvent::Ignored,
+            MarkdownEvent::Moved => MessageEvent::Moved,
+            ev => MessageEvent::Preview(ev),
+        }
     }
 
     /// Its rows at `width` columns.
@@ -803,9 +921,17 @@ impl<'a> MessageComposer<'a> {
         state.draft.is_blank() && (!self.attach_files || state.files.is_empty())
     }
 
-    /// The stops a toolbar's format leaves shut: every format while previewing or disabled.
+    /// The stops left shut: every one while disabled; while previewing, the formats and what puts
+    /// words in the text (the emoji picker, the composer's own mention), as on the web.
     fn shut(&self, s: MessageStop, state: &MessageState) -> bool {
-        self.disabled || (self.previewing(state) && matches!(s, MessageStop::Format(_) | MessageStop::MoreFormatting))
+        self.disabled
+            || (self.previewing(state)
+                && match s {
+                    MessageStop::Format(_) | MessageStop::MoreFormatting => true,
+                    MessageStop::Emoji => matches!(self.emoji, EmojiSource::Picker(_)),
+                    MessageStop::Mention => self.mention == Some(false),
+                    _ => false,
+                })
     }
 
     /// A stop's name, for the status line.
@@ -841,6 +967,13 @@ impl<'a> MessageComposer<'a> {
         if let MessageStop::File(i) = state.focus {
             let f = state.files.get(i)?;
             return Some(self.words.remove.replace("{name}", &f.name));
+        }
+        if state.focus == MessageStop::Text && self.previewing(state) {
+            if state.draft.is_blank() {
+                return None;
+            }
+            let tree = Self::preview_tree(state);
+            return self.preview_view(&tree, state).tip(&state.preview);
         }
         if state.focus == MessageStop::Text
             && let Some(m) = &self.mentions
@@ -1036,18 +1169,19 @@ impl<'a> MessageComposer<'a> {
             }
             MessageStop::MoreFormatting => self.open(state, MessageMenu::MoreFormatting),
             MessageStop::Write => {
-                state.mode = ComposerMode::Write;
+                Self::set_mode(state, ComposerMode::Write);
                 MessageEvent::Mode(ComposerMode::Write)
             }
             MessageStop::Preview => {
-                state.mode = ComposerMode::Preview;
+                Self::set_mode(state, ComposerMode::Preview);
                 MessageEvent::Mode(ComposerMode::Preview)
             }
             MessageStop::PreviewAction => {
-                state.mode = match state.mode {
+                let to = match state.mode {
                     ComposerMode::Write => ComposerMode::Preview,
                     ComposerMode::Preview => ComposerMode::Write,
                 };
+                Self::set_mode(state, to);
                 MessageEvent::Mode(state.mode)
             }
             MessageStop::AlsoSend => {
@@ -1058,6 +1192,10 @@ impl<'a> MessageComposer<'a> {
             MessageStop::Add => MessageEvent::Attach,
             MessageStop::File(i) => self.remove_file(state, i),
             MessageStop::TextStyle => {
+                // Hiding the toolbar hides Write and Preview too: back to the text.
+                if state.formatting {
+                    state.mode = ComposerMode::Write;
+                }
                 state.formatting = !state.formatting;
                 MessageEvent::Formatting(state.formatting)
             }
@@ -1176,9 +1314,18 @@ impl<'a> MessageComposer<'a> {
                 _ => return MessageEvent::Moved,
             }
         }
+        // The preview takes its scroll keys and steps through its own stops first.
+        if state.focus == MessageStop::Text && self.previewing(state) && !state.draft.is_blank() {
+            let tree = Self::preview_tree(state);
+            let ev = self.preview_view(&tree, state).handle(&mut state.preview, key);
+            if ev != MarkdownEvent::Ignored {
+                return Self::preview_event(ev);
+            }
+        }
         if let Key::Tab | Key::BackTab = key.key
             && !key.ctrl
         {
+            state.preview.focus = None;
             let stops: Vec<MessageStop> = state
                 .stops
                 .iter()
@@ -1347,6 +1494,26 @@ impl<'a> MessageComposer<'a> {
         }
         if self.disabled {
             return MessageEvent::Ignored;
+        }
+        if self.previewing(state)
+            && !state.draft.is_blank()
+            && state.preview.area.contains(p.at)
+            && matches!(
+                p.kind,
+                PointerKind::Press | PointerKind::ScrollDown | PointerKind::ScrollUp
+            )
+        {
+            let tree = Self::preview_tree(state);
+            let ev = self.preview_view(&tree, state).pointer(&mut state.preview, p);
+            if p.kind == PointerKind::Press {
+                state.focus = MessageStop::Text;
+                state.keyboard = false;
+                if ev == MarkdownEvent::Ignored {
+                    state.preview.focus = None;
+                    return MessageEvent::Moved;
+                }
+            }
+            return Self::preview_event(ev);
         }
         match p.kind {
             PointerKind::Move => {
@@ -1601,17 +1768,14 @@ impl StatefulWidget for &MessageComposer<'_> {
                     body.patch(legible(look, Some(field), p)),
                 );
             } else {
-                let ls = chat::lines(&state.draft.value, text_w.max(1) as usize);
-                for (k, &(a, b)) in ls.iter().enumerate().take(r.height as usize) {
-                    chat::put(
-                        buf,
-                        r.x,
-                        r.y + k as u16,
-                        &state.draft.value[a..b],
-                        r.width,
-                        body.patch(legible(look, Some(field), ink)),
-                    );
+                let tree = MessageComposer::preview_tree(state);
+                let view = self.preview_view(&tree, state);
+                let mut preview = std::mem::take(&mut state.preview);
+                if !(self.focused && state.focus == MessageStop::Text && state.open.is_none()) {
+                    preview.keyboard = false;
                 }
+                view.render(r, buf, &mut preview);
+                state.preview = preview;
             }
             state.stops.push((MessageStop::Text, r));
             y += r.height;

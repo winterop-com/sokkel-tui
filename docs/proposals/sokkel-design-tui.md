@@ -843,7 +843,12 @@ their notes.
    sokkel-tui's own (B, I, U, S, a link, 1, a bullet, a backtick, a block). With no selection, a
    format puts its marks in at the caret with the caret between them, a list's mark at the line's
    start, the code block's fence on lines of its own; focus goes back to the text. The preview is
-   the text wrapped plainly: sokkel-tui has no markdown in cells yet. Send with its schedule: the
+   the markdown view (c13) at the message scale in the text's place, a column in, the people the
+   composer can mention drawn as mentions (sokkel-ui's preview passes none; a sent message would
+   draw them), at least the text's rows and 21 (384 px) at most, scrolling past that by its keys
+   and the wheel; its links and copies are stops after the text's place. While previewing nothing
+   is typed or put in: the emoji picker and the composer's own mention shut with the formats, as on
+   the web. Send with its schedule: the
    chevron touching it, its 25 percent edge the edge glyph in its first cell.
 5. **Call bar.** A control three columns on `muted`; the devices chevron (24 px) three columns,
    joined to its toggle with no gap; a column between controls (8 px). Leave the critical pill of

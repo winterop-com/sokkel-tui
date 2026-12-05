@@ -1,14 +1,14 @@
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 use ratatui::widgets::{StatefulWidget, Widget};
 use sokkel_tui::{
     Attachment, CallBar, CallBarItem, CallBarState, CallControl, CallEvent, CallTile, Charset, ChipsEvent, ChipsState,
     CodeLanguage, Composer, ComposerEvent, ComposerFocus, ComposerLayout, ComposerMode, ComposerState, Depth, Device,
-    DeviceKind, DeviceList, Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, Key, KeyPress, Look, MessageComposer,
-    MessageEvent, MessageFile, MessageFormat, MessageState, MessageStop, PickerEvent, PickerFocus, PickerState,
-    Pointer, PointerKind, ReactionBar, ReactionChip, ReactionChips, ReactionEvent, ReactionState, ScheduleTime, Scheme,
-    snapshot,
+    DeviceKind, DeviceList, Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, Key, KeyPress, Look, MarkdownEvent,
+    MentionPerson, Mentions, MessageComposer, MessageEvent, MessageFile, MessageFormat, MessageState, MessageStop,
+    PickerEvent, PickerFocus, PickerState, Pointer, PointerKind, ReactionBar, ReactionChip, ReactionChips,
+    ReactionEvent, ReactionState, ScheduleTime, Scheme, snapshot,
 };
 
 const THUMBS: &str = "\u{1F44D}";
@@ -509,7 +509,7 @@ fn the_schedule_menu_hands_on_the_time_chosen() {
 }
 
 #[test]
-fn previewing_shuts_the_formats_and_shows_the_text() {
+fn previewing_shuts_the_formats_and_draws_the_draft_as_markdown() {
     let (look, mut st) = message();
     let m = MessageComposer::new(&look).focused(true);
     st.set_value("**bold** words");
@@ -518,8 +518,197 @@ fn previewing_shuts_the_formats_and_shows_the_text() {
     assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Ignored);
     let mut buf = Buffer::empty(Rect::new(0, 0, 70, 6));
     m.render(Rect::new(0, 0, 70, 6), &mut buf, &mut st);
-    assert!(row(&buf, 2).contains("**bold** words"));
+    assert!(row(&buf, 2).contains("bold words"), "{}", row(&buf, 2));
+    assert!(!row(&buf, 2).contains("**"), "the marks are read, not shown");
+    let at = row(&buf, 2).find("bold").unwrap() as u16;
+    assert!(buf[(at, 2)].modifier.contains(Modifier::BOLD), "strong is bold");
     assert!(row(&buf, 1).contains("Write"), "Write and Preview from 53 columns");
+}
+
+fn people() -> Vec<MentionPerson> {
+    vec![
+        MentionPerson::new("u1", "ada lovelace", "ada"),
+        MentionPerson::new("u2", "grace hopper", "grace"),
+    ]
+}
+
+/// The composer drawn at `w` columns, as tall as it asks: the buffer.
+fn drawn(m: &MessageComposer, st: &mut MessageState, w: u16) -> Buffer {
+    let h = m.height(w, st);
+    let mut buf = Buffer::empty(Rect::new(0, 0, w, h));
+    m.render(Rect::new(0, 0, w, h), &mut buf, st);
+    buf
+}
+
+#[test]
+fn write_and_preview_switch_and_nothing_is_typed_while_previewing() {
+    let (look, mut st) = message();
+    let m = MessageComposer::new(&look)
+        .emoji_picker(EmojiPicker::new(&look, groups()))
+        .mentions(Mentions::list(people()))
+        .focused(true);
+    st.set_value("# Harbor");
+    drawn(&m, &mut st, 70);
+    st.focus = MessageStop::Preview;
+    assert_eq!(
+        m.handle(&mut st, key(Key::Enter)),
+        MessageEvent::Mode(ComposerMode::Preview)
+    );
+    let buf = drawn(&m, &mut st, 70);
+    assert!(row(&buf, 2).contains("Harbor") && !row(&buf, 2).contains('#'));
+    // Nothing is typed, pasted or put in; Enter does not send.
+    st.focus = MessageStop::Text;
+    for k in typed("xy") {
+        m.handle(&mut st, k);
+    }
+    assert_eq!(m.paste(&mut st, "more"), MessageEvent::Ignored);
+    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Ignored);
+    assert_eq!(st.value(), "# Harbor");
+    // The emoji picker and the composer's own mention are shut, as the formats are.
+    let stops: Vec<MessageStop> = st.stops().iter().map(|(s, _)| *s).collect();
+    assert!(stops.contains(&MessageStop::Emoji));
+    st.focus = MessageStop::Emoji;
+    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Ignored);
+    st.focus = MessageStop::Mention;
+    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Ignored);
+    assert_eq!(st.value(), "# Harbor");
+    // Write goes back to the text.
+    st.focus = MessageStop::Write;
+    assert_eq!(
+        m.handle(&mut st, key(Key::Enter)),
+        MessageEvent::Mode(ComposerMode::Write)
+    );
+    let buf = drawn(&m, &mut st, 70);
+    assert!(row(&buf, 2).contains("# Harbor"), "the text as typed again");
+    // Hiding the toolbar while previewing goes back to the text too.
+    st.mode = ComposerMode::Preview;
+    st.focus = MessageStop::TextStyle;
+    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Formatting(false));
+    assert_eq!(st.mode, ComposerMode::Write);
+}
+
+#[test]
+fn an_empty_draft_previews_its_words() {
+    let (look, mut st) = message();
+    let m = MessageComposer::new(&look).focused(true);
+    st.set_value("   ");
+    st.mode = ComposerMode::Preview;
+    let buf = drawn(&m, &mut st, 70);
+    assert!(row(&buf, 2).contains("Nothing to preview"));
+    let at = row(&buf, 2).find("Nothing").unwrap() as u16;
+    assert_eq!(buf[(at, 2)].fg, look.terminal(look.color("muted-foreground")));
+    let mut words = sokkel_tui::MessageWords::default();
+    assert_eq!(
+        words.by_id("messageComposer.nothingToPreview"),
+        Some("Nothing to preview")
+    );
+    assert_eq!(words.by_id("messageComposer.format.codeBlock"), Some("Code block"));
+    words.nothing_to_preview = "Ingenting".into();
+    let m = MessageComposer::new(&look).words(words);
+    let buf = drawn(&m, &mut st, 70);
+    assert!(row(&buf, 2).contains("Ingenting"));
+}
+
+#[test]
+fn the_preview_draws_a_heading_a_list_a_code_block_and_a_mention() {
+    let (look, mut st) = message();
+    let m = MessageComposer::new(&look)
+        .mentions(Mentions::list(people()))
+        .focused(true);
+    st.set_value("## Nightly export\n\n- harbor\n- juniper\n\n```rust\nfn main() {}\n```\n\nThanks @grace");
+    st.mode = ComposerMode::Preview;
+    let buf = drawn(&m, &mut st, 70);
+    let text = snapshot::text(&buf);
+    let find = |s: &str| -> (u16, u16) {
+        text.lines()
+            .enumerate()
+            .find_map(|(y, l)| l.find(s).map(|x| (l[..x].chars().count() as u16, y as u16)))
+            .unwrap_or_else(|| panic!("{s} in\n{text}"))
+    };
+    let (hx, hy) = find("Nightly export");
+    assert!(!row(&buf, hy).contains("##"), "the heading's marks read");
+    assert!(buf[(hx, hy)].modifier.contains(Modifier::BOLD), "a heading's role");
+    let (_, ly) = find("harbor");
+    assert!(!row(&buf, ly).contains("- "), "the list's marker is the bullet glyph");
+    assert!(row(&buf, ly).contains(look.glyphs().bullet));
+    let (_, cy) = find("fn main");
+    assert!(
+        text.lines().nth(cy as usize - 1).unwrap().contains("rust"),
+        "the fence names its language"
+    );
+    assert!(!text.contains("```"));
+    let (mx, my) = find("@grace");
+    let field = buf[(2, 2)].bg;
+    assert_ne!(buf[(mx, my)].bg, field, "the mention a chip on its own ground");
+    assert!(
+        m.height(70, &st) > 2 + 1 + 1 + 1,
+        "the preview as tall as the markdown asks"
+    );
+}
+
+#[test]
+fn a_tall_preview_stops_at_384_px_and_scrolls() {
+    let (look, mut st) = message();
+    let m = MessageComposer::new(&look).focused(true);
+    let lines: Vec<String> = (1..=40).map(|k| format!("{k}. step {k}")).collect();
+    st.set_value(lines.join("\n"));
+    st.mode = ComposerMode::Preview;
+    st.focus = MessageStop::Text;
+    assert_eq!(m.height(70, &st), 2 + 1 + 21 + 1, "21 rows of preview at most");
+    let buf = drawn(&m, &mut st, 70);
+    assert!(row(&buf, 2).contains("step 1"));
+    assert!(!snapshot::text(&buf).contains("step 40"));
+    assert_eq!(m.handle(&mut st, key(Key::Down)), MessageEvent::Moved);
+    assert_eq!(st.preview.top, 1);
+    let buf = drawn(&m, &mut st, 70);
+    assert!(row(&buf, 2).contains("step 2"));
+    m.handle(&mut st, key(Key::End));
+    let buf = drawn(&m, &mut st, 70);
+    assert!(row(&buf, 2 + 20).contains("step 40"), "End reaches the last item");
+    m.handle(&mut st, key(Key::Home));
+    assert_eq!(st.preview.top, 0);
+    // The wheel scrolls it too.
+    let at = Position::new(5, 5);
+    m.pointer(
+        &mut st,
+        Rect::new(0, 0, 70, 30),
+        Pointer {
+            kind: PointerKind::ScrollDown,
+            at,
+        },
+    );
+    assert_eq!(st.preview.top, 3);
+    // Write and back opens the preview at its top.
+    st.focus = MessageStop::Write;
+    m.handle(&mut st, key(Key::Enter));
+    st.focus = MessageStop::Preview;
+    m.handle(&mut st, key(Key::Enter));
+    assert_eq!(st.preview.top, 0);
+}
+
+#[test]
+fn tab_steps_through_the_previews_copy_and_enter_copies() {
+    let (look, mut st) = message();
+    let m = MessageComposer::new(&look).focused(true);
+    st.set_value("```sql\nselect 1;\n```");
+    st.mode = ComposerMode::Preview;
+    st.focus = MessageStop::Text;
+    drawn(&m, &mut st, 70);
+    assert_eq!(m.handle(&mut st, key(Key::Tab)), MessageEvent::Moved);
+    assert_eq!(st.focus, MessageStop::Text);
+    assert_eq!(st.preview.focus, Some(0));
+    assert_eq!(m.tip(&st).as_deref(), Some("Copy"));
+    assert_eq!(
+        m.handle(&mut st, key(Key::Enter)),
+        MessageEvent::Preview(MarkdownEvent::Copy("select 1;".into()))
+    );
+    assert_eq!(m.handle(&mut st, key(Key::Tab)), MessageEvent::Moved);
+    assert_ne!(
+        st.focus,
+        MessageStop::Text,
+        "past the preview's last stop, on to the row"
+    );
+    assert_eq!(st.preview.focus, None);
 }
 
 #[test]

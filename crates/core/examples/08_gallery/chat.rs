@@ -316,8 +316,8 @@ fn composers(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     y - y0
 }
 
-/// The message composer, wide with the schedule and also send, and narrow previewing. The rows it
-/// took.
+/// The message composer, wide with the schedule and also send, narrow previewing, previewing
+/// markdown with a mention and an empty draft. The rows it took.
 fn messages(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     let mut y = y0;
     heading(f, look, x0, y, "Message composer");
@@ -355,6 +355,27 @@ fn messages(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     let h = narrow.height(narrow_w, &st);
     note_in(f, look, x0, y, "50 columns, previewing: the formats shut", w);
     f.render_stateful_widget(&narrow, Rect::new(x0, y + 1, narrow_w, h), &mut st);
+    y += 1 + h + 1;
+
+    // The preview drawn as markdown: a heading, a list, a code block with its language, a mention.
+    let preview = MessageComposer::new(look)
+        .attach(true)
+        .mentions(Mentions::list(people()))
+        .focused(false);
+    let mut st = MessageState::new(
+        "## Nightly export\n\n- **harbor** green again\n- juniper next\n\n```sql\nselect count(*) from runs;\n```\n\nOver to @grace",
+    );
+    st.mode = ComposerMode::Preview;
+    let h = preview.height(w, &st);
+    note(f, look, x0, y, "previewing: the draft as markdown, a mention");
+    f.render_stateful_widget(&preview, Rect::new(x0, y + 1, w, h), &mut st);
+    y += 1 + h + 1;
+
+    let mut st = MessageState::new("");
+    st.mode = ComposerMode::Preview;
+    let h = preview.height(w, &st);
+    note(f, look, x0, y, "previewing an empty draft");
+    f.render_stateful_widget(&preview, Rect::new(x0, y + 1, w, h), &mut st);
     y += 1 + h + 1;
 
     let empty = MessageComposer::new(look).attach(true).more(true);
