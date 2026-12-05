@@ -24,6 +24,22 @@ Draws sokkel-design bff250b (sokkel-design #236, the video parts in cells, propo
 
 ### Added
 
+- The mention list both composers share (`mention_list`): `Mentions` (the app's people, a
+  `MentionPerson` list matched by name and handle as typed, or `Mentions::search`, the app reading
+  each query from `MentionState::asked` and answering with `MentionState::answer`), drawn over
+  everything by `Composer::render_layer` and `MessageComposer::render_layer` as a popup over the
+  caret's line (30 columns, at most 15 rows, the dropdown menu's paints, the chosen row on
+  `accent`), each person a row of name, detail and `@handle`, `No one by that name` or
+  `Searching` with the spinner when there is no one to show. Down and Up stop at the ends, Home and
+  End reach them, Enter or Tab puts `@handle` and a space in with the caret after it (Enter never
+  sends; both wait while the search answers), Escape closes it until the next `@`; the pointer
+  chooses and a press picks. The message composer's mention puts an `@` in and opens it
+  (`MessageComposer::mentions`). Words by message id (`MentionWords::by_id`: `mention.label`,
+  `mention.empty`, `mention.searching`); `Mentions::ids` (`onChange`), `Mentions::tip` for the
+  status line, and `mention_query`, `insert_mention`, `match_people`, `mentions_in` as
+  lib/mentions reads them. `MentionPerson` moves to `mention_list` (still re-exported from
+  `markdown_view`) and gains `detail`; a popup `Item` gains `aside`, quiet words after its label.
+  On the `chat` sheet.
 - The video parts, as sokkel-design's `cells` notes read them since proposal c10 was decided
   (principle 21): `DetectionTimeline`, `CameraControl`, `DetectionOverlay`, `VideoFollow`,
   `CameraWall` and `DetectionGallery`, with `detections` (`Detection`, `Sample`, `DetectionSpan`,

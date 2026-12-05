@@ -353,6 +353,24 @@ impl Draft {
         moved
     }
 
+    /// Where the byte `at` was drawn in `area` at the last [`Draft::render`]: nothing while its
+    /// line is scrolled out of view.
+    pub fn position(&self, area: Rect, at: usize) -> Option<Position> {
+        if area.width == 0 || area.height == 0 || at > self.value.len() {
+            return None;
+        }
+        let ls = lines(&self.value, self.wrap.max(1));
+        let k = line_of(&ls, at);
+        if k < self.top || k >= self.top + area.height as usize {
+            return None;
+        }
+        let col = text::width(&self.value[ls[k].0..at.max(ls[k].0)]) as u16;
+        Some(Position::new(
+            area.x + col.min(area.width - 1),
+            area.y + (k - self.top) as u16,
+        ))
+    }
+
     /// The rows it draws in at `width` columns (a column kept for the caret), from `min` to `max`.
     pub fn rows(&self, width: u16, min: u16, max: u16) -> u16 {
         let n = lines(&self.value, width.saturating_sub(1).max(1) as usize).len() as u16;

@@ -55,6 +55,8 @@ use crate::look::{Depth, Look, Rgba};
 use crate::markdown_tree::{
     Block, CalloutKind, EmbedKind, Inline, ListItem, MarkdownTree, plain, plain_in, wiki_words,
 };
+pub use crate::mention_list::MentionPerson;
+use crate::mention_list::find_mentions;
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
@@ -318,24 +320,6 @@ pub struct MarkdownView<'a> {
     surface: &'static str,
     words: MarkdownWords,
     line: Option<(u32, u64)>,
-}
-
-/// One of the people a view draws mentions of (`mentions.people`): their id, name and handle.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MentionPerson {
-    pub id: String,
-    pub name: String,
-    pub handle: String,
-}
-
-impl MentionPerson {
-    pub fn new(id: impl Into<String>, name: impl Into<String>, handle: impl Into<String>) -> MentionPerson {
-        MentionPerson {
-            id: id.into(),
-            name: name.into(),
-            handle: handle.into(),
-        }
-    }
 }
 
 impl<'a> MarkdownView<'a> {
@@ -1626,41 +1610,6 @@ fn inline_of(b: &Block) -> Vec<Inline> {
             .collect(),
         _ => Vec::new(),
     }
-}
-
-/// Where `s` mentions one of `people`, as lib/mentions reads them: `@` after the start, a space or
-/// an opening mark, then a handle (letters, digits, `_`, `-`, `.`) matched in any case, a full stop
-/// after it not its own. Each its bytes' start and end and the person.
-fn find_mentions<'p>(s: &str, people: &'p [MentionPerson]) -> Vec<(usize, usize, &'p MentionPerson)> {
-    let mut out = Vec::new();
-    let handle_char = |c: char| c.is_alphanumeric() || c == '_' || c == '-' || c == '.';
-    let mut prev: Option<char> = None;
-    let mut it = s.char_indices().peekable();
-    while let Some((i, ch)) = it.next() {
-        let after_ok = prev.is_none_or(|p| p.is_whitespace() || "([{\"'\u{201c}\u{2018}".contains(p));
-        if ch == '@' && after_ok {
-            let rest = &s[i + 1..];
-            let len: usize = rest.chars().take_while(|&c| handle_char(c)).map(char::len_utf8).sum();
-            let mut handle = &rest[..len];
-            while let Some(h) = handle.strip_suffix('.') {
-                handle = h;
-            }
-            if let Some(p) = people
-                .iter()
-                .find(|p| !handle.is_empty() && p.handle.to_lowercase() == handle.to_lowercase())
-            {
-                let end = i + 1 + handle.len();
-                out.push((i, end, p));
-                while it.peek().is_some_and(|&(j, _)| j < end) {
-                    it.next();
-                }
-                prev = s[..end].chars().next_back();
-                continue;
-            }
-        }
-        prev = Some(ch);
-    }
-    out
 }
 
 /// Raw HTML's words, its tags dropped.

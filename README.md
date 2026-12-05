@@ -27,7 +27,10 @@ That is the `07_runs` example: `cargo run --example 07_runs`, then Ctrl+K for th
 - The video parts (`DetectionTimeline`, `CameraControl`, `DetectionOverlay`, `VideoFollow`,
   `CameraWall`, `DetectionGallery`): a picture is the app's, so each part hands back where the
   picture goes (`Picture`, the area in cells and the part of the picture shown) and draws the rest
-  around and over it. `docs/plan.md` lists every part.
+  around and over it.
+- The chat parts' mention list (`Mentions`), shared by `Composer` and `MessageComposer`: the
+  people suggested at the caret as an `@` is typed, from the app's list or its own search.
+  `docs/plan.md` lists every part.
 - `crates/core/examples/`, a progression to run in a terminal (`-- light` for the light scheme;
   Ctrl+Q quits):
   - `01_basic`: a form, focus by Tab, a button with its reason and its busy moment.

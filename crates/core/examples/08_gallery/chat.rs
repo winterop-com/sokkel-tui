@@ -6,9 +6,9 @@ use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
     Attachment, CallBar, CallBarItem, CallBarState, CallControl, CallPlacement, CallStage, CallTile, ChipsState,
     CodeLanguage, Composer, ComposerFocus, ComposerLayout, ComposerMode, ComposerState, Device, DeviceList, Emoji,
-    EmojiGroup, EmojiGroupKind, EmojiPicker, Key, KeyPress, Kind, Look, MessageComposer, MessageFile, MessageState,
-    MessageStop, PickerFocus, PickerState, ReactionBar, ReactionChip, ReactionChips, ReactionState, ScheduleTime,
-    TextRole, text,
+    EmojiGroup, EmojiGroupKind, EmojiPicker, Key, KeyPress, Kind, Look, MentionPerson, Mentions, MessageComposer,
+    MessageFile, MessageState, MessageStop, PickerFocus, PickerState, ReactionBar, ReactionChip, ReactionChips,
+    ReactionState, ScheduleTime, TextRole, text,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -211,6 +211,16 @@ fn reactions(f: &mut Frame, look: &Look, x0: u16, y0: u16) -> u16 {
     y - y0
 }
 
+/// Tidevann's people, as an app hands them to the mention list.
+fn people() -> Vec<MentionPerson> {
+    vec![
+        MentionPerson::new("u1", "Ada Berg", "ada").detail("On call"),
+        MentionPerson::new("u2", "Grace Lund", "grace").detail("Data"),
+        MentionPerson::new("u3", "Linus Dahl", "linus").detail("Platform"),
+        MentionPerson::new("u4", "Margaret Holm", "margaret"),
+    ]
+}
+
 /// The composer stacked with files, inline as a pill and opened, busy. The rows it took.
 fn composers(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     let mut y = y0;
@@ -269,6 +279,39 @@ fn composers(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     y += 1;
     let h = busy.height(w, &st);
     f.render_stateful_widget(&busy, Rect::new(x0, y, w, h), &mut st);
+    y += h + 1;
+
+    // Mentions: @l typed, the list over the caret's line, the second chosen.
+    let mention = Composer::new(look)
+        .attach(true)
+        .focused(true)
+        .mentions(Mentions::list(people()));
+    let mut st = ComposerState::new("Who can look at rebuild-index? ");
+    for c in "@l".chars() {
+        mention.handle(&mut st, KeyPress::new(Key::Char(c)));
+    }
+    mention.handle(&mut st, KeyPress::new(Key::Down));
+    note(f, look, x0, y, "mentions, @l typed, Down: the list at the caret");
+    y += 1 + 5;
+    let h = mention.height(w, &st);
+    f.render_stateful_widget(&mention, Rect::new(x0, y, w, h), &mut st);
+    mention.render_layer(f.area(), f.buffer_mut(), &mut st);
+    y += h + 1;
+
+    // The app's search not yet answered: Searching.
+    let search = Composer::new(look)
+        .layout(ComposerLayout::Inline)
+        .focused(true)
+        .mentions(Mentions::search());
+    let mut st = ComposerState::new("Paging ");
+    for c in "@mar".chars() {
+        search.handle(&mut st, KeyPress::new(Key::Char(c)));
+    }
+    note(f, look, x0, y, "inline, the app's search answering");
+    y += 1 + 3;
+    let h = search.height(w, &st);
+    f.render_stateful_widget(&search, Rect::new(x0, y, w, h), &mut st);
+    search.render_layer(f.area(), f.buffer_mut(), &mut st);
     y += h + 1;
     y - y0
 }
@@ -345,6 +388,24 @@ fn messages(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     );
     f.render_stateful_widget(&files, Rect::new(x0, y + 1, w, h), &mut st);
     y += 1 + h + 1;
+
+    // Mention pressed: an @ put in after a space, everyone suggested.
+    let mention = MessageComposer::new(look)
+        .attach(true)
+        .on_emoji(true)
+        .mentions(Mentions::list(people()))
+        .focused(true);
+    let mut st = MessageState::new("Moved send-digest to 07:00, thanks");
+    note(f, look, x0, y, "mention pressed: everyone, the first chosen");
+    y += 1 + 4;
+    let h = mention.height(w, &st);
+    let r = Rect::new(x0, y, w, h);
+    f.render_stateful_widget(&mention, r, &mut st);
+    st.focus = MessageStop::Mention;
+    mention.handle(&mut st, KeyPress::new(Key::Enter));
+    f.render_stateful_widget(&mention, r, &mut st);
+    mention.render_layer(f.area(), f.buffer_mut(), &mut st);
+    y += h + 1;
     y - y0
 }
 

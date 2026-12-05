@@ -38,6 +38,9 @@ pub struct Item {
     pub shortcut: Option<String>,
     /// A quiet fact at the row's end (a select's).
     pub detail: Option<String>,
+    /// Quiet words after the label, a column apart (a person's role beside their name in the
+    /// mention list: the web's second line in one row).
+    pub aside: Option<String>,
     pub destructive: bool,
     pub disabled: bool,
     /// A check row: on or off. `None` for a plain row.
@@ -72,6 +75,12 @@ impl Item {
 
     pub fn detail(mut self, detail: impl Into<String>) -> Self {
         self.detail = Some(detail.into());
+        self
+    }
+
+    /// Quiet words after the label, a column apart; cut before the label is.
+    pub fn aside(mut self, words: impl Into<String>) -> Self {
+        self.aside = Some(words.into());
         self
     }
 
@@ -273,6 +282,7 @@ impl<'a> Popup<'a> {
                         + i.icon.as_ref().map_or(0, |g| text::width(g) + 1)
                         + i.shortcut.as_ref().map_or(0, |s| text::width(s) + 2)
                         + i.detail.as_ref().map_or(0, |s| text::width(s) + 1)
+                        + i.aside.as_ref().map_or(0, |s| text::width(s) + 1)
                         + if i.submenu { 2 } else { 0 }
                         + if self.kind == PopupKind::Select { 2 } else { 0 }
                 }
@@ -491,6 +501,16 @@ impl Popup<'_> {
             end = end.saturating_sub(1);
         }
         let room = end.saturating_sub(x) as usize;
-        buf.set_string(x, y, text::truncate(&item.label, room, glyphs.ellipsis), style);
+        let label = text::truncate(&item.label, room, glyphs.ellipsis);
+        buf.set_string(x, y, &label, style);
+        if let Some(aside) = &item.aside {
+            // The aside takes what the label leaves, a column after it, in the quiet ink.
+            let ax = x + text::width(&label) as u16 + 1;
+            let room = end.saturating_sub(ax) as usize;
+            if room > 1 {
+                let words = text::truncate(aside, room, glyphs.ellipsis);
+                buf.set_string(ax, y, words, TextRole::Help.style(look).fg(t(qi)).bg(t(row_ground)));
+            }
+        }
     }
 }
