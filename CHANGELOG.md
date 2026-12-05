@@ -10,11 +10,17 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
-Draws sokkel-design 55b6e68 (sokkel-design #241, C10's second point decided: a track color's
-stepped-back form and selected wash in cells are primary's; the video parts in cells since #236).
+Draws sokkel-design e5af65b (sokkel-design #245: camera-wall's tile stands on `terminal`, C10's
+span decided, the mention list's `cells` note and Home and End; #241, C10's second point: a track
+color's stepped-back form and selected wash in cells are primary's; the video parts in cells since
+#236).
 
 ### Fixed
 
+- In sixteen colors a focused `mentionMe` chip (the reader's own mention) looked as it does at
+  rest: both reverse video. Focused, it now takes the ring (`focus-ring-start` and
+  `focus-ring-end` in `ring`) in its padding columns on the terminal's own ground, its words still
+  reversed, as a chip's focus is the ring at its ends. On the `content` sheet.
 - In sixteen colors a mention chip in the markdown view (and so in the message composer's preview)
   has a ground: its faint `primary/12` wash took the terminal's ground and, in a light theme, its
   `primary-ink` the terminal's ink, so the chip read as body text. The chip now takes its ink's
@@ -57,9 +63,18 @@ stepped-back form and selected wash in cells are primary's; the video parts in c
   (`CameraControl::release`). A track color's stepped-back form, selected wash and lost crosshair
   are `primary`'s, as the owner decided on C10's second point: a mark of any affiliation steps
   back to `primary`'s `faded.steppedBack` form and a selected one is washed in `primary`'s selected
-  flat ground, its outline and a mark at rest keeping the track color. The span's 85 percent is not
-  resolved yet (open questions, C10): drawn at full strength, and marked.
+  flat ground, its outline and a mark at rest keeping the track color. A timeline span is drawn at
+  its full-strength form, its hover form, as C10 decides for cells (sokkel-design e5af65b).
   On the new `video` sheet.
+- Hover on the camera wall and the detection gallery. The wall's tiles stand on `terminal` since
+  sokkel-design e5af65b, so `base.hover.tile`'s flat form is a step on the dark tile (in light
+  `#252a2f`, no longer near-white): with `focus_change`, the pointer over a tile lays it on the
+  tile's cells where no picture is drawn (all of a tile without a picture), the chips and the name
+  row keeping theirs. With `selects`, the pointer over a sighting lays the gallery's `hover` wash
+  under its rows beneath the crop (selected keeps its own). Both are reverse video in sixteen
+  colors (`colorDepth.ansi16`, T1). `CameraWallState::hovered` and `GalleryState::hovered` (a
+  field and a builder); `pointer` answers a move with `Moved` when the tile under it changes. On
+  the `video` sheet.
 - Glyphs from glyphs.json: `arrow_left`, `arrow_right`, `diagonals`, `house`, `zoom_in`,
   `zoom_out`, `scan_eye`, `maximize_2`, `minimize_2`, `video_off`, `box_heavy`; the compass's
   arrows and the map's crosshair are glyphs.json's now (the same characters).

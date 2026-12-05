@@ -261,10 +261,17 @@ the contract say so that it does?
   rest stepped back), `video_follow` (the banner, the region handed back and eased),
   `camera_wall` (16:9 tiles, the focused two by two from 80 columns, chips, the name row, alert and
   focus rings) and `detection_gallery` (square crops, the confidence, name and place rows,
-  selected, alert). On the `video` sheet. Not yet: the overlay's trail (the note leaves it out),
-  the wall's asleep wake and facts (not read for cells), hover washes over a picture, and the
-  form C10 leaves open (the span's 85 percent). A track color's stepped-back form, selected wash
-  and lost crosshair are `primary`'s, as C10 decides.
+  selected, alert). On the `video` sheet. Not yet: the overlay's trail (the note leaves it out)
+  and the wall's asleep wake and facts (not read for cells). A track color's stepped-back form,
+  selected wash and lost crosshair are `primary`'s, and every timeline span its full-strength form,
+  its hover form, as C10 decides (done in sokkel-design e5af65b).
+- sokkel-design e5af65b (#245): camera-wall's tile stands on `terminal`, so its hover wash
+  (`base.hover.tile`, a dark step on the tile in light, no longer near-white) and focus ring
+  flatten over the tile. The wall draws the hover wash under the pointer on a tile's cells where
+  no picture is drawn, and the gallery its `hover` wash under the rows beneath a crop (selected
+  keeps its own); both reverse video in sixteen colors (T1). The mention list is the composer's
+  `cells.pieces.mentionList` note, Home and End the open list's. In sixteen colors a focused
+  `mentionMe` chip takes the ring in its padding columns, apart from its reverse-video rest.
 - `call_stage`: the call stage in preview from contract 0.38.1 (ee697f2), as proposal c20 reads it
   (no `cells` note yet). The call tiles in two, three or four columns by the people on the call,
   fewer while a column would be narrower than the small column (19 columns), on the call's ground;

@@ -282,9 +282,15 @@ stops 500 ms after the last press), each of the six parts' `cells` note, the new
 lost follow's crosshair) are `primary`'s, as the owner decided on C10's second point (2026-12-05,
 sokkel-design open questions, C10): a mark of any affiliation steps back to `primary`'s
 `faded.steppedBack` form and is washed in `primary`'s selected flat ground, as sokkel-tui draws it.
-One form the resolver cannot give yet (open questions, C10) is marked where it is drawn: the
-timeline's span at 85 percent over the lane (every span is drawn at full strength, its hover form).
-Not read for cells yet in the contract, and not drawn: the camera wall's asleep wake and facts.
+The timeline's span is drawn at its full-strength form, its hover form, as the owner decided C10's
+last point (sokkel-design e5af65b, #245): the 85 percent over the lane is not drawn in cells,
+since the lane under it is translucent and cannot be resolved. C10 is done. The same commit stands
+camera-wall's tile on `terminal` (`standsOn.tile`), so its hover wash (`base.hover.tile`) and focus
+ring flatten over the tile, not over `background` (a near-white wash in light before); sokkel-tui
+draws the hover wash on the tile's cells where no picture is drawn, as the tile's `cells` note
+says, and detection-gallery's (its `hover` over the page, which stood right) under the rows beneath
+the crop. Not read for cells yet in the contract, and not drawn: the camera wall's asleep wake and
+facts.
 
 Six parts stable in contract 0.37.6 that sokkel-tui does not draw yet, none with a `cells` note:
 detection-timeline, camera-control, detection-overlay, video-follow, camera-wall and
@@ -316,7 +322,8 @@ reading, asked for as their notes, before it draws them.
    each span, Enter seeks to its start; a press on a lane seeks to that column's moment. Focus is
    `focus-ring-start` and `focus-ring-end` beside the span where the lane has the room, else reverse
    video. Asked for: the span's 85 percent as a `flat` over the lane's ground (the span paint has
-   only `ground` today), and its hover (full strength) as the resolved color.
+   only `ground` today), and its hover (full strength) as the resolved color. **Decided (C10,
+   e5af65b):** in cells every span is its full-strength form, its hover form.
 3. **Camera control.** The pad is three rows of three icon buttons, each 3 columns (the glyph padded
    a column each side), a column apart (4 px), on the pad's `flat` ground padded a column across
    and no row down (6 px); home `ghost`. The zoom is a column of two icon buttons a column right of
@@ -896,7 +903,11 @@ their notes.
    ends as the decided highlight rule says of every list of choices (sokkel-ui leaves them to the
    caret). The status line says the list's label and the person chosen (`mentions.label`, which
    the web gives a screen reader). Asked for: a `cells` note on the composer's `mentionList`, and
-   whether Home and End belong to the list or the caret while it is open.
+   whether Home and End belong to the list or the caret while it is open. **Decided (sokkel-design
+   e5af65b, #245):** the composer's `cells.pieces.mentionList` note says the list as read here (the
+   message composer's points to it), and Home and End belong to the open list, reaching its first
+   and last person with the caret left where it is, in both composers' `keyboard`. sokkel-tui
+   draws and keys it so.
 
 ## (c17) Map and track parts in cells
 

@@ -6,7 +6,8 @@
 //! controls in a row under it; inline, it is one line, a pill, until the text needs a line of its
 //! own or files show.
 //!
-//! In cells (sokkel-tui's reading, proposal c16; the spec has no `cells` note yet):
+//! In cells (sokkel-tui's reading, proposal c16; the spec's `cells` note has only the mention list,
+//! since sokkel-design e5af65b):
 //! - The box is drawn in box glyphs in its edge (`border-strong`, `ring` while anything in it has
 //!   focus), rounded by `radius-composer`; its ring and shadow are not drawn. Inside it is padded a
 //!   column across (12 px; 8 px for the row). Stacked: the files' rows, the text (one row at
