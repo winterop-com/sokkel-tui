@@ -311,25 +311,17 @@ pub(crate) fn color(look: &Look, affiliation: Option<Affiliation>) -> Rgba {
     affiliation.map_or_else(|| look.color("primary"), |a| a.color(look))
 }
 
-/// A mark stepped back while another is selected: its color at 45 percent over `terminal`, the
-/// mark's `faded.steppedBack` form. The contract resolves it for `primary` only (open questions,
-/// C10): a track color has none yet, so its mark keeps its full color.
-pub(crate) fn stepped_back(look: &Look, affiliation: Option<Affiliation>) -> Rgba {
-    match affiliation {
-        None => look
-            .faded_as("detection-overlay.base.rest.mark", "edge", "steppedBack")
-            .unwrap_or_else(|| look.color("primary")),
-        // C10: track-<affiliation> at 45 percent over terminal is not resolved yet.
-        Some(a) => a.color(look),
-    }
+/// A mark stepped back while another is selected: the mark's `faded.steppedBack` form, `primary`
+/// at 45 percent over `terminal`. In cells a track color's stepped-back form is `primary`'s, as the
+/// owner decided (open questions, C10): it is not resolved per affiliation, so every mark steps
+/// back to the same form.
+pub(crate) fn stepped_back(look: &Look) -> Rgba {
+    look.faded_as("detection-overlay.base.rest.mark", "edge", "steppedBack")
+        .unwrap_or_else(|| look.color("primary"))
 }
 
-/// The selected mark's wash: its color at 15 percent over `terminal` (the selected mark's flat
-/// ground). Resolved for `primary` only (open questions, C10): a track color's is not drawn yet.
-pub(crate) fn selected_wash(look: &Look, affiliation: Option<Affiliation>) -> Option<Rgba> {
-    match affiliation {
-        None => look.paint("detection-overlay.base.selected.mark", "ground"),
-        // C10: track-<affiliation> at 15 percent over terminal is not resolved yet.
-        Some(_) => None,
-    }
+/// The selected mark's wash: the selected mark's flat ground, `primary` at 15 percent over
+/// `terminal`. In cells a track color's selected wash is `primary`'s (open questions, C10).
+pub(crate) fn selected_wash(look: &Look) -> Option<Rgba> {
+    look.paint("detection-overlay.base.selected.mark", "ground")
 }

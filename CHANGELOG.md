@@ -10,7 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
-Draws sokkel-design bff250b (sokkel-design #236, the video parts in cells, proposal c10 decided).
+Draws sokkel-design 55b6e68 (sokkel-design #241, C10's second point decided: a track color's
+stepped-back form and selected wash in cells are primary's; the video parts in cells since #236).
 
 ### Fixed
 
@@ -47,8 +48,11 @@ Draws sokkel-design bff250b (sokkel-design #236, the video parts in cells, propo
   app, which draws every picture). `cells::picture_rows` and `cells::PX_PER_ROW`
   (`cells.pxPerRow`): a 16:9 picture `w` columns wide is `round(w * 9 / 32)` rows. A held
   direction or zoom stops 500 ms after the last press, at once on a reported release
-  (`CameraControl::release`). The span's 85 percent and the track colors' stepped-back and
-  selected forms are not resolved yet (open questions, C10): drawn at full strength, and marked.
+  (`CameraControl::release`). A track color's stepped-back form, selected wash and lost crosshair
+  are `primary`'s, as the owner decided on C10's second point: a mark of any affiliation steps
+  back to `primary`'s `faded.steppedBack` form and a selected one is washed in `primary`'s selected
+  flat ground, its outline and a mark at rest keeping the track color. The span's 85 percent is not
+  resolved yet (open questions, C10): drawn at full strength, and marked.
   On the new `video` sheet.
 - Glyphs from glyphs.json: `arrow_left`, `arrow_right`, `diagonals`, `house`, `zoom_in`,
   `zoom_out`, `scan_eye`, `maximize_2`, `minimize_2`, `video_off`, `box_heavy`; the compass's
