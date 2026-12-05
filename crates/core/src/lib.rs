@@ -70,6 +70,7 @@ pub mod button;
 pub mod call_bar;
 pub mod call_stage;
 pub mod call_tile;
+pub mod camera_control;
 pub mod cells;
 mod chat;
 pub mod chip;
@@ -83,6 +84,7 @@ pub mod date_field;
 pub mod departure_board;
 pub mod description_list;
 pub mod detail_pane;
+pub mod detection_timeline;
 pub mod detections;
 pub mod dialog;
 pub mod emoji_picker;
@@ -165,6 +167,9 @@ pub use call_bar::{
 };
 pub use call_stage::{CallStage, CallStageWords};
 pub use call_tile::{CallTile, CallTileWords};
+pub use camera_control::{
+    CameraControl, CameraControlState, CameraControlWords, CameraEvent, CameraFocus, CameraHeld, CameraPreset,
+};
 pub use chip::{Chip, ChipEvent, ChipFace, ChipHue, ChipPart, ChipSize, ChipTone, ChipWords, Kind};
 pub use choice_list::{ChoiceList, ChoiceOption};
 pub use code_editor::{
@@ -184,6 +189,9 @@ pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, Dat
 pub use departure_board::{BoardSize, Departure, DepartureBoard, DepartureBoardWords, DepartureStatus};
 pub use description_list::{DescriptionItem, DescriptionList, ListLayout, ListSize, TermWidth};
 pub use detail_pane::{DetailLayout, DetailPane, PaneSection};
+pub use detection_timeline::{
+    DetectionTimeline, DetectionTimelineEvent, DetectionTimelineState, DetectionTimelineWords,
+};
 pub use detections::{Detection, DetectionSpan, Picture, Sample, Share};
 pub use dialog::{Confirm, Dialog, DialogEvent, DialogFocus, DialogLayout, DialogWidth, DialogWords};
 pub use emoji_picker::{
