@@ -324,15 +324,20 @@ impl Mentions {
                 .is_some_and(|q| state.answer.as_ref().is_none_or(|(a, _)| *a != q.1))
     }
 
-    /// The ids of the people the text mentions, each once (`onChange`): the list's and those
-    /// picked from a search.
-    pub fn ids(&self, state: &MentionState, text: &str) -> Vec<String> {
+    /// The people the composer knows: the list's and those picked from a search.
+    pub(crate) fn known(&self, state: &MentionState) -> Vec<MentionPerson> {
         let mut people = match &self.source {
             Source::List(p) => p.clone(),
             Source::Search => Vec::new(),
         };
         people.extend(state.known.iter().cloned());
-        mentions_in(text, &people)
+        people
+    }
+
+    /// The ids of the people the text mentions, each once (`onChange`): the list's and those
+    /// picked from a search.
+    pub fn ids(&self, state: &MentionState, text: &str) -> Vec<String> {
+        mentions_in(text, &self.known(state))
     }
 
     /// The list's words and the person chosen, for the status line while it is open.

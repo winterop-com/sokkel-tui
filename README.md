@@ -29,7 +29,8 @@ That is the `07_runs` example: `cargo run --example 07_runs`, then Ctrl+K for th
   picture goes (`Picture`, the area in cells and the part of the picture shown) and draws the rest
   around and over it.
 - The chat parts' mention list (`Mentions`), shared by `Composer` and `MessageComposer`: the
-  people suggested at the caret as an `@` is typed, from the app's list or its own search.
+  people suggested at the caret as an `@` is typed, from the app's list or its own search. The
+  message composer's preview draws the draft through `MarkdownView`, those people as mentions.
   `docs/plan.md` lists every part.
 - `crates/core/examples/`, a progression to run in a terminal (`-- light` for the light scheme;
   Ctrl+Q quits):
