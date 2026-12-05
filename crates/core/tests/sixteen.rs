@@ -9,7 +9,8 @@ use ratatui::style::{Color, Modifier};
 use ratatui::widgets::{StatefulWidget, Widget};
 use sokkel_tui::{
     Banner, BannerTone, Button, ButtonVariant, Chip, ChipTone, Command, CommandGroup, CommandPalette, Depth, Look,
-    Outcome, PageState, PaletteState, Scheme, StateTone, TreeNode, TreeSelect, TreeState, snapshot,
+    MarkdownState, MarkdownTree, MarkdownView, MentionPerson, Outcome, PageState, PaletteState, Scheme, StateTone,
+    TreeNode, TreeSelect, TreeState, snapshot,
 };
 
 fn sixteen(scheme: Scheme) -> Look {
@@ -469,4 +470,39 @@ fn a_faint_block_fill_stays_dim_and_a_line_mark_is_reverse() {
         Some(Color::Indexed(16)),
         "a marked line is reverse video"
     );
+}
+
+#[test]
+fn a_mention_chip_has_a_ground_apart_from_body_text_in_both_schemes() {
+    let tree = MarkdownTree::parse("Ask @grace about it.\n");
+    let people = [MentionPerson::new("u2", "grace hopper", "grace")];
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let look = sixteen(scheme);
+        let view = MarkdownView::new(&look, &tree).mentions(people.clone(), None, true);
+        let buf = draw(&look, 40, 2, |buf| {
+            view.render(buf.area, buf, &mut MarkdownState::new())
+        });
+        assert_legible(&buf, "mention", scheme);
+        let text = snapshot::text(&buf);
+        let x = text.find("@grace").unwrap() as u16;
+        let body = shown(&buf, 0, 0);
+        assert_eq!(body, (Shown::TermInk, Shown::TermGround), "body text");
+        // The chip and its padding a column each side stand on ansi-blue (primary's index), the
+        // words in whichever of the terminal's own two colors reads on it.
+        for cx in x - 1..=x + 6 {
+            let chip = shown(&buf, cx, 0);
+            assert_ne!(chip, body, "{scheme:?}: the chip at {cx} reads as body text\n{text}");
+            assert_eq!(chip.1, Shown::Index(4), "{scheme:?}: the chip's ground at {cx}");
+        }
+        // Focused, it is reverse video on the terminal's own colors: apart from the chip at rest.
+        let mut st = MarkdownState::new();
+        st.focus = Some(0);
+        st.keyboard = true;
+        let focused = draw(&look, 40, 2, |buf| view.render(buf.area, buf, &mut st));
+        assert_eq!(
+            shown(&focused, x, 0),
+            (Shown::TermGround, Shown::TermInk),
+            "{scheme:?}: focused"
+        );
+    }
 }
