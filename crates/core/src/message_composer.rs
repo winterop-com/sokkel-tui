@@ -53,14 +53,20 @@
 //! the `over` state (the ring and the primary wash while files are dragged over) is not drawn (the
 //! spec's `cells` note, as proposal c21 read it).
 //!
-//! Left out for now: the mention list (mention puts an @ in, or the app answers), the markdown
-//! preview and math, touch typing.
+//! Mentions ([`MessageComposer::mentions`]): the people suggested at the caret as an `@` is typed
+//! or mention is pressed (an `@` put in, a space before it unless one is there), the
+//! [`crate::mention_list`] the composer shares, drawn over everything by
+//! [`MessageComposer::render_layer`]. While it is open it takes Down, Up, Home, End, Enter, Tab
+//! and Escape; Enter picks and never sends. Not while previewing.
+//!
+//! Left out for now: the markdown preview and math, touch typing.
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::chat::{self, Draft, Face, Ring, legible};
 use crate::emoji_picker::{EmojiPicker, PickerEvent, PickerState};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
+use crate::mention_list::{MentionState, Mentions, Took};
 use crate::menu::{DropdownMenu, MenuEvent, MenuState};
 use crate::popup::{Item, PopupRow};
 use crate::text::TextRole;
@@ -434,6 +440,8 @@ pub struct MessageState {
     cursor_at: Option<Position>,
     actions: Option<Rect>,
     text_rows: u16,
+    /// The mention list's query, choice and place.
+    pub mentions: MentionState,
 }
 
 impl Default for MessageState {
@@ -455,6 +463,7 @@ impl Default for MessageState {
             cursor_at: None,
             actions: None,
             text_rows: 1,
+            mentions: MentionState::default(),
         }
     }
 }
@@ -534,6 +543,7 @@ pub struct MessageComposer<'a> {
     attach_files: bool,
     emoji: EmojiSource<'a>,
     mention: Option<bool>,
+    mentions: Option<Mentions>,
     actions: u16,
     more: bool,
     schedule: Vec<ScheduleTime>,
@@ -555,6 +565,7 @@ impl<'a> MessageComposer<'a> {
             attach_files: false,
             emoji: EmojiSource::None,
             mention: None,
+            mentions: None,
             actions: 0,
             more: false,
             schedule: Vec::new(),
@@ -601,6 +612,14 @@ impl<'a> MessageComposer<'a> {
     /// Offers mention, which puts an @ in at the caret (`mentions`).
     pub fn mention(mut self, on: bool) -> Self {
         self.mention = on.then_some(false);
+        self
+    }
+
+    /// Suggests people at the caret as an `@` is typed or mention is pressed (`mentions`), drawn
+    /// by [`MessageComposer::render_layer`]; offers mention.
+    pub fn mentions(mut self, mentions: Mentions) -> Self {
+        self.mentions = Some(mentions);
+        self.mention = Some(false);
         self
     }
 
@@ -822,6 +841,12 @@ impl<'a> MessageComposer<'a> {
         if let MessageStop::File(i) = state.focus {
             let f = state.files.get(i)?;
             return Some(self.words.remove.replace("{name}", &f.name));
+        }
+        if state.focus == MessageStop::Text
+            && let Some(m) = &self.mentions
+            && let Some(tip) = m.tip(&state.mentions)
+        {
+            return Some(tip);
         }
         self.name(state.focus)
     }
@@ -1045,7 +1070,12 @@ impl<'a> MessageComposer<'a> {
                 Some(true) => MessageEvent::Mention,
                 Some(false) => {
                     state.mode = ComposerMode::Write;
-                    state.draft.insert("@");
+                    match &self.mentions {
+                        Some(m) => m.start(&mut state.mentions, &mut state.draft),
+                        None => {
+                            state.draft.insert("@");
+                        }
+                    }
                     state.focus = MessageStop::Text;
                     MessageEvent::Edited
                 }
@@ -1136,6 +1166,16 @@ impl<'a> MessageComposer<'a> {
         if self.disabled {
             return MessageEvent::Ignored;
         }
+        if state.focus == MessageStop::Text
+            && !self.previewing(state)
+            && let Some(m) = &self.mentions
+        {
+            match m.key(&mut state.mentions, &mut state.draft, key) {
+                Took::No => {}
+                Took::Edited => return MessageEvent::Edited,
+                _ => return MessageEvent::Moved,
+            }
+        }
         if let Key::Tab | Key::BackTab = key.key
             && !key.ctrl
         {
@@ -1160,11 +1200,22 @@ impl<'a> MessageComposer<'a> {
             };
         }
         match state.focus {
-            MessageStop::Text if !self.previewing(state) => self.edit(state, key),
+            MessageStop::Text if !self.previewing(state) => {
+                let ev = self.edit(state, key);
+                self.follow(state);
+                ev
+            }
             MessageStop::Text | MessageStop::Actions => MessageEvent::Ignored,
             MessageStop::File(i) if matches!(key.key, Key::Delete | Key::Backspace) => self.remove_file(state, i),
             s if key.is_press() => self.press(state, s),
             _ => MessageEvent::Ignored,
+        }
+    }
+
+    /// The mention list follows the text and the caret.
+    fn follow(&self, state: &mut MessageState) {
+        if let Some(m) = &self.mentions {
+            m.follow(&mut state.mentions, &state.draft);
         }
     }
 
@@ -1229,6 +1280,7 @@ impl<'a> MessageComposer<'a> {
             return MessageEvent::Ignored;
         }
         if state.draft.insert(words) {
+            self.follow(state);
             MessageEvent::Edited
         } else {
             MessageEvent::Ignored
@@ -1277,7 +1329,21 @@ impl<'a> MessageComposer<'a> {
                     }
                 }
             }
-            None => {}
+            None => {
+                if let Some(m) = &self.mentions
+                    && !self.disabled
+                {
+                    match m.pointer(&mut state.mentions, &mut state.draft, p) {
+                        Took::No => {}
+                        Took::Edited => {
+                            state.focus = MessageStop::Text;
+                            return MessageEvent::Edited;
+                        }
+                        Took::Moved => return MessageEvent::Moved,
+                        _ => return MessageEvent::Ignored,
+                    }
+                }
+            }
         }
         if self.disabled {
             return MessageEvent::Ignored;
@@ -1321,7 +1387,11 @@ impl<'a> MessageComposer<'a> {
                     menu.render(window, anchor, buf, &state.menu);
                 }
             }
-            None => {}
+            None => {
+                if let Some(m) = &self.mentions {
+                    m.render(self.look, window, buf, &mut state.mentions, &state.draft);
+                }
+            }
         }
     }
 
@@ -1395,6 +1465,7 @@ impl StatefulWidget for &MessageComposer<'_> {
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut MessageState) {
         let area = area.intersection(buf.area);
         state.stops.clear();
+        state.mentions.place(Rect::default(), Rect::default(), false);
         state.cursor_at = None;
         state.actions = None;
         if area.width < 16 || area.height < 3 {
@@ -1560,6 +1631,7 @@ impl StatefulWidget for &MessageComposer<'_> {
                 Some((&self.words.placeholder, body.patch(legible(look, Some(field), p)))),
                 focus,
             );
+            state.mentions.place(area, r, focus);
             state.stops.push((MessageStop::Text, r));
             y += rows;
         }

@@ -38,12 +38,18 @@
 //! ([`ComposerEvent::Ignored`]); Enter, Space, Delete or Backspace on a file removes it (or cancels
 //! its upload). The focused control's name is said in the status line ([`Composer::tip`]).
 //!
-//! Left out for now: dictation (the microphone, its strip and failures), the drop overlay, the
-//! mention list and the video dialog.
+//! With [`Composer::mentions`], the people suggested at the caret as an `@` is typed: the
+//! [`crate::mention_list`] both composers share, drawn over everything by
+//! [`Composer::render_layer`]. While it is open it takes Down, Up, Home, End, Enter, Tab and
+//! Escape; Enter picks and never sends.
+//!
+//! Left out for now: dictation (the microphone, its strip and failures), the drop overlay and the
+//! video dialog.
 
 use crate::chat::{self, Draft, Face, Ring, legible};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Look, Rgba};
+use crate::mention_list::{MentionState, Mentions, Took};
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
@@ -206,6 +212,8 @@ pub struct ComposerState {
     cursor_at: Option<Position>,
     hits: Vec<(ComposerHit, Rect)>,
     tools: Option<Rect>,
+    /// The mention list's query, choice and place.
+    pub mentions: MentionState,
 }
 
 impl ComposerState {
@@ -271,6 +279,7 @@ pub struct Composer<'a> {
     focused: bool,
     spinner_ms: u64,
     words: ComposerWords,
+    mentions: Option<Mentions>,
 }
 
 impl<'a> Composer<'a> {
@@ -288,7 +297,15 @@ impl<'a> Composer<'a> {
             focused: false,
             spinner_ms: 0,
             words: ComposerWords::default(),
+            mentions: None,
         }
+    }
+
+    /// Suggests people at the caret as an `@` is typed (`mentions`), drawn by
+    /// [`Composer::render_layer`].
+    pub fn mentions(mut self, mentions: Mentions) -> Self {
+        self.mentions = Some(mentions);
+        self
     }
 
     pub fn attachments(mut self, files: impl IntoIterator<Item = Attachment>) -> Self {
@@ -551,6 +568,15 @@ impl<'a> Composer<'a> {
             return ComposerEvent::Ignored;
         }
         state.keyboard = true;
+        if state.focus == ComposerFocus::Text
+            && let Some(m) = &self.mentions
+        {
+            match m.key(&mut state.mentions, &mut state.draft, key) {
+                Took::No => {}
+                Took::Edited => return ComposerEvent::Edited,
+                _ => return ComposerEvent::Moved,
+            }
+        }
         if let Key::Tab | Key::BackTab = key.key
             && !key.ctrl
         {
@@ -577,7 +603,18 @@ impl<'a> Composer<'a> {
             ComposerFocus::Attach if key.is_press() => ComposerEvent::Attach,
             ComposerFocus::Send if key.is_press() => self.send(state),
             ComposerFocus::Attach | ComposerFocus::Send | ComposerFocus::Tools => ComposerEvent::Ignored,
-            ComposerFocus::Text => self.edit(state, key),
+            ComposerFocus::Text => {
+                let ev = self.edit(state, key);
+                self.follow(state);
+                ev
+            }
+        }
+    }
+
+    /// The mention list follows the text and the caret.
+    fn follow(&self, state: &mut ComposerState) {
+        if let Some(m) = &self.mentions {
+            m.follow(&mut state.mentions, &state.draft);
         }
     }
 
@@ -639,6 +676,7 @@ impl<'a> Composer<'a> {
             return ComposerEvent::Ignored;
         }
         if state.draft.insert(words) {
+            self.follow(state);
             ComposerEvent::Edited
         } else {
             ComposerEvent::Ignored
@@ -649,6 +687,17 @@ impl<'a> Composer<'a> {
     pub fn pointer(&self, state: &mut ComposerState, p: Pointer) -> ComposerEvent {
         if self.disabled {
             return ComposerEvent::Ignored;
+        }
+        if let Some(m) = &self.mentions {
+            match m.pointer(&mut state.mentions, &mut state.draft, p) {
+                Took::No => {}
+                Took::Edited => {
+                    state.focus = ComposerFocus::Text;
+                    return ComposerEvent::Edited;
+                }
+                Took::Moved => return ComposerEvent::Moved,
+                _ => return ComposerEvent::Ignored,
+            }
         }
         let hit = state.hits.iter().rev().find(|(_, r)| r.contains(p.at)).map(|(h, _)| *h);
         match p.kind {
@@ -702,7 +751,16 @@ impl<'a> Composer<'a> {
             }),
             ComposerFocus::Attach => Some(self.words.attach.clone()),
             ComposerFocus::Send => Some(self.send_words().to_string()),
+            ComposerFocus::Text => self.mentions.as_ref().and_then(|m| m.tip(&state.mentions)),
             _ => None,
+        }
+    }
+
+    /// Draw the mention list over everything, last, at the caret where the composer was drawn
+    /// this frame, inside `window`.
+    pub fn render_layer(&self, window: Rect, buf: &mut Buffer, state: &mut ComposerState) {
+        if let Some(m) = &self.mentions {
+            m.render(self.look, window, buf, &mut state.mentions, &state.draft);
         }
     }
 
@@ -776,6 +834,7 @@ impl StatefulWidget for &Composer<'_> {
         state.hits.clear();
         state.cursor_at = None;
         state.tools = None;
+        state.mentions.place(Rect::default(), Rect::default(), false);
         if area.width < 12 || area.height < 3 {
             return;
         }
@@ -886,6 +945,7 @@ impl StatefulWidget for &Composer<'_> {
             text_focus,
         );
         state.cursor_at = at;
+        state.mentions.place(area, p.text, text_focus);
         state.hits.push((ComposerHit::Text, p.text));
 
         // The controls.

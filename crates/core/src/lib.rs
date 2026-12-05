@@ -47,7 +47,8 @@
 //!   ([`Freshness`]) and [`tour`] ([`Tour`]).
 //! - Chat and call: [`emoji_picker`] ([`EmojiPicker`]), [`reaction_bar`] ([`ReactionBar`],
 //!   [`ReactionChips`]), [`composer`] ([`Composer`]), [`message_composer`] ([`MessageComposer`]),
-//!   [`call_bar`] ([`CallBar`]), [`call_tile`] ([`CallTile`]) and [`call_stage`] ([`CallStage`]).
+//!   the [`mention_list`] both composers share ([`Mentions`]), [`call_bar`] ([`CallBar`]),
+//!   [`call_tile`] ([`CallTile`]) and [`call_stage`] ([`CallStage`]).
 //! - The calendar's, in preview: [`agenda`] ([`Agenda`]), [`repeat_field`] ([`RepeatField`]) and
 //!   [`series_scope_dialog`] ([`SeriesScopeDialog`]).
 //! - The map's: [`map`] (the [`MapView`] projection the layers share, over the app's own map),
@@ -108,6 +109,7 @@ pub mod map_controls;
 pub mod map_layers;
 pub mod markdown_tree;
 pub mod markdown_view;
+pub mod mention_list;
 pub mod menu;
 pub mod message_composer;
 pub mod meter;
@@ -230,7 +232,10 @@ pub use map_layers::{
 pub use markdown_tree::{Block, BlockLines, CalloutKind, EmbedKind, Footnote, Inline, ListItem, MarkdownTree};
 pub use markdown_view::{
     FrontmatterMode, InlineCode, MarkdownEvent, MarkdownScale, MarkdownState, MarkdownView, MarkdownWords,
-    MeasureAlign, MentionPerson, Slot,
+    MeasureAlign, Slot,
+};
+pub use mention_list::{
+    MentionPerson, MentionState, MentionWords, Mentions, insert_mention, match_people, mention_query, mentions_in,
 };
 pub use menu::{DropdownMenu, MenuEvent, MenuState};
 pub use message_composer::{
