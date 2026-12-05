@@ -1,0 +1,560 @@
+//! CameraWall, from sokkel-design `parts/camera-wall`.
+//!
+//! Cameras side by side, as a watch room shows them: each feed in a tile of the video's shape with
+//! its name, its state, how many things the finder sees in it and a critical ring on one that calls
+//! for a look; the focused camera first and two tiles across.
+//!
+//! In cells, as the spec's `cells` note says (proposal c10, decided):
+//! - As many tiles across as fit at `min` (xs, sm, md and lg read as 24, 32, 40 and 48 columns), a
+//!   column apart, no blank row between rows. A tile is 16:9 by the cell's shape: `w` columns wide,
+//!   `round(w * 9 / 32)` rows. The focused camera is first and two across and two down from 42 rem
+//!   (80 columns), the others packed around it.
+//! - The picture is the app's (principle 21): the tile leaves its picture cells to it
+//!   ([`CameraWall::pictures`], the whole feed in each) and draws the chips, the name row and the
+//!   ring over and around them. With no picture the tile is `terminal`'s ground; offline, no picture
+//!   and `video-off` in the middle in `terminal-faint`.
+//! - The state chip on the top row, a column in: `status-dot` (live `good`, recording `critical`,
+//!   offline and asleep `terminal-faint`) or, connecting, the spinner, then the state's word, on
+//!   the chip's flat ground over `terminal`. Recording's breath is a steady dot, as every pulse in
+//!   cells.
+//! - At the same row's end the detections chip (`scan-eye` and the count's phrase; the count alone
+//!   where the row has no room for the phrase, sokkel-tui's reading), and with
+//!   `onFocusChange` on a tile with a picture the enlarge button after it (`maximize-2`, or
+//!   `minimize-2` on the focused tile), 3 columns.
+//! - The name on the foot row, a column in, cut with an ellipsis, on `terminal` as one solid row
+//!   (the fade from 85 percent has no cell form: the row is the fade's start).
+//! - Alert: the tile inside a box in `critical`, its first and last row and column the ring's.
+//!   Keyboard focus is the inset ring's box in `ring` round the tile; without color the name row
+//!   in reverse video. The status line says the focused tile's enlarge words.
+//! - **Not read for cells yet** (the spec's note): the asleep state's wake button and the facts
+//!   (battery, signal, behind live). Asleep draws its chip with a faint dot and its word, and no
+//!   wake. The pointer's hover wash is not drawn: it would lie over the app's picture, and its
+//!   flat form is resolved over `background`, not the tile's `terminal`.
+
+use crate::button::{Button, ButtonVariant};
+use crate::cells::picture_rows;
+use crate::detections::{Picture, Share};
+use crate::keys::{Key, KeyPress, Pointer, PointerKind};
+use crate::look::{Depth, Look, Rgba};
+use crate::text::{self, Plural, TextRole};
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::style::{Modifier, Style};
+use ratatui::widgets::{Block, Borders, StatefulWidget, Widget};
+
+/// The wall's words, with the spec's English defaults.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CameraWallWords {
+    pub live: String,
+    pub recording: String,
+    pub offline: String,
+    pub connecting: String,
+    pub asleep: String,
+    pub detections: Plural,
+    /// `{name}` written in.
+    pub enlarge: String,
+    /// `{name}` written in.
+    pub wake: String,
+}
+
+impl Default for CameraWallWords {
+    fn default() -> CameraWallWords {
+        CameraWallWords {
+            live: "Live".into(),
+            recording: "Recording".into(),
+            offline: "Offline".into(),
+            connecting: "Connecting".into(),
+            asleep: "Asleep".into(),
+            detections: Plural::new("{count} detection", "{count} detections"),
+            enlarge: "Show {name} large".into(),
+            wake: "View {name} live".into(),
+        }
+    }
+}
+
+impl CameraWallWords {
+    /// A word by its message id (`cameraWall.live`); the plural's `other` form for
+    /// `cameraWall.detections`.
+    pub fn by_id(&self, id: &str) -> Option<&str> {
+        Some(match id {
+            "cameraWall.live" => &self.live,
+            "cameraWall.recording" => &self.recording,
+            "cameraWall.offline" => &self.offline,
+            "cameraWall.connecting" => &self.connecting,
+            "cameraWall.asleep" => &self.asleep,
+            "cameraWall.detections" => &self.detections.other,
+            "cameraWall.enlarge" => &self.enlarge,
+            "cameraWall.wake" => &self.wake,
+            _ => return None,
+        })
+    }
+
+    pub fn state(&self, s: CameraState) -> &str {
+        match s {
+            CameraState::Live => &self.live,
+            CameraState::Recording => &self.recording,
+            CameraState::Offline => &self.offline,
+            CameraState::Connecting => &self.connecting,
+            CameraState::Asleep => &self.asleep,
+        }
+    }
+}
+
+/// A camera's state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CameraState {
+    #[default]
+    Live,
+    Recording,
+    Offline,
+    Connecting,
+    Asleep,
+}
+
+/// One camera on the wall.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Camera {
+    pub id: String,
+    pub name: String,
+    pub state: CameraState,
+    /// The app draws a picture in the tile (its feed, poster or own picture).
+    pub picture: bool,
+    pub detections: usize,
+    pub alert: bool,
+}
+
+impl Camera {
+    pub fn new(id: impl Into<String>, name: impl Into<String>, state: CameraState) -> Camera {
+        Camera {
+            id: id.into(),
+            name: name.into(),
+            state,
+            picture: state != CameraState::Offline,
+            detections: 0,
+            alert: false,
+        }
+    }
+
+    pub fn picture(mut self, on: bool) -> Self {
+        self.picture = on && self.state != CameraState::Offline;
+        self
+    }
+
+    pub fn detections(mut self, count: usize) -> Self {
+        self.detections = count;
+        self
+    }
+
+    pub fn alert(mut self, alert: bool) -> Self {
+        self.alert = alert;
+        self
+    }
+}
+
+/// The narrowest a tile gets before a column goes (`min`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum WallMin {
+    Xs,
+    #[default]
+    Sm,
+    Md,
+    Lg,
+}
+
+impl WallMin {
+    /// In columns: 7.5, 10, 14 and 18 rem read as 24, 32, 40 and 48.
+    pub fn cols(self) -> u16 {
+        match self {
+            WallMin::Xs => 24,
+            WallMin::Sm => 32,
+            WallMin::Md => 40,
+            WallMin::Lg => 48,
+        }
+    }
+}
+
+/// The focused tile and where the last frame drew the tiles.
+#[derive(Debug, Clone, Default)]
+pub struct CameraWallState {
+    /// The tile with keyboard focus, by its place in `cameras`.
+    pub focus: Option<usize>,
+    tiles: Vec<(Rect, usize)>,
+}
+
+impl CameraWallState {
+    pub fn focused(mut self, focus: usize) -> Self {
+        self.focus = Some(focus);
+        self
+    }
+}
+
+/// What a key or a press did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CameraWallEvent {
+    Ignored,
+    Moved,
+    /// Take this camera large, or put the large one back (`onFocusChange` with nothing).
+    Focus(Option<String>),
+}
+
+/// Cameras side by side. Build it each frame and draw it with its state.
+#[derive(Debug, Clone)]
+pub struct CameraWall<'a> {
+    look: &'a Look,
+    cameras: &'a [Camera],
+    focused: Option<String>,
+    focus_change: bool,
+    min: WallMin,
+    elapsed_ms: u64,
+    words: CameraWallWords,
+}
+
+impl<'a> CameraWall<'a> {
+    pub fn new(look: &'a Look, cameras: &'a [Camera]) -> CameraWall<'a> {
+        CameraWall {
+            look,
+            cameras,
+            focused: None,
+            focus_change: false,
+            min: WallMin::Sm,
+            elapsed_ms: 0,
+            words: CameraWallWords::default(),
+        }
+    }
+
+    /// The camera taken large, by id.
+    pub fn focused(mut self, id: impl Into<String>) -> Self {
+        self.focused = Some(id.into());
+        self
+    }
+
+    /// Each tile is a button that takes it large or puts the large one back (`onFocusChange`).
+    pub fn focus_change(mut self, on: bool) -> Self {
+        self.focus_change = on;
+        self
+    }
+
+    pub fn min(mut self, min: WallMin) -> Self {
+        self.min = min;
+        self
+    }
+
+    /// How long the spinners have turned, for a connecting camera's.
+    pub fn elapsed_ms(mut self, ms: u64) -> Self {
+        self.elapsed_ms = ms;
+        self
+    }
+
+    pub fn words(mut self, words: CameraWallWords) -> Self {
+        self.words = words;
+        self
+    }
+
+    /// The cameras in the order drawn: the focused first.
+    fn order(&self) -> Vec<usize> {
+        let mut out: Vec<usize> = (0..self.cameras.len()).collect();
+        if let Some(f) = &self.focused
+            && let Some(p) = out.iter().position(|&k| &self.cameras[k].id == f)
+        {
+            let k = out.remove(p);
+            out.insert(0, k);
+        }
+        out
+    }
+
+    /// The columns across at `width`: as many as fit at `min`, a column apart.
+    pub fn columns(&self, width: u16) -> u16 {
+        ((width + 1) / (self.min.cols() + 1)).max(1)
+    }
+
+    /// Each camera's tile at `area`, by its place in `cameras`, densely packed.
+    pub fn layout(&self, area: Rect) -> Vec<(usize, Rect)> {
+        let cols = self.columns(area.width) as usize;
+        let tw = (area.width + 1) / cols as u16 - 1;
+        let th = picture_rows(tw, 16.0, 9.0).max(3);
+        let col_x = |c: usize| area.x + c as u16 * (tw + 1);
+        let order = self.order();
+        let big = self.focused.is_some() && cols >= 2 && area.width >= 80 && !order.is_empty();
+        let mut taken: Vec<Vec<bool>> = Vec::new();
+        let mut out = Vec::new();
+        let free = |taken: &mut Vec<Vec<bool>>| -> (usize, usize) {
+            let mut r = 0;
+            loop {
+                while taken.len() <= r {
+                    taken.push(vec![false; cols]);
+                }
+                if let Some(c) = taken[r].iter().position(|t| !t) {
+                    taken[r][c] = true;
+                    return (r, c);
+                }
+                r += 1;
+            }
+        };
+        for (n, &k) in order.iter().enumerate() {
+            if n == 0 && big {
+                taken.push(vec![false; cols]);
+                taken.push(vec![false; cols]);
+                for row in taken.iter_mut().take(2) {
+                    row[0] = true;
+                    row[1] = true;
+                }
+                out.push((k, Rect::new(col_x(0), area.y, 2 * tw + 1, 2 * th)));
+                continue;
+            }
+            let (r, c) = free(&mut taken);
+            out.push((k, Rect::new(col_x(c), area.y + r as u16 * th, tw, th)));
+        }
+        out
+    }
+
+    /// Its rows at `width` columns.
+    pub fn height(&self, width: u16) -> u16 {
+        self.layout(Rect::new(0, 0, width, 0))
+            .iter()
+            .map(|(_, r)| r.bottom())
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// The pictures the app draws, by camera id: each tile's picture cells (inside its ring when
+    /// it has one) and the whole feed. A camera without a picture is left out.
+    pub fn pictures(&self, area: Rect, state: &CameraWallState) -> Vec<(String, Picture)> {
+        self.layout(area)
+            .into_iter()
+            .filter(|(k, _)| self.cameras[*k].picture)
+            .map(|(k, r)| {
+                (
+                    self.cameras[k].id.clone(),
+                    Picture {
+                        cells: self.inner(k, r, state),
+                        view: Share::WHOLE,
+                    },
+                )
+            })
+            .collect()
+    }
+
+    fn ringed(&self, k: usize, state: &CameraWallState) -> bool {
+        let keyboard = self.focus_change && state.focus == Some(k) && self.look.depth() != Depth::None;
+        self.cameras[k].alert || keyboard
+    }
+
+    fn inner(&self, k: usize, r: Rect, state: &CameraWallState) -> Rect {
+        if self.ringed(k, state) && r.width > 2 && r.height > 2 {
+            Rect::new(r.x + 1, r.y + 1, r.width - 2, r.height - 2)
+        } else {
+            r
+        }
+    }
+
+    fn enlarge_words(&self, k: usize) -> String {
+        self.words.enlarge.replace("{name}", &self.cameras[k].name)
+    }
+
+    /// What the status line says while a tile has focus: its enlarge words.
+    pub fn tip(&self, state: &CameraWallState) -> Option<String> {
+        let k = state.focus.filter(|_| self.focus_change)?;
+        (k < self.cameras.len()).then(|| self.enlarge_words(k))
+    }
+
+    fn toggle(&self, k: usize) -> CameraWallEvent {
+        let id = &self.cameras[k].id;
+        if self.focused.as_ref() == Some(id) {
+            CameraWallEvent::Focus(None)
+        } else {
+            CameraWallEvent::Focus(Some(id.clone()))
+        }
+    }
+
+    /// Tab and Shift+Tab move along the tiles in the order drawn (past them it is the app's);
+    /// Enter takes the focused tile large, or puts the large one back.
+    pub fn handle(&self, state: &mut CameraWallState, key: KeyPress) -> CameraWallEvent {
+        if !self.focus_change || key.ctrl || key.alt {
+            return CameraWallEvent::Ignored;
+        }
+        let order = self.order();
+        if key.is(Key::Tab) || key.is(Key::BackTab) {
+            let at = state.focus.and_then(|f| order.iter().position(|&k| k == f));
+            let next = match (at, key.is(Key::Tab)) {
+                (None, true) => Some(0),
+                (None, false) => order.len().checked_sub(1),
+                (Some(n), true) => n.checked_add(1),
+                (Some(n), false) => n.checked_sub(1),
+            };
+            return match next.and_then(|n| order.get(n)) {
+                Some(&k) => {
+                    state.focus = Some(k);
+                    CameraWallEvent::Moved
+                }
+                None => {
+                    state.focus = None;
+                    CameraWallEvent::Ignored
+                }
+            };
+        }
+        match state.focus {
+            Some(k) if key.is(Key::Enter) && k < self.cameras.len() => self.toggle(k),
+            _ => CameraWallEvent::Ignored,
+        }
+    }
+
+    /// A press on a tile takes it large, or puts the large one back.
+    pub fn pointer(&self, state: &mut CameraWallState, p: Pointer) -> CameraWallEvent {
+        if !self.focus_change || p.kind != PointerKind::Press {
+            return CameraWallEvent::Ignored;
+        }
+        match state.tiles.iter().find(|(r, _)| r.contains(p.at)) {
+            Some(&(_, k)) => self.toggle(k),
+            None => CameraWallEvent::Ignored,
+        }
+    }
+
+    fn draw_tile(&self, k: usize, r: Rect, buf: &mut Buffer, state: &CameraWallState) {
+        let look = self.look;
+        let g = look.glyphs();
+        let t = |c: Rgba| look.terminal(c);
+        let cam = &self.cameras[k];
+        let tile_ground = look
+            .paint("camera-wall.base.rest.tile", "ground")
+            .unwrap_or_else(|| look.color("terminal"));
+        let ink = look
+            .paint("camera-wall.base.rest.tile", "ink")
+            .unwrap_or_else(|| look.color("terminal-foreground"));
+        let terminal = look.token("terminal");
+        let inner = self.inner(k, r, state);
+        if !cam.picture {
+            buf.set_style(r, Style::new().bg(t(tile_ground)).fg(t(ink)));
+            for y in r.top()..r.bottom() {
+                for x in r.left()..r.right() {
+                    buf[(x, y)].set_symbol(" ");
+                }
+            }
+        }
+        // The ring: keyboard focus over alert.
+        let keyboard = self.focus_change && state.focus == Some(k);
+        if self.ringed(k, state) && inner != r {
+            let ring = if keyboard {
+                look.ring("camera-wall.base.focus.tile", "ring")
+                    .unwrap_or_else(|| look.color("ring"))
+            } else {
+                look.ring("camera-wall.base.alert.tile", "ring")
+                    .unwrap_or_else(|| look.color("critical"))
+            };
+            Block::new()
+                .borders(Borders::ALL)
+                .border_set(look.border_set("radius-surface"))
+                .border_style(Style::new().fg(t(ring)).bg(terminal))
+                .render(r, buf);
+        }
+        if cam.state == CameraState::Offline && inner.height > 2 {
+            let x = inner.x + inner.width / 2;
+            let y = inner.y + inner.height / 2;
+            buf[(x, y)].set_symbol(g.video_off).set_fg(look.token("terminal-faint"));
+        }
+        let chip_ground = look
+            .paint("camera-wall.base.rest.state", "ground")
+            .unwrap_or_else(|| look.color("terminal"));
+        let chip = TextRole::Help.style(look).bg(t(chip_ground)).fg(t(ink));
+        let top = inner.y;
+        let right = inner.right().saturating_sub(1);
+        // The row's end: the enlarge button, then the detections chip before it.
+        let mut end = right;
+        if self.focus_change && cam.picture && inner.width >= 12 {
+            let bx = end.saturating_sub(3);
+            let glyph = if self.focused.as_ref() == Some(&cam.id) {
+                g.minimize_2
+            } else {
+                g.maximize_2
+            };
+            let area = Rect::new(bx, top, 3, 1);
+            Button::icon(look, glyph, self.enlarge_words(k))
+                .variant(ButtonVariant::Ghost)
+                .render(area, buf);
+            // On the chips' ground in the tile's ink, as the web's button stands on terminal/70.
+            for x in area.x..area.right() {
+                buf[(x, top)].set_bg(t(chip_ground)).set_fg(t(ink));
+            }
+            end = bx.saturating_sub(1);
+        }
+        let state_words = self.words.state(cam.state);
+        let state_w = text::width(state_words) as u16 + 4;
+        if cam.detections > 0 && cam.state != CameraState::Offline {
+            // The count's phrase; where the row has no room for it, the count alone.
+            let phrase = self.words.detections.say(cam.detections);
+            let count = cam.detections.to_string();
+            let left_limit = inner.x + 1 + state_w + 1;
+            let fits = |words: &str| {
+                let w = text::width(words) as u16 + 4;
+                (end + 1 >= left_limit + w).then_some(w)
+            };
+            let shown = fits(&phrase)
+                .map(|w| (phrase.clone(), w))
+                .or_else(|| fits(&count).map(|w| (count, w)));
+            if let Some((words, w)) = shown {
+                let x = end + 1 - w;
+                buf.set_stringn(x, top, " ".repeat(w as usize), w as usize, chip);
+                buf[(x + 1, top)].set_symbol(g.scan_eye);
+                buf.set_stringn(x + 3, top, &words, (w - 4) as usize, chip);
+                end = x.saturating_sub(1);
+            }
+        }
+        // The state chip, a column in.
+        let x = inner.x + 1;
+        let room = (end + 1).saturating_sub(x).min(state_w);
+        if room >= 3 {
+            buf.set_stringn(x, top, " ".repeat(room as usize), room as usize, chip);
+            let dot = match cam.state {
+                CameraState::Live => look.token("good"),
+                CameraState::Recording => look.token("critical"),
+                CameraState::Offline | CameraState::Asleep => look.token("terminal-faint"),
+                CameraState::Connecting => t(ink),
+            };
+            let mark = if cam.state == CameraState::Connecting {
+                look.spinner_frame(self.elapsed_ms)
+            } else {
+                g.status_dot
+            };
+            buf[(x + 1, top)].set_symbol(mark).set_fg(dot);
+            let words = text::truncate(state_words, room.saturating_sub(4) as usize, g.ellipsis);
+            buf.set_stringn(x + 3, top, words, room.saturating_sub(4) as usize, chip);
+        }
+        // The name on the foot row, on terminal as one solid row.
+        let foot = inner.bottom().saturating_sub(1);
+        if foot > top {
+            let row = Rect::new(inner.x, foot, inner.width, 1);
+            let st = TextRole::Help.style(look).bg(terminal).fg(t(ink));
+            buf.set_style(row, st);
+            for x in row.x..row.right() {
+                buf[(x, foot)].set_symbol(" ");
+            }
+            let room = inner.width.saturating_sub(2) as usize;
+            let name = text::truncate(&cam.name, room, g.ellipsis);
+            buf.set_stringn(inner.x + 1, foot, name, room, st);
+            if keyboard && look.depth() == Depth::None {
+                for x in row.x..row.right() {
+                    buf[(x, foot)].modifier.insert(Modifier::REVERSED);
+                }
+            }
+        }
+    }
+}
+
+impl StatefulWidget for &CameraWall<'_> {
+    type State = CameraWallState;
+
+    fn render(self, area: Rect, buf: &mut Buffer, state: &mut CameraWallState) {
+        let area = area.intersection(buf.area);
+        state.tiles.clear();
+        if area.width < 12 || area.height < 3 {
+            return;
+        }
+        for (k, r) in self.layout(area) {
+            let r = r.intersection(area);
+            if r.height < 3 {
+                continue;
+            }
+            self.draw_tile(k, r, buf, state);
+            state.tiles.push((r, k));
+        }
+    }
+}

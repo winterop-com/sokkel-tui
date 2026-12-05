@@ -71,6 +71,7 @@ pub mod call_bar;
 pub mod call_stage;
 pub mod call_tile;
 pub mod camera_control;
+pub mod camera_wall;
 pub mod cells;
 mod chat;
 pub mod chip;
@@ -84,6 +85,7 @@ pub mod date_field;
 pub mod departure_board;
 pub mod description_list;
 pub mod detail_pane;
+pub mod detection_gallery;
 pub mod detection_overlay;
 pub mod detection_timeline;
 pub mod detections;
@@ -172,6 +174,7 @@ pub use call_tile::{CallTile, CallTileWords};
 pub use camera_control::{
     CameraControl, CameraControlState, CameraControlWords, CameraEvent, CameraFocus, CameraHeld, CameraPreset,
 };
+pub use camera_wall::{Camera, CameraState, CameraWall, CameraWallEvent, CameraWallState, CameraWallWords, WallMin};
 pub use chip::{Chip, ChipEvent, ChipFace, ChipHue, ChipPart, ChipSize, ChipTone, ChipWords, Kind};
 pub use choice_list::{ChoiceList, ChoiceOption};
 pub use code_editor::{
@@ -191,6 +194,9 @@ pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, Dat
 pub use departure_board::{BoardSize, Departure, DepartureBoard, DepartureBoardWords, DepartureStatus};
 pub use description_list::{DescriptionItem, DescriptionList, ListLayout, ListSize, TermWidth};
 pub use detail_pane::{DetailLayout, DetailPane, PaneSection};
+pub use detection_gallery::{
+    DetectionGallery, DetectionGalleryWords, GalleryEvent, GalleryMin, GalleryState, Sighting,
+};
 pub use detection_overlay::{DetectionOverlay, DetectionOverlayWords, MarkLook, OverlayEvent, OverlayState};
 pub use detection_timeline::{
     DetectionTimeline, DetectionTimelineEvent, DetectionTimelineState, DetectionTimelineWords,

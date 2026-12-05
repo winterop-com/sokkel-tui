@@ -1,0 +1,640 @@
+//! The video parts (proposal c10, decided in sokkel-design bff250b): the detection timeline, the
+//! camera control, the detection overlay, the video follow, the camera wall and the detection
+//! gallery, each over or around the app's own picture.
+
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Position, Rect};
+use ratatui::style::{Color, Modifier};
+use ratatui::widgets::StatefulWidget;
+use sokkel_tui::cells::{PX_PER_ROW, contract_px_per_row, picture_rows};
+use sokkel_tui::detections::{self, Share, crop_around, follow_region, time_words};
+use sokkel_tui::{
+    Affiliation, Camera, CameraControl, CameraControlState, CameraControlWords, CameraEvent, CameraFocus, CameraHeld,
+    CameraPreset, CameraState, CameraWall, CameraWallEvent, CameraWallState, CameraWallWords, Charset, Depth,
+    Detection, DetectionGallery, DetectionGalleryWords, DetectionOverlay, DetectionOverlayWords, DetectionSpan,
+    DetectionTimeline, DetectionTimelineEvent, DetectionTimelineState, DetectionTimelineWords, GalleryEvent,
+    GalleryState, Key, KeyPress, Look, MarkLook, OverlayEvent, OverlayState, Pointer, PointerKind, Sample, Scheme,
+    Sighting, VideoFollow, VideoFollowEvent, VideoFollowState, VideoFollowWords, WallMin, snapshot,
+};
+
+fn look() -> Look {
+    Look::new("tidevann", Scheme::Dark).unwrap()
+}
+
+fn row(buf: &Buffer, y: u16) -> String {
+    snapshot::text(buf).lines().nth(y as usize).unwrap_or("").to_string()
+}
+
+fn at(kind: PointerKind, x: u16, y: u16) -> Pointer {
+    Pointer {
+        kind,
+        at: Position::new(x, y),
+    }
+}
+
+fn key(k: Key) -> KeyPress {
+    KeyPress::new(k)
+}
+
+fn person() -> Detection {
+    Detection::new("p-23").label("person").samples(
+        (0..6).map(|k| Sample::new(10.0 + k as f64 * 0.5, 0.2 + k as f64 * 0.02, 0.3, 0.2, 0.4).confidence(0.92)),
+    )
+}
+
+fn vehicle() -> Detection {
+    Detection::new("v-7")
+        .label("vehicle")
+        .affiliation(Affiliation::Neutral)
+        .samples([
+            Sample::new(10.0, 0.6, 0.5, 0.3, 0.4).confidence(0.81),
+            Sample::new(11.0, 0.6, 0.5, 0.3, 0.4).confidence(0.81),
+        ])
+}
+
+#[test]
+fn a_picture_takes_its_rows_by_the_cells_shape() {
+    assert_eq!(contract_px_per_row(), PX_PER_ROW, "cells.pxPerRow");
+    assert_eq!(picture_rows(32, 16.0, 9.0), 9, "16:9 is round(w * 9 / 32)");
+    assert_eq!(picture_rows(40, 16.0, 9.0), 11, "11.25 rounds to 11");
+    assert_eq!(picture_rows(30, 16.0, 9.0), 8, "8.4375 rounds to 8");
+    assert_eq!(picture_rows(16, 1.0, 1.0), 8, "a square is round(w / 2)");
+    assert_eq!(picture_rows(17, 1.0, 1.0), 9, "halves round up");
+}
+
+#[test]
+fn a_detection_glides_holds_and_goes() {
+    let d = person();
+    assert!(d.at(9.9, 0.5, 1.0).is_none(), "nowhere before its first sample");
+    let mid = d.at(10.25, 0.5, 1.0).unwrap();
+    assert!((mid.bbox.x - 0.21).abs() < 1e-9, "glides between samples");
+    assert!(d.at(12.9, 0.5, 1.0).is_some(), "held after its last");
+    assert!(d.at(13.1, 0.5, 1.0).is_none(), "gone once the hold is over");
+    let spans = detections::spans(&[person(), vehicle()], 0.5, 1.0);
+    assert_eq!(spans.len(), 2);
+    assert_eq!((spans[0].start, spans[0].end), (10.0, 13.0));
+    assert_eq!(time_words(4.0), "0:04");
+    assert_eq!(time_words(3725.0), "1:02:05");
+    assert_eq!(detections::percent(0.915), "92%");
+}
+
+#[test]
+fn a_crop_and_a_followed_view_stay_inside_the_picture() {
+    let b = Share::new(0.9, 0.1, 0.05, 0.1);
+    let c = crop_around(b, 16.0 / 9.0, 1.4);
+    assert!((c.h - 0.14).abs() < 1e-9, "1.4 times the larger side");
+    assert!(c.x + c.w <= 1.0 + 1e-9 && c.x >= 0.0, "kept inside: {c:?}");
+    let v = follow_region(Share::new(0.5, 0.5, 0.01, 0.01), 3.0);
+    assert!((v.w - 0.2).abs() < 1e-9, "never closer than a fifth");
+    let whole = follow_region(Share::new(0.0, 0.0, 0.6, 0.6), 3.0);
+    assert_eq!(whole, Share::WHOLE, "never more than all of it");
+}
+
+#[test]
+fn the_new_glyphs_come_from_glyphs_json() {
+    let g = Charset::Unicode.glyphs();
+    assert_eq!(g.diagonals, ["↖", "↗", "↙", "↘"]);
+    assert_eq!((g.arrow_left, g.arrow_right, g.house), ("←", "→", "⌂"));
+    assert_eq!((g.zoom_in, g.zoom_out, g.crosshair), ("+", "−", "⌖"));
+    assert_eq!(
+        (g.scan_eye, g.maximize_2, g.minimize_2, g.video_off),
+        ("◉", "⤢", "⤡", "⊘")
+    );
+    assert_eq!(g.box_heavy.top_start, "┏");
+    let a = Charset::Ascii.glyphs();
+    assert_eq!(a.diagonals, ["\\", "/", "/", "\\"]);
+    assert_eq!(a.box_heavy.top_start, "+", "heavy takes ascii's in ASCII");
+}
+
+#[test]
+fn every_word_answers_by_its_message_id() {
+    assert_eq!(
+        DetectionTimelineWords::default().by_id("detectionTimeline.alerts"),
+        Some("Alerts")
+    );
+    assert_eq!(
+        CameraControlWords::default().by_id("cameraControl.downRight"),
+        Some("Down and right")
+    );
+    assert_eq!(
+        DetectionOverlayWords::default().by_id("detectionOverlay.detections"),
+        Some("Detections")
+    );
+    assert_eq!(
+        VideoFollowWords::default().by_id("videoFollow.release"),
+        Some("Stop following")
+    );
+    assert_eq!(
+        CameraWallWords::default().by_id("cameraWall.wake"),
+        Some("View {name} live")
+    );
+    assert_eq!(CameraWallWords::default().detections.say(1), "1 detection");
+    assert_eq!(CameraWallWords::default().detections.say(3), "3 detections");
+    assert_eq!(
+        DetectionGalleryWords::default().by_id("detectionGallery.open"),
+        Some("Go to {name} at {when}")
+    );
+}
+
+fn spans() -> Vec<DetectionSpan> {
+    vec![
+        DetectionSpan::new("p-23", 4.0, 10.0).label("person"),
+        DetectionSpan::new("v-7", 30.0, 60.0)
+            .label("vehicle")
+            .affiliation(Affiliation::Neutral),
+        DetectionSpan::new("p-31", 50.0, 50.5).label("person").alert(true),
+    ]
+}
+
+#[test]
+fn the_timeline_lays_its_lanes_alerts_first() {
+    let look = look();
+    let s = spans();
+    let tl = DetectionTimeline::new(&look, &s, 100.0).time(40.0).seeks(true);
+    assert_eq!(tl.height(), 4, "three lanes and the axis");
+    let mut buf = Buffer::empty(Rect::new(0, 0, 60, 4));
+    let mut st = DetectionTimelineState::default();
+    tl.render(buf.area, &mut buf, &mut st);
+    assert!(row(&buf, 0).starts_with("Alerts "), "{}", row(&buf, 0));
+    assert!(row(&buf, 1).starts_with("person "));
+    assert!(row(&buf, 2).starts_with("vehicle"));
+    assert!(row(&buf, 3).contains("0:00"), "the axis: {}", row(&buf, 3));
+    // Names 7 wide, a column, the track from column 8, 52 wide.
+    let track_x = 8u16;
+    let vehicle = look.terminal(look.color("track-neutral"));
+    assert_eq!(
+        buf[(track_x + 52 * 30 / 100, 2)].bg,
+        vehicle,
+        "the span in its track color"
+    );
+    assert_eq!(
+        buf[(track_x + 52 * 50 / 100, 0)].bg,
+        look.terminal(look.color("critical"))
+    );
+    let head = track_x + (0.4f64 * 52.0).floor() as u16;
+    assert_eq!(buf[(head, 1)].symbol(), look.glyphs().scroll_track, "the playhead");
+    // A span half a second long still takes a column.
+    let (_, w) = tl.span_columns(Rect::new(0, 0, 52, 1), &s[2]);
+    assert_eq!(w, 1);
+}
+
+#[test]
+fn the_timeline_seeks_by_tab_enter_and_press() {
+    let look = look();
+    let s = spans();
+    let tl = DetectionTimeline::new(&look, &s, 100.0).seeks(true);
+    let mut st = DetectionTimelineState::default();
+    let mut buf = Buffer::empty(Rect::new(0, 0, 60, 4));
+    tl.render(buf.area, &mut buf, &mut st);
+    assert_eq!(tl.handle(&mut st, key(Key::Tab)), DetectionTimelineEvent::Moved);
+    assert_eq!(
+        tl.handle(&mut st, key(Key::Enter)),
+        DetectionTimelineEvent::Seek(50.0),
+        "the alert first"
+    );
+    assert_eq!(tl.tip(&st).as_deref(), Some("Go to person p-31 at 0:50"));
+    tl.handle(&mut st, key(Key::Tab));
+    assert_eq!(tl.handle(&mut st, key(Key::Enter)), DetectionTimelineEvent::Seek(4.0));
+    tl.handle(&mut st, key(Key::Tab));
+    assert_eq!(
+        tl.handle(&mut st, key(Key::Tab)),
+        DetectionTimelineEvent::Ignored,
+        "past the last"
+    );
+    // A press on the bare lane seeks to that column's moment.
+    match tl.pointer(&mut st, at(PointerKind::Press, 8 + 26, 1)) {
+        DetectionTimelineEvent::Seek(t) => assert!((t - 50.0).abs() < 0.01, "{t}"),
+        e => panic!("{e:?}"),
+    }
+    // Without seeking, the keys are the app's.
+    let quiet = DetectionTimeline::new(&look, &s, 100.0);
+    assert_eq!(
+        quiet.handle(&mut DetectionTimelineState::default(), key(Key::Tab)),
+        DetectionTimelineEvent::Ignored
+    );
+}
+
+#[test]
+fn the_timeline_rings_a_focused_span_beside_it() {
+    let look = look();
+    let s = spans();
+    let tl = DetectionTimeline::new(&look, &s, 100.0).seeks(true);
+    let mut st = DetectionTimelineState::default().focused(2);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 60, 4));
+    tl.render(buf.area, &mut buf, &mut st);
+    let (x, w) = tl.span_columns(Rect::new(8, 2, 52, 1), &s[1]);
+    assert_eq!(buf[(x - 1, 2)].symbol(), look.glyphs().ring_start);
+    assert_eq!(buf[(x + w, 2)].symbol(), look.glyphs().ring_end);
+    let bare = look.clone().with_depth(Depth::None);
+    let tl = DetectionTimeline::new(&bare, &s, 100.0).seeks(true);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 60, 4));
+    tl.render(buf.area, &mut buf, &mut st);
+    assert_eq!(
+        buf[(x, 2)].symbol(),
+        bare.glyphs().swatch,
+        "without color a span is the swatch"
+    );
+    assert!(buf[(x, 2)].modifier.contains(Modifier::REVERSED) || buf[(x - 1, 2)].symbol() == bare.glyphs().ring_start);
+}
+
+#[test]
+fn the_camera_pad_is_thirteen_columns_and_the_zoom_beside_it() {
+    let look = look();
+    let cc = CameraControl::new(&look).presets([CameraPreset::new("gate", "Gate"), CameraPreset::new("quay", "Quay")]);
+    assert_eq!(cc.width(), 17);
+    assert_eq!(cc.height(17), 5, "the pad's three, a blank row, the presets");
+    let mut buf = Buffer::empty(Rect::new(0, 0, 20, 5));
+    let mut st = CameraControlState::default();
+    (&cc).render(buf.area, &mut buf, &mut st);
+    let g = look.glyphs();
+    assert_eq!(buf[(2, 0)].symbol(), g.diagonals[0]);
+    assert_eq!(buf[(6, 1)].symbol(), g.house);
+    assert_eq!(buf[(10, 2)].symbol(), g.diagonals[3]);
+    assert_eq!(buf[(15, 0)].symbol(), g.zoom_in);
+    assert_eq!(buf[(15, 1)].symbol(), g.zoom_out);
+    assert!(row(&buf, 4).contains("Gate") && row(&buf, 4).contains("Quay"));
+    let pad = look.terminal(look.paint("camera-control.base.rest.pad", "ground").unwrap());
+    assert_eq!(buf[(0, 0)].bg, pad, "padded a column on the pad's ground");
+}
+
+#[test]
+fn a_held_key_moves_until_its_presses_stop() {
+    let look = look();
+    let cc = CameraControl::new(&look);
+    let mut st = CameraControlState::default().focused(CameraFocus::Pad);
+    assert_eq!(cc.handle(&mut st, key(Key::Up)), CameraEvent::Move { pan: 0, tilt: -1 });
+    assert_eq!(st.held(), Some(CameraHeld::Move { pan: 0, tilt: -1 }));
+    assert_eq!(cc.advance(&mut st, 300), CameraEvent::Ignored);
+    // The terminal's repeat keeps it held.
+    cc.handle(&mut st, key(Key::Up));
+    assert_eq!(cc.advance(&mut st, 300), CameraEvent::Ignored);
+    assert_eq!(
+        cc.advance(&mut st, 200),
+        CameraEvent::MoveEnd,
+        "500 ms after the last press"
+    );
+    assert_eq!(st.held(), None);
+    // Where the terminal reports the release, it stops at once.
+    cc.handle(&mut st, key(Key::Left));
+    assert_eq!(
+        cc.release(&mut st, Key::Right),
+        CameraEvent::Ignored,
+        "another key's release"
+    );
+    assert_eq!(cc.release(&mut st, Key::Left), CameraEvent::MoveEnd);
+    // A zoom from the keyboard, by Enter.
+    st.focus = CameraFocus::ZoomOut;
+    assert_eq!(cc.handle(&mut st, key(Key::Enter)), CameraEvent::Zoom(-1));
+    assert_eq!(cc.advance(&mut st, 600), CameraEvent::Zoom(0));
+}
+
+#[test]
+fn a_pointer_holds_until_its_release_and_tab_walks_the_stops() {
+    let look = look();
+    let cc = CameraControl::new(&look).presets([CameraPreset::new("gate", "Gate")]);
+    let mut st = CameraControlState::default();
+    let mut buf = Buffer::empty(Rect::new(0, 0, 20, 5));
+    (&cc).render(buf.area, &mut buf, &mut st);
+    assert_eq!(
+        cc.pointer(&mut st, at(PointerKind::Press, 10, 2)),
+        CameraEvent::Move { pan: 1, tilt: 1 },
+        "a diagonal by its own button"
+    );
+    assert_eq!(cc.advance(&mut st, 2000), CameraEvent::Ignored, "the pointer holds");
+    assert_eq!(
+        cc.pointer(&mut st, at(PointerKind::Release, 10, 2)),
+        CameraEvent::MoveEnd
+    );
+    assert_eq!(cc.pointer(&mut st, at(PointerKind::Press, 6, 1)), CameraEvent::Home);
+    let mut st = CameraControlState::default();
+    let stops: Vec<CameraFocus> = (0..5)
+        .map(|_| {
+            cc.handle(&mut st, key(Key::Tab));
+            st.focus
+        })
+        .collect();
+    assert_eq!(
+        stops,
+        [
+            CameraFocus::Pad,
+            CameraFocus::Home,
+            CameraFocus::ZoomIn,
+            CameraFocus::ZoomOut,
+            CameraFocus::Preset(0)
+        ]
+    );
+    assert_eq!(cc.handle(&mut st, key(Key::Enter)), CameraEvent::Preset("gate".into()));
+    assert_eq!(cc.tip(&st).as_deref(), Some("Gate"));
+    let off = CameraControl::new(&look).disabled(true);
+    let mut st = CameraControlState::default().focused(CameraFocus::Pad);
+    assert_eq!(
+        off.handle(&mut st, key(Key::Up)),
+        CameraEvent::Ignored,
+        "every control off"
+    );
+}
+
+#[test]
+fn the_overlay_draws_boxes_tags_and_markers_over_the_picture() {
+    let look = look();
+    let found = [
+        person(),
+        vehicle(),
+        Detection::new("x-1").samples([Sample::new(10.0, 0.9, 0.9, 0.01, 0.01)]),
+    ];
+    let ov = DetectionOverlay::new(&look, &found, 10.0).ids(true);
+    let area = Rect::new(0, 0, 40, 12);
+    let mut buf = Buffer::empty(area);
+    // The app's picture: a ground the overlay keeps.
+    let app = Color::Rgb(1, 2, 3);
+    for y in 0..12 {
+        for x in 0..40 {
+            buf[(x, y)].set_bg(app);
+        }
+    }
+    let mut st = OverlayState::default();
+    ov.render(area, &mut buf, &mut st);
+    let cells = ov.mark_cells(area);
+    let p = cells.iter().find(|(id, _)| id == "p-23").unwrap().1;
+    assert_eq!(p, Rect::new(8, 3, 8, 6), "snapped outward to whole cells");
+    let rounded = look.box_glyphs("radius-mini");
+    assert_eq!(buf[(p.x, p.y)].symbol(), rounded.top_start);
+    assert_eq!(buf[(p.x, p.y)].bg, app, "the picture's ground kept");
+    assert_eq!(
+        buf[(p.x, p.y)].fg,
+        look.terminal(look.color("primary")),
+        "primary without an affiliation"
+    );
+    assert!(
+        row(&buf, 2).contains("person p-23 92%"),
+        "the tag above: {}",
+        row(&buf, 2)
+    );
+    // A box under two cells is a marker.
+    assert_eq!(buf[(36, 10)].symbol(), look.glyphs().status_dot);
+    let v = cells.iter().find(|(id, _)| id == "v-7").unwrap().1;
+    assert_eq!(buf[(v.x, v.y)].fg, look.terminal(look.color("track-neutral")));
+}
+
+#[test]
+fn a_selected_mark_is_heavy_and_the_rest_step_back() {
+    let look = look();
+    let found = [
+        person(),
+        Detection::new("q-2").samples([Sample::new(10.0, 0.6, 0.1, 0.3, 0.4)]),
+    ];
+    let ov = DetectionOverlay::new(&look, &found, 10.0)
+        .selected("q-2")
+        .picture(false)
+        .mark_look(MarkLook::Box);
+    let area = Rect::new(0, 0, 40, 12);
+    let mut buf = Buffer::empty(area);
+    ov.render(area, &mut buf, &mut OverlayState::default());
+    let cells = ov.mark_cells(area);
+    let q = cells.iter().find(|(id, _)| id == "q-2").unwrap().1;
+    assert_eq!(buf[(q.x, q.y)].symbol(), "┏", "box.heavy");
+    let wash = look.paint("detection-overlay.base.selected.mark", "ground").unwrap();
+    assert_eq!(
+        buf[(q.x + 1, q.y + 1)].bg,
+        look.terminal(wash),
+        "the wash with no picture"
+    );
+    let p = cells.iter().find(|(id, _)| id == "p-23").unwrap().1;
+    let back = look
+        .faded_as("detection-overlay.base.rest.mark", "edge", "steppedBack")
+        .unwrap();
+    assert_eq!(
+        buf[(p.x, p.y)].fg,
+        look.terminal(back),
+        "stepped back, the mark's faded form"
+    );
+    assert_eq!(buf[(0, 11)].bg, look.token("terminal"), "no picture: terminal's ground");
+}
+
+#[test]
+fn the_overlay_selects_by_keys_and_press_and_rings_by_reverse() {
+    let look = look();
+    let found = [person(), vehicle()];
+    let ov = DetectionOverlay::new(&look, &found, 10.0).selects(true).selected("v-7");
+    let mut st = OverlayState::default();
+    let area = Rect::new(0, 0, 40, 12);
+    let mut buf = Buffer::empty(area);
+    ov.render(area, &mut buf, &mut st);
+    assert_eq!(ov.handle(&mut st, key(Key::Tab)), OverlayEvent::Moved);
+    assert_eq!(
+        ov.handle(&mut st, key(Key::Enter)),
+        OverlayEvent::Select(Some("p-23".into()))
+    );
+    assert_eq!(ov.tip(&st).as_deref(), Some("person p-23"));
+    ov.handle(&mut st, key(Key::Tab));
+    assert_eq!(
+        ov.handle(&mut st, key(Key::Enter)),
+        OverlayEvent::Select(None),
+        "lets the selected go"
+    );
+    let v = ov.mark_cells(area).into_iter().find(|(id, _)| id == "v-7").unwrap().1;
+    assert_eq!(
+        ov.pointer(&mut st, at(PointerKind::Press, v.x, v.y)),
+        OverlayEvent::Select(None)
+    );
+    let mut buf = Buffer::empty(area);
+    ov.render(area, &mut buf, &mut OverlayState::default().focused(0));
+    let tag_y = ov.mark_cells(area)[0].1.y - 1;
+    assert!(
+        (0..40).any(|x| buf[(x, tag_y)].modifier.contains(Modifier::REVERSED)),
+        "focus is the tag in reverse video"
+    );
+}
+
+#[test]
+fn the_follow_hands_the_view_to_the_app_and_says_lost() {
+    let look = look();
+    let d = person();
+    let f = VideoFollow::new(&look, &d, 10.0);
+    assert!(!f.lost());
+    assert_eq!(f.banner_words(), "Following person p-23");
+    let st = VideoFollowState::default();
+    let pic = f.picture(&st, Rect::new(0, 0, 40, 11));
+    assert!(
+        (pic.view.w - 1.0).abs() < 1e-9,
+        "0.4 tall times 3 is held to the whole: {:?}",
+        pic.view
+    );
+    let lost = VideoFollow::new(&look, &d, 20.0);
+    assert!(lost.lost());
+    assert_eq!(lost.banner_words(), "Lost person p-23");
+    let small = Detection::new("s-4").samples([Sample::new(1.0, 0.5, 0.5, 0.05, 0.05)]);
+    let f = VideoFollow::new(&look, &small, 1.0);
+    let mut st = VideoFollowState::default();
+    assert!(matches!(f.advance(&mut st, 16), VideoFollowEvent::View(_)));
+    let v = st.view.unwrap();
+    assert!((v.w - 0.2).abs() < 1e-9, "a fifth of the picture");
+    // The banner: a pad, the crosshair, the words, the release button.
+    let area = Rect::new(0, 0, 40, 11);
+    let mut buf = Buffer::empty(area);
+    let mut st = VideoFollowState::default();
+    f.render(area, &mut buf, &mut st);
+    assert_eq!(buf[(1, 0)].symbol(), look.glyphs().crosshair);
+    assert!(row(&buf, 0).contains("Following s-4"), "{}", row(&buf, 0));
+    assert!(row(&buf, 0).contains(look.glyphs().close));
+    let ground = look.paint("video-follow.base.rest.container", "ground").unwrap();
+    assert_eq!(buf[(0, 0)].bg, look.terminal(ground));
+    let x = row(&buf, 0).find(look.glyphs().close).unwrap() as u16;
+    let x = snapshot::text(&buf).lines().next().unwrap()[..x as usize]
+        .chars()
+        .count() as u16;
+    assert_eq!(
+        f.pointer(&mut st, at(PointerKind::Press, x, 0)),
+        VideoFollowEvent::Release
+    );
+    assert_eq!(f.handle(&mut st, key(Key::Tab)), VideoFollowEvent::Moved);
+    assert_eq!(f.handle(&mut st, key(Key::Enter)), VideoFollowEvent::Release);
+    assert_eq!(f.tip(&st).as_deref(), Some("Stop following"));
+}
+
+fn cameras() -> Vec<Camera> {
+    vec![
+        Camera::new("gate", "Harbor gate", CameraState::Live).detections(3),
+        Camera::new("yard", "Juniper yard", CameraState::Recording).alert(true),
+        Camera::new("dock", "Larkspur dock", CameraState::Offline),
+        Camera::new("ramp", "Ferry ramp", CameraState::Connecting).picture(false),
+    ]
+}
+
+#[test]
+fn the_wall_lays_tiles_at_sixteen_nine_and_the_focused_large() {
+    let look = look();
+    let cams = cameras();
+    let wall = CameraWall::new(&look, &cams).min(WallMin::Xs);
+    assert_eq!(wall.columns(99), 4);
+    let l = wall.layout(Rect::new(0, 0, 99, 40));
+    assert_eq!(l[0].1, Rect::new(0, 0, 24, 7), "24 columns are round(24 * 9 / 32) rows");
+    assert_eq!(l[1].1.x, 25, "a column apart");
+    let wall = wall.focused("dock");
+    let l = wall.layout(Rect::new(0, 0, 99, 40));
+    assert_eq!(
+        l[0],
+        (2, Rect::new(0, 0, 49, 14)),
+        "the focused first, two across and two down"
+    );
+    assert_eq!(l[1].1, Rect::new(50, 0, 24, 7));
+    assert_eq!(l[3].1, Rect::new(50, 7, 24, 7), "packed around it");
+    assert_eq!(wall.height(99), 14);
+    // Under 80 columns it stays one tile.
+    let narrow = wall.layout(Rect::new(0, 0, 76, 40));
+    assert_eq!(narrow[0].1.width, 24);
+}
+
+#[test]
+fn the_wall_hands_pictures_back_and_draws_its_chips() {
+    let look = look();
+    let cams = cameras();
+    let wall = CameraWall::new(&look, &cams).min(WallMin::Xs).focus_change(true);
+    let area = Rect::new(0, 0, 99, 7);
+    let st = CameraWallState::default();
+    let pics = wall.pictures(area, &st);
+    let ids: Vec<&str> = pics.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids, ["gate", "yard"], "offline and no picture are left out");
+    assert_eq!(pics[1].1.cells, Rect::new(26, 1, 22, 5), "inside the alert ring");
+    let mut buf = Buffer::empty(area);
+    let mut st = CameraWallState::default();
+    wall.render(area, &mut buf, &mut st);
+    let g = look.glyphs();
+    assert!(row(&buf, 0).contains("Live"));
+    assert!(
+        row(&buf, 0).contains(&format!("{} 3 ", g.scan_eye)),
+        "the count alone where the phrase has no room: {}",
+        row(&buf, 0)
+    );
+    let roomy = CameraWall::new(&look, &cams).min(WallMin::Lg);
+    let mut wide = Buffer::empty(Rect::new(0, 0, 60, 14));
+    roomy.render(wide.area, &mut wide, &mut CameraWallState::default());
+    assert!(row(&wide, 0).contains("3 detections"), "{}", row(&wide, 0));
+    assert!(row(&buf, 0).contains(g.maximize_2), "enlarge on a tile with a picture");
+    assert!(row(&buf, 6).contains("Harbor gate"), "the name on the foot row");
+    assert_eq!(
+        buf[(25, 0)].symbol(),
+        look.box_glyphs("radius-surface").top_start,
+        "the alert ring"
+    );
+    let ring = look.ring("camera-wall.base.alert.tile", "ring").unwrap();
+    assert_eq!(buf[(25, 0)].fg, look.terminal(ring));
+    assert!(snapshot::text(&buf).contains(g.video_off), "offline");
+    assert_eq!(buf[(1, 0)].symbol(), " ");
+    assert_eq!(buf[(2, 0)].fg, look.token("good"), "live's dot");
+    assert_eq!(buf[(77, 3)].bg, look.token("terminal"), "no picture: terminal's ground");
+    // Keys and presses.
+    assert_eq!(wall.handle(&mut st, key(Key::Tab)), CameraWallEvent::Moved);
+    assert_eq!(wall.tip(&st).as_deref(), Some("Show Harbor gate large"));
+    assert_eq!(
+        wall.handle(&mut st, key(Key::Enter)),
+        CameraWallEvent::Focus(Some("gate".into()))
+    );
+    let large = CameraWall::new(&look, &cams).focus_change(true).focused("gate");
+    assert_eq!(large.handle(&mut st, key(Key::Enter)), CameraWallEvent::Focus(None));
+    assert_eq!(
+        wall.pointer(&mut st, at(PointerKind::Press, 30, 3)),
+        CameraWallEvent::Focus(Some("yard".into()))
+    );
+}
+
+fn sightings() -> Vec<Sighting> {
+    vec![
+        Sighting::new("p-23", "Harbor gate", "14:02:04")
+            .label("person")
+            .bbox(Share::new(0.3, 0.4, 0.1, 0.3))
+            .confidence(0.92),
+        Sighting::new("s-4", "Larkspur dock", "13:58:40")
+            .label("vessel")
+            .affiliation(Affiliation::Unknown)
+            .confidence(0.67)
+            .alert(true)
+            .picture(false),
+    ]
+}
+
+#[test]
+fn the_gallery_lays_square_crops_and_hands_them_back() {
+    let look = look();
+    let s = sightings();
+    let gal = DetectionGallery::new(&look, &s).selects(true).selected("p-23");
+    let area = Rect::new(0, 0, 33, 10);
+    let l = gal.layout(area);
+    assert_eq!(
+        l[0],
+        Rect::new(0, 0, 16, 10),
+        "a square crop of 8 rows and two rows under it"
+    );
+    assert_eq!(l[1].x, 17);
+    let pics = gal.pictures(area);
+    assert_eq!(pics.len(), 1, "no picture is left out");
+    assert_eq!(pics[0].1.cells, Rect::new(0, 0, 16, 8));
+    assert!((pics[0].1.view.h - 0.42).abs() < 1e-9, "1.4 times the larger side");
+    let mut buf = Buffer::empty(area);
+    let mut st = GalleryState::default().focused(1);
+    gal.render(area, &mut buf, &mut st);
+    let g = look.glyphs();
+    assert!(row(&buf, 0).contains("92%") && row(&buf, 0).contains("67%"));
+    assert!(row(&buf, 8).contains("person") && row(&buf, 8).contains("vessel"));
+    assert!(
+        row(&buf, 9).contains(&format!("Harbor gate {}", g.separator)),
+        "{}",
+        row(&buf, 9)
+    );
+    assert_eq!(buf[(0, 8)].symbol(), g.focus_mark, "selected: focus-mark in primary");
+    assert_eq!(buf[(0, 8)].fg, look.token("primary"));
+    assert_eq!(
+        buf[(18, 8)].fg,
+        look.terminal(look.color("track-unknown")),
+        "the dot in its track color"
+    );
+    let critical = look.ring("detection-gallery.base.alert.crop", "ring").unwrap();
+    assert_eq!(buf[(17, 7)].fg, look.terminal(critical), "the alert's bottom rule");
+    assert_eq!(buf[(16, 8)].symbol(), g.ring_start, "focus beside the rows");
+    assert_eq!(gal.tip(&st).as_deref(), Some("Go to vessel at 13:58:40"));
+    assert_eq!(gal.handle(&mut st, key(Key::Enter)), GalleryEvent::Select("s-4".into()));
+    assert_eq!(
+        gal.pointer(&mut st, at(PointerKind::Press, 3, 3)),
+        GalleryEvent::Select("p-23".into())
+    );
+}
