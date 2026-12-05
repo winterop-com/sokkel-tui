@@ -679,6 +679,16 @@ impl ShellState {
         &self.entries
     }
 
+    /// The top bar's menu button as drawn: below md, it opens the rail as the drawer.
+    pub fn menu_area(&self) -> Option<Rect> {
+        self.menu
+    }
+
+    /// Whether the drawer is drawn this frame: open, and the window below md.
+    pub fn drawer_shown(&self) -> bool {
+        self.drawer && self.narrow
+    }
+
     /// The top bar's search field and palette button as drawn.
     pub fn search_area(&self) -> Option<Rect> {
         self.search

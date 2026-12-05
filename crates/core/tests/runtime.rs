@@ -968,3 +968,49 @@ fn below_md_tab_reaches_the_account_in_the_drawer_and_keys_open_its_menu() {
     k.push("enter");
     assert!(shot(&k).contains("Appearance"), "focus returned to the account");
 }
+
+#[test]
+fn below_md_keys_alone_open_the_drawer_and_tab_stays_inside_it() {
+    let shot = |names: &[&str]| {
+        let keys: Vec<KeyPress> = names.iter().filter_map(|k| KeyPress::named(k)).collect();
+        sokkel_tui::snapshot::text(&sokkel_tui::app::shot(Signed, look(), (80, 24), |_| {}, &keys))
+    };
+    let at_rest = shot(&[]);
+    assert!(!at_rest.contains("Tidevann"), "the rail is hidden below md: {at_rest}");
+    // The menu button is the first stop: Tab then Enter (or Space) opens the drawer.
+    for press in ["enter", "space"] {
+        let open = shot(&["tab", press]);
+        assert!(open.contains("Tidevann") && open.contains("ada"), "{press}: {open}");
+    }
+    let open = ["tab", "enter"];
+    let with = |more: &[&'static str]| {
+        let mut k = open.to_vec();
+        k.extend_from_slice(more);
+        shot(&k)
+    };
+    // Inside the drawer the stops are its entry and the account, round and round: the second Tab
+    // and the fourth reach the account, Shift+Tab from nothing reaches it too; none reaches the
+    // search, the palette's button or the page under the scrim.
+    for keys in [&["tab", "tab"][..], &["tab", "tab", "tab", "tab"], &["shift-tab"]] {
+        let mut k = keys.to_vec();
+        k.push("enter");
+        let menu = with(&k);
+        assert!(menu.contains("Appearance"), "{keys:?} then Enter: {menu}");
+    }
+    for n in 1..8 {
+        let mut k = vec!["tab"; n];
+        k.push("enter");
+        let after = with(&k);
+        assert!(
+            !after.contains("Search or run a command"),
+            "Tab {n} left the drawer: {after}"
+        );
+    }
+    // Escape closes the drawer and gives focus back to the menu button: Enter opens it again.
+    let closed = with(&["esc"]);
+    assert!(!closed.contains("Tidevann"), "{closed}");
+    assert!(
+        with(&["esc", "enter"]).contains("Tidevann"),
+        "focus back on the menu button"
+    );
+}
