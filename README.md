@@ -24,6 +24,10 @@ That is the `07_runs` example: `cargo run --example 07_runs`, then Ctrl+K for th
 - The parts, each from its spec in sokkel-design: `Button`, `TextField`, `PageState`, `PageHeader`,
   `Section`, `Table`, the dashboard (`DashboardPanel`, `StatPanel`), the frame (`Rail`, `TopBar`, `StatusLine`), and the overlays `Dialog`,
   `DropdownMenu`, `Select`, `CommandPalette` and `SettingsDialog`.
+- The video parts (`DetectionTimeline`, `CameraControl`, `DetectionOverlay`, `VideoFollow`,
+  `CameraWall`, `DetectionGallery`): a picture is the app's, so each part hands back where the
+  picture goes (`Picture`, the area in cells and the part of the picture shown) and draws the rest
+  around and over it. `docs/plan.md` lists every part.
 - `crates/core/examples/`, a progression to run in a terminal (`-- light` for the light scheme;
   Ctrl+Q quits):
   - `01_basic`: a form, focus by Tab, a button with its reason and its busy moment.
@@ -33,7 +37,8 @@ That is the `07_runs` example: `cargo run --example 07_runs`, then Ctrl+K for th
   - `05_palette`: the command palette (Ctrl+K, every theme) and the settings dialog.
   - `06_shell`: the frame on the runtime, around one page.
   - `07_runs`: Tidevann's runs on the runtime: two pages, its commands, a menu and a dialog.
-  - `08_gallery`: every part's sheet, browsed (t theme, s scheme, a ASCII, c no color).
+  - `08_gallery`: every part's sheet, browsed (t theme, s scheme, a ASCII, c no color), the video
+    parts over a stand-in picture on the `video` sheet.
   - `09_dashboard`: a dashboard on the runtime: stat tiles, panels in their states, a page that
     scrolls.
 

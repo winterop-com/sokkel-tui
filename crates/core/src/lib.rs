@@ -53,6 +53,11 @@
 //! - The map's: [`map`] (the [`MapView`] projection the layers share, over the app's own map),
 //!   [`map_controls`] (compass, coordinates, follow, go-to, ruler), [`map_layers`] (tracks,
 //!   coverage, links, zones), [`track`] (glyph, card, roster) and [`playback_timeline`].
+//! - The video parts, over the app's own pictures (proposal c10, principle 21): [`detections`]
+//!   (detections, spans, the picture handed back), [`detection_timeline`]
+//!   ([`DetectionTimeline`]), [`camera_control`] ([`CameraControl`]), [`detection_overlay`]
+//!   ([`DetectionOverlay`]), [`video_follow`] ([`VideoFollow`]), [`camera_wall`] ([`CameraWall`])
+//!   and [`detection_gallery`] ([`DetectionGallery`]).
 
 pub mod agenda;
 pub mod alert_ticker;
@@ -65,6 +70,8 @@ pub mod button;
 pub mod call_bar;
 pub mod call_stage;
 pub mod call_tile;
+pub mod camera_control;
+pub mod camera_wall;
 pub mod cells;
 mod chat;
 pub mod chip;
@@ -78,6 +85,10 @@ pub mod date_field;
 pub mod departure_board;
 pub mod description_list;
 pub mod detail_pane;
+pub mod detection_gallery;
+pub mod detection_overlay;
+pub mod detection_timeline;
+pub mod detections;
 pub mod dialog;
 pub mod emoji_picker;
 mod field_frame;
@@ -144,6 +155,7 @@ pub mod tour;
 pub mod track;
 pub mod tree_select;
 pub mod unfoldable;
+pub mod video_follow;
 pub mod yes_no_field;
 
 pub use agenda::{Agenda, AgendaEvent, AgendaItem, AgendaState, AgendaTime, AgendaWords, EmptyDays};
@@ -159,6 +171,10 @@ pub use call_bar::{
 };
 pub use call_stage::{CallStage, CallStageWords};
 pub use call_tile::{CallTile, CallTileWords};
+pub use camera_control::{
+    CameraControl, CameraControlState, CameraControlWords, CameraEvent, CameraFocus, CameraHeld, CameraPreset,
+};
+pub use camera_wall::{Camera, CameraState, CameraWall, CameraWallEvent, CameraWallState, CameraWallWords, WallMin};
 pub use chip::{Chip, ChipEvent, ChipFace, ChipHue, ChipPart, ChipSize, ChipTone, ChipWords, Kind};
 pub use choice_list::{ChoiceList, ChoiceOption};
 pub use code_editor::{
@@ -178,6 +194,14 @@ pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, Dat
 pub use departure_board::{BoardSize, Departure, DepartureBoard, DepartureBoardWords, DepartureStatus};
 pub use description_list::{DescriptionItem, DescriptionList, ListLayout, ListSize, TermWidth};
 pub use detail_pane::{DetailLayout, DetailPane, PaneSection};
+pub use detection_gallery::{
+    DetectionGallery, DetectionGalleryWords, GalleryEvent, GalleryMin, GalleryState, Sighting,
+};
+pub use detection_overlay::{DetectionOverlay, DetectionOverlayWords, MarkLook, OverlayEvent, OverlayState};
+pub use detection_timeline::{
+    DetectionTimeline, DetectionTimelineEvent, DetectionTimelineState, DetectionTimelineWords,
+};
+pub use detections::{Detection, DetectionSpan, Picture, Sample, Share};
 pub use dialog::{Confirm, Dialog, DialogEvent, DialogFocus, DialogLayout, DialogWidth, DialogWords};
 pub use emoji_picker::{
     Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, EmojiWords, PickerEvent, PickerFocus, PickerHit, PickerState,
@@ -285,4 +309,5 @@ pub use track::{
 };
 pub use tree_select::{LevelLoad, TreeEvent, TreeFocus, TreeNode, TreePopup, TreeSelect, TreeState, TreeWords};
 pub use unfoldable::Unfoldable;
+pub use video_follow::{VideoFollow, VideoFollowEvent, VideoFollowState, VideoFollowWords};
 pub use yes_no_field::{YesNoEvent, YesNoField, YesNoFocus, YesNoState, YesNoWords};

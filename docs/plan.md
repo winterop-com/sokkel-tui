@@ -243,8 +243,21 @@ the contract say so that it does?
   its new time), the status said with its mark, narrow under 80 columns of its own width, empty,
   `lg`; the service notice as an unfoldable with the kind's mark and its times, unfolding into what
   happens, the lines as badges, the stations and the links out as stops. On the `transit` sheet.
-  Not yet: the camera wall's facts and asleep state of the same contract (the video parts are out
-  of scope).
+  The camera wall of the same contract is drawn since c10 (below), without its facts and its
+  asleep wake.
+- The video parts, from sokkel-design bff250b, where proposal c10 was decided and each part got
+  its `cells` note (principle 21: a picture is the app's): `detections` (detections and samples,
+  spans, the crop and the followed view, and `Picture`, what a part hands back for the app to draw
+  in), `detection_timeline` (lanes with the alerts first, spans, the playhead, the axis, seeking by
+  Tab, Enter and press), `camera_control` (the pad, the zoom and the presets; held from the keyboard
+  until 500 ms after the last press, or a reported release; held by the pointer until its
+  release), `detection_overlay` (box, brackets or marker, the tags, selected in the heavy box, the
+  rest stepped back), `video_follow` (the banner, the region handed back and eased),
+  `camera_wall` (16:9 tiles, the focused two by two from 80 columns, chips, the name row, alert and
+  focus rings) and `detection_gallery` (square crops, the confidence, name and place rows,
+  selected, alert). On the `video` sheet. Not yet: the overlay's trail (the note leaves it out),
+  the wall's asleep wake and facts (not read for cells), hover washes over a picture, and the
+  forms C10 leaves open (the span's 85 percent, the track colors' own forms).
 - `call_stage`: the call stage in preview from contract 0.38.1 (ee697f2), as proposal c20 reads it
   (no `cells` note yet). The call tiles in two, three or four columns by the people on the call,
   fewer while a column would be narrower than the small column (19 columns), on the call's ground;
@@ -301,7 +314,7 @@ the contract say so that it does?
   after scripted keys, for `make specimens`.
 - `crates/core/examples/06_shell.rs`: the shell and the runs page, every part from the core, in every theme and
   scheme, below and above the md line, collapsed and as a drawer.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `transit`, `calendar`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `transit`, `calendar`, `video`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

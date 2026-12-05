@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+Draws sokkel-design bff250b (sokkel-design #236, the video parts in cells, proposal c10 decided).
+
 ### Fixed
 
 - Below md the account in the drawer's foot is a Tab stop after the drawer's entries, as it is in
@@ -22,6 +24,19 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- The video parts, as sokkel-design's `cells` notes read them since proposal c10 was decided
+  (principle 21): `DetectionTimeline`, `CameraControl`, `DetectionOverlay`, `VideoFollow`,
+  `CameraWall` and `DetectionGallery`, with `detections` (`Detection`, `Sample`, `DetectionSpan`,
+  `Share`, and `Picture`, the area in cells and the part of the picture a part hands back to the
+  app, which draws every picture). `cells::picture_rows` and `cells::PX_PER_ROW`
+  (`cells.pxPerRow`): a 16:9 picture `w` columns wide is `round(w * 9 / 32)` rows. A held
+  direction or zoom stops 500 ms after the last press, at once on a reported release
+  (`CameraControl::release`). The span's 85 percent and the track colors' stepped-back and
+  selected forms are not resolved yet (open questions, C10): drawn at full strength, and marked.
+  On the new `video` sheet.
+- Glyphs from glyphs.json: `arrow_left`, `arrow_right`, `diagonals`, `house`, `zoom_in`,
+  `zoom_out`, `scan_eye`, `maximize_2`, `minimize_2`, `video_off`, `box_heavy`; the compass's
+  arrows and the map's crosshair are glyphs.json's now (the same characters).
 - `ShellState::menu_area` (the menu button as drawn) and `ShellState::drawer_shown`.
 
 ### Changed

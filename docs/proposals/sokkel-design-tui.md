@@ -273,6 +273,17 @@ them, and asked for it, or a better one, as their notes:
 
 ## (c10) The video parts in cells
 
+**Decided by the owner (2026-12-05), reading a as it stands**, written into sokkel-design bff250b
+(#236): principle 21, `cells.pxPerRow` and `cells.rules` (a picture is the app's; a held control
+stops 500 ms after the last press), each of the six parts' `cells` note, the new paints
+(detection-overlay `steppedBack`, camera-wall's chips on `terminal`, detection-gallery
+`confidence`) and the glyphs asked for below. sokkel-tui draws all six as those notes say (on the
+`video` sheet). Two forms the resolver cannot give yet (open questions, C10) are marked where they
+are drawn: the timeline's span at 85 percent over the lane (every span is drawn at full strength,
+its hover form), and each track color's own forms (a detection with an affiliation keeps its full
+color stepped back and when lost, and its selected box has no wash; `primary`'s forms are drawn).
+Not read for cells yet in the contract, and not drawn: the camera wall's asleep wake and facts.
+
 Six parts stable in contract 0.37.6 that sokkel-tui does not draw yet, none with a `cells` note:
 detection-timeline, camera-control, detection-overlay, video-follow, camera-wall and
 detection-gallery. sokkel-ui has built them; sokkel-egui is porting them. This is sokkel-tui's

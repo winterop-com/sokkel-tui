@@ -117,10 +117,35 @@
             "unicode": "B",
             "ascii": "B",
             "means": "A replacement bus on a departure board's mark (no codicon draws a bus, and a bus emoji is two cells wide)."
+        },
+        "diagonal-up-left": {
+            "unicode": "↖",
+            "ascii": "\\",
+            "means": "A camera pad's up and left (sokkel-ui's arrow-up-left). No codicon draws a diagonal arrow, and ASCII has none: the slash stands for it."
+        },
+        "diagonal-up-right": {
+            "unicode": "↗",
+            "ascii": "/",
+            "means": "A camera pad's up and right, as diagonal-up-left."
+        },
+        "diagonal-down-left": {
+            "unicode": "↙",
+            "ascii": "/",
+            "means": "A camera pad's down and left, as diagonal-up-left."
+        },
+        "diagonal-down-right": {
+            "unicode": "↘",
+            "ascii": "\\",
+            "means": "A camera pad's down and right, as diagonal-up-left."
+        },
+        "video-off": {
+            "unicode": "⊘",
+            "ascii": "x",
+            "means": "A camera offline, in the middle of its tile (sokkel-ui's video-off icon); no codicon draws a camera struck through."
         }
     },
     "box": {
-        "$description": "Box corners and sides. The radius ladder is one bit in cells: a corner role above 0 draws rounded, 0 square.",
+        "$description": "Box corners and sides. The radius ladder is one bit in cells: a corner role above 0 draws rounded, 0 square. heavy is a chosen outline (a selected detection's box), square whatever its corner role, as heavy box glyphs have no rounded corners; in ASCII it takes ascii's.",
         "rounded": {
             "topStart": "╭",
             "topEnd": "╮",
@@ -140,6 +165,16 @@
             "down": "│",
             "teeStart": "├",
             "teeEnd": "┤"
+        },
+        "heavy": {
+            "topStart": "┏",
+            "topEnd": "┓",
+            "bottomStart": "┗",
+            "bottomEnd": "┛",
+            "across": "━",
+            "down": "┃",
+            "teeStart": "┣",
+            "teeEnd": "┫"
         },
         "ascii": {
             "topStart": "+",
@@ -204,6 +239,15 @@
         "star": {"nerdFont": "U+EB59", "nerdFontName": "nf-cod-star_full", "unicode": "★", "ascii": "*"},
         "bell": {"nerdFont": "U+EAA2", "nerdFontName": "nf-cod-bell", "unicode": "⍾", "ascii": "!"},
         "bell-off": {"nerdFont": "U+EC08", "nerdFontName": "nf-cod-bell_slash", "unicode": "∅", "ascii": "-"},
-        "arrow-up-right": {"nerdFont": "U+EB14", "nerdFontName": "nf-cod-link_external", "unicode": "↗", "ascii": "^"}
+        "arrow-up-right": {"nerdFont": "U+EB14", "nerdFontName": "nf-cod-link_external", "unicode": "↗", "ascii": "^"},
+        "arrow-left": {"nerdFont": "U+EA9B", "nerdFontName": "nf-cod-arrow_left", "unicode": "←", "ascii": "<"},
+        "arrow-right": {"nerdFont": "U+EA9C", "nerdFontName": "nf-cod-arrow_right", "unicode": "→", "ascii": ">"},
+        "house": {"nerdFont": "U+EB06", "nerdFontName": "nf-cod-home", "unicode": "⌂", "ascii": "H"},
+        "zoom-in": {"nerdFont": "U+EB81", "nerdFontName": "nf-cod-zoom_in", "unicode": "+", "ascii": "+"},
+        "zoom-out": {"nerdFont": "U+EB82", "nerdFontName": "nf-cod-zoom_out", "unicode": "−", "ascii": "-"},
+        "crosshair": {"nerdFont": "U+EBF8", "nerdFontName": "nf-cod-target", "unicode": "⌖", "ascii": "+"},
+        "scan-eye": {"nerdFont": "U+EA70", "nerdFontName": "nf-cod-eye", "unicode": "◉", "ascii": "o"},
+        "maximize-2": {"nerdFont": "U+EB4C", "nerdFontName": "nf-cod-screen_full", "unicode": "⤢", "ascii": "+"},
+        "minimize-2": {"nerdFont": "U+EB4D", "nerdFontName": "nf-cod-screen_normal", "unicode": "⤡", "ascii": "-"}
     }
 }
