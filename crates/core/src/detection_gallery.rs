@@ -23,8 +23,12 @@
 //!   `focus-ring-end` in the focus ring's color beside the name and place rows where the gap has
 //!   room, the name in reverse video without color. The status line says its words (`Go to
 //!   person at 14:02:04`).
-//! - The hover wash and its preview are not drawn: the preview is the app's, and its wash would
-//!   lie over it.
+//! - Hover, when the gallery picks: the pointer over a tile lays its hover paint's flat ground
+//!   (`base.hover.tile`, `hover` over the page the tile stands on) under the rows beneath the crop,
+//!   where selected lays its own; selected keeps its ground under the pointer. The crop and its
+//!   playing preview are the app's, so the wash does not lie over them. In sixteen colors the
+//!   wash differs from the tile's rest (no ground of its own) in a state a reader acts in, so it is
+//!   reverse video (`colorDepth.ansi16`, `faintWash` and `reverse`, T1).
 
 use crate::cells::picture_rows;
 use crate::detections::{self, Picture, Share, crop_around};
@@ -169,12 +173,20 @@ impl GalleryMin {
 pub struct GalleryState {
     /// The tile with keyboard focus, by its place in `sightings`.
     pub focus: Option<usize>,
+    /// The tile under the pointer, by its place in `sightings`.
+    pub hovered: Option<usize>,
     tiles: Vec<Rect>,
 }
 
 impl GalleryState {
     pub fn focused(mut self, focus: usize) -> Self {
         self.focus = Some(focus);
+        self
+    }
+
+    /// The pointer over this tile, by its place in `sightings`.
+    pub fn hovered(mut self, k: usize) -> Self {
+        self.hovered = Some(k);
         self
     }
 }
@@ -337,17 +349,30 @@ impl<'a> DetectionGallery<'a> {
         }
     }
 
-    /// A press on a tile picks its sighting.
+    /// A press on a tile picks its sighting; the pointer over a tile hovers it (`Moved` when that
+    /// changes).
     pub fn pointer(&self, state: &mut GalleryState, p: Pointer) -> GalleryEvent {
-        if !self.selects || p.kind != PointerKind::Press {
+        if !self.selects {
             return GalleryEvent::Ignored;
         }
-        match state.tiles.iter().position(|r| r.contains(p.at)) {
-            Some(k) => {
-                state.focus = Some(k);
-                GalleryEvent::Select(self.sightings[k].id.clone())
+        let hit = state.tiles.iter().position(|r| r.contains(p.at));
+        match p.kind {
+            PointerKind::Move => {
+                let was = std::mem::replace(&mut state.hovered, hit);
+                if was == hit {
+                    GalleryEvent::Ignored
+                } else {
+                    GalleryEvent::Moved
+                }
             }
-            None => GalleryEvent::Ignored,
+            PointerKind::Press => match hit {
+                Some(k) => {
+                    state.focus = Some(k);
+                    GalleryEvent::Select(self.sightings[k].id.clone())
+                }
+                None => GalleryEvent::Ignored,
+            },
+            _ => GalleryEvent::Ignored,
         }
     }
 
@@ -396,13 +421,17 @@ impl<'a> DetectionGallery<'a> {
                 buf.set_stringn(x, crop.y, format!(" {words} "), w as usize, st);
             }
         }
-        // The rows under the crop, on the selected ground when chosen.
+        // The rows under the crop, on the selected ground when chosen, else on the hover ground
+        // under the pointer.
         let selected = self.selected.as_deref() == Some(s.id.as_str());
+        let hovered = self.selects && state.hovered == Some(k);
         let rows = Rect::new(tile.x, crop.bottom(), tile.width, 2).intersection(buf.area);
         if selected {
             let ground = look
                 .paint("detection-gallery.base.selected.tile", "ground")
                 .unwrap_or_else(|| look.color("muted"));
+            buf.set_style(rows, Style::new().bg(t(ground)));
+        } else if hovered && let Some(ground) = look.paint("detection-gallery.base.hover.tile", "ground") {
             buf.set_style(rows, Style::new().bg(t(ground)));
         }
         let ny = crop.bottom();

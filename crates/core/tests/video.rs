@@ -13,8 +13,8 @@ use sokkel_tui::{
     CameraPreset, CameraState, CameraWall, CameraWallEvent, CameraWallState, CameraWallWords, Charset, Depth,
     Detection, DetectionGallery, DetectionGalleryWords, DetectionOverlay, DetectionOverlayWords, DetectionSpan,
     DetectionTimeline, DetectionTimelineEvent, DetectionTimelineState, DetectionTimelineWords, GalleryEvent,
-    GalleryState, Key, KeyPress, Look, MarkLook, OverlayEvent, OverlayState, Pointer, PointerKind, Sample, Scheme,
-    Sighting, VideoFollow, VideoFollowEvent, VideoFollowState, VideoFollowWords, WallMin, snapshot,
+    GalleryState, Key, KeyPress, Look, MarkLook, OverlayEvent, OverlayState, Pointer, PointerKind, Rgba, Sample,
+    Scheme, Sighting, VideoFollow, VideoFollowEvent, VideoFollowState, VideoFollowWords, WallMin, snapshot,
 };
 
 fn look() -> Look {
@@ -683,4 +683,146 @@ fn the_gallery_lays_square_crops_and_hands_them_back() {
         gal.pointer(&mut st, at(PointerKind::Press, 3, 3)),
         GalleryEvent::Select("p-23".into())
     );
+}
+
+#[test]
+fn the_pointer_washes_a_tile_where_no_picture_is_drawn() {
+    // The tile stands on terminal (sokkel-design e5af65b): in light its hover is a step on the
+    // dark tile, not the near-white it was laid over background.
+    let look = Look::new("tidevann", Scheme::Light).unwrap();
+    let cams = cameras();
+    let wall = CameraWall::new(&look, &cams).min(WallMin::Xs).focus_change(true);
+    let area = Rect::new(0, 0, 99, 7);
+    let mut st = CameraWallState::default();
+    let mut buf = Buffer::empty(area);
+    wall.render(area, &mut buf, &mut st);
+    let rest = look.terminal(look.paint("camera-wall.base.rest.tile", "ground").unwrap());
+    let hover = look.paint("camera-wall.base.hover.tile", "ground").unwrap();
+    assert_eq!(
+        hover,
+        Rgba(0x25, 0x2a, 0x2f, 255),
+        "base.hover.tile's flat form over terminal"
+    );
+    let hover = look.terminal(hover);
+    assert_ne!(hover, rest);
+    assert_eq!(buf[(77, 3)].bg, rest, "no picture at rest: the tile's ground");
+    // The pointer over the tile without a picture (the fourth): Moved, then its ground washed.
+    assert_eq!(
+        wall.pointer(&mut st, at(PointerKind::Move, 80, 3)),
+        CameraWallEvent::Moved
+    );
+    assert_eq!(st.hovered, Some(3));
+    assert_eq!(
+        wall.pointer(&mut st, at(PointerKind::Move, 81, 3)),
+        CameraWallEvent::Ignored
+    );
+    let mut buf = Buffer::empty(area);
+    wall.render(area, &mut buf, &mut st);
+    assert_eq!(buf[(77, 3)].bg, hover, "the hover wash where no picture is drawn");
+    assert_eq!(buf[(77, 6)].bg, look.token("terminal"), "the name row keeps terminal");
+    // Over a tile with a picture the wash has no cells of its own: the picture is the app's.
+    let mut st = CameraWallState::default().hovered(0);
+    let mut buf = Buffer::empty(area);
+    wall.render(area, &mut buf, &mut st);
+    assert!((0..24).all(|x| (0..7).all(|y| buf[(x, y)].bg != hover)));
+    // Without onFocusChange a tile is no button and takes no hover.
+    let still = CameraWall::new(&look, &cams).min(WallMin::Xs);
+    let mut st = CameraWallState::default();
+    assert_eq!(
+        still.pointer(&mut st, at(PointerKind::Move, 80, 3)),
+        CameraWallEvent::Ignored
+    );
+    let mut st = CameraWallState::default().hovered(3);
+    let mut buf = Buffer::empty(area);
+    still.render(area, &mut buf, &mut st);
+    assert_eq!(buf[(77, 3)].bg, rest);
+    // The pointer off the wall: no tile hovered.
+    let mut st = CameraWallState::default().hovered(3);
+    let mut buf = Buffer::empty(area);
+    wall.render(area, &mut buf, &mut st);
+    assert_eq!(
+        wall.pointer(&mut st, at(PointerKind::Move, 40, 20)),
+        CameraWallEvent::Moved
+    );
+    assert_eq!(st.hovered, None);
+}
+
+#[test]
+fn a_hovered_tile_is_reverse_video_in_sixteen_colors() {
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let look = Look::new("tidevann", scheme).unwrap().with_depth(Depth::Ansi16);
+        let cams = cameras();
+        let wall = CameraWall::new(&look, &cams).min(WallMin::Xs).focus_change(true);
+        let area = Rect::new(0, 0, 99, 7);
+        let draw = |st: &mut CameraWallState| {
+            let mut buf = Buffer::empty(area);
+            wall.render(area, &mut buf, st);
+            look.finish(&mut buf);
+            buf
+        };
+        let rest = draw(&mut CameraWallState::default());
+        assert!(
+            !rest[(77, 3)].modifier.contains(Modifier::REVERSED),
+            "{scheme:?}: at rest"
+        );
+        let hovered = draw(&mut CameraWallState::default().hovered(3));
+        let cell = &hovered[(77, 3)];
+        assert!(cell.modifier.contains(Modifier::REVERSED), "{scheme:?}: hovered");
+        assert_eq!(
+            (cell.fg, cell.bg),
+            (Color::Reset, Color::Reset),
+            "{scheme:?}: own colors"
+        );
+        // The state chip keeps its own ground over the wash.
+        assert!(
+            !hovered[(76, 0)].modifier.contains(Modifier::REVERSED),
+            "{scheme:?}: chip"
+        );
+    }
+}
+
+#[test]
+fn the_pointer_washes_a_sightings_rows_unless_it_is_selected() {
+    let look = Look::new("tidevann", Scheme::Light).unwrap();
+    let s = sightings();
+    let gal = DetectionGallery::new(&look, &s).selects(true);
+    let area = Rect::new(0, 0, 33, 10);
+    let hover = look.terminal(look.paint("detection-gallery.base.hover.tile", "ground").unwrap());
+    let mut st = GalleryState::default();
+    let mut buf = Buffer::empty(area);
+    gal.render(area, &mut buf, &mut st);
+    assert_ne!(buf[(5, 8)].bg, hover, "at rest the tile has no ground of its own");
+    assert_eq!(gal.pointer(&mut st, at(PointerKind::Move, 3, 3)), GalleryEvent::Moved);
+    assert_eq!(st.hovered, Some(0));
+    let mut buf = Buffer::empty(area);
+    gal.render(area, &mut buf, &mut st);
+    for y in [8, 9] {
+        assert_eq!(buf[(5, y)].bg, hover, "the rows under the crop on the hover ground");
+        assert_ne!(buf[(20, y)].bg, hover, "the other tile at rest");
+    }
+    assert_ne!(buf[(5, 3)].bg, hover, "the crop is the app's: no wash over it");
+    // Selected keeps its own ground under the pointer.
+    let picked = DetectionGallery::new(&look, &s).selects(true).selected("p-23");
+    let chosen = look.terminal(look.paint("detection-gallery.base.selected.tile", "ground").unwrap());
+    let mut buf = Buffer::empty(area);
+    picked.render(area, &mut buf, &mut GalleryState::default().hovered(0));
+    assert_eq!(buf[(5, 8)].bg, chosen);
+    // A gallery that does not pick has no buttons, and no wash.
+    let still = DetectionGallery::new(&look, &s);
+    let mut buf = Buffer::empty(area);
+    still.render(area, &mut buf, &mut GalleryState::default().hovered(0));
+    assert_ne!(buf[(5, 8)].bg, hover);
+    // Sixteen colors: the hover tells a state a reader acts in, so reverse video.
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let look = Look::new("tidevann", scheme).unwrap().with_depth(Depth::Ansi16);
+        let gal = DetectionGallery::new(&look, &s).selects(true);
+        let mut buf = Buffer::empty(area);
+        gal.render(area, &mut buf, &mut GalleryState::default().hovered(0));
+        look.finish(&mut buf);
+        assert!(buf[(5, 8)].modifier.contains(Modifier::REVERSED), "{scheme:?}: hovered");
+        assert!(
+            !buf[(20, 8)].modifier.contains(Modifier::REVERSED),
+            "{scheme:?}: at rest"
+        );
+    }
 }

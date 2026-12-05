@@ -26,10 +26,16 @@
 //! - Alert: the tile inside a box in `critical`, its first and last row and column the ring's.
 //!   Keyboard focus is the inset ring's box in `ring` round the tile; without color the name row
 //!   in reverse video. The status line says the focused tile's enlarge words.
+//! - Hover, with `onFocusChange`: the pointer over a tile lays its hover flat ground
+//!   (`base.hover.tile`, `terminal-foreground` at 5 percent over the tile's `terminal`, which the
+//!   tile stands on since sokkel-design e5af65b) on the tile's cells where no picture is drawn:
+//!   all of a tile without a picture, none of one with it, whose picture is the app's. The chips
+//!   and the name row keep their own grounds. In sixteen colors the wash differs from the tile's
+//!   rest ground in a state a reader acts in, so it is reverse video (`colorDepth.ansi16`,
+//!   `faintWash` and `reverse`, T1).
 //! - **Not read for cells yet** (the spec's note): the asleep state's wake button and the facts
 //!   (battery, signal, behind live). Asleep draws its chip with a faint dot and its word, and no
-//!   wake. The pointer's hover wash is not drawn: it would lie over the app's picture, and its
-//!   flat form is resolved over `background`, not the tile's `terminal`.
+//!   wake.
 
 use crate::button::{Button, ButtonVariant};
 use crate::cells::picture_rows;
@@ -178,12 +184,20 @@ impl WallMin {
 pub struct CameraWallState {
     /// The tile with keyboard focus, by its place in `cameras`.
     pub focus: Option<usize>,
+    /// The tile under the pointer, by its place in `cameras`.
+    pub hovered: Option<usize>,
     tiles: Vec<(Rect, usize)>,
 }
 
 impl CameraWallState {
     pub fn focused(mut self, focus: usize) -> Self {
         self.focus = Some(focus);
+        self
+    }
+
+    /// The pointer over this tile, by its place in `cameras`.
+    pub fn hovered(mut self, k: usize) -> Self {
+        self.hovered = Some(k);
         self
     }
 }
@@ -398,14 +412,24 @@ impl<'a> CameraWall<'a> {
         }
     }
 
-    /// A press on a tile takes it large, or puts the large one back.
+    /// A press on a tile takes it large, or puts the large one back; the pointer over a tile
+    /// hovers it (`Moved` when that changes).
     pub fn pointer(&self, state: &mut CameraWallState, p: Pointer) -> CameraWallEvent {
-        if !self.focus_change || p.kind != PointerKind::Press {
+        if !self.focus_change {
             return CameraWallEvent::Ignored;
         }
-        match state.tiles.iter().find(|(r, _)| r.contains(p.at)) {
-            Some(&(_, k)) => self.toggle(k),
-            None => CameraWallEvent::Ignored,
+        let hit = state.tiles.iter().find(|(r, _)| r.contains(p.at)).map(|&(_, k)| k);
+        match p.kind {
+            PointerKind::Move => {
+                let was = std::mem::replace(&mut state.hovered, hit);
+                if was == hit {
+                    CameraWallEvent::Ignored
+                } else {
+                    CameraWallEvent::Moved
+                }
+            }
+            PointerKind::Press => hit.map_or(CameraWallEvent::Ignored, |k| self.toggle(k)),
+            _ => CameraWallEvent::Ignored,
         }
     }
 
@@ -422,6 +446,14 @@ impl<'a> CameraWall<'a> {
             .unwrap_or_else(|| look.color("terminal-foreground"));
         let terminal = look.token("terminal");
         let inner = self.inner(k, r, state);
+        // Under the pointer the tile's own cells (no picture drawn there) take its hover ground.
+        let hovered = self.focus_change && state.hovered == Some(k);
+        let tile_ground = if hovered {
+            look.paint("camera-wall.base.hover.tile", "ground")
+                .unwrap_or(tile_ground)
+        } else {
+            tile_ground
+        };
         if !cam.picture {
             buf.set_style(r, Style::new().bg(t(tile_ground)).fg(t(ink)));
             for y in r.top()..r.bottom() {
