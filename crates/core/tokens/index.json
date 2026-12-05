@@ -49,8 +49,9 @@
         "desktop": [1280, 1440, 1920]
     },
     "cells": {
-        "$description": "The cell grid, for a renderer drawn in a terminal: a column stands for about pxPerColumn px at a 14 px glyph, and a row holds one line of text. Each part's own `cells` says its rows, padding and width.",
+        "$description": "The cell grid, for a renderer drawn in a terminal: a column stands for about pxPerColumn px at a 14 px glyph and a row for about pxPerRow, two columns tall, and a row holds one line of text. Each part's own `cells` says its rows, padding and width.",
         "pxPerColumn": 8.4,
+        "pxPerRow": 16.8,
         "breakpoints": {
             "md": {
                 "token": "breakpoint-md",
@@ -67,7 +68,7 @@
         ],
         "rules": [
             "A horizontal px length is round(px / pxPerColumn) columns, and at least 1 where it is not 0.",
-            "A vertical length is never divided: a control, a row of a table or a list, a bar and a head is one row whatever its px height. Room between is whole blank rows.",
+            "A vertical length is never divided: a control, a row of a table or a list, a bar and a head is one row whatever its px height. Room between is whole blank rows. A picture's shape is the one exception (below).",
             "Room between stacked pieces is whole blank rows: under 12 px none; from 12 px one blank row at regular and none at compact, unless the part's cells say otherwise.",
             "Density changes blank rows and side padding, never a row's height; a part's cells say what compact drops.",
             "Finger sizes do not apply.",
@@ -78,7 +79,11 @@
             "Keyboard focus on a one-row control is focus-ring-start and focus-ring-end in ring in the cell beside each end, outside its width, in the one-column gap the parts' cells keep between controls; > and < in ASCII; without color, the control in reverse video. A row of a table or a list takes focus-mark in ring at its start. The control's own paints stay as they are.",
             "An inset focus ring (a ring inset all round) is a box in the ring's color round the piece's outermost cells, drawn over its padding; a region that scrolls and takes focus draws its ring so, its content scrolling inside the box.",
             "A surface other than the one a piece stands on: its paints' flatOn and fadedOn for that surface, where its spec names it in alsoStandsOn.",
-            "Text is one size; a role keeps what textRoles gives it."
+            "Text is one size; a role keeps what textRoles gives it.",
+            "A pulse (the live pulse a status dot or a glow breathes with) is drawn still, as where motion is reduced, never stepped between inks; the state it marks is said by its color, glyph and words as at rest. A part that draws its pulse still is built.",
+            "A picture (a video's frame, a poster, a crop, a preview clip, a followed view) has no cell form: a terminal shows one only through a graphics protocol that many terminals, tmux and SSH sessions lack. A renderer that cannot draw it leaves the picture's cells to the app, handing it the area in cells and in the picture's shares, and draws the rest of the part around and over those cells. With no picture the area is terminal's ground, as a camera offline is.",
+            "A picture of a fixed shape takes its rows from its columns by the cell's shape, pxPerRow / pxPerColumn (a row is two columns tall), halves rounding up: a 16:9 picture w columns wide is round(w * 9 / 32) rows, a square one round(w / 2).",
+            "A control that acts while held (a camera's direction or zoom) cannot wait for a key's release: a terminal reports a key's press and its repeats but no release, except under the kitty keyboard protocol with release events. Held from the keyboard it acts while presses keep coming and stops 500 ms after the last, past a terminal's first repeat delay; where the terminal reports the release, at the release. A pointer press holds until its release, which mouse reporting carries. Two keys held at once never arrive, so a combination (a diagonal) is reached only by its own control."
         ],
         "textRoles": {
             "$description": "What a cell shows of each text role: bold or not, italic or not, and its ink. Size, line height and tracking are not drawn. No role carries an ink of its own (sokkel-ui sets none): the piece's paint gives it. `column-head` takes the theme's table-head-transform (uppercase in some themes) on a column head, never on a group head.",

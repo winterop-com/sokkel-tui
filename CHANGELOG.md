@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+Draws sokkel-design bff250b (sokkel-design #236, the video parts in cells, proposal c10 decided).
+
 ### Fixed
 
 - Below md the account in the drawer's foot is a Tab stop after the drawer's entries, as it is in
