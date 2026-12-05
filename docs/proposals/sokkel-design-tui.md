@@ -278,10 +278,12 @@ them, and asked for it, or a better one, as their notes:
 stops 500 ms after the last press), each of the six parts' `cells` note, the new paints
 (detection-overlay `steppedBack`, camera-wall's chips on `terminal`, detection-gallery
 `confidence`) and the glyphs asked for below. sokkel-tui draws all six as those notes say (on the
-`video` sheet). Two forms the resolver cannot give yet (open questions, C10) are marked where they
-are drawn: the timeline's span at 85 percent over the lane (every span is drawn at full strength,
-its hover form), and each track color's own forms (a detection with an affiliation keeps its full
-color stepped back and when lost, and its selected box has no wash; `primary`'s forms are drawn).
+`video` sheet). A track color's own forms in cells (its stepped-back form, its selected wash and a
+lost follow's crosshair) are `primary`'s, as the owner decided on C10's second point (2026-12-05,
+sokkel-design open questions, C10): a mark of any affiliation steps back to `primary`'s
+`faded.steppedBack` form and is washed in `primary`'s selected flat ground, as sokkel-tui draws it.
+One form the resolver cannot give yet (open questions, C10) is marked where it is drawn: the
+timeline's span at 85 percent over the lane (every span is drawn at full strength, its hover form).
 Not read for cells yet in the contract, and not drawn: the camera wall's asleep wake and facts.
 
 Six parts stable in contract 0.37.6 that sokkel-tui does not draw yet, none with a `cells` note:

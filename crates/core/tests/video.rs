@@ -412,6 +412,52 @@ fn a_selected_mark_is_heavy_and_the_rest_step_back() {
 }
 
 #[test]
+fn a_track_color_steps_back_and_is_washed_in_primarys_forms() {
+    // C10, decided: in cells a track color's stepped-back form and selected wash are primary's.
+    let look = look();
+    let back = look
+        .faded_as("detection-overlay.base.rest.mark", "edge", "steppedBack")
+        .unwrap();
+    let wash = look.paint("detection-overlay.base.selected.mark", "ground").unwrap();
+    let area = Rect::new(0, 0, 40, 12);
+    let found = [person(), vehicle()];
+    let ov = DetectionOverlay::new(&look, &found, 10.0)
+        .selected("p-23")
+        .picture(false)
+        .mark_look(MarkLook::Box);
+    let mut buf = Buffer::empty(area);
+    ov.render(area, &mut buf, &mut OverlayState::default());
+    let cells = ov.mark_cells(area);
+    let v = cells.iter().find(|(id, _)| id == "v-7").unwrap().1;
+    assert_eq!(
+        buf[(v.x, v.y)].fg,
+        look.terminal(back),
+        "neutral steps back to primary's form"
+    );
+    let ov = DetectionOverlay::new(&look, &found, 10.0)
+        .selected("v-7")
+        .picture(false)
+        .mark_look(MarkLook::Box);
+    let mut buf = Buffer::empty(area);
+    ov.render(area, &mut buf, &mut OverlayState::default());
+    let neutral = Affiliation::Neutral.color(&look);
+    assert_eq!(
+        buf[(v.x, v.y)].fg,
+        look.terminal(neutral),
+        "its outline keeps its track color"
+    );
+    assert_eq!(buf[(v.x + 1, v.y + 1)].bg, look.terminal(wash), "washed in primary's");
+    // A lost follow's crosshair, with an affiliation, takes primary's stepped-back form.
+    let d = vehicle();
+    let lost = VideoFollow::new(&look, &d, 20.0);
+    assert!(lost.lost());
+    let mut buf = Buffer::empty(area);
+    lost.render(area, &mut buf, &mut VideoFollowState::default());
+    assert_eq!(buf[(1, 0)].symbol(), look.glyphs().crosshair);
+    assert_eq!(buf[(1, 0)].fg, look.terminal(back));
+}
+
+#[test]
 fn the_overlay_selects_by_keys_and_press_and_rings_by_reverse() {
     let look = look();
     let found = [person(), vehicle()];

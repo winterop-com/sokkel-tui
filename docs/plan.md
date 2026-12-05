@@ -262,7 +262,8 @@ the contract say so that it does?
   focus rings) and `detection_gallery` (square crops, the confidence, name and place rows,
   selected, alert). On the `video` sheet. Not yet: the overlay's trail (the note leaves it out),
   the wall's asleep wake and facts (not read for cells), hover washes over a picture, and the
-  forms C10 leaves open (the span's 85 percent, the track colors' own forms).
+  form C10 leaves open (the span's 85 percent). A track color's stepped-back form, selected wash
+  and lost crosshair are `primary`'s, as C10 decides.
 - `call_stage`: the call stage in preview from contract 0.38.1 (ee697f2), as proposal c20 reads it
   (no `cells` note yet). The call tiles in two, three or four columns by the people on the call,
   fewer while a column would be narrower than the small column (19 columns), on the call's ground;

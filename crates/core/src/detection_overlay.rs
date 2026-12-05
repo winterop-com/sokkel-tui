@@ -18,9 +18,10 @@
 //!   selected, then the later in `detections`.
 //! - The trail is left out: a 2 px line through centers has no cell form (the note allows it).
 //! - Selected: its outline in `box.heavy`, its inner cells on the selected mark's flat ground where
-//!   no picture is drawn; the rest step back to the mark's `faded.steppedBack` form. **Not settled
-//!   (open questions, C10):** these forms are resolved for `primary` only; a detection with an
-//!   affiliation keeps its full track color stepped back, and its selected box has no wash.
+//!   no picture is drawn; the rest step back to the mark's `faded.steppedBack` form. In cells a
+//!   track color's stepped-back form and selected wash are `primary`'s, as the owner decided (open
+//!   questions, C10): a mark of any affiliation steps back to `primary`'s form and a selected one is
+//!   washed in `primary`'s; its outline and a mark at rest keep its track color.
 //! - Keyboard focus on a mark is its tag in reverse video. The status line says its name.
 
 use crate::detections::{self, Detection, GAP, HOLD, Share};
@@ -371,7 +372,7 @@ impl StatefulWidget for &DetectionOverlay<'_> {
             let d = &self.detections[m.k];
             let selected = self.selected.as_ref() == Some(&d.id);
             let color = if any_selected && !selected {
-                detections::stepped_back(look, d.affiliation)
+                detections::stepped_back(look)
             } else {
                 detections::color(look, d.affiliation)
             };
@@ -390,7 +391,7 @@ impl StatefulWidget for &DetectionOverlay<'_> {
                 };
                 if selected
                     && !self.picture
-                    && let Some(wash) = detections::selected_wash(look, d.affiliation)
+                    && let Some(wash) = detections::selected_wash(look)
                 {
                     let inner = Rect::new(r.x + 1, r.y + 1, r.width - 2, r.height - 2);
                     buf.set_style(inner, Style::new().bg(t(wash)));

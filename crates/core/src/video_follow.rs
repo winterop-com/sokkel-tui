@@ -17,9 +17,9 @@
 //!   `terminal-foreground` at the help role (`text.xs`; 450 is the body weight in a cell): the
 //!   `crosshair` in the detection's color, `Following person p-23` (or `Lost person p-23`) cut with
 //!   an ellipsis, then the release button (`x`, an icon button named `Stop following`).
-//! - Lost, the crosshair takes its color's stepped-back form, as detection-overlay steps a mark
-//!   back. **Not settled (open questions, C10):** that form is resolved for `primary` only; a
-//!   detection with an affiliation keeps its full track color, and the banner's word says Lost.
+//! - Lost, the crosshair takes the stepped-back form detection-overlay steps a mark back to, which
+//!   in cells is `primary`'s for every affiliation, as the owner decided (open questions, C10); the
+//!   banner's word says Lost.
 //! - Tab reaches the release button, Enter lets it go; focus is as on any one-row control.
 
 use crate::button::{Button, ButtonVariant};
@@ -257,7 +257,7 @@ impl StatefulWidget for &VideoFollow<'_> {
             .unwrap_or_else(|| look.color("terminal-foreground"));
         let affiliation = self.detection.affiliation;
         let mark = if self.lost() {
-            detections::stepped_back(look, affiliation)
+            detections::stepped_back(look)
         } else {
             detections::color(look, affiliation)
         };
