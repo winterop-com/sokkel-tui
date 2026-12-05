@@ -84,6 +84,7 @@ pub mod date_field;
 pub mod departure_board;
 pub mod description_list;
 pub mod detail_pane;
+pub mod detection_overlay;
 pub mod detection_timeline;
 pub mod detections;
 pub mod dialog;
@@ -152,6 +153,7 @@ pub mod tour;
 pub mod track;
 pub mod tree_select;
 pub mod unfoldable;
+pub mod video_follow;
 pub mod yes_no_field;
 
 pub use agenda::{Agenda, AgendaEvent, AgendaItem, AgendaState, AgendaTime, AgendaWords, EmptyDays};
@@ -189,6 +191,7 @@ pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, Dat
 pub use departure_board::{BoardSize, Departure, DepartureBoard, DepartureBoardWords, DepartureStatus};
 pub use description_list::{DescriptionItem, DescriptionList, ListLayout, ListSize, TermWidth};
 pub use detail_pane::{DetailLayout, DetailPane, PaneSection};
+pub use detection_overlay::{DetectionOverlay, DetectionOverlayWords, MarkLook, OverlayEvent, OverlayState};
 pub use detection_timeline::{
     DetectionTimeline, DetectionTimelineEvent, DetectionTimelineState, DetectionTimelineWords,
 };
@@ -300,4 +303,5 @@ pub use track::{
 };
 pub use tree_select::{LevelLoad, TreeEvent, TreeFocus, TreeNode, TreePopup, TreeSelect, TreeState, TreeWords};
 pub use unfoldable::Unfoldable;
+pub use video_follow::{VideoFollow, VideoFollowEvent, VideoFollowState, VideoFollowWords};
 pub use yes_no_field::{YesNoEvent, YesNoField, YesNoFocus, YesNoState, YesNoWords};
