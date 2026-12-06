@@ -6,9 +6,10 @@
 //! Keys: Up, Down, PgUp, PgDn, Home, End move; Space selects; Up from the first row enters the
 //! head row, where Left and Right choose a head and Enter turns its order; Enter on a row picks it.
 //! `,` and `.` move the active row a place up and down while the rows are drawn as given (no sort,
-//! no search). Up from the head row reaches the bar's Columns button: Enter opens its menu, where
-//! Space shows or hides a column and `,` and `.` move it. `/` searches the jobs in the bar (Enter
-//! or Escape leaves the search); `l` switches between the table and the list variant. The mouse: a
+//! no search). Tab goes round the stops: the search, the bar's Columns button, the table (Shift+Tab
+//! back). On the Columns button Enter opens its menu, where Space shows or hides a column, `,` and
+//! `.` move it and Escape goes back to the button. `/` also searches the jobs in the bar (Enter or
+//! Escape leaves the search); `l` switches between the table and the list variant. The mouse: a
 //! press on a row, a box, a head, the search, Clear or Columns; a row's grip dragged; the wheel;
 //! the pager's arrows at the foot. Ctrl+Q quits.
 
@@ -156,7 +157,14 @@ impl app::Program for App {
                     self.query.pop();
                     self.narrow();
                 }
-                Key::Enter | Key::Escape | Key::Tab => self.searching = false,
+                Key::Enter | Key::Escape => self.searching = false,
+                // Tab on to the Columns button, Shift+Tab round to the table's stop.
+                Key::Tab | Key::BackTab => {
+                    self.searching = false;
+                    let mut state = std::mem::take(&mut self.state);
+                    self.table().enter(&mut state, key.key == Key::Tab);
+                    self.state = state;
+                }
                 _ => {}
             }
             return false;
@@ -186,6 +194,12 @@ impl app::Program for App {
         let mut state = std::mem::take(&mut self.state);
         let event = state.handle(&self.table(), key);
         self.state = state;
+        // Tab from the table's stop, or Shift+Tab from the Columns button, passes on: round to
+        // the search.
+        if event == TableEvent::Ignored && matches!(key.key, Key::Tab | Key::BackTab) {
+            self.searching = true;
+            return false;
+        }
         self.picked(event);
         false
     }
@@ -234,17 +248,20 @@ impl app::Program for App {
             area.width.saturating_sub(2),
             area.height.saturating_sub(foot_h),
         );
-        let hovered = self
-            .hover
-            .and_then(|at| self.table().hit(self.area, at, &self.state))
-            .and_then(|h| match h {
-                TableHit::Row(p) | TableHit::Card(p) | TableHit::SelectBox(p) => self.state.row_at(&self.rows, p),
-                _ => None,
-            });
+        let hit = self.hover.and_then(|at| self.table().hit(self.area, at, &self.state));
+        let hovered = hit.and_then(|h| match h {
+            TableHit::Row(p) | TableHit::Card(p) | TableHit::SelectBox(p) => self.state.row_at(&self.rows, p),
+            _ => None,
+        });
+        // The pointer on a row's grip lights it.
+        let grip = hit.and_then(|h| match h {
+            TableHit::Grip(p) => Some(p),
+            _ => None,
+        });
         let mut state = std::mem::take(&mut self.state);
         // The whole set is 1,200 runs, forty of them here; a search counts what it found.
         let total = if self.query.is_empty() { 1200 } else { self.rows.len() };
-        let table = self.table().hovered(hovered).total(total);
+        let table = self.table().hovered(hovered).grip_hovered(grip).total(total);
         f.render_stateful_widget(&table, self.area, &mut state);
         self.state = state;
 

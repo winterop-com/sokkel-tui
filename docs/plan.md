@@ -127,13 +127,17 @@ the contract say so that it does?
   is its edge, a drag through `Table::drag`, `<` `>` `=` on a chosen head; `TableState::sizes`).
   A select editor (`Column::choices`, proposal c14). F2 opens a cell as Enter does (`Key::F`).
   Row reordering (`Table::reorder`, `onReorder`, the C29 cell rule): `,` and `.` move the active
-  row while the rows are drawn as given, a grip before each first cell takes a press and a drag,
+  row while the rows are drawn as given, a grip leading each first cell (before a detail's
+  chevron; in a card before its box) takes a press and a drag, `foreground` on the hover ground
+  under the pointer (`Table::grip_hovered`) or held,
   `TableEvent::Reordered` for the app (`move_item`), the selection and open rows following, the
   status line saying `rowMoved` (`Table::tip`); in a table that edits `,` and `.` stay the move's.
-  The columns menu (`reorderable`, `Column::hideable`): the bar's Columns button, Up from the head
-  row, a check row a column with its move chevrons, Space to show or hide, `,` and `.` to move,
-  the arrangement in `TableState::columns` and `hidden` (proposal c30). Not yet: the date editor,
-  the grid.
+  The columns menu (`reorderable`, `Column::hideable`): the bar's Columns button (`columns-3`
+  alone, three columns, its name in the status line on focus), a Tab stop of its own before the
+  table's (`Table::enter`), a check row a column with its move chevrons (a column that does not
+  hide ticked in `muted-foreground`), Space to show or hide, `,` and `.` to move, Escape back to
+  the button, the arrangement in `TableState::columns` and `hidden`; none over stacked cards
+  (sokkel-design 88a286d answers c30). Not yet: the date editor, the grid.
 - `rail`, `top_bar`, `status_line`, `shell` (step 5): the rail's head, groups, entries (icon,
   label, count, unread dot, the active bar, a description under it, parents folding their
   children under their labels, a status dot in a tone; collapsed, a parent's children in a flyout beside the rail, which
@@ -392,6 +396,14 @@ the contract say so that it does?
   `.` (the cell rule for every move a spec gives Alt with an arrow), and the foot's items stacked
   up from the foot row (`footCell`). The pin move alone changed no specimen. 06_shell's projects
   reorder and its rail's foot holds Run log over the account.
+- sokkel-design 88a286d (#275): proposal c30 answered in table's `cells` (`grip`, `columnsButton`,
+  `columnsMenu`), `glyphs.json` (`columns-3`), `index.json`'s cell rules and principle 17. The
+  grip now leads the first cell before a detail's chevron (a card's title line before its box),
+  `foreground` on the hover ground under the pointer or held; the Columns button is `columns-3`
+  alone, a Tab stop of its own before the table's, no longer reached by Up; a column that does
+  not hide is a ticked check row in `muted-foreground`; no columns menu over stacked cards. The pin
+  move alone changed no specimen; the table sheet shows the button with focus, a column that does
+  not hide and a grip under the pointer.
 - `agenda`, `repeat_field`, `series_scope_dialog`: the calendar parts in preview from contract
   0.38.2, as proposal c21 reads them, which 0.38.3's `cells` notes now say. On the `calendar`
   sheet. Not yet: the agenda's details popover (the app's, anchored by `Agenda::event_area`), the

@@ -53,6 +53,9 @@ pub struct Item {
     /// Stepped in by the gutter's two columns, as a check row's words are, in a menu that lines
     /// its words up by hand (`inset`).
     pub inset: bool,
+    /// A check row whose check cannot change (a table's column that does not hide): its tick in
+    /// `muted-foreground`, the web's disabled box, while the row stays a stop.
+    pub fixed: bool,
 }
 
 impl Item {
@@ -102,6 +105,14 @@ impl Item {
 
     pub fn check(mut self, on: bool) -> Self {
         self.check = Some(on);
+        self
+    }
+
+    /// A check row that stays on and cannot change: ticked, its tick in `muted-foreground`, still
+    /// a stop (a highlight rests on it); choosing it changes nothing, which the app keeps.
+    pub fn fixed(mut self) -> Self {
+        self.check = Some(true);
+        self.fixed = true;
         self
     }
 
@@ -463,7 +474,12 @@ impl Popup<'_> {
             // A check row's mark is the check, a radio row's the status dot.
             if item.check == Some(true) {
                 let mark = if item.radio { glyphs.status_dot } else { glyphs.check };
-                buf.set_string(x, y, mark, style);
+                let mark_style = if item.fixed {
+                    style.fg(t(look.color("muted-foreground")))
+                } else {
+                    style
+                };
+                buf.set_string(x, y, mark, mark_style);
             }
             x += gutter;
         }
