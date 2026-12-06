@@ -219,6 +219,13 @@
             "unicode": "»",
             "ascii": ">"
         },
+        "panel-right": {
+            "nerdFont": "U+EBF4",
+            "nerdFontName": "nf-cod-layout_sidebar_right",
+            "unicode": "◨",
+            "ascii": "]",
+            "note": "The shell's panel toggle, the same open or shut: its ink says which (patterns/shell)."
+        },
         "settings": {"nerdFont": "U+EB51", "nerdFontName": "nf-cod-settings_gear", "unicode": "✱", "ascii": "*"},
         "loader": {
             "nerdFont": "U+EB19",

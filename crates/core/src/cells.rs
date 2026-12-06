@@ -20,8 +20,7 @@ pub const MD_COLS: u16 = 90;
 /// From this many columns the shell's side panel is a column (`cells.breakpoints.lg`).
 pub const LG_COLS: u16 = 120;
 /// Below this many columns, from lg, the rail narrows to its icons while the side panel is open
-/// as a column (patterns/shell `anatomy.panel`: from 1024 up to 1280 px). The index has no `xl`
-/// entry; 1280 px is about 150 columns at 8.4 px a column, read as md and lg are (proposal c26).
+/// as a column (`cells.breakpoints.xl`).
 pub const XL_COLS: u16 = 150;
 
 /// The terminal sizes every specimen is drawn at (`cells.checkSizes`).

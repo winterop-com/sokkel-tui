@@ -31,6 +31,15 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   is the card's. Pending wears the neutral chip until the contract resolves a `status-pending`
   wash (asked in proposal c13). On the `content` sheet, now with a pending and a failed card.
 
+### Changed
+
+- Builds sokkel-design 59897d5 (#256), which answers proposals c25 and c26: the shell's panel
+  toggle draws glyphs.json's `panel-right` (the same `◨`, ASCII `]`) in place of sokkel-tui's own;
+  `cells::XL_COLS` is `cells.breakpoints.xl` (150 columns), checked against the index as md and
+  lg are; the panel's strip follows the shell's `cells.pieces.panelStrip`: its rule in
+  `side-panel.base.rest.panel`'s edge, and a tab's label in the help role under an icon and the
+  label role in a one-row strip, so the open tab under an icon is no longer bold.
+
 ## 0.16.0 (2026-12-05)
 
 Draws sokkel-design e5af65b (sokkel-design #245: camera-wall's tile stands on `terminal`, C10's
