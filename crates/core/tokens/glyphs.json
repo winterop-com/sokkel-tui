@@ -142,10 +142,25 @@
             "unicode": "⊘",
             "ascii": "x",
             "means": "A camera offline, in the middle of its tile (sokkel-ui's video-off icon); no codicon draws a camera struck through."
+        },
+        "playhead-knob": {
+            "unicode": "▼",
+            "ascii": "v",
+            "means": "A playhead's knob, on the ruler's rule row over the playhead's column, in the playhead's color (clip-timeline): its 12 by 16 px is one cell."
+        },
+        "dashed-across": {
+            "unicode": "┄",
+            "ascii": "-",
+            "means": "A dashed box's top and foot (clip-timeline's landing), its corners the box's by its corner role."
+        },
+        "dashed-down": {
+            "unicode": "┆",
+            "ascii": ":",
+            "means": "A dashed box's sides and a dashed edge down (clip-timeline's landing, a title clip's ends, a thing of unknown length at its time)."
         }
     },
     "box": {
-        "$description": "Box corners and sides. The radius ladder is one bit in cells: a corner role above 0 draws rounded, 0 square. heavy is a chosen outline (a selected detection's box), square whatever its corner role, as heavy box glyphs have no rounded corners; in ASCII it takes ascii's.",
+        "$description": "Box corners and sides. The radius ladder is one bit in cells: a corner role above 0 draws rounded, 0 square. heavy is a chosen outline (a selected detection's box), square whatever its corner role, as heavy box glyphs have no rounded corners; in ASCII it takes ascii's. teeTop and teeBottom are a rule meeting the box's top or foot from inside (a column's rule, a ruler's tick on a rule row), cross a rule crossing another (clip-timeline's rule rows at the headers' rule, the playhead and a tick).",
         "rounded": {
             "topStart": "╭",
             "topEnd": "╮",
@@ -154,7 +169,10 @@
             "across": "─",
             "down": "│",
             "teeStart": "├",
-            "teeEnd": "┤"
+            "teeEnd": "┤",
+            "teeTop": "┬",
+            "teeBottom": "┴",
+            "cross": "┼"
         },
         "square": {
             "topStart": "┌",
@@ -164,7 +182,10 @@
             "across": "─",
             "down": "│",
             "teeStart": "├",
-            "teeEnd": "┤"
+            "teeEnd": "┤",
+            "teeTop": "┬",
+            "teeBottom": "┴",
+            "cross": "┼"
         },
         "heavy": {
             "topStart": "┏",
@@ -174,7 +195,10 @@
             "across": "━",
             "down": "┃",
             "teeStart": "┣",
-            "teeEnd": "┫"
+            "teeEnd": "┫",
+            "teeTop": "┳",
+            "teeBottom": "┻",
+            "cross": "╋"
         },
         "ascii": {
             "topStart": "+",
@@ -184,7 +208,10 @@
             "across": "-",
             "down": "|",
             "teeStart": "+",
-            "teeEnd": "+"
+            "teeEnd": "+",
+            "teeTop": "+",
+            "teeBottom": "+",
+            "cross": "+"
         }
     },
     "icons": {
@@ -255,6 +282,55 @@
         "crosshair": {"nerdFont": "U+EBF8", "nerdFontName": "nf-cod-target", "unicode": "⌖", "ascii": "+"},
         "scan-eye": {"nerdFont": "U+EA70", "nerdFontName": "nf-cod-eye", "unicode": "◉", "ascii": "o"},
         "maximize-2": {"nerdFont": "U+EB4C", "nerdFontName": "nf-cod-screen_full", "unicode": "⤢", "ascii": "+"},
-        "minimize-2": {"nerdFont": "U+EB4D", "nerdFontName": "nf-cod-screen_normal", "unicode": "⤡", "ascii": "-"}
+        "minimize-2": {"nerdFont": "U+EB4D", "nerdFontName": "nf-cod-screen_normal", "unicode": "⤡", "ascii": "-"},
+        "film": {
+            "nerdFont": "U+EAD9",
+            "nerdFontName": "nf-cod-device_camera_video",
+            "unicode": "▤",
+            "ascii": "V",
+            "note": "A video track's kind (clip-timeline); no codicon draws a film strip, the video camera stands for it."
+        },
+        "audio-lines": {
+            "nerdFont": "U+EB31",
+            "nerdFontName": "nf-cod-pulse",
+            "unicode": "∿",
+            "ascii": "~",
+            "note": "An audio track's kind (clip-timeline); the pulse stands for the sound wave."
+        },
+        "type": {
+            "nerdFont": "U+EB69",
+            "nerdFontName": "nf-cod-text_size",
+            "unicode": "T",
+            "ascii": "T",
+            "note": "A title track's kind and the T before a title clip's label (clip-timeline)."
+        },
+        "volume-2": {
+            "nerdFont": "U+EB75",
+            "nerdFontName": "nf-cod-unmute",
+            "unicode": "♪",
+            "ascii": "s",
+            "note": "An audio track's Mute toggle while it sounds (clip-timeline)."
+        },
+        "volume-x": {
+            "nerdFont": "U+EB24",
+            "nerdFontName": "nf-cod-mute",
+            "unicode": "⊘",
+            "ascii": "x",
+            "note": "An audio track's Mute toggle while muted, pressed (clip-timeline)."
+        },
+        "lock": {
+            "nerdFont": "U+EA75",
+            "nerdFontName": "nf-cod-lock",
+            "unicode": "▣",
+            "ascii": "L",
+            "note": "A track's Lock toggle while locked, pressed (clip-timeline)."
+        },
+        "lock-open": {
+            "nerdFont": "U+EB74",
+            "nerdFontName": "nf-cod-unlock",
+            "unicode": "□",
+            "ascii": "l",
+            "note": "A track's Lock toggle while unlocked (clip-timeline)."
+        }
     }
 }

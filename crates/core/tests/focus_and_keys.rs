@@ -164,6 +164,7 @@ fn an_alt_chord_is_never_heard() {
         key: Key::Char('?'),
         ctrl: false,
         alt: true,
+        shift: false,
     };
     assert_eq!(s.handle(alt, at(0)), None);
 }

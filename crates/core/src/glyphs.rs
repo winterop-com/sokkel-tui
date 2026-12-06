@@ -42,7 +42,7 @@ impl Charset {
     }
 }
 
-/// A box's corners, sides and tees (glyphs.json, `box`).
+/// A box's corners, sides, tees and crossing (glyphs.json, `box`).
 #[derive(Debug)]
 pub struct BoxGlyphs {
     pub top_start: &'static str,
@@ -53,6 +53,12 @@ pub struct BoxGlyphs {
     pub down: &'static str,
     pub tee_start: &'static str,
     pub tee_end: &'static str,
+    /// A rule meeting the box's top from inside (a column's rule), and its foot (a ruler's tick on
+    /// a rule row).
+    pub tee_top: &'static str,
+    pub tee_bottom: &'static str,
+    /// A rule crossing another.
+    pub cross: &'static str,
 }
 
 /// One set of glyphs.
@@ -233,21 +239,20 @@ pub struct Glyphs {
     pub maximize_2: &'static str,
     pub minimize_2: &'static str,
     pub video_off: &'static str,
-    /// The clip timeline's glyphs glyphs.json does not hold yet, sokkel-tui's own until it does
-    /// (proposal c27): a track's kind (`film`, `audio-lines`, `type`), its toggles' icons (a
-    /// speaker and a struck one, a shut lock and an open one), the playhead's knob, the rules'
-    /// crossings (`┼`, `┬`, `┴`) and a dashed box's across and down (a title's edge, a landing).
+    /// The clip timeline's glyphs (glyphs.json since sokkel-design 68629be, proposal c27): a
+    /// track's kind (`film`, `audio-lines`, `type`), its toggles' icons (`volume-2`, `volume-x`,
+    /// `lock`, `lock-open`), the playhead's knob (`playhead-knob`) and a dashed box's across and
+    /// down (`dashed-across`, `dashed-down`: a title's edge, a landing). The rules' crossings are
+    /// the box's own ([`BoxGlyphs::tee_top`], [`BoxGlyphs::tee_bottom`], [`BoxGlyphs::cross`]).
     pub film: &'static str,
     pub audio_lines: &'static str,
+    /// `type`: a title track's kind, and before a title clip's label.
     pub title: &'static str,
     pub volume: &'static str,
     pub volume_off: &'static str,
     pub lock: &'static str,
     pub lock_open: &'static str,
     pub knob: &'static str,
-    pub cross: &'static str,
-    pub tee_down: &'static str,
-    pub tee_up: &'static str,
     pub dashed_across: &'static str,
     pub dashed_down: &'static str,
 }
@@ -294,6 +299,9 @@ impl Glyphs {
                 down: g("down"),
                 tee_start: g("teeStart"),
                 tee_end: g("teeEnd"),
+                tee_top: g("teeTop"),
+                tee_bottom: g("teeBottom"),
+                cross: g("cross"),
             }
         };
         Glyphs {
@@ -452,19 +460,16 @@ impl Glyphs {
             maximize_2: icon("maximize-2"),
             minimize_2: icon("minimize-2"),
             video_off: glyph("video-off"),
-            film: own("▤", "V"),
-            audio_lines: own("∿", "~"),
-            title: own("T", "T"),
-            volume: own("♪", "s"),
-            volume_off: own("⊘", "x"),
-            lock: own("▣", "L"),
-            lock_open: own("□", "l"),
-            knob: own("▼", "v"),
-            cross: own("┼", "+"),
-            tee_down: own("┬", "+"),
-            tee_up: own("┴", "+"),
-            dashed_across: own("┄", "-"),
-            dashed_down: own("┆", ":"),
+            film: icon("film"),
+            audio_lines: icon("audio-lines"),
+            title: icon("type"),
+            volume: icon("volume-2"),
+            volume_off: icon("volume-x"),
+            lock: icon("lock"),
+            lock_open: icon("lock-open"),
+            knob: glyph("playhead-knob"),
+            dashed_across: glyph("dashed-across"),
+            dashed_down: glyph("dashed-down"),
         }
     }
 }

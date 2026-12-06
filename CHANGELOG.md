@@ -12,13 +12,18 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
-- The clip timeline (`ClipTimeline`), from parts/clip-timeline, as proposal c27 reads it in
-  cells: tracks of two rows under a ruler of timecode, headers with the kind's icon and the Mute or
-  Hide and Lock toggles, clips in their colors with labels and waveforms, titles dashed, the
-  chosen boxed, the playhead and its knob; keys to walk, seek, choose, nudge (`,` and `.`), split
-  and delete; a pointer to scrub, choose, move and trim with snapping, the landing and the card;
-  drops of a thing the app carries from another part. On the `video` sheet, now taller. New
-  glyphs of sokkel-tui's own for it until glyphs.json holds them, and `eye-off` from glyphs.json.
+- The clip timeline (`ClipTimeline`), from parts/clip-timeline and its `cells` note: tracks of
+  two rows under a ruler of timecode, headers with the kind's icon and the Mute or Hide and Lock
+  toggles, clips in their colors with labels and waveforms, titles dashed, the chosen boxed, the
+  playhead and its knob; keys to walk, seek, choose, nudge (`,` and `.`), split and delete; a
+  pointer to scrub, choose, move and trim with snapping, the landing and the card; drops of a
+  thing the app carries from another part. On the `video` sheet, now taller. Its glyphs are
+  glyphs.json's (`film`, `audio-lines`, `type`, `volume-2`, `volume-x`, `lock`, `lock-open`,
+  `eye`, `eye-off`, `playhead-knob`, `dashed-across`, `dashed-down`), and `BoxGlyphs` has the
+  box's `tee_top`, `tee_bottom` and `cross`.
+- `KeyPress::shift`: Shift held with a key that types no character (an arrow, Delete,
+  Backspace), where the terminal reports it; `KeyPress::named` reads `delete` and `shift-` with
+  such a key. `KeyPress` has a new field, so a struct literal of it needs `shift`.
 - The repeated group's drag grip, as parts/repeated-group and its `cells` note say
   (`RepeatedGroup::drags`, a `RepeatedDrag` around the form): inside one, each row of a group
   that moves its rows has `grip-vertical` a column before a gap of one before its box, level with
@@ -40,6 +45,17 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Changed
 
+- Builds sokkel-design 68629be (#261), which answers proposal c27, the clip timeline in cells:
+  a faded clip (carried, or on a muted or hidden track) takes its color's `faded.faded` ground,
+  edge and ink in place of a dropped wash; the waveform is in its color's waveform ink
+  (`clip-timeline.<color>.rest.waveform`, `solid`), the faded edge in a faded clip, and a silent
+  column is blank, not the lowest level; PageDown and PageUp move the playhead a second, and so
+  does Shift with an arrow where the terminal reports it; Shift with Delete or Backspace ripples
+  there (`ClipTimelineEvent::Delete` now carries whether to ripple, so a match on it needs the
+  second field); Shift with Enter adds a clip as Ctrl does; the playhead over a label's letter or
+  a waveform's level keeps the glyph, in primary on the clip's ground, in place of its down
+  glyph; and every glyph it draws is read from glyphs.json. On the `video` sheet a pause in
+  voice-grace shows the blank silence.
 - Builds sokkel-design 59897d5 (#256), which answers proposals c25 and c26: the shell's panel
   toggle draws glyphs.json's `panel-right` (the same `◨`, ASCII `]`) in place of sokkel-tui's own;
   `cells::XL_COLS` is `cells.breakpoints.xl` (150 columns), checked against the index as md and

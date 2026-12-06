@@ -26,7 +26,7 @@ pub enum Key {
     PageDown,
 }
 
-/// A key and whether Ctrl (Mod) was held with it.
+/// A key and whether Ctrl (Mod), Alt or Shift was held with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyPress {
     pub key: Key,
@@ -34,6 +34,10 @@ pub struct KeyPress {
     /// Alt was held. Parts ignore such a press: with Option as Meta, Alt chords fight keyboards
     /// that type their brackets with Option.
     pub alt: bool,
+    /// Shift was held with a key that types no character (an arrow, Delete, Backspace), where the
+    /// terminal reports it, as most do. A typed character carries its Shift in the character, so
+    /// this is never set with [`Key::Char`]. [`KeyPress::is`] does not look at it.
+    pub shift: bool,
 }
 
 impl KeyPress {
@@ -42,6 +46,7 @@ impl KeyPress {
             key,
             ctrl: false,
             alt: false,
+            shift: false,
         }
     }
 
@@ -50,10 +55,21 @@ impl KeyPress {
             key,
             ctrl: true,
             alt: false,
+            shift: false,
         }
     }
 
-    /// A plain press of `key`: no Ctrl, no Alt.
+    /// `key` with Shift held: a key that types no character.
+    pub fn shift(key: Key) -> KeyPress {
+        KeyPress {
+            key,
+            ctrl: false,
+            alt: false,
+            shift: !matches!(key, Key::Char(_)),
+        }
+    }
+
+    /// A press of `key` with no Ctrl and no Alt; Shift is not looked at.
     pub fn is(&self, key: Key) -> bool {
         self.key == key && !self.ctrl && !self.alt
     }
@@ -72,8 +88,8 @@ impl From<Key> for KeyPress {
 
 impl KeyPress {
     /// A key a script names: `tab`, `shift-tab`, `up`, `down`, `left`, `right`, `home`, `end`,
-    /// `pageup`, `pagedown`, `enter`, `esc`, `space`, `backspace`, `ctrl-` and a character, or one
-    /// character.
+    /// `pageup`, `pagedown`, `enter`, `esc`, `space`, `backspace`, `delete`, `ctrl-` and a character,
+    /// `shift-` and a key that types no character (`shift-left`, `shift-delete`), or one character.
     pub fn named(name: &str) -> Option<KeyPress> {
         let key = |k| Some(KeyPress::new(k));
         match name {
@@ -91,6 +107,10 @@ impl KeyPress {
             "esc" => key(Key::Escape),
             "space" => key(Key::Char(' ')),
             "backspace" => key(Key::Backspace),
+            "delete" => key(Key::Delete),
+            s if s.starts_with("shift-") => KeyPress::named(&s[6..])
+                .filter(|k| !matches!(k.key, Key::Char(_)) && !k.ctrl)
+                .map(|k| KeyPress::shift(k.key)),
             s if s.starts_with("ctrl-") => s.chars().nth(5).map(|c| KeyPress::ctrl(Key::Char(c))),
             s if s.chars().count() == 1 => s.chars().next().map(|c| KeyPress::new(Key::Char(c))),
             _ => None,
@@ -126,6 +146,7 @@ impl KeyPress {
             key,
             ctrl: ev.modifiers.contains(KeyModifiers::CONTROL),
             alt: ev.modifiers.contains(KeyModifiers::ALT),
+            shift: !matches!(key, Key::Char(_)) && ev.modifiers.contains(KeyModifiers::SHIFT),
         })
     }
 }
