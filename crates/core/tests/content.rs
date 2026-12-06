@@ -310,13 +310,62 @@ fn task_card_head_line_and_clock() {
     let mut buf = Buffer::empty(Rect::new(0, 0, w, h));
     (&c).render(Rect::new(0, 0, w, h), &mut buf);
     let head = row(&buf, 2);
-    assert!(head.contains("Investigate T-118 ● failed"));
+    // The state is a status chip: a pad column, its dot, the word, a pad column, on the critical
+    // chip's ground as it stands on the card.
+    assert!(head.contains("Investigate T-118  ● failed"));
     assert!(head.trim_end().ends_with("4:07 │"));
     let (fx, fy) = find(&buf, "failed").unwrap();
-    assert_eq!(buf[(fx, fy)].fg, look.terminal(look.color("critical-ink")));
+    let chip = look.paint_on("chip.critical.rest.container", "ground", "card").unwrap();
+    assert_eq!(
+        buf[(fx, fy)].fg,
+        look.terminal(look.paint("chip.critical.rest.container", "ink").unwrap())
+    );
+    for x in fx - 3..fx + 7 {
+        assert_eq!(buf[(x, fy)].bg, look.terminal(chip), "column {x}");
+    }
+    assert_eq!(buf[(fx - 2, fy)].fg, look.terminal(look.color("critical")));
+    assert_ne!(buf[(fx - 4, fy)].bg, look.terminal(chip));
     assert!(row(&buf, 3).contains(&format!("@ ada {} # harbor", look.glyphs().chevron)));
     assert_eq!(c.line_words().as_deref(), Some("ada to harbor"));
     assert!(row(&buf, 4).contains("Host harbor.example.org"));
+}
+
+#[test]
+fn task_card_state_chip_by_state() {
+    let look = look();
+    let cases = [
+        (TaskState::Pending, "neutral", "status-pending", "pending"),
+        (TaskState::Executing, "info", "status-running", "executing"),
+        (TaskState::Paused, "warning", "warning", "paused"),
+        (TaskState::Done, "good", "good", "done"),
+    ];
+    for (state, tone, dot, word) in cases {
+        let c = TaskCard::new(&look, "Follow").state(state).elapsed(64_000);
+        let w = 50;
+        let mut buf = Buffer::empty(Rect::new(0, 0, w, c.height(w)));
+        (&c).render(Rect::new(0, 0, w, c.height(w)), &mut buf);
+        let (fx, fy) = find(&buf, word).unwrap();
+        let key = format!("chip.{tone}.rest.container");
+        let ground = look.paint_on(&key, "ground", "card").unwrap();
+        assert_eq!(buf[(fx, fy)].bg, look.terminal(ground), "{word}");
+        assert_eq!(
+            buf[(fx, fy)].fg,
+            look.terminal(look.paint(&key, "ink").unwrap()),
+            "{word}"
+        );
+        // The dot, still: the same glyph every frame, in the state's color.
+        assert_eq!(buf[(fx - 2, fy)].symbol(), look.glyphs().status_dot, "{word}");
+        assert_eq!(buf[(fx - 2, fy)].fg, look.terminal(look.color(dot)), "{word}");
+        assert_eq!(c.state_chip().unwrap().width(), word.chars().count() as u16 + 4);
+    }
+    // Room short: the chip is cut, never the clock.
+    let c = TaskCard::new(&look, "Investigate the harbor export")
+        .code("T-118")
+        .state(TaskState::Executing)
+        .elapsed(247_000);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 30, c.height(30)));
+    (&c).render(Rect::new(0, 0, 30, c.height(30)), &mut buf);
+    assert!(row(&buf, 2).trim_end().ends_with("4:07 │"));
 }
 
 #[test]

@@ -7,6 +7,8 @@
 //! In cells (sokkel-tui's reading, proposal c11) a chip is one row at both sizes: a pad column at
 //! each end (6 px and 10 px both round to one), the icon and a column before the words (4 px rounds
 //! up to one), the words in the badge role (`text.badge`; `control` in the body role, `text.xs`).
+//! A status chip's dot ([`Chip::dot`]) is `status-dot` in the state's color a column before the
+//! icon or the words, still where the state is live (principle 21).
 //! A menu's trigger ends its words in a column and `chevron-down`, an external link in a column and
 //! the arrow up and right. The remove button is `x` a column after the words, the end's pad column
 //! after it, as the tags field draws its chips. A tone or a hue that draws an edge draws it as
@@ -243,6 +245,7 @@ pub struct Chip<'a> {
     size: ChipSize,
     mono: bool,
     icon: Option<&'a str>,
+    dot: Option<Rgba>,
     title: Option<String>,
     face: ChipFace,
     select_label: Option<String>,
@@ -264,6 +267,7 @@ impl<'a> Chip<'a> {
             size: ChipSize::Default,
             mono: false,
             icon: None,
+            dot: None,
             title: None,
             face: ChipFace::Plain,
             select_label: None,
@@ -299,6 +303,13 @@ impl<'a> Chip<'a> {
 
     pub fn icon(mut self, glyph: &'a str) -> Self {
         self.icon = Some(glyph);
+        self
+    }
+
+    /// A status dot before the words, in a state's color, as a status chip draws it (sokkel-ui's
+    /// `StatusChip`). It is drawn still: a live state's pulse is the dot held at rest (principle 21).
+    pub fn dot(mut self, color: Rgba) -> Self {
+        self.dot = Some(color);
         self
     }
 
@@ -384,9 +395,10 @@ impl<'a> Chip<'a> {
     /// Its width as wide as its words.
     pub fn width(&self) -> u16 {
         let icon = self.icon.map_or(0, |g| text::width(g) + 1);
+        let dot = self.dot.map_or(0, |_| text::width(self.look.glyphs().status_dot) + 1);
         let trail = self.trail().map_or(0, |g| text::width(g) + 1);
         let remove = if self.removable { 2 } else { 0 };
-        (1 + icon + text::width(&self.words) + trail + remove + 1) as u16
+        (1 + dot + icon + text::width(&self.words) + trail + remove + 1) as u16
     }
 
     /// The paint key of its container in its state.
@@ -536,6 +548,10 @@ impl Widget for &Chip<'_> {
         let y = rect.y;
         let end = rect.right() - 1 - if self.removable { 2 } else { 0 };
         let mut x = rect.x + 1;
+        if let Some(c) = self.dot {
+            x = put(buf, x, y, end, glyphs.status_dot, base.fg(t(c)));
+            x += 1;
+        }
         if let Some(g) = self.icon {
             x = put(buf, x, y, end, g, icon_style);
             x += 1;
