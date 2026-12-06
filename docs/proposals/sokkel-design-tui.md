@@ -1659,6 +1659,26 @@ centered, and nothing of a strip, its foot or a link home. sokkel-tui draws them
    the name is not written, the status line says it while the tile has focus (its title).
    Asked: nothing, unless the note should name the stop.
 
+Answered in sokkel-design 2d7584f (#270), point by point, in rail's `cells` note (`width`,
+`density`, the pieces `head`, `home`, `stripEntry`, `iconEntry`, `edge`, `footCell` and
+`stripAccount`, and its `note` on keys), `index.json`'s cell rules and principle 17 (open
+questions, C29): 1, the strip without labels is the collapsed width, 7 columns, and the labeled
+strip's 72 px are 9 columns, each entry two rows, its icon over its short label cut to the columns
+between the padding, no blank row between; the last column of either is the edge, drawn and taking
+no focus; the tile is the mark's three columns. 2, the account's compact face is this reading. 3,
+the foot's other items are one row each, stacked up from the foot row in the order given, the last
+on it, no blank row between, the foot cell's rule over the topmost at regular; an icon alone
+centered, named in the status line, focused as an icon entry. 4, the note names the link home
+(`home`) as the rail's first Tab stop. And reordering, asked nowhere here but answered with it:
+`,` moves the focused entry a place up and `.` a place down in a group with `onReorder`, focus
+staying on it, now one cell rule for every move a spec gives Alt with an arrow (the clip
+timeline's nudge, the table's row reordering). sokkel-tui draws all of it now: the strip, its
+account and the link home were already as the note holds them; `RailGroup::reorder` takes `,` and
+`.` (a parent moving with its children, a child among its parent's; the app applies the
+`RailMove`, the status line says sortable-grid's `moved` until the next key; `,` stays the
+settings' key elsewhere), and `Rail::foot_items` stacks the foot's items over the account. The
+table's row reordering is not built yet.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

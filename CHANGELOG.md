@@ -12,6 +12,21 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- The rail's reordering, as sokkel-design 2d7584f answers proposal c29 (`onReorder`): in a group
+  with `RailGroup::reorder`, `,` moves the focused entry a place up and `.` a place down, a parent
+  with its children and a child among its parent's, focus staying on it. The app hears a
+  `RailMove` (`ShellApp::reorder`) and applies it (`RailMove::apply`, `RailGroup::apply`); the
+  status line says the move (`Rail::moved`, sortable-grid's `moved`) until the next key. `,` stays
+  the settings' key everywhere else. `Rail::reorder` finds the move.
+- The rail's foot items besides the account (`Rail::foot_items`, `RailFootItem`), as rail's
+  `cells.pieces.footCell` says: one row each, stacked up from the foot row in the order given, the
+  account (or else the last item) on the foot row, no blank row between, the foot cell's rule over
+  the topmost at regular. Collapsed and in a strip an item is its icon alone, centered, named in
+  the status line while it has focus (`Rail::foot_tip`); expanded, its icon and label. Each is a
+  stop before the account; Enter, Space or a press goes to `ShellApp::foot_item`
+  (`ShellEvent::FootItem`, a new variant). 06_shell's rail holds Run log over the account, and
+  its projects reorder.
+
 - The run timeline's legend wraps, as parts/run-timeline says (`sizes.legend`): its entries go
   onto further rows instead of being dropped, the hint stands at the end of the last row where it
   fits and on a row of its own where it does not (its words wrapped when wider than the row), and
@@ -56,6 +71,11 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Changed
 
+- Builds sokkel-design 2d7584f (#270), which answers proposal c29: rail's `cells` note now holds
+  the strip, its compact account, the link home and the edge as sokkel-tui draws them, the foot's
+  items stacked up from the foot row, and `,` and `.` as the cell rule for a move a spec gives Alt
+  with an arrow. The pin move alone changes no specimen. The rail's layout keeps its entries' stops
+  above its foot's rows, as it draws them.
 - `RunTimeline::height` takes the box's width, as the legend's rows depend on it. A run timeline
   with no zone given writes its ticks on the system's own zone (the spec's default), no longer UTC;
   `RunTimeline::utc_offset` still sets a fixed one.

@@ -168,8 +168,14 @@ the contract say so that it does?
   taller than its room, a dialog's body say. The runtime hands the terminal over to a child
   process (`Ran::Suspend`, `ShellApp::suspended`) and takes it back with the frame as it was; the
   app asks for commands from its own presses (`ShellApp::take_command`, `OPEN_PALETTE`) and says
-  where its look is kept (`ShellApp::kept_path`). Not yet: reordering (Alt chords; proposal c14);
-  what lies under the drawer (T2).
+  where its look is kept (`ShellApp::kept_path`). The rail's reordering (`RailGroup::reorder`,
+  `onReorder`): `,` and `.` move the focused entry a place up and down in its group, a parent with
+  its children, focus staying on it, the app applying the `RailMove` (`ShellApp::reorder`) and the
+  status line saying it until the next key (sortable-grid's `moved`); the foot's items besides the
+  account (`Rail::foot_items`, `RailFootItem`), one row each stacked up from the foot row under
+  the foot cell's rule, an icon alone collapsed and in a strip, named in the status line, each a
+  stop before the account (`ShellApp::foot_item`) (proposal c29, answered). Not yet: what lies
+  under the drawer (T2).
 - `dialog`, `menu`, `select`, `popup` (step 6, first half): the dialog (header, body, the footer's
   verbs with the confirm last, a shut confirm's reason as its tip, `busy-release` and Stop
   waiting, the corner close, Escape held while busy, a sheet below md); the dropdown menu (items
@@ -373,6 +379,13 @@ the contract say so that it does?
   editable field or pane editor has focus and no mark's message speaks for the caret's line.
 - Contract 0.38.9 (52a551f): the code editor's line variant moves focus on Tab and says no leave
   hint, sokkel-tui's reading made the contract's. Nothing to draw.
+- sokkel-design 2d7584f (#270): proposal c29 answered in rail's `cells` note, `index.json`'s cell
+  rules and principle 17. The strip, its compact account, the link home and the edge were already
+  drawn as the note now holds them (the labeled strip 9 columns, two rows an entry; without labels
+  7; the last column the edge, taking no focus; the tile three columns). New: reordering on `,` and
+  `.` (the cell rule for every move a spec gives Alt with an arrow), and the foot's items stacked
+  up from the foot row (`footCell`). The pin move alone changed no specimen. 06_shell's projects
+  reorder and its rail's foot holds Run log over the account.
 - `agenda`, `repeat_field`, `series_scope_dialog`: the calendar parts in preview from contract
   0.38.2, as proposal c21 reads them, which 0.38.3's `cells` notes now say. On the `calendar`
   sheet. Not yet: the agenda's details popover (the app's, anchored by `Agenda::event_area`), the
@@ -386,7 +399,8 @@ the contract say so that it does?
 - `crates/core/examples/06_shell.rs`: the shell and the runs page, every part from the core, in every theme and
   scheme, below and above the md line, collapsed and as a drawer, with the side panel and its
   toggle, the panel's strip below md (`tabs`), the rail narrowed by the panel below xl, and the
-  rail as a strip with its labels (`strip`) or without (`icons`, the Navigation setting's Icons).
+  rail as a strip with its labels (`strip`) or without (`icons`, the Navigation setting's Icons),
+  its projects put in order by `,` and `.`, and Run log in its foot over the account.
 - `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `transit`, `calendar`, `video`), every part in its variants and states, in
   color, in ASCII and without color.
 

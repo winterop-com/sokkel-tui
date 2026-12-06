@@ -10,7 +10,9 @@
 //! the rail are presses that do the same, Details pressed while the panel is open; from 120 up to
 //! 150 columns the open panel narrows the rail to its icons, its mark widening it again; below 90
 //! its tabs stand in a strip at the foot in the toggle's place, a tab raising the panel as a sheet),
-//! `b` the rail's body (saved views, behind its back row), Escape closes what is open; the mouse
+//! `b` the rail's body (saved views, behind its back row), `,` and `.` on a project in the rail move
+//! it a place up and down (elsewhere `,` is the settings), Run log at the rail's foot opens the
+//! panel on its log, Escape closes what is open; the mouse
 //! on the rail's
 //! collapse, its entries, the menu button below md (90 columns: resize the terminal), the palette
 //! button. Ctrl+Q quits.
@@ -25,8 +27,9 @@ use sokkel_tui::app::{self, Chrome, Cx, Flow, ShellApp};
 use sokkel_tui::cells::Width;
 use sokkel_tui::{
     Align, Button, ButtonVariant, Cell, Column, ColumnWidth, Density, Depth, DetailPane, Fact, Key, KeyPress, Look,
-    NoteTone, PageHeader, PaneSection, PanelTab, Rail, RailBody, RailEntry, RailFoot, RailGroup, RailView, Row,
-    RowTone, Scheme, Setting, SettingsSection, SortDir, StatusLine, Table, TableState, TextRole, TopBar, snapshot,
+    NoteTone, PageHeader, PaneSection, PanelTab, Rail, RailBody, RailEntry, RailFoot, RailFootItem, RailGroup,
+    RailMove, RailView, Row, RowTone, Scheme, Setting, SettingsSection, SortDir, StatusLine, Table, TableState,
+    TextRole, TopBar, snapshot,
 };
 
 struct RunRow {
@@ -63,7 +66,14 @@ const NAVIGATION: [&str; 3] = ["Full", "Strip", "Icons"];
 /// The Details entry: a press that opens the side panel beside the runs, pressed while it is open.
 const DETAILS: (usize, usize) = (0, 7);
 
-fn rail<'a>(look: &'a Look, collapsed: bool, hosts_open: bool, strip: Option<bool>, panel: bool) -> Rail<'a> {
+fn rail<'a>(
+    look: &'a Look,
+    collapsed: bool,
+    hosts_open: bool,
+    strip: Option<bool>,
+    panel: bool,
+    moves: &[RailMove],
+) -> Rail<'a> {
     let details = RailEntry::new("Details").icon("◫").press();
     // The mark and the name, or a strip's tile, link to the runs, the app's home.
     let rail = Rail::new(look, "T", "Tidevann").home("runs");
@@ -87,18 +97,28 @@ fn rail<'a>(look: &'a Look, collapsed: bool, hosts_open: bool, strip: Option<boo
                 if panel { details.active() } else { details },
             ],
         ),
-        RailGroup::new(
-            Some("Projects"),
-            [
-                RailEntry::new("harbor").icon("●"),
-                RailEntry::new("juniper").icon("●"),
-                RailEntry::new("larkspur").icon("●"),
-            ],
+        // The projects are put in order by the reader: `,` and `.` move one a place.
+        moves.iter().fold(
+            RailGroup::new(
+                Some("Projects"),
+                [
+                    RailEntry::new("harbor").icon("●"),
+                    RailEntry::new("juniper").icon("●"),
+                    RailEntry::new("larkspur").icon("●"),
+                ],
+            )
+            .reorder(),
+            |mut group, m| {
+                group.apply(m);
+                group
+            },
         ),
     ])
     // As wide as its longest label needs, up to maxSize.
     .fit()
     .collapsed(collapsed, true)
+    // The foot's items stack up from the account's row.
+    .foot_items([RailFootItem::new("≡", "Run log")])
     .foot(RailFoot {
         letter: "a".into(),
         color: "kind-violet".into(),
@@ -123,6 +143,8 @@ struct Runs {
     tab: usize,
     /// Below md the panel's tabs stand in a strip at the foot (panelStrip).
     tabs: bool,
+    /// The moves the reader made among the projects, in order.
+    moves: Vec<RailMove>,
 }
 
 impl ShellApp for Runs {
@@ -138,6 +160,7 @@ impl ShellApp for Runs {
                 self.hosts_open,
                 self.strip.then_some(!self.icons),
                 self.panel,
+                &self.moves,
             )
             .body(self.body.then(|| RailBody::new().title("Saved views")), self.view),
             top: TopBar::new(look).trail(["Tidevann", "Runs"]).search(""),
@@ -208,6 +231,17 @@ impl ShellApp for Runs {
                 );
             }
         }
+    }
+
+    /// A project moved a place in the rail.
+    fn reorder(&mut self, m: RailMove) {
+        self.moves.push(m);
+    }
+
+    /// Run log at the rail's foot opens the side panel on its log.
+    fn foot_item(&mut self, _item: usize) {
+        self.tab = 1;
+        self.panel = true;
     }
 
     fn rail_view(&mut self, view: RailView) {

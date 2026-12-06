@@ -201,6 +201,12 @@ pub struct ShellState {
     /// strip the status line says their names.
     pub home_focus: bool,
     pub account_focus: bool,
+    /// Keyboard focus on one of the rail's foot items, by its place, as the runtime's focus says.
+    pub foot_focus: Option<usize>,
+    foot_items: Vec<(usize, Rect)>,
+    /// What the last move said (a rail entry moved a place), in the status line until the next
+    /// key.
+    pub said: Option<String>,
     drawer_at: Option<Rect>,
     panel: Option<Rect>,
     banner: Option<Rect>,
@@ -264,6 +270,8 @@ pub enum ShellEvent {
     /// The account control in the rail's foot cell was pressed: open the account menu over
     /// [`ShellState::account`].
     Account,
+    /// One of the rail's other foot items was pressed, by its place.
+    FootItem(usize),
     /// The link home (the rail's `markHref`) was pressed: the app goes to
     /// [`Rail::home_route`].
     Home,
@@ -372,6 +380,7 @@ impl<'a> Shell<'a> {
             .clone()
             .collapsed(state.collapsed, true)
             .focused(state.rail_focus)
+            .foot_focused(state.foot_focus)
             .size(state.rail_size.or(self.rail.size))
             .edge(state.dragging || state.edge_hover || state.edge_focus)
             .back_focused(state.rail_back_focus);
@@ -445,6 +454,7 @@ impl<'a> Shell<'a> {
         state.entries.clear();
         state.collapse = None;
         state.account = None;
+        state.foot_items.clear();
         state.home = None;
         state.drawer_at = None;
         state.rail_back = None;
@@ -455,6 +465,7 @@ impl<'a> Shell<'a> {
             state.entries = l.entries;
             state.collapse = l.collapse;
             state.account = l.account;
+            state.foot_items = l.foot_items;
             state.home = l.home;
             state.rail_back = l.back;
             state.rail_body = l.body;
@@ -601,10 +612,16 @@ impl<'a> Shell<'a> {
         }
         self.draw_toggle(buf, state);
         // Else a focused rail entry's words: a collapsed one's label, a cut one's whole.
-        // In a strip, the tile's and the account's names while they have focus (their tooltips).
-        let tip = tip.or_else(|| {
+        // In a strip, the tile's and the account's names while they have focus (their tooltips),
+        // and a foot item's label. What the last move said comes first.
+        let said = state
+            .said
+            .clone()
+            .map(|words| crate::button::Tip { words, shortcut: None });
+        let tip = said.or(tip).or_else(|| {
             rail.tip()
                 .or_else(|| rail.compact_tip(state.home_focus, state.account_focus))
+                .or_else(|| state.foot_focus.and_then(|k| rail.foot_tip(k)))
                 .map(|words| crate::button::Tip { words, shortcut: None })
         });
         match (&state.note, tip) {
@@ -743,6 +760,7 @@ impl<'a> Shell<'a> {
             .clone()
             .collapsed(false, false)
             .focused(state.rail_focus)
+            .foot_focused(state.foot_focus)
             .back_focused(state.rail_back_focus);
         let r = ShellLayout::drawer(state.window, rail.width());
         Clear.render(r, buf);
@@ -750,6 +768,7 @@ impl<'a> Shell<'a> {
         let l = rail.layout(r, 0);
         state.entries = l.entries;
         state.account = l.account;
+        state.foot_items = l.foot_items;
         state.home = l.home;
         state.rail_back = l.back;
         state.rail_body = l.body;
@@ -895,11 +914,15 @@ impl ShellState {
         let at = p.at;
         let hit = |r: Option<Rect>| r.is_some_and(|r| r.contains(at));
         let entry = self.entries.iter().find(|(_, r)| r.contains(at)).map(|(e, _)| *e);
+        let foot_item = self.foot_items.iter().find(|(_, r)| r.contains(at)).map(|(k, _)| *k);
         if let Some(drawer) = self.drawer_at {
             if hit(self.account) {
                 return ShellEvent::Account;
             }
             self.drawer = false;
+            if let Some(k) = foot_item {
+                return ShellEvent::FootItem(k);
+            }
             if hit(self.home) {
                 return ShellEvent::Home;
             }
@@ -928,6 +951,9 @@ impl ShellState {
         }
         if hit(self.account) {
             return ShellEvent::Account;
+        }
+        if let Some(k) = foot_item {
+            return ShellEvent::FootItem(k);
         }
         if hit(self.search) {
             self.searching = true;
@@ -969,6 +995,11 @@ impl ShellState {
     /// Where the account control was drawn: the account menu opens over it.
     pub fn account(&self) -> Option<Rect> {
         self.account
+    }
+
+    /// Where the rail's other foot items were drawn, by their place.
+    pub fn foot_items(&self) -> &[(usize, Rect)] {
+        &self.foot_items
     }
 
     /// Where the link home was drawn (the expanded head's mark and name, a strip's tile).
