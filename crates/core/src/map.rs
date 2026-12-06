@@ -555,6 +555,36 @@ pub(crate) fn inside(ring: &[(f64, f64)], p: (f64, f64)) -> bool {
     on
 }
 
+/// Whether `p` is inside an area of several rings (even-odd: a ring inside another is a hole).
+pub(crate) fn in_part(rings: &[Vec<(f64, f64)>], p: (f64, f64)) -> bool {
+    rings.iter().filter(|r| inside(r, p)).count() % 2 == 1
+}
+
+/// The cells whose middles are inside an area's rings, within `clip`: a zone's inside on a map
+/// or over a picture.
+pub(crate) fn cells_inside(rings: &[Vec<(f64, f64)>], clip: Rect) -> Vec<Position> {
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for &(x, y) in rings.iter().flatten() {
+        x0 = x0.min(x);
+        y0 = y0.min(y);
+        x1 = x1.max(x);
+        y1 = y1.max(y);
+    }
+    let xa = (x0.floor() as i64).max(clip.x as i64);
+    let ya = (y0.floor() as i64).max(clip.y as i64);
+    let xb = (x1.ceil() as i64).min(clip.right() as i64);
+    let yb = (y1.ceil() as i64).min(clip.bottom() as i64);
+    let mut out = Vec::new();
+    for y in ya..yb {
+        for x in xa..xb {
+            if in_part(rings, (x as f64 + 0.5, y as f64 + 0.5)) {
+                out.push(Position::new(x as u16, y as u16));
+            }
+        }
+    }
+    out
+}
+
 /// How a line is stepped through cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pen {

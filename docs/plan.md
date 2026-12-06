@@ -297,6 +297,15 @@ the contract say so that it does?
   (`arrival`, `let_go`); the fit, `zoom` and `zoom_step`. On the `video` sheet, now taller. Not
   reached in a terminal: the zoom by Ctrl with the wheel (the app's buttons zoom), and the icons'
   Nerd Font forms (sokkel-tui has no Nerd Font set yet).
+- `picture_zones`: parts/picture-zones, stable with no `cells` note, as proposal c28 reads it.
+  Regions and lines over the app's picture, stepped through cells as the map's lines (the shared
+  `map::stroke`, `map::cells_inside`) in their tone, picked in the heavier glyphs, a line dashed at
+  rest; a region's fill only where it has a flat form and no picture is drawn; each name a chip
+  above its first point that no line crosses and that keeps off the handles; the picked zone's
+  handles (Tab, an arrow to the next cell, a press and a drag); drawing (presses add points, Enter
+  or a press on the last point finishes, Escape gives up, the hint, the ring round the layer);
+  presses picking a zone. On the `video` sheet. Not reached in a terminal: Shift with an arrow
+  (five hundredths), the crosshair pointer.
 - sokkel-design e5af65b (#245): camera-wall's tile stands on `terminal`, so its hover wash
   (`base.hover.tile`, a dark step on the tile in light, no longer near-white) and focus ring
   flatten over the tile. The wall draws the hover wash under the pointer on a tile's cells where
