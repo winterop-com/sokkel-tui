@@ -10,6 +10,15 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- The task card draws its state as a status chip, as parts/task-card says: the chip in the
+  state's tone (paused `warning`, done `good`, failed `critical`, executing `info`, pending
+  `neutral`) on the card's `flatOn` ground, with the state's dot before its word; executing's dot
+  is drawn still (principle 21). `Chip::dot` gives any chip a status dot; `TaskCard::state_chip`
+  is the card's. Pending wears the neutral chip until the contract resolves a `status-pending`
+  wash (asked in proposal c13). On the `content` sheet, now with a pending and a failed card.
+
 ## 0.16.0 (2026-12-05)
 
 Draws sokkel-design e5af65b (sokkel-design #245: camera-wall's tile stands on `terminal`, C10's

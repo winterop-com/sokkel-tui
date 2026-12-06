@@ -599,11 +599,17 @@ For the others this is sokkel-tui's reading, asked for as their notes, or a bett
    with its offset folded in): asked, whether a focused box should rather take `focus-mark` at its
    start, as the stat tile does.
 4. **Task card.** A box in `border`, padded a column and a blank row at regular. The head one row:
-   title (cut first), id, the state as its dot and word in its tone, the elapsed clock at the end.
-   The line's arrow is `chevron-right`: asked, an `arrow-right` icon. The facts one wrapping line,
-   term then value, two columns between facts. The actions small buttons a column apart, wrapping;
-   the confirm is the dialog with Keep for Cancel. The state's chip is drawn as a dot and its word
-   until the public status chip lands.
+   title (cut first), id, the state as a status chip, the elapsed clock at the end. The line's
+   arrow is `chevron-right`: asked, an `arrow-right` icon. The facts one wrapping line, term then
+   value, two columns between facts. The actions small buttons a column apart, wrapping; the
+   confirm is the dialog with Keep for Cancel. The status chip is the chip (c11) with `status-dot`
+   a column before its word, in the state's color, drawn still for executing (principle 21), on
+   the chip paints' `flatOn.card`: paused `warning`, done `good`, failed `critical`, executing
+   `info` (`status-running` and its ink equal `info`'s in every theme). Pending has no resolved
+   paint: sokkel-ui washes `status-pending` at 15 percent with `status-pending-ink`, and the
+   terminal mixes nothing, so it wears the `neutral` chip (`faint/15`, `muted-foreground`), which
+   differs in the dark schemes. Asked: chip paints for the run colors (`chip.<run color>.rest`,
+   or a status-chip part's), so a status chip in any run state is resolved.
 5. **Sortable grid.** A column at each side for the ring; columns of at least 23 (192 px) a column
    apart; rows of cards a blank row apart at regular, each row as tall as its tallest card. Focus
    is the ring down each side of the cell. Nothing can be drawn at 40 percent and no copy can follow

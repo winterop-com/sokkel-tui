@@ -1,6 +1,6 @@
 //! Task card, from sokkel-design `parts/task-card`.
 //!
-//! One task on a board: what it is and its state in its tone, its elapsed time at the head's end,
+//! One task on a board: what it is and its state as a chip in its tone, its elapsed time at the head's end,
 //! a line from who does it to what it is done to, optional facts, and a row of actions; an action
 //! that asks first opens a confirm dialog ([`TaskCard::confirm_dialog`]) whose Cancel says Keep.
 //!
@@ -9,26 +9,27 @@
 //! (12 px) and a blank row above and below at regular (12 px), none at compact; its pieces (8 px
 //! apart) stand with no row between. The head is one row: the title in the body role (450 is not
 //! bold in a cell) cut first, its id a column after it in `muted-foreground`, the state a column
-//! after that as its `status-dot` and word in its tone (pending `status-pending`, executing
-//! `status-running`, paused `warning`, done `good`, failed `critical`), and the elapsed time at the
-//! row's end in its paint's `muted-foreground` as a clock (`4:07`, `1:04:07`). The line is the
+//! after that as a status chip ([`Chip`] with its dot, on `card`'s `flatOn` grounds), and the
+//! elapsed time at the row's end in its paint's `muted-foreground` as a clock (`4:07`, `1:04:07`).
+//! The chip's tone is the state's: paused `warning`, done `good`, failed `critical`, executing
+//! `info` (`status-running` and its ink are `info`'s in every theme), pending `neutral` (the
+//! contract resolves no chip paint for `status-pending`'s wash: asked); its dot is the state's
+//! color (`status-pending`, `status-running`, `warning`, `good`, `critical`). Executing's dot is
+//! drawn still: a held pulse (principle 21). The line is the
 //! from end's glyph and name, `chevron-right` in `muted-foreground` a column either side, the to
 //! end's (glyphs.json has no arrow across). The facts are one wrapping line of terms in
 //! `muted-foreground` each a column before its value, two columns between facts. The actions are
 //! small buttons a column apart, wrapping (the 4 px above them is no row): outline, a primary one
 //! filled, a destructive one destructive. Selected draws the edge in `primary` (the 1 px ring is
 //! the edge itself in a cell).
-//!
-//! The state is drawn as a dot and its word: it should be the public status chip once that lands.
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::cells::gap_rows;
+use crate::chip::{Chip, ChipTone};
 use crate::dialog::{Confirm, Dialog, DialogWords};
 use crate::item_card::frame;
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
-use crate::look::{Look, Rgba};
-use crate::status::Status;
-use crate::table::StatusTone;
+use crate::look::Look;
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -47,14 +48,14 @@ pub enum TaskState {
 }
 
 impl TaskState {
-    /// The dot's color and the word's ink.
-    fn colors(self, look: &Look) -> (Rgba, Rgba) {
+    /// The state's chip tone and the color token of its dot.
+    pub fn chip(self) -> (ChipTone, &'static str) {
         match self {
-            TaskState::Pending => Status::of("pending").colors(look),
-            TaskState::Executing => Status::of("running").colors(look),
-            TaskState::Paused => Status::toned("", StatusTone::Warning).colors(look),
-            TaskState::Done => Status::toned("", StatusTone::Good).colors(look),
-            TaskState::Failed => Status::toned("", StatusTone::Critical).colors(look),
+            TaskState::Pending => (ChipTone::Neutral, "status-pending"),
+            TaskState::Executing => (ChipTone::Info, "status-running"),
+            TaskState::Paused => (ChipTone::Warning, "warning"),
+            TaskState::Done => (ChipTone::Good, "good"),
+            TaskState::Failed => (ChipTone::Critical, "critical"),
         }
     }
 }
@@ -291,6 +292,18 @@ impl<'a> TaskCard<'a> {
             .hovered(self.hovered == Some(k))
     }
 
+    /// The state as its status chip, standing on the card.
+    pub fn state_chip(&self) -> Option<Chip<'a>> {
+        let state = self.state?;
+        let (tone, dot) = state.chip();
+        Some(
+            Chip::new(self.look, self.words.state(state))
+                .tone(tone)
+                .dot(self.look.color(dot))
+                .on("card"),
+        )
+    }
+
     /// The body's room across, inside the edge and the padding.
     fn room(width: u16) -> u16 {
         width.saturating_sub(4)
@@ -504,8 +517,8 @@ impl Widget for &TaskCard<'_> {
             );
         }
         let code_w = self.code.as_ref().map_or(0, |c| text::width(c) as u16 + 1);
-        let state_words = self.state.map(|s| self.words.state(s).to_string());
-        let state_w = state_words.as_ref().map_or(0, |w| text::width(w) as u16 + 3);
+        let chip = self.state_chip();
+        let state_w = chip.as_ref().map_or(0, |c| c.width() + 1);
         let room = right.saturating_sub(x).saturating_sub(if ew > 0 { ew + 1 } else { 0 });
         let title_room = room.saturating_sub(code_w + state_w).max(room.min(8));
         let title = text::truncate(&self.title, title_room as usize, glyphs.ellipsis);
@@ -517,13 +530,11 @@ impl Widget for &TaskCard<'_> {
             let c = text::truncate(c, (head_end - hx - 1) as usize, glyphs.ellipsis);
             hx = put(buf, hx + 1, y, &c, TextRole::Help.style(look).fg(t(quiet)));
         }
-        if let (Some(s), Some(w)) = (self.state, &state_words)
-            && hx + 3 < head_end
+        if let Some(c) = &chip
+            && hx + 5 < head_end
         {
-            let (dot, word) = s.colors(look);
-            put(buf, hx + 1, y, glyphs.status_dot, Style::new().fg(t(dot)));
-            let w = text::truncate(w, (head_end - hx - 3) as usize, glyphs.ellipsis);
-            put(buf, hx + 3, y, &w, TextRole::Help.style(look).fg(t(word)));
+            let w = c.width().min(head_end - hx - 1);
+            c.render(Rect::new(hx + 1, y, w, 1), buf);
         }
         y += 1;
 

@@ -184,7 +184,8 @@ fn cards(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     area.height + 3
 }
 
-/// Task cards: one under way with an action focused, one done and chosen.
+/// Task cards: one under way with an action focused, one done and chosen, one waiting, one
+/// given up on: each state its status chip.
 fn tasks(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     heading(f, look, x, y0, "Task card");
     let mut y = y0 + 2;
@@ -212,6 +213,11 @@ fn tasks(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
             .from(glyphs.status_dot, "grace")
             .to(glyphs.search, "sync-inventory")
             .selected(true),
+        TaskCard::new(look, "Follow").code("T-119").state(TaskState::Pending),
+        TaskCard::new(look, "Investigate")
+            .code("T-116")
+            .state(TaskState::Failed)
+            .elapsed(48_000),
     ];
     for c in &list {
         let h = c.height(w);

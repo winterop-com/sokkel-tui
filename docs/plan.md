@@ -204,7 +204,8 @@ the contract say so that it does?
   rest by sokkel-tui's reading (proposal c13). The markdown tree read from text or from the
   contract's mdast, and drawn with its stops (links, copies, folds) and its own scroll; the JSON
   tree folding, stepping and wrapping strings; the letter folding; the item card as a control with
-  its menu; the task card with its actions and confirm; the sortable grid moving cards by keys and
+  its menu; the task card with its state as a status chip (`Chip::dot`; pending in the neutral chip until the
+  contract resolves a `status-pending` wash), its actions and confirm; the sortable grid moving cards by keys and
   drag; the board item panel with its checklist. On the `content` sheet. Not yet: syntax
   highlighting beyond a small reader, diagrams and math drawn (their source shows), images.
 - `freshness`, `alert_ticker`, `status_wall`, `server_menu`, `run_timeline`, `tour`: the ops parts
