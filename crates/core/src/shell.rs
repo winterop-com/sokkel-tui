@@ -6,7 +6,7 @@
 //! the start, drawn expanded. The page sits in the content at the page inset, a blank row on top at
 //! regular (the pattern's `cells` note).
 
-use crate::cells::{Width, by_density, page_inset};
+use crate::cells::{Width, XL_COLS, by_density, page_inset};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::Look;
 use crate::rail::Rail;
@@ -100,6 +100,7 @@ pub struct Shell<'a> {
     panel: Option<u16>,
     panel_head: Option<crate::side_panel::SidePanel<'a>>,
     panel_toggle: bool,
+    panel_strip: bool,
     words: ShellWords,
     page_needs: Option<u16>,
 }
@@ -220,6 +221,18 @@ pub struct ShellState {
     panel_toggle: Option<Rect>,
     panel_toggle_hover: bool,
     panel_open: bool,
+    /// From lg up to xl the open panel's column narrows the rail to its icons this frame
+    /// (patterns/shell `anatomy.panel`), and the reader widened it again (pressed expand on it):
+    /// kept until the narrowing ends.
+    narrowed: bool,
+    pub widened: bool,
+    rail_collapsed: bool,
+    /// The panel's strip at the window's foot below md, its tabs as drawn, and keyboard focus on
+    /// one of them, as the runtime's focus says: its ring shows.
+    strip: Option<Rect>,
+    strip_tabs: Vec<(usize, Rect)>,
+    pub strip_focus: Option<usize>,
+    strip_hover: Option<usize>,
 }
 
 /// What a key or a press did to the frame.
@@ -259,6 +272,7 @@ impl<'a> Shell<'a> {
             panel: None,
             panel_head: None,
             panel_toggle: false,
+            panel_strip: false,
             words: ShellWords::default(),
             page_needs: None,
         }
@@ -305,6 +319,16 @@ impl<'a> Shell<'a> {
         self
     }
 
+    /// The panel's strip (patterns/shell `panelStrip`): below md the side panel's tabs
+    /// ([`Shell::panel_head`]) stand in a strip at the window's foot, under the status line, in
+    /// place of the toggle; the panel ([`Shell::panel`]) is then a sheet rising from the strip,
+    /// across the window from under the top bar, and the strip stays in reach under it. A press
+    /// on a tab ([`ShellState::strip_hit`]) raises the sheet on that tab, the open tab lowers it.
+    pub fn panel_strip(mut self, on: bool) -> Self {
+        self.panel_strip = on;
+        self
+    }
+
     pub fn words(mut self, words: ShellWords) -> Self {
         self.words = words;
         self
@@ -317,6 +341,24 @@ impl<'a> Shell<'a> {
             window,
             Style::new().bg(look.token("background")).fg(look.token("foreground")),
         );
+        // Below md with panelStrip the panel's tabs take the window's foot rows, under the frame.
+        let strip_tabs = self.panel_head.as_ref().map(|h| h.tabs().to_vec()).unwrap_or_default();
+        let stripping =
+            self.panel_strip && !state.kiosk && Width::of(window) == Width::Narrow && !strip_tabs.is_empty();
+        let strip_h = if stripping {
+            crate::side_panel::PanelStrip::height(&strip_tabs).min(window.height / 2)
+        } else {
+            0
+        };
+        state.strip = (strip_h > 0).then(|| Rect {
+            y: window.bottom() - strip_h,
+            height: strip_h,
+            ..window
+        });
+        let window = Rect {
+            height: window.height - strip_h,
+            ..window
+        };
         let mut rail = self
             .rail
             .clone()
@@ -325,12 +367,24 @@ impl<'a> Shell<'a> {
             .size(state.rail_size.or(self.rail.size))
             .edge(state.dragging || state.edge_hover || state.edge_focus)
             .back_focused(state.rail_back_focus);
+        // From lg up to xl, the panel open as a column narrows the rail to its icons, so the page
+        // between them keeps its room, whatever the app holds; the reader's expand widens it until
+        // the narrowing ends (sokkel-ui's `railMode` collapsed, asked by the shell).
+        let narrowed =
+            self.panel.is_some() && !state.kiosk && Width::of(window) == Width::Wide && window.width < XL_COLS;
+        if narrowed != state.narrowed {
+            state.narrowed = narrowed;
+            state.widened = false;
+        }
+        if narrowed {
+            rail = rail.collapsed(!state.widened, true);
+        }
         // The rail gives way to a page that needs more room: narrower, down to minSize, then
         // collapsed to its icons. A width the reader dragged, or a rail they kept open, wins.
         state.gave_way = false;
         if let Some(need) = self.page_needs
             && !state.kiosk
-            && !state.collapsed
+            && !rail.is_collapsed()
             && !state.kept_open
             && state.rail_size.is_none()
             && Width::of(window) != Width::Narrow
@@ -369,6 +423,7 @@ impl<'a> Shell<'a> {
         };
         state.window = window;
         state.narrow = shell.width == Width::Narrow;
+        state.rail_collapsed = shell.rail.is_some() && rail.is_collapsed();
         // The edge: the rail's last column, resizing it while it is expanded beside the content.
         state.edge = shell
             .rail
@@ -427,7 +482,8 @@ impl<'a> Shell<'a> {
         // The panel toggle in the window's top-right corner, a column from its end, on the top
         // bar's row: over the bar's end while the panel is closed or a sheet (the bar keeps its
         // room), in the panel head's corner while the panel is an open column.
-        state.panel_toggle = (self.panel_toggle && shell.top.height > 0 && window.width >= 16)
+        // With the panel's strip the tabs stand in its place.
+        state.panel_toggle = (self.panel_toggle && !stripping && shell.top.height > 0 && window.width >= 16)
             .then(|| Rect::new(window.right() - 4, window.y, 3, 1));
         state.panel_open = panel.is_some();
         let mut top = self
@@ -496,21 +552,28 @@ impl<'a> Shell<'a> {
         // Below lg the side panel is a sheet over the page under the top bar and the banner, drawn
         // after the page (`render_panel`): the window's width less 6 columns (48 px), from its
         // end, over the rail too.
+        // With the panel's strip, the sheet rises from the strip across the window, from under the
+        // top bar and the banner, over the status line.
         if panel.is_some() && sheet {
             let w = window.width.saturating_sub(6).max(8);
-            state.panel_frame = Some(Rect {
-                x: shell.content.right().saturating_sub(w),
-                width: w,
-                ..shell.content
+            state.panel_frame = Some(if stripping {
+                Rect {
+                    x: window.x,
+                    width: window.width,
+                    height: window.bottom() - shell.content.y,
+                    ..shell.content
+                }
+            } else {
+                Rect {
+                    x: shell.content.right().saturating_sub(w),
+                    width: w,
+                    ..shell.content
+                }
             });
             state.panel_sheet = true;
         }
         if let Some(r) = state.panel_frame {
-            let inner = Rect {
-                x: r.x + 1,
-                width: r.width - 1,
-                ..r
-            };
+            let inner = state.panel_inner(r);
             let head = self.panel_head.as_ref().map(|h| h.clone().sheet(sheet));
             let room = match &head {
                 Some(h) => {
@@ -534,7 +597,23 @@ impl<'a> Shell<'a> {
             (None, Some(tip)) => (&self.foot.clone().tip(Some(tip))).render(shell.foot, buf),
             (None, None) => (&self.foot).render(shell.foot, buf),
         }
+        self.draw_strip(buf, state);
         shell.page(look)
+    }
+
+    /// The panel's strip at the window's foot, with its tabs, while it shows.
+    fn draw_strip(&self, buf: &mut Buffer, state: &mut ShellState) {
+        state.strip_tabs.clear();
+        let (Some(r), Some(head)) = (state.strip, &self.panel_head) else {
+            return;
+        };
+        let strip = crate::side_panel::PanelStrip::new(self.look, head.tabs().to_vec())
+            .active(head.active_tab())
+            .open(state.panel_open)
+            .focused(state.strip_focus)
+            .hovered(state.strip_hover);
+        strip.render(r, buf);
+        state.strip_tabs = strip.layout(r);
     }
 
     /// The side panel's ground, start edge and head in [`ShellState`]'s frame for it.
@@ -565,20 +644,19 @@ impl<'a> Shell<'a> {
         } else {
             panel("edge", "border-strong")
         };
-        let down = look.box_glyphs("radius-surface").down;
-        for y in r.y..r.bottom() {
-            buf[(r.x, y)].set_symbol(down).set_fg(t(edge)).set_bg(t(ground));
+        // A sheet rising from the strip runs across the window: it has no start edge.
+        let rising = state.rising();
+        if !rising {
+            let down = look.box_glyphs("radius-surface").down;
+            for y in r.y..r.bottom() {
+                buf[(r.x, y)].set_symbol(down).set_fg(t(edge)).set_bg(t(ground));
+            }
         }
         if let Some(h) = &self.panel_head {
-            let inner = Rect {
-                x: r.x + 1,
-                width: r.width - 1,
-                ..r
-            };
             h.clone()
                 .sheet(state.panel_sheet)
                 .focused(state.panel_tab_focus)
-                .render(inner, buf, true);
+                .render(state.panel_inner(r), buf, !rising);
             if lit {
                 // The tee keeps the edge's color while the edge is lit.
                 buf[(r.x, r.y + 1)].set_fg(t(edge));
@@ -591,8 +669,10 @@ impl<'a> Shell<'a> {
     pub fn render_panel(&self, buf: &mut Buffer, state: &mut ShellState) {
         if state.panel_sheet {
             self.draw_panel(buf, state);
-            // The toggle stands over the scrim, in reach, as sokkel-ui's over its sheet.
+            // The toggle stands over the scrim, in reach, as sokkel-ui's over its sheet; so does
+            // the panel's strip under a sheet rising from it.
             self.draw_toggle(buf, state);
+            self.draw_strip(buf, state);
         }
     }
 
@@ -730,6 +810,13 @@ impl ShellState {
             }
             _ => {}
         }
+        if p.kind == PointerKind::Move {
+            let over = self.strip_hit(p.at).filter(|_| self.drawer_at.is_none());
+            if over != self.strip_hover {
+                self.strip_hover = over;
+                return ShellEvent::Changed;
+            }
+        }
         let on_panel_edge = self.panel_edge.is_some_and(|r| r.contains(p.at));
         match p.kind {
             PointerKind::Press if on_panel_edge => {
@@ -807,12 +894,7 @@ impl ShellState {
             };
         }
         if hit(self.collapse) {
-            // Expand on a rail that gave way keeps it open; else the control turns it.
-            if self.gave_way {
-                self.kept_open = true;
-            } else {
-                self.collapsed = !self.collapsed;
-            }
+            self.toggle_rail();
             return ShellEvent::Changed;
         }
         if hit(self.menu) {
@@ -881,6 +963,76 @@ impl ShellState {
     /// Whether the rail collapsed to its icons this frame to give the page room.
     pub fn gave_way(&self) -> bool {
         self.gave_way
+    }
+
+    /// Whether the open panel's column narrowed the rail this frame (from lg up to xl), whether
+    /// or not the reader widened it again.
+    pub fn narrowed(&self) -> bool {
+        self.narrowed
+    }
+
+    /// Whether the rail in the frame is drawn as its icons this frame: collapsed, given way,
+    /// narrowed by the panel, or a strip.
+    pub fn rail_collapsed(&self) -> bool {
+        self.rail_collapsed
+    }
+
+    /// Whether the rail is folded to its icons as the collapse control turns it: narrowed by the
+    /// panel and not widened, given way, or collapsed as the app holds it. What the palette's
+    /// command offers (Expand or Collapse) follows it.
+    pub fn rail_folded(&self) -> bool {
+        if self.narrowed {
+            !self.widened
+        } else {
+            self.collapsed || self.gave_way
+        }
+    }
+
+    /// The rail's collapse control, pressed or asked for: expand on a rail that gave way keeps it
+    /// open, on a rail the panel narrowed widens it (and collapse narrows it again); else it
+    /// turns the rail as the app holds it.
+    pub fn toggle_rail(&mut self) {
+        if self.gave_way {
+            self.kept_open = true;
+        } else if self.narrowed {
+            self.widened = !self.widened;
+        } else {
+            self.collapsed = !self.collapsed;
+        }
+    }
+
+    /// The panel's strip at the window's foot, while it shows (below md, with panelStrip).
+    pub fn strip_area(&self) -> Option<Rect> {
+        self.strip
+    }
+
+    /// The strip's tabs as drawn, by their place.
+    pub fn strip_tabs(&self) -> &[(usize, Rect)] {
+        &self.strip_tabs
+    }
+
+    /// The strip's tab a press at `at` lands on.
+    pub fn strip_hit(&self, at: Position) -> Option<usize> {
+        self.strip_tabs.iter().find(|(_, r)| r.contains(at)).map(|(k, _)| *k)
+    }
+
+    /// Whether the panel is a sheet rising from the strip.
+    fn rising(&self) -> bool {
+        self.panel_sheet && self.strip.is_some()
+    }
+
+    /// The panel's room inside its frame `r`: behind its start edge, or the whole of a sheet
+    /// rising from the strip.
+    fn panel_inner(&self, r: Rect) -> Rect {
+        if self.rising() {
+            r
+        } else {
+            Rect {
+                x: r.x + 1,
+                width: r.width.saturating_sub(1),
+                ..r
+            }
+        }
     }
 
     /// Whether the rail's edge is being dragged.

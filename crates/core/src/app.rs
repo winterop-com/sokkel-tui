@@ -360,6 +360,15 @@ pub trait ShellApp {
     /// The panel toggle showed the side panel: the app asks for it again
     /// ([`ShellApp::panel_width`] answers its width).
     fn open_panel(&mut self) {}
+    /// Whether below md the side panel's tabs ([`ShellApp::panel_tabs`], given while the panel
+    /// is closed too) stand in a strip at the window's foot (patterns/shell `panelStrip`), in place
+    /// of the panel toggle. A tab pressed, or Enter or Space on it, raises the panel as a sheet on
+    /// that tab ([`ShellApp::show_panel_tab`], [`ShellApp::open_panel`]); the open tab, Escape or a
+    /// press above the sheet lowers it ([`ShellApp::close_panel`]). The shown tab is a stop after
+    /// the panel's; Left, Right, Home and End move along the tabs without pressing them.
+    fn panel_strip(&self) -> bool {
+        false
+    }
     /// The columns the page needs to show itself as it means to (a table's 69, before its rows
     /// turn into cards): the rail gives way to it, narrowing and then collapsing to its icons,
     /// unless the reader dragged its edge or kept it open.
@@ -577,6 +586,9 @@ fn panel_edge_stop() -> FocusId {
 fn panel_tab_stop(k: usize) -> FocusId {
     FocusId::new("sokkel.panel-tab").child(k as u64)
 }
+fn strip_tab_stop(k: usize) -> FocusId {
+    FocusId::new("sokkel.panel-strip").child(k as u64)
+}
 fn banner_stop(k: usize) -> FocusId {
     FocusId::new("sokkel.banner").child(k as u64)
 }
@@ -779,7 +791,7 @@ impl<A: ShellApp> Host<A> {
         let rail = self.app.chrome(&self.look).rail;
         let children = rail.children(g, e);
         // A collapsed rail or a strip opens a parent's children in a flyout beside it.
-        if (self.shell.collapsed || self.shell.gave_way() || rail.is_strip())
+        if (self.shell.collapsed || self.shell.rail_collapsed() || rail.is_strip())
             && !self.shell.drawer
             && !children.is_empty()
         {
@@ -866,6 +878,22 @@ impl<A: ShellApp> Host<A> {
         !frame.contains(&id) && !entry
     }
 
+    /// A tab of the panel's strip pressed: it raises the sheet on that tab, or switches the sheet
+    /// to it; the open tab lowers it.
+    fn press_strip_tab(&mut self, k: usize) {
+        let open = self.app.panel_width().is_some();
+        if open && k == self.app.panel_tab() {
+            self.app.close_panel();
+            return;
+        }
+        if k != self.app.panel_tab() {
+            self.app.show_panel_tab(k);
+        }
+        if !open {
+            self.app.open_panel();
+        }
+    }
+
     /// The panel toggle: the side panel shown, or hidden while it shows.
     fn toggle_panel(&mut self) {
         if self.app.panel_width().is_some() {
@@ -938,6 +966,12 @@ impl<A: ShellApp> Host<A> {
             .iter()
             .map(|(k, _)| *k)
             .find(|&k| self.focus.ring(panel_tab_stop(k)));
+        self.shell.strip_focus = self
+            .shell
+            .strip_tabs()
+            .iter()
+            .map(|(k, _)| *k)
+            .find(|&k| self.focus.ring(strip_tab_stop(k)));
         self.shell.top_focus = if self.focus.ring(palette_stop()) {
             crate::top_bar::TopBarFocus::Palette
         } else if self.focus.ring(menu_stop()) {
@@ -957,6 +991,7 @@ impl<A: ShellApp> Host<A> {
                 .panel(self.app.panel_width())
                 .panel_head(panel_head_of(&self.app, look))
                 .panel_toggle(self.app.panel_toggle())
+                .panel_strip(self.app.panel_strip())
                 .page_needs(self.app.page_width())
                 .render(window, f.buffer_mut(), &mut self.shell)
         };
@@ -1096,6 +1131,7 @@ impl<A: ShellApp> Host<A> {
             Shell::new(look, chrome.rail, chrome.top, chrome.foot)
                 .panel(self.app.panel_width())
                 .panel_head(panel_head_of(&self.app, look))
+                .panel_strip(self.app.panel_strip())
                 .render_panel(f.buffer_mut(), &mut self.shell);
         }
         // The side panel's edge and its tabs, then its content's stops.
@@ -1155,6 +1191,19 @@ impl<A: ShellApp> Host<A> {
             }
         } else {
             self.panel_scroll = crate::scroll::Scroll::default();
+        }
+        // The panel's strip, after the panel: one stop, the tab focus is on or else the shown one
+        // (the arrows move along the others).
+        if !self.shell.drawer {
+            let tabs = self.shell.strip_tabs();
+            let on = tabs
+                .iter()
+                .find(|(k, _)| self.focus.is(strip_tab_stop(*k)))
+                .or_else(|| tabs.iter().find(|(k, _)| *k == self.app.panel_tab()))
+                .copied();
+            if let Some((k, r)) = on {
+                self.focus.stop(strip_tab_stop(k), r);
+            }
         }
         if let Some(r) = self.shell.account() {
             self.focus.stop(account_stop(), r);
@@ -1306,6 +1355,27 @@ impl<A: ShellApp> Host<A> {
                 }
                 crate::side_panel::SidePanelEvent::Show(k) => {
                     self.app.show_panel_tab(k);
+                    return true;
+                }
+                crate::side_panel::SidePanelEvent::Ignored => {}
+            }
+        }
+        let strip = self
+            .shell
+            .strip_tabs()
+            .iter()
+            .map(|(k, _)| *k)
+            .find(|&k| self.focus.is(strip_tab_stop(k)));
+        if let Some(at) = strip {
+            let tabs = panel_head_of(&self.app, &self.look).map_or_else(Vec::new, |h| h.tabs().to_vec());
+            match crate::side_panel::PanelStrip::new(&self.look, tabs).key(at, key) {
+                crate::side_panel::SidePanelEvent::Focus(k) => {
+                    self.focus.saw_key();
+                    self.focus.set(strip_tab_stop(k));
+                    return true;
+                }
+                crate::side_panel::SidePanelEvent::Show(k) => {
+                    self.press_strip_tab(k);
                     return true;
                 }
                 crate::side_panel::SidePanelEvent::Ignored => {}
@@ -1484,7 +1554,7 @@ impl<A: ShellApp> Host<A> {
             .icon("≡"),
             Command::new(
                 RAIL,
-                if self.shell.collapsed {
+                if self.shell.rail_folded() {
                     "Expand the rail"
                 } else {
                     "Collapse the rail"
@@ -1677,7 +1747,7 @@ impl<A: ShellApp> Host<A> {
                 },
                 &theme,
             ),
-            RAIL => self.shell.collapsed = !self.shell.collapsed,
+            RAIL => self.shell.toggle_rail(),
             KIOSK => self.shell.kiosk = !self.shell.kiosk,
             MOUSE => self.mouse = !self.mouse,
             t if t.starts_with(THEME) => self.relook(scheme, density, &t[THEME.len()..]),
@@ -2122,6 +2192,12 @@ impl<A: ShellApp> Program for Host<A> {
                     {
                         self.focus.press(p.at);
                         self.app.show_panel_tab(k);
+                        return;
+                    }
+                    // A press on a tab of the panel's strip raises, switches or lowers the sheet.
+                    if let Some(k) = self.shell.strip_hit(p.at).filter(|_| !self.shell.drawer) {
+                        self.focus.press(p.at);
+                        self.press_strip_tab(k);
                         return;
                     }
                     if self.shell.panel_sheet().is_some_and(|r| !r.contains(p.at)) {

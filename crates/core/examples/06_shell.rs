@@ -7,14 +7,17 @@
 //! Keys: Ctrl+K the palette, `?` the shortcuts, `/` the search (it narrows the runs by job), `,`
 //! the settings, `p` the side panel (its tabs and its edge are stops; a sheet below 120 columns;
 //! the panel toggle in the window's top-right corner, a stop after the top bar's, and Details in
-//! the rail are presses that do the same, Details pressed while the panel is open),
+//! the rail are presses that do the same, Details pressed while the panel is open; from 120 up to
+//! 150 columns the open panel narrows the rail to its icons, its mark widening it again; below 90
+//! its tabs stand in a strip at the foot in the toggle's place, a tab raising the panel as a sheet),
 //! `b` the rail's body (saved views, behind its back row), Escape closes what is open; the mouse
 //! on the rail's
 //! collapse, its entries, the menu button below md (90 columns: resize the terminal), the palette
 //! button. Ctrl+Q quits.
 //!
 //! With arguments it writes one frame out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 06_shell -- <theme> <light|dark> <cols> <rows> <out-without-extension> [collapsed] [drawer] [compact] [strip] [body] [panel] [ansi16]
+//! cargo run --example 06_shell -- <theme> <light|dark> <cols> <rows> <out-without-extension> [collapsed] [drawer] [compact] [strip] [body] [panel] [tabs] [ansi16]
+//! (`tabs`: the panel's strip at the foot below md, panelStrip; the interactive run has it.)
 
 use ratatui::{Frame, layout::Rect};
 use sokkel_tui::app::{self, Chrome, Cx, Flow, ShellApp};
@@ -111,6 +114,8 @@ struct Runs {
     /// The side panel open, and its shown tab.
     panel: bool,
     tab: usize,
+    /// Below md the panel's tabs stand in a strip at the foot (panelStrip).
+    tabs: bool,
 }
 
 impl ShellApp for Runs {
@@ -228,6 +233,10 @@ impl ShellApp for Runs {
         self.panel = true;
     }
 
+    fn panel_strip(&self) -> bool {
+        self.tabs
+    }
+
     fn panel(&mut self, f: &mut Frame, area: Rect, cx: &mut Cx) {
         let pane = if self.tab == 0 {
             DetailPane::new(cx.look).sections([
@@ -317,7 +326,11 @@ fn draw_table(f: &mut Frame, look: &Look, area: Rect, narrow: bool, query: &str)
 fn main() -> std::io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 6 {
-        return app::run_shell(Runs::default(), app::look_from_args("tidevann"));
+        let runs = Runs {
+            tabs: true,
+            ..Runs::default()
+        };
+        return app::run_shell(runs, app::look_from_args("tidevann"));
     }
     let scheme = if args[2] == "light" {
         Scheme::Light
@@ -338,6 +351,7 @@ fn main() -> std::io::Result<()> {
         strip: flag("strip"),
         body: flag("body"),
         panel: flag("panel"),
+        tabs: flag("tabs"),
         ..Runs::default()
     };
     let buffer = &app::shot(

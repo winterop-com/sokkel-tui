@@ -834,3 +834,124 @@ fn the_panel_toggle_stands_in_the_windows_top_right_corner() {
     assert_eq!(ShellWords::default().by_id("shell.showPanel"), Some("Show the panel"));
     assert_eq!(ShellWords::default().by_id("shell.hidePanel"), Some("Hide the panel"));
 }
+
+#[test]
+fn from_lg_up_to_xl_the_open_panel_narrows_the_rail_to_its_icons() {
+    use ratatui::layout::Position;
+    use sokkel_tui::cells::{LG_COLS, XL_COLS};
+    use sokkel_tui::{Pointer, PointerKind, Shell, ShellState};
+    let look = look();
+    let shell = |open: bool| {
+        Shell::new(&look, rail(&look), TopBar::new(&look), StatusLine::new(&look)).panel(open.then_some(40))
+    };
+    let icons = rail(&look).collapsed(true, true).width();
+    let draw = |cols: u16, open: bool, state: &mut ShellState| {
+        let window = Rect::new(0, 0, cols, 30);
+        let mut buf = Buffer::empty(window);
+        shell(open).render(window, &mut buf, state);
+        state.entries()[0].1.width + 1
+    };
+    let mut state = ShellState::default();
+    // From lg up to xl, open: its icons, whatever the app holds.
+    for cols in [LG_COLS, 135, XL_COLS - 1] {
+        assert_eq!(draw(cols, true, &mut state), icons, "{cols} columns, open");
+        assert!(state.narrowed() && state.rail_collapsed());
+    }
+    // Closed, from xl, and below lg (a sheet over the page): as the app holds it.
+    for (cols, open) in [(135, false), (XL_COLS, true), (160, true), (LG_COLS - 1, true)] {
+        assert!(draw(cols, open, &mut state) > icons, "{cols} columns, open {open}");
+        assert!(!state.narrowed());
+    }
+    // The mark widens a narrowed rail for the reader, until the narrowing ends.
+    draw(135, true, &mut state);
+    let press = Pointer {
+        at: Position::new(1, 0),
+        kind: PointerKind::Press,
+    };
+    state.pointer(press);
+    assert!(draw(135, true, &mut state) > icons, "widened");
+    assert!(draw(135, true, &mut state) > icons, "kept widened");
+    state.toggle_rail();
+    assert_eq!(draw(135, true, &mut state), icons, "collapse narrows it again");
+    state.toggle_rail();
+    draw(135, false, &mut state);
+    assert_eq!(draw(135, true, &mut state), icons, "opened again, narrowed again");
+    assert!(state.rail_folded());
+}
+
+#[test]
+fn below_md_the_panels_tabs_stand_in_a_strip_at_the_foot() {
+    use ratatui::layout::Position;
+    use sokkel_tui::{PanelTab, Shell, ShellState, SidePanel};
+    let look = look();
+    let glyphs = look.glyphs();
+    let tabs = |icons: bool| {
+        let (run, log) = (PanelTab::new("run", "Run"), PanelTab::new("log", "Log"));
+        if icons {
+            vec![run.icon(">"), log.icon("=")]
+        } else {
+            vec![run, log]
+        }
+    };
+    let shell = |open: bool, icons: bool| {
+        Shell::new(&look, rail(&look), TopBar::new(&look), StatusLine::new(&look))
+            .panel(open.then_some(40))
+            .panel_head(Some(SidePanel::new(&look, tabs(icons))))
+            .panel_toggle(true)
+            .panel_strip(true)
+    };
+    let window = Rect::new(0, 0, 80, 24);
+    let mut state = ShellState::default();
+    let mut buf = Buffer::empty(window);
+    shell(false, true).render(window, &mut buf, &mut state);
+    // Its rule, then each tab its icon over its label; the status line above it; no toggle.
+    assert_eq!(state.strip_area(), Some(Rect::new(0, 21, 80, 3)));
+    assert_eq!(
+        state.panel_toggle_area(),
+        None,
+        "the strip stands in the toggle's place"
+    );
+    let across = look.box_glyphs("radius-surface").across;
+    assert!((0..80).all(|x| buf[(x, 21)].symbol() == across));
+    let text = lines(&buf);
+    assert!(text[22].contains('>') && text[23].contains("Run") && text[23].contains("Log"));
+    let tabs_at = state.strip_tabs().to_vec();
+    assert_eq!(tabs_at.len(), 2);
+    assert_eq!(tabs_at[0].1, Rect::new(1, 22, 39, 2), "a column in from the end");
+    assert_eq!(tabs_at[1].1, Rect::new(41, 22, 38, 2), "a column apart");
+    assert_eq!(state.strip_hit(Position::new(50, 23)), Some(1));
+    assert_eq!(state.panel_sheet(), None);
+    // Open: the sheet rises from the strip across the window, from under the top bar, over the
+    // status line; the strip is drawn over the scrim, its shown tab chosen.
+    let mut buf = Buffer::empty(window);
+    let s = shell(true, true);
+    s.render(window, &mut buf, &mut state);
+    look.scrim(&mut buf, window);
+    s.render_panel(&mut buf, &mut state);
+    let top = TopBar::height(&look);
+    assert_eq!(state.panel_sheet(), Some(Rect::new(0, top, 80, 21 - top)));
+    assert_eq!(
+        state.panel_area().map(|r| (r.x, r.width)),
+        Some((0, 80)),
+        "no start edge"
+    );
+    let chosen = look.paint("side-panel.base.selected.tab", "ground").unwrap();
+    assert_eq!(buf[(5, 23)].bg, look.terminal(chosen));
+    assert_eq!(buf[(50, 23)].bg, buf[(0, 23)].bg, "the other tab on the strip's ground");
+    // Keyboard focus: the ring beside each end of the tab, on both its rows.
+    state.strip_focus = Some(1);
+    let mut buf = Buffer::empty(window);
+    shell(false, true).render(window, &mut buf, &mut state);
+    assert_eq!(buf[(40, 22)].symbol(), glyphs.ring_start);
+    assert_eq!(buf[(79, 23)].symbol(), glyphs.ring_end);
+    // With no icons, a row of labels under the rule.
+    let mut buf = Buffer::empty(window);
+    shell(false, false).render(window, &mut buf, &mut state);
+    assert_eq!(state.strip_area(), Some(Rect::new(0, 22, 80, 2)));
+    // From md the toggle again, no strip.
+    let wide = Rect::new(0, 0, 100, 24);
+    let mut buf = Buffer::empty(wide);
+    shell(false, true).render(wide, &mut buf, &mut state);
+    assert_eq!(state.strip_area(), None);
+    assert!(state.panel_toggle_area().is_some());
+}
