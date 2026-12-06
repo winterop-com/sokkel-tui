@@ -273,22 +273,11 @@ impl<'a> ItemCard<'a> {
 
     /// The status row's pieces laid out at `width`: each one's (column, line).
     fn status_places(&self, width: u16) -> Vec<(u16, u16)> {
-        let room = ItemCard::room(width);
-        let (mut x, mut line) = (0u16, 0u16);
-        let mut out = Vec::new();
-        for s in &self.status {
-            let w = match s {
-                CardStatus::Words(w) => text::width(w) as u16,
-                CardStatus::State(st) => text::width(st.words()) as u16 + 2,
-            };
-            if x > 0 && x + w > room {
-                x = 0;
-                line += 1;
-            }
-            out.push((x, line));
-            x += w + 1;
-        }
-        out
+        let widths = self.status.iter().map(|s| match s {
+            CardStatus::Words(w) => text::width(w) as u16,
+            CardStatus::State(st) => text::width(st.words()) as u16 + 2,
+        });
+        crate::cells::flow(widths, ItemCard::room(width), 1)
     }
 
     fn description_lines(&self, width: u16) -> Vec<String> {

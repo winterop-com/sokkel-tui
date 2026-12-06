@@ -10,6 +10,8 @@ license = "LicenseRef-Proprietary"
 publish = false
 
 [workspace.dependencies]
+# A time zone by name (the IANA database: the system's own, bundled only where a platform has none).
+jiff = "1.1"
 pulldown-cmark = { version = "0.13", default-features = false }
 ratatui = "0.30"
 serde_json = { version = "1", features = ["preserve_order"] }

@@ -75,6 +75,25 @@ pub fn cols(px: f64) -> u16 {
     }
 }
 
+/// Pieces `widths` wide laid out in rows `room` wide, `gap` columns apart, wrapping as a CSS
+/// `flex-wrap` row does: each one's (column, row). A piece wider than the room starts a row of its
+/// own; cutting it is the part's.
+pub fn flow(widths: impl IntoIterator<Item = u16>, room: u16, gap: u16) -> Vec<(u16, u16)> {
+    let (mut x, mut row) = (0u16, 0u16);
+    widths
+        .into_iter()
+        .map(|w| {
+            if x > 0 && x.saturating_add(w) > room {
+                x = 0;
+                row += 1;
+            }
+            let at = (x, row);
+            x = x.saturating_add(w).saturating_add(gap);
+            at
+        })
+        .collect()
+}
+
 /// Room between stacked pieces, in blank rows: under 12 px none; from 12 px one at regular and
 /// none at compact (`cells.rules`), unless the part's cells say otherwise.
 pub fn gap_rows(look: &Look, px: f64) -> u16 {

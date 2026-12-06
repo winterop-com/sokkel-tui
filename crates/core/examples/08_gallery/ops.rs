@@ -307,6 +307,7 @@ fn lanes() -> Vec<TimelineLane> {
         TimelineLane::new("rebuild-index", "rebuild-index").runs([
             run("r1", -8 * HOUR, Some(3 * HOUR), "succeeded"),
             run("r2", -30 * MIN, Some(60 * MIN), "running"),
+            run("r0", -11 * HOUR + 30 * MIN, None, "cancelled"),
         ]),
         TimelineLane::new("total", "Running at once")
             .total(true)
@@ -321,6 +322,7 @@ fn timeline(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     y += 2;
     let now = NOW as i64;
     let tl = RunTimeline::new(look, lanes(), now - 12 * HOUR, now + 6 * HOUR)
+        .time_zone("Europe/Oslo")
         .now(now)
         .selected(Some("sync-inventory"))
         .selectable(true)
@@ -339,7 +341,7 @@ fn timeline(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
         &format!("focus on the handle: {}", tl.tip(&st).unwrap_or_default()),
     );
     y += 1;
-    let h = tl.height();
+    let h = tl.height(w);
     if y + h <= f.area().bottom() {
         f.render_stateful_widget(&tl, Rect::new(x, y, w, h), &mut st);
     }

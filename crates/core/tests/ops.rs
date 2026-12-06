@@ -3,10 +3,10 @@ use ratatui::layout::{Position, Rect};
 use ratatui::widgets::{StatefulWidget, Widget};
 use sokkel_tui::{
     Alert, AlertTicker, Depth, Freshness, FreshnessState, Item, Key, KeyPress, Look, OwnState, Pointer, PointerKind,
-    RunTimeline, Scheme, ServerCheck, ServerEvent, ServerMenu, ServerMenuState, ServerState, StatusTile, StatusTone,
-    StatusWall, TickerEvent, TickerState, TileSize, TimelineEvent, TimelineFocus, TimelineLane, TimelineRun,
-    TimelineState, Tour, TourEvent, TourFocus, TourState, TourStep, WallEvent, WallState, WallStatus, format_shift,
-    snapshot,
+    RunTimeline, Scheme, ServerCheck, ServerEvent, ServerMenu, ServerMenuState, ServerState, Status, StatusTile,
+    StatusTone, StatusWall, TickerEvent, TickerState, TileSize, TimelineEvent, TimelineFocus, TimelineLane,
+    TimelineRun, TimelineState, TimelineWords, Tour, TourEvent, TourFocus, TourState, TourStep, WallEvent, WallState,
+    WallStatus, format_shift, snapshot,
 };
 
 const NOW: u64 = 1_794_924_000_000;
@@ -495,6 +495,7 @@ fn lanes() -> Vec<TimelineLane> {
 fn timeline(look: &Look) -> RunTimeline<'_> {
     let now = NOW as i64;
     RunTimeline::new(look, lanes(), now - 6 * HOUR, now + 6 * HOUR)
+        .time_zone("UTC")
         .now(now)
         .selectable(true)
 }
@@ -512,9 +513,9 @@ fn the_timeline_draws_its_legend_ruler_and_lanes() {
     let look = look();
     let g = look.glyphs();
     let tl = timeline(&look);
-    assert_eq!(tl.height(), 2 + 2 + 2 + 2 + 1 + 1 + 2);
+    assert_eq!(tl.height(100), 2 + 2 + 2 + 2 + 1 + 1 + 2);
     let mut st = TimelineState::default();
-    let mut buf = Buffer::empty(Rect::new(0, 0, 100, tl.height()));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 100, tl.height(100)));
     (&tl).render(buf.area, &mut buf, &mut st);
     let text = snapshot::text(&buf);
     assert!(row(&buf, 1).contains("failed"), "{text}");
@@ -543,6 +544,94 @@ fn ticks_fit_the_width_and_label_days_at_midnight() {
     assert_eq!(tl.tick_label(NOW as i64, HOUR), "14:00");
     let oslo = timeline(&look).utc_offset(60);
     assert_eq!(oslo.tick_label(NOW as i64, HOUR), "15:00");
+}
+
+#[test]
+fn a_named_zone_writes_the_ticks_on_its_clock() {
+    let look = look();
+    let oslo = timeline(&look).time_zone("Europe/Oslo");
+    assert_eq!(oslo.tick_label(NOW as i64, HOUR), "15:00");
+    // A name the database does not know leaves the zone as it was.
+    let kept = timeline(&look).time_zone("Nowhere/Tidevann");
+    assert_eq!(kept.tick_label(NOW as i64, HOUR), "14:00");
+    // Summer in Oslo is two hours ahead: the zone's own clock, not a fixed offset.
+    let july = 1_784_116_800_000;
+    assert_eq!(oslo.tick_label(july, HOUR), "14:00");
+    // The ruler's ticks stand at the zone's even hours: an hour earlier than UTC's.
+    let ruler = |tl: &RunTimeline| {
+        let mut buf = Buffer::empty(Rect::new(0, 0, 100, tl.height(100)));
+        tl.render(buf.area, &mut buf, &mut TimelineState::default());
+        row(&buf, 3)
+    };
+    let (utc, local) = (ruler(&timeline(&look)), ruler(&oslo));
+    let at = |r: &str| r.find("10:00").expect("a 10:00 tick");
+    assert!(at(&local) < at(&utc), "{utc}\n{local}");
+}
+
+#[test]
+fn the_legend_wraps_and_the_lanes_stand_under_it() {
+    let look = look();
+    let now = NOW as i64;
+    let states = [
+        "succeeded",
+        "failed",
+        "running",
+        "queued",
+        "cancelled",
+        "completed_with_errors",
+    ];
+    let lane = TimelineLane::new("sync-inventory", "sync-inventory").runs(
+        states
+            .iter()
+            .enumerate()
+            .map(|(k, s)| TimelineRun::new(format!("s{k}"), now - (k as i64 + 1) * HOUR).status(*s))
+            .chain([TimelineRun::new("up", now + 2 * HOUR)]),
+    );
+    let tl = RunTimeline::new(&look, [lane], now - 8 * HOUR, now + 4 * HOUR)
+        .time_zone("UTC")
+        .now(now)
+        .selected(Some("sync-inventory"))
+        .shiftable(true);
+    // Wide: the entries on one row, the hint on a row of its own at its end.
+    let wide = tl.height(120);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 120, wide));
+    let mut st = TimelineState::default();
+    (&tl).render(buf.area, &mut buf, &mut st);
+    let text = snapshot::text(&buf);
+    assert!(row(&buf, 1).contains("Scheduled"), "{text}");
+    assert!(row(&buf, 2).trim_end().ends_with("shift them │"), "{text}");
+    assert_eq!(wide, 2 + 2 + 1 + 2 + 1);
+    assert!(row(&buf, 4).contains(" NOW "), "{text}");
+    assert!(row(&buf, 6).contains("sync-inventory"), "{text}");
+    // Narrow: no hint below 640 px, the entries wrapping onto three rows; nothing is dropped.
+    let narrow = tl.height(40);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 40, narrow));
+    (&tl).render(buf.area, &mut buf, &mut st);
+    let text = snapshot::text(&buf);
+    let legend: String = (1..4).map(|y| row(&buf, y)).collect();
+    for s in states {
+        assert!(legend.contains(Status::of(s).words()), "{s}: {text}");
+    }
+    assert!(legend.contains("Scheduled"), "{text}");
+    assert!(!text.contains("Drag the"), "{text}");
+    assert_eq!(narrow, 2 + 3 + 1 + 2 + 1, "{text}");
+    assert!(row(&buf, 4).contains('├'), "the legend's rule: {text}");
+    assert!(row(&buf, 5).contains(" NOW "), "{text}");
+    assert!(row(&buf, 7).contains("sync-i"), "{text}");
+    // A hint wider than the row wraps between its words.
+    let words = TimelineWords {
+        hint: "Drag the selected job's upcoming runs sideways to shift every one of them by as much as you drag them"
+            .into(),
+        ..TimelineWords::default()
+    };
+    let long = tl.clone().words(words);
+    let h = long.height(80);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 80, h));
+    (&long).render(buf.area, &mut buf, &mut st);
+    let text = snapshot::text(&buf);
+    assert!(row(&buf, 3).contains("Drag the selected"), "{text}");
+    assert!(row(&buf, 4).contains("drag them"), "{text}");
+    assert_eq!(h, 2 + 4 + 1 + 2 + 1, "{text}");
 }
 
 #[test]
@@ -622,7 +711,7 @@ fn a_drag_carries_the_runs_and_its_release_shifts_them() {
     let g = look.glyphs();
     let tl = timeline(&look).selected(Some("sync-inventory")).shiftable(true);
     let mut st = TimelineState::default();
-    let mut buf = Buffer::empty(Rect::new(0, 0, 100, tl.height()));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 100, tl.height(100)));
     (&tl).render(buf.area, &mut buf, &mut st);
     let h = st.handle().expect("the handle is drawn");
     assert_eq!(buf[(h.x, h.y)].symbol(), g.grip);
@@ -660,7 +749,7 @@ fn a_press_on_another_lane_chooses_it() {
     let look = look();
     let tl = timeline(&look).selected(Some("nightly-export"));
     let mut st = TimelineState::default();
-    let mut buf = Buffer::empty(Rect::new(0, 0, 100, tl.height()));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 100, tl.height(100)));
     (&tl).render(buf.area, &mut buf, &mut st);
     // The chosen lane's start edge in primary.
     assert_eq!(buf[(1, 5)].symbol(), look.glyphs().focus_mark);

@@ -26,7 +26,11 @@ the contract say so that it does?
   rounded or square, in glyphs.json's box glyphs.
 - `text`: text roles as `cells.textRoles` says (bold, italic).
 - `cells`: px in columns, the breakpoints and check sizes from `cells`, blank rows by
-  `cells.rules` (one for 12 px or more at regular, none at compact).
+  `cells.rules` (one for 12 px or more at regular, none at compact); `flow`, pieces in rows that
+  wrap as a CSS `flex-wrap` row does.
+- `time_zone`: `TimeZone`, a zone by its IANA name (`Europe/Oslo`), the system's own or a fixed
+  offset, read through `jiff` from the system's zone database (bundled only where a platform has
+  none); a part asks it the clock's offset at a moment.
 - `snapshot`: a buffer as SVG (for the eye and the side-by-side board) and as text (for tests).
 - `glyphs`: glyphs.json's glyphs, icons and boxes in Unicode or ASCII; sokkel-tui's own only where
   the contract is open (the one-row edge, T3; the focus ring, T4).
@@ -229,8 +233,10 @@ the contract say so that it does?
   face (quiet, narrow) and its menu of state, facts, checks and actions; the run timeline's legend,
   ruler, lanes, now line and the chosen lane's handle shifting by keys and drag (a tick's step on
   Shift with an arrow where the terminal reports it, and on PageDown and PageUp, by `index.json`'s
-  cell rule since sokkel-design a13fe9c); the tour's dim, spotlight and card. On the `ops` sheet.
-  Not yet: the pulse, the legend's wrap, a time zone by name.
+  cell rule since sokkel-design a13fe9c), its legend wrapping onto further rows with the hint at
+  their end and the ruler and lanes under them, and its ticks on a time zone by name
+  (`RunTimeline::time_zone`, the system's own by default); the tour's dim, spotlight and card. On
+  the `ops` sheet. Not yet: the pulse.
 - `emoji_picker`, `reaction_bar`, `composer`, `message_composer`, `call_bar`, `call_tile`: the chat
   and call parts, as proposal c16 reads them (their specs have no `cells` note yet). The emoji picker
   over the app's own emoji (search by name and keyword, the grid of eight with headings that stay,

@@ -253,19 +253,7 @@ impl<'a> DetailPane<'a> {
     /// The verbs laid out from `x0` in `width`, a column apart, wrapping: each one's place as an
     /// offset (column, line).
     fn verb_places(&self, width: u16) -> Vec<(u16, u16)> {
-        let room = width.saturating_sub(4);
-        let (mut x, mut line) = (0u16, 0u16);
-        let mut out = Vec::new();
-        for b in &self.actions {
-            let w = b.width();
-            if x > 0 && x + w > room {
-                x = 0;
-                line += 1;
-            }
-            out.push((x, line));
-            x += w + 1;
-        }
-        out
+        crate::cells::flow(self.actions.iter().map(|b| b.width()), width.saturating_sub(4), 1)
     }
 
     /// The rows it takes at `width` columns.
