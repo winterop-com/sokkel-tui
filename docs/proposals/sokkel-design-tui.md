@@ -1704,6 +1704,27 @@ stands, and nothing of the bar's columns menu. sokkel-tui draws them by this rea
    buttons a row, by the C29 rule's reading of a move earlier and later; Escape closes it onto the
    button. The status line names the moves with their keys. Asked: this as the note's reading.
 
+Answered in sokkel-design 88a286d (#275), point by point, in table's `cells` (the pieces `grip`,
+`columnsButton` and `columnsMenu`, and its `note` on keys), `glyphs.json`, `index.json`'s cell rules
+and principle 17 (open questions, C30): 1, the grip is the two columns read here, but its place is
+the web's: it leads the row's first cell after the select column and before a detail's chevron,
+and a card's title line before its box; `muted-foreground` at rest, `foreground` on the hover
+ground under the pointer and while a press holds it, not `ring` (keyboard focus's ink in cells);
+no stop, a drag moving the held row live so no drop line is drawn. 2, a glyph: `columns-3`
+(`nf-cod-split_horizontal`, `▥`, ASCII `|`), the button that icon alone, a ghost icon button three
+columns wide, its glyph a column in from each end, its name (`columns`) in the status line on focus.
+3, a Tab stop of its own before the table's one stop, as on the web; Up from the head row (or the
+first row) does not reach it, and Escape from the menu closes it onto the button. 4, this reading
+with one change: a column that does not hide is a check row whose tick stays, in
+`muted-foreground` (the web's disabled box), Space or Enter leaving it shown, rather than an inset
+row; the chevrons at the row's end, an end's missing one blank; `,` and `.` move the highlighted
+column, the C29 rule now naming a menu row's move buttons too. And stacked cards, asked nowhere
+here: no columns menu over them, as the web's grid view. sokkel-tui draws all of it now:
+`Table::grip_hovered` lights a grip under the pointer, `Table::enter` puts focus arriving by Tab on
+the button and by Shift+Tab on the table, the button is `Glyphs::columns` alone with its name as
+`Table::tip`, and `popup::Item::fixed` draws a check that cannot change. The date editor and the
+grid view (with the bar over stacked cards and its sort menu) remain.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

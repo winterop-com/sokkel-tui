@@ -188,25 +188,49 @@ pub fn draw(f: &mut Frame, look: &Look) {
         &mut y,
     );
 
-    // Rows the reader puts in order: a grip before each, `,` and `.` moving the active row.
+    // Rows the reader puts in order: a grip leading each first cell (before a detail's chevron),
+    // `,` and `.` moving the active row; the pointer on send-digest's grip.
     let mut moved = rows.clone();
     sokkel_tui::move_item(&mut moved, 0, 1);
-    let table = Table::new(look, &columns, &moved).reorder(true).focused(true);
+    moved[2] = moved[2].clone().detail([("Host", "build-3.example.org")]);
+    let table = Table::new(look, &columns, &moved)
+        .selectable(true)
+        .reorder(true)
+        .focused(true)
+        .grip_hovered(Some(3));
     let mut state = TableState::default();
     state.active = 1;
     state.said = Some(table_words_moved(&moved[1]));
     let said = table.tip(&state).unwrap_or_default();
     place(
         f,
-        &format!("rows that reorder: `,` and `.` move the active row (the status line: {said})"),
+        &format!("rows that reorder, a grip under the pointer (the status line: {said})"),
         10,
         &table,
         &mut state,
         &mut y,
     );
 
-    // The columns menu open from the bar: Took moved up, Started by hidden.
-    let table = Table::new(look, &columns, &rows)
+    // The Columns button with keyboard focus: a Tab stop of its own, its name in the status line.
+    let table = Table::new(look, &columns, &rows[..2])
+        .bar("", "Search runs", false)
+        .focused(true);
+    let mut state = TableState::default();
+    table.enter(&mut state, true);
+    let tip = table.tip(&state).unwrap_or_default();
+    place(
+        f,
+        &format!("the Columns button, Tab's stop before the table's (the status line: {tip})"),
+        7,
+        &table,
+        &mut state,
+        &mut y,
+    );
+
+    // The columns menu open from the bar: Took moved up, Started by hidden, State not hiding.
+    let mut fixed = columns.clone();
+    fixed[1] = fixed[1].clone().hideable(false);
+    let table = Table::new(look, &fixed, &rows)
         .bar("", "Search runs", false)
         .focused(true);
     let mut state = TableState::default();
@@ -216,7 +240,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
     let tip = table.tip(&state).unwrap_or_default();
     place(
         f,
-        &format!("the columns menu: Took moved up, Started by hidden (the status line: {tip})"),
+        &format!("columns menu: Took moved up, Started by hidden, State kept (status line: {tip})"),
         11,
         &table,
         &mut state,

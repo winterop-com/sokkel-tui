@@ -15,17 +15,24 @@
 //! Reordering rows (`onReorder`, [`Table::reorder`]): while the rows are drawn as given (not
 //! sorted, grouped or a tree), `,` moves the active row a place up and `.` a place down, in place
 //! of Alt with ArrowUp and ArrowDown (principle 17, `index.json`'s cell rules), and a row's grip
-//! (`grip-vertical`, two columns before its first cell) takes a press and a drag. In a table that
+//! (`grip-vertical`, two columns leading its first cell, before a detail's chevron; in a card
+//! before its box) takes a press and a drag. It is no stop: `muted-foreground` at rest,
+//! `foreground` on the hover ground while the pointer is on it or a press holds it
+//! ([`Table::grip_hovered`], open questions C30). In a table that
 //! edits, `,` and `.` stay the move's keys and any other character, Enter or F2 opens the cell. The
 //! table draws the rows it is given: each move is a [`TableEvent::Reordered`] the app applies to
 //! its rows ([`crate::move_item`]), and the status line says it ([`Table::tip`], `rowMoved`).
 //!
-//! The columns menu (`reorderable`, a column's `hideable`): the bar's Columns button at its end,
-//! reached from the head row by Up (from the first row where no head sorts), opens a menu of
-//! every column but the first: Space or Enter shows or hides a hideable one, `,` and `.` move the
-//! highlighted one a place up and down (its `moveUp` and `moveDown` buttons, the up and down
-//! chevrons at its row's end, take a press). The order and the hidden columns are the table's
-//! state ([`TableState::columns`], [`TableState::hidden`]); the first column stays first and shown.
+//! The columns menu (`reorderable`, a column's `hideable`): the bar's Columns button at its end
+//! (`columns-3` alone, a ghost icon button three columns wide, its name in the status line while
+//! it has focus) is a Tab stop of its own before the table's one stop ([`Table::enter`]: Tab from
+//! the button goes to the table, Shift+Tab from the table back to it). Enter, Space or a press
+//! opens a menu of every column but the first: Space or Enter shows or hides a hideable one (a
+//! column that does not hide keeps its tick in `muted-foreground` and stays shown), `,` and `.`
+//! move the highlighted one a place up and down (its `moveUp` and `moveDown` buttons, the up and
+//! down chevrons at its row's end, take a press), Escape closes it onto the button. The order and
+//! the hidden columns are the table's state ([`TableState::columns`], [`TableState::hidden`]); the
+//! first column stays first and shown. Stacked cards have no columns menu (the web's grid view).
 //!
 //! Not yet: the date editor and the grid view.
 
@@ -559,7 +566,8 @@ pub struct TableState {
     pub hidden: BTreeSet<usize>,
     /// The columns menu, while it is open: its highlighted row.
     pub menu: Option<usize>,
-    /// The bar's Columns button chosen by the keys (Up from the head row).
+    /// The bar's Columns button has keyboard focus: a Tab stop of its own before the table's
+    /// ([`Table::enter`]).
     pub on_columns: bool,
     /// The row a press on its grip took, by its place, while it is dragged.
     pub lifted: Option<usize>,
@@ -790,17 +798,26 @@ impl TableState {
                 self.on_columns = true;
                 TableEvent::Columns
             }
-            Key::Tab | Key::BackTab => {
+            // Tab closes it and moves on from the button, to the table's stop; Shift+Tab closes it
+            // and passes on before the button.
+            Key::Tab => {
                 self.menu = None;
+                self.on_columns = false;
+                TableEvent::Columns
+            }
+            Key::BackTab => {
+                self.menu = None;
+                self.on_columns = true;
                 TableEvent::Ignored
             }
             _ => match crate::popup::handle(&rows, &mut at, key, false) {
                 crate::popup::PopupEvent::Chosen(k) => {
                     self.menu = Some(k);
-                    if let Some(c) = of.get(k).copied().flatten() {
-                        table.toggle_column(self, c);
+                    // A column that does not hide stays shown: the key does nothing.
+                    match of.get(k).copied().flatten() {
+                        Some(c) => table.toggle_column(self, c),
+                        None => TableEvent::Ignored,
                     }
-                    TableEvent::Columns
                 }
                 _ => {
                     self.menu = Some(at);
@@ -850,28 +867,27 @@ impl TableState {
         if self.head.is_some_and(|h| !sortable.contains(&h)) {
             self.head = sortable.first().copied();
         }
-        if self.on_columns {
+        // The Columns button, a stop of its own: Enter or Space opens its menu, Tab goes on to the
+        // table's stop, Shift+Tab passes on before it.
+        if self.on_columns && table.has_columns_button(self) {
             return match key.key {
                 Key::Enter | Key::Char(' ') => {
                     self.menu = Some(1);
                     TableEvent::Columns
                 }
-                Key::Down => {
-                    self.on_columns = false;
-                    if !self.stacked && !sortable.is_empty() {
-                        self.head = Some(match self.sort {
-                            Some((c, _)) if sortable.contains(&c) => c,
-                            _ => sortable[0],
-                        });
-                    }
-                    TableEvent::Moved
-                }
-                Key::Escape => {
+                Key::Tab => {
                     self.on_columns = false;
                     TableEvent::Moved
                 }
                 _ => TableEvent::Ignored,
             };
+        }
+        self.on_columns = false;
+        // Shift+Tab from the table's stop goes back to the Columns button, where the bar holds it.
+        if key.key == Key::BackTab && self.edit.is_none() && table.has_columns_button(self) {
+            self.head = None;
+            self.on_columns = true;
+            return TableEvent::Moved;
         }
         if n == 0 && self.head.is_none() {
             return TableEvent::Ignored;
@@ -898,12 +914,6 @@ impl TableState {
                 Key::Down => {
                     self.head = None;
                     self.active = 0;
-                    TableEvent::Moved
-                }
-                // Up from the head row: the bar's Columns button.
-                Key::Up if table.has_columns_menu(self) => {
-                    self.head = None;
-                    self.on_columns = true;
                     TableEvent::Moved
                 }
                 // The chosen head's edge: < and > move it 2 columns (16 px), = puts it back.
@@ -961,11 +971,6 @@ impl TableState {
                     Some((c, _)) if sortable.contains(&c) => c,
                     _ => sortable[0],
                 });
-                TableEvent::Moved
-            }
-            // Up from the first row where no head sorts: the bar's Columns button.
-            Key::Up if at == 0 && table.has_columns_menu(self) => {
-                self.on_columns = true;
                 TableEvent::Moved
             }
             Key::Up => moved(self, at.saturating_sub(1)),
@@ -1096,6 +1101,8 @@ pub struct Table<'a> {
     shown: Vec<usize>,
     /// The rows reorder now: [`Table::reorder`], and drawn as given. Each row draws its grip.
     gripped: bool,
+    /// The row whose grip the pointer is on, by its place.
+    grip_hover: Option<usize>,
 }
 
 /// A table's `stackBelow` (576 px) and `minWidth` (768 px, 48rem), in columns.
@@ -1129,6 +1136,7 @@ impl<'a> Table<'a> {
             reorderable: true,
             shown: (0..columns.len()).collect(),
             gripped: false,
+            grip_hover: None,
         }
     }
 
@@ -1192,8 +1200,39 @@ impl<'a> Table<'a> {
         self.bar.is_some() && state.selected.is_empty() && !self.menu_columns(state).is_empty()
     }
 
-    /// The columns menu's rows: its title, then a check row a column (an inset row where the column
-    /// does not hide), its move chevrons at the end; and each row's column.
+    /// Whether the bar draws the Columns button, a Tab stop: the columns menu, in the table view
+    /// (stacked cards have none).
+    fn has_columns_button(&self, state: &TableState) -> bool {
+        self.has_columns_menu(state) && !state.stacked
+    }
+
+    /// Focus comes to the table by Tab (`forward`) or Shift+Tab: forward it lands on the bar's
+    /// Columns button where the bar draws it, the stop before the table's own; backward on the
+    /// table's stop (its rows, or the head row the keys left). The app calls it as its focus
+    /// arrives; a Tab or Shift+Tab the table answers `Ignored` passes on from it.
+    pub fn enter(&self, state: &mut TableState, forward: bool) {
+        state.menu = None;
+        state.on_columns = forward && self.has_columns_button(state);
+        if state.on_columns {
+            state.head = None;
+        }
+    }
+
+    /// The row whose grip the pointer is on, by its place ([`TableHit::Grip`]): the grip takes
+    /// `foreground` and the row the hover ground, as while a press holds it.
+    pub fn grip_hovered(mut self, place: Option<usize>) -> Self {
+        self.grip_hover = place;
+        self
+    }
+
+    /// Whether a row's grip is lit: the pointer on it, or a press holding it.
+    fn grip_lit(&self, place: usize, state: &TableState) -> bool {
+        self.gripped && (state.lifted == Some(place) || self.grip_hover == Some(place))
+    }
+
+    /// The columns menu's rows: its title, then a check row a column (ticked in
+    /// `muted-foreground` where the column does not hide), its move chevrons at the end; and each
+    /// row's column.
     fn menu_rows(&self, state: &TableState) -> (Vec<crate::popup::PopupRow>, Vec<Option<usize>>) {
         use crate::popup::{Item, PopupRow};
         let glyphs = self.look.glyphs();
@@ -1207,7 +1246,7 @@ impl<'a> Table<'a> {
             item = if col.hideable {
                 item.check(!state.hidden.contains(&c))
             } else {
-                item.inset()
+                item.fixed()
             };
             if moves {
                 let up = if k > 0 { glyphs.chevron_up } else { " " };
@@ -1616,13 +1655,21 @@ impl<'a> Table<'a> {
         w
     }
 
+    /// Whether the row (by its index among the rows) has its grip lit.
+    fn grip_lit_row(&self, row: usize, state: &TableState) -> bool {
+        [state.lifted, self.grip_hover]
+            .into_iter()
+            .flatten()
+            .any(|p| self.grip_lit(p, state) && state.row_at(self.rows, p) == Some(row))
+    }
+
     fn row_key(&self, row: usize, state: &TableState) -> &'static str {
         let r = &self.rows[row];
         if state.selected.contains(&row) {
             "selected"
         } else if state.opened == Some(row) {
             "opened"
-        } else if self.hovered == Some(row) {
+        } else if self.hovered == Some(row) || self.grip_lit_row(row, state) {
             "hover"
         } else {
             match r.tone {
@@ -1748,14 +1795,15 @@ impl Table<'_> {
             }
             let box_row = within == 1 + pad_y;
             let mut x = area.x + 2;
-            if self.selectable {
-                if box_row && (x..x + 4).contains(&at.x) {
-                    return Some(TableHit::SelectBox(place));
+            // The title line: the grip, then the box.
+            if self.gripped {
+                if box_row && (x..x + 2).contains(&at.x) {
+                    return Some(TableHit::Grip(place));
                 }
-                x += 4;
+                x += self.grip_w();
             }
-            if self.gripped && box_row && (x..x + 2).contains(&at.x) {
-                return Some(TableHit::Grip(place));
+            if self.selectable && box_row && (x..x + 4).contains(&at.x) {
+                return Some(TableHit::SelectBox(place));
             }
             return Some(TableHit::Card(place));
         }
@@ -1817,8 +1865,8 @@ impl Table<'_> {
         if self.row_actions && at.x + 3 + g.pad > inner.right() {
             return Some(TableHit::Actions(place));
         }
-        // The row's grip, just before its first cell.
-        let grip_x = inner.x + g.pad + self.select_w() - self.grip_w();
+        // The row's grip, after the select column and before a detail's chevron.
+        let grip_x = inner.x + g.pad + if self.selectable { 4 } else { 0 };
         if self.gripped && (grip_x..grip_x + 2).contains(&at.x) {
             return Some(TableHit::Grip(place));
         }
@@ -1853,12 +1901,11 @@ impl Table<'_> {
         (x > g.inner.x).then(|| Rect::new(x, y, w, 1))
     }
 
-    /// The Columns button as drawn: a ghost button with its words (the web's icon has no glyph in
-    /// glyphs.json).
+    /// The Columns button as drawn: `columns-3` alone, a ghost icon button three columns wide, its
+    /// glyph a column in from each end; its name in the status line while it has focus.
     fn columns_button_face(&self, focused: bool) -> Button<'_> {
-        Button::new(self.look, self.words.columns.clone())
+        Button::icon(self.look, self.look.glyphs().columns, self.words.columns.clone())
             .variant(ButtonVariant::Ghost)
-            .size(crate::button::ButtonSize::Sm)
             .focused(focused)
     }
 
@@ -2032,6 +2079,10 @@ impl Table<'_> {
     pub fn tip(&self, state: &TableState) -> Option<String> {
         if let Some(s) = &state.said {
             return Some(s.clone());
+        }
+        // The Columns button with focus says its name, an icon alone.
+        if self.focused && state.on_columns && state.menu.is_none() && self.has_columns_button(state) {
+            return Some(self.words.columns.clone());
         }
         let k = state.menu?;
         let (_, of) = self.menu_rows(state);
@@ -2495,7 +2546,7 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             ink = look.color("muted-foreground");
         }
         buf.set_style(Rect::new(body.x, y, body.width, 1), Style::new().bg(t(ground)));
-        if table.focused && state.head.is_none() && k == state.active {
+        if table.focused && state.head.is_none() && !state.on_columns && state.menu.is_none() && k == state.active {
             buf[(body.x, y)]
                 .set_symbol(glyphs.focus_mark)
                 .set_style(Style::new().fg(look.token("ring")).bg(t(ground)));
@@ -2509,6 +2560,17 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             };
             buf.set_string(x, y, g, Style::new().fg(t(ink)).bg(t(ground)));
             x += 4;
+        }
+        // The row's grip while the rows reorder, before a detail's chevron: quiet, `foreground`
+        // while the pointer is on it or a press holds it (its row on the hover ground).
+        if table.gripped {
+            let g = if table.grip_lit(k, state) {
+                look.color("foreground")
+            } else {
+                look.color("muted-foreground")
+            };
+            buf.set_string(x, y, glyphs.grip, Style::new().fg(t(g)).bg(t(ground)));
+            x += table.grip_w();
         }
         // A row with a detail leads with its chevron: closed, or open while it shows.
         let indent = 2 * table.rows[row].depth as u16;
@@ -2524,17 +2586,6 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             }
             x += table.lead_w();
         }
-        // The row's grip while the rows reorder: quiet, in `ring` while a press holds it.
-        if table.gripped {
-            let lifted = state.lifted == Some(k);
-            let g = if lifted {
-                look.color("ring")
-            } else {
-                look.color("muted-foreground")
-            };
-            buf.set_string(x, y, glyphs.grip, Style::new().fg(t(g)).bg(t(ground)));
-            x += table.grip_w();
-        }
         for &i in &table.shown {
             let c = &table.columns[i];
             // A child's first cell is set in under its parent's.
@@ -2543,7 +2594,7 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             let cell = table.rows[row].cells.get(i).cloned().unwrap_or_else(Cell::missing);
             // In a table that edits, the active cell wears the focus ring's edges in the gaps
             // beside it; open, it is a field: its ground, the text typed, the cursor.
-            let here = table.editing && table.focused && k == state.active && i == state.cell;
+            let here = table.editing && table.focused && !state.on_columns && k == state.active && i == state.cell;
             if here {
                 let ring = Style::new().fg(look.token("ring")).bg(t(ground));
                 if sx > 0 {
@@ -2783,7 +2834,7 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             "selected"
         } else if state.opened == Some(row) {
             "opened"
-        } else if table.hovered == Some(row) {
+        } else if table.hovered == Some(row) || table.grip_lit(k, state) {
             "hover"
         } else {
             match r.tone {
@@ -2815,6 +2866,12 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
         let w = inner.width.saturating_sub(2);
         let mut ly = inner.y + pad_y;
         let mut tx = x;
+        // The title line leads with the grip, then the box.
+        if table.gripped {
+            let g = if table.grip_lit(k, state) { ink } else { quiet };
+            buf.set_string(tx, ly, glyphs.grip, Style::new().fg(t(g)).bg(t(ground)));
+            tx += table.grip_w();
+        }
         if table.selectable {
             let g = if state.selected.contains(&row) {
                 glyphs.checkbox_on
@@ -2823,15 +2880,6 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             };
             buf.set_string(tx, ly, g, Style::new().fg(t(ink)).bg(t(ground)));
             tx += 4;
-        }
-        if table.gripped {
-            let g = if state.lifted == Some(k) {
-                look.color("ring")
-            } else {
-                quiet
-            };
-            buf.set_string(tx, ly, glyphs.grip, Style::new().fg(t(g)).bg(t(ground)));
-            tx += table.grip_w();
         }
         let title = r.cells.first().cloned().unwrap_or_else(Cell::missing);
         let title_w = w.saturating_sub(tx - x);

@@ -238,6 +238,13 @@
         "arrow-up-down": {"nerdFont": "U+EAF5", "nerdFontName": "nf-cod-fold", "unicode": "↕", "ascii": "~"},
         "ellipsis": {"nerdFont": "U+EA7C", "nerdFontName": "nf-cod-ellipsis", "unicode": "…", "ascii": "..."},
         "grip-vertical": {"nerdFont": "U+EB04", "nerdFontName": "nf-cod-gripper", "unicode": "⋮", "ascii": ":"},
+        "columns-3": {
+            "nerdFont": "U+EB56",
+            "nerdFontName": "nf-cod-split_horizontal",
+            "unicode": "▥",
+            "ascii": "|",
+            "note": "The table's Columns button, an icon alone (its name, columns, in the status line on focus); no codicon draws three columns, the box split side by side stands for them."
+        },
         "rotate-cw": {"nerdFont": "U+EB37", "nerdFontName": "nf-cod-refresh", "unicode": "↻", "ascii": "@"},
         "circle-alert": {"nerdFont": "U+EA87", "nerdFontName": "nf-cod-error", "unicode": "!", "ascii": "!"},
         "triangle-alert": {"nerdFont": "U+EA6C", "nerdFontName": "nf-cod-warning", "unicode": "▲", "ascii": "!"},

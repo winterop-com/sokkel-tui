@@ -235,7 +235,11 @@ fn the_bar_holds_the_search_and_the_count_then_the_selection() {
     let mut s = TableState::default();
     let (_, lines) = draw(&table, 80, 9, &mut s);
     assert!(lines[1].contains("⌕ Search runs"), "{lines:?}");
-    assert!(lines[1].trim_end().ends_with("3 rows  Columns  │"), "{lines:?}");
+    let columns_glyph = look.glyphs().columns;
+    assert!(
+        lines[1].trim_end().ends_with(&format!("3 rows  {columns_glyph}  │")),
+        "the Columns button its icon alone, three columns: {lines:?}"
+    );
     assert!(lines[2].contains("Job"), "the head under the bar");
     let area = Rect::new(0, 0, 80, 9);
     assert_eq!(table.hit(area, Position::new(5, 1), &s), Some(TableHit::Search));
@@ -746,11 +750,34 @@ fn the_columns_menu_hides_and_moves_columns() {
     let key = |k| KeyPress::new(k);
     let mut s = TableState::default();
     draw(&table, 80, 12, &mut s);
-    // Up into the head row, Up again onto the Columns button, Enter opens its menu.
+    // Up into the head row; Up again does not reach the Columns button.
     s.handle(&table, key(Key::Up));
     assert!(s.head.is_some());
-    s.handle(&table, key(Key::Up));
+    assert_eq!(s.handle(&table, key(Key::Up)), TableEvent::Ignored);
+    assert!(!s.on_columns && s.head.is_some());
+    // Shift+Tab from the table's stop goes back to the button, its own stop; Tab on to the
+    // table, and Tab from the table passes on.
+    assert_eq!(s.handle(&table, key(Key::BackTab)), TableEvent::Moved);
     assert!(s.on_columns && s.head.is_none());
+    assert_eq!(table.tip(&s).as_deref(), Some("Columns"), "its name on focus");
+    assert_eq!(
+        s.handle(&table, key(Key::BackTab)),
+        TableEvent::Ignored,
+        "passes on before it"
+    );
+    assert_eq!(s.handle(&table, key(Key::Tab)), TableEvent::Moved);
+    assert!(!s.on_columns);
+    assert_eq!(s.handle(&table, key(Key::Tab)), TableEvent::Ignored);
+    // Focus arriving by Tab lands on the button, by Shift+Tab on the table's stop.
+    table.enter(&mut s, false);
+    assert!(!s.on_columns);
+    table.enter(&mut s, true);
+    assert!(s.on_columns);
+    assert_eq!(
+        s.handle(&table, key(Key::Down)),
+        TableEvent::Ignored,
+        "Down does not leave it"
+    );
     assert_eq!(s.handle(&table, key(Key::Enter)), TableEvent::Columns);
     assert_eq!(s.menu, Some(1));
     let (_, lines) = draw(&table, 80, 12, &mut s);
@@ -772,8 +799,7 @@ fn the_columns_menu_hides_and_moves_columns() {
     assert!(s.hidden.contains(&1));
     s.handle(&table, key(Key::Escape));
     assert!(s.menu.is_none() && s.on_columns, "Escape back onto the button");
-    s.handle(&table, key(Key::Down));
-    s.handle(&table, key(Key::Down));
+    s.handle(&table, key(Key::Tab));
     let (_, lines) = draw(&table, 80, 12, &mut s);
     assert!(
         lines[2].contains("Job") && lines[2].contains("Took") && !lines[2].contains("By"),
@@ -794,8 +820,79 @@ fn the_columns_menu_hides_and_moves_columns() {
         Column::new("By").hideable(false),
         Column::new("Took"),
     ];
-    let t2 = Table::new(&look, &fixed, &r).bar("", "Search runs", false);
+    let t2 = Table::new(&look, &fixed, &r)
+        .bar("", "Search runs", false)
+        .focused(true);
     table.press(&mut s, TableHit::Row(0));
     assert!(s.menu.is_none(), "a press elsewhere closes the menu");
     assert_eq!(t2.press(&mut s, TableHit::Menu(Some(1))), TableEvent::Ignored);
+    // By the keys: its row is ticked, in muted-foreground, and Space or Enter leaves it shown;
+    // `,` and `.` still move it.
+    s.menu = Some(1);
+    let (buf, lines) = draw(&t2, 80, 12, &mut s);
+    let check = look.glyphs().check;
+    let y = lines
+        .iter()
+        .position(|l| l.contains(&format!("{check} By")))
+        .expect("By ticked");
+    let x = lines[y].chars().position(|ch| ch.to_string() == check).unwrap() as u16;
+    assert_eq!(buf[(x, y as u16)].fg, look.token("muted-foreground"), "{lines:?}");
+    assert_eq!(s.handle(&t2, key(Key::Char(' '))), TableEvent::Ignored);
+    assert_eq!(s.handle(&t2, key(Key::Enter)), TableEvent::Ignored);
+    assert!(!s.hidden.contains(&1));
+    assert_eq!(s.handle(&t2, key(Key::Char('.'))), TableEvent::Columns);
+    assert_eq!(s.columns, vec![0, 2, 1]);
+}
+
+#[test]
+fn a_grip_leads_before_a_details_chevron_and_a_cards_box_and_lights_on_hover() {
+    use sokkel_tui::TableHit;
+    let look = look();
+    let c = columns();
+    let mut r = rows();
+    r[0] = r[0].clone().detail([("Host", "build-3.example.org")]);
+    let grip = look.glyphs().grip;
+    let chevron = look.glyphs().chevron;
+    let table = Table::new(&look, &c, &r).selectable(true).reorder(true);
+    let mut s = TableState::default();
+    let (buf, lines) = draw(&table, 80, 8, &mut s);
+    let off = look.glyphs().checkbox_off;
+    assert!(
+        lines[3].starts_with(&format!("│ {off}   {grip} {chevron} nightly-export")),
+        "box, grip, chevron: {lines:?}"
+    );
+    let gx = lines[3].chars().position(|ch| ch.to_string() == grip).unwrap() as u16;
+    assert_eq!(buf[(gx, 3)].fg, look.token("muted-foreground"), "quiet at rest");
+    let area = Rect::new(0, 0, 80, 8);
+    assert_eq!(
+        table.hit(area, ratatui::layout::Position::new(gx, 3), &s),
+        Some(TableHit::Grip(0))
+    );
+    // Under the pointer: foreground on the hover ground; so while a press holds it.
+    let lit = Table::new(&look, &c, &r)
+        .selectable(true)
+        .reorder(true)
+        .grip_hovered(Some(0));
+    let (buf, _) = draw(&lit, 80, 8, &mut s);
+    assert_eq!(buf[(gx, 3)].fg, look.token("foreground"));
+    let hover = look.paint("table.base.hover.row", "ground").map(|g| look.terminal(g));
+    if let Some(hover) = hover {
+        assert_eq!(buf[(gx, 3)].bg, hover, "the row on the hover ground");
+    }
+    s.lifted = Some(0);
+    let (buf, _) = draw(&table, 80, 8, &mut s);
+    assert_eq!(buf[(gx, 3)].fg, look.token("foreground"), "held, not ring");
+    s.lifted = None;
+    // A card: the grip leads its title line, before the box.
+    let (_, lines) = draw(&table, 40, 12, &mut s);
+    let title = lines.iter().find(|l| l.contains("nightly-export")).unwrap();
+    assert!(title.contains(&format!("{grip} {off}   nightly-export")), "{lines:?}");
+    assert!(
+        !lines[0..2].iter().any(|l| l.contains(look.glyphs().columns)),
+        "no Columns button over cards"
+    );
+    let card = Rect::new(0, 0, 40, 12);
+    let at = |x| table.hit(card, ratatui::layout::Position::new(x, 2), &s);
+    assert_eq!(at(2), Some(TableHit::Grip(0)));
+    assert_eq!(at(4), Some(TableHit::SelectBox(0)));
 }

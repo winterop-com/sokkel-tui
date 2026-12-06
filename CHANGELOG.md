@@ -12,6 +12,13 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- The table follows sokkel-design 88a286d's answer to proposal c30: Up from the head row (or from
+  the first row where no head sorts) no longer reaches the bar's Columns button, which is a Tab
+  stop of its own before the table's (Shift+Tab from the table, or `Table::enter` as focus arrives
+  by Tab); Down and Escape no longer leave the button. An app that moved focus to the table by
+  Tab calls `Table::enter` and passes on a Tab or Shift+Tab the table answers `Ignored`.
+- `popup::Item` has a new field, `fixed`, and `Glyphs` one, `columns`: code that builds them field
+  by field breaks.
 - `Key` has a new variant, `Key::F(u8)` (a function key: F2 opens a table's cell), so a match on
   `Key` without a catch-all no longer compiles.
 - `TableEvent` has two new variants, `Reordered { from, to }` and `Columns`, and `TableHit` five,
@@ -25,6 +32,20 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   `Column::hideable(false)` leave a column out of it.
 
 ### Added
+
+- The table as sokkel-design 88a286d answers proposal c30. The row grip leads the first cell
+  after the select column and before a detail's chevron, and a card's title line before its box;
+  `muted-foreground` at rest, `foreground` on the hover ground under the pointer
+  (`Table::grip_hovered`) and while a press holds it, where it was `ring`. The Columns button is
+  the `columns-3` icon alone (`Glyphs::columns`), a ghost icon button three columns wide, its name
+  in the status line while it has focus (`Table::tip`). In its menu a column that does not hide is
+  a check row whose tick stays, in `muted-foreground` (`popup::Item::fixed`), where Space and
+  Enter do nothing, rather than an inset row; Tab from the menu goes on to the table. Stacked
+  cards draw no Columns button. 03_table goes round its stops by Tab (the search, the Columns
+  button, the table) and lights a grip under the pointer; the table sheet shows the button with
+  focus, a column that does not hide and a grip under the pointer.
+- sokkel-design pinned at 88a286d: `columns-3` in glyphs.json and the cell rule for a menu row's
+  move buttons.
 
 - The table's row reordering, as sokkel-design 2d7584f's cell rule says (`onReorder`,
   `Table::reorder`): while the rows are drawn as given (not sorted, grouped or a tree), `,` moves
