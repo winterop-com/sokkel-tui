@@ -249,7 +249,7 @@ fn zones(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
         look,
         x,
         y + 1,
-        "over the app's picture, Quay picked, its second corner focused | no picture, a region drawn",
+        "over the app's picture, Quay picked, its second corner focused | no picture, Gate picked, a region drawn",
     );
     let pw = (w - 2) / 2;
     let ph = sokkel_tui::cells::picture_rows(pw, 16.0, 9.0);
@@ -273,6 +273,7 @@ fn zones(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
     let b = Rect::new(x + pw + 2, y + 3, pw, ph);
     let part = PictureZones::new(look, &found)
         .picture(false)
+        .selected("gate")
         .draws(Some(ZoneKind::Region));
     let mut st =
         PictureZonesState::default()

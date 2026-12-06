@@ -227,9 +227,10 @@ the contract say so that it does?
   age with its dot; the alert ticker stepping on the app's clock, its slide by columns; the status
   wall's tiles wrapping, their status rule, glow, figure, freshness and series; the server menu's
   face (quiet, narrow) and its menu of state, facts, checks and actions; the run timeline's legend,
-  ruler, lanes, now line and the chosen lane's handle shifting by keys and drag; the tour's dim,
-  spotlight and card. On the `ops` sheet. Not yet: the pulse, the legend's wrap, Shift with the
-  arrows on the timeline, a time zone by name.
+  ruler, lanes, now line and the chosen lane's handle shifting by keys and drag (a tick's step on
+  Shift with an arrow where the terminal reports it, and on PageDown and PageUp, by `index.json`'s
+  cell rule since sokkel-design a13fe9c); the tour's dim, spotlight and card. On the `ops` sheet.
+  Not yet: the pulse, the legend's wrap, a time zone by name.
 - `emoji_picker`, `reaction_bar`, `composer`, `message_composer`, `call_bar`, `call_tile`: the chat
   and call parts, as proposal c16 reads them (their specs have no `cells` note yet). The emoji picker
   over the app's own emoji (search by name and keyword, the grid of eight with headings that stay,
@@ -254,8 +255,9 @@ the contract say so that it does?
   corners, affiliations, kinds and the measures), `map_controls` (compass, coordinates with the
   scale bar, follow banner, go-to field, ruler), `map_layers` (tracks with trails, leaders,
   selection, labels and clusters; coverage cones, range rings and a sweep; links with measures and
-  arcs; zones solid, hatched or none), `track` (glyph, card, roster) and `playback_timeline`. On the
-  `map` sheet. Not yet: motion (a track's coasting and gliding, the ripple, pulse, halo and the
+  arcs; zones solid, hatched or none), `track` (glyph, card, roster) and `playback_timeline` (a
+  tick on Shift with an arrow where the terminal reports it, its PageUp, PageDown, Home and End
+  being its own; `index.json`'s cell rule since sokkel-design a13fe9c). On the `map` sheet. Not yet: motion (a track's coasting and gliding, the ripple, pulse, halo and the
   flow are the app's frames or blends), a toned area's fill, the roster's filter bar.
 - `line_badge`, `departure_board`, `service_notice`: the transit parts in preview from contract
   0.38.0 (7fd955e), as proposal c19 reads them, which 0.38.5's `cells` notes now say. The line badge in a hue, the
@@ -297,15 +299,18 @@ the contract say so that it does?
   (`arrival`, `let_go`); the fit, `zoom` and `zoom_step`. On the `video` sheet, now taller. Not
   reached in a terminal: the zoom by Ctrl with the wheel (the app's buttons zoom), and the icons'
   Nerd Font forms (sokkel-tui has no Nerd Font set yet).
-- `picture_zones`: parts/picture-zones, stable with no `cells` note, as proposal c28 reads it.
-  Regions and lines over the app's picture, stepped through cells as the map's lines (the shared
-  `map::stroke`, `map::cells_inside`) in their tone, picked in the heavier glyphs, a line dashed at
-  rest; a region's fill only where it has a flat form and no picture is drawn; each name a chip
-  above its first point that no line crosses and that keeps off the handles; the picked zone's
-  handles (Tab, an arrow to the next cell, a press and a drag); drawing (presses add points, Enter
-  or a press on the last point finishes, Escape gives up, the hint, the ring round the layer);
-  presses picking a zone. On the `video` sheet. Not reached in a terminal: Shift with an arrow
-  (five hundredths), the crosshair pointer.
+- `picture_zones`: parts/picture-zones, as its `cells` note says (proposal c28, answered in
+  sokkel-design a13fe9c). Regions and lines over the app's picture, stepped through cells as the
+  map's lines (the shared `map::stroke`, `map::cells_inside`) in the box's across and down and
+  glyphs.json's `line-rising` and `line-falling`, in their tone's edge, picked in the heavy box's
+  across and down, a line dashed at rest; a region's fill its tone's flat ground
+  (`picture-zones.<tone>.rest.container`, `.selected.container` picked) only where no picture is
+  drawn and not in sixteen colors; each name a chip above its first point that no line crosses
+  and that keeps off the handles; the picked zone's handles (Tab, an arrow to the next cell, the
+  larger step on Shift with an arrow and on PageUp, PageDown, Home and End, a press and a drag);
+  drawing (presses add points, Enter or a press on the last point finishes, Escape gives up, the
+  hint, the ring round the layer); presses picking a zone. On the `video` sheet, Gate picked over
+  no picture. Not drawn: the crosshair pointer, which has no cell form (OSC 22 is not asked for).
 - sokkel-design e5af65b (#245): camera-wall's tile stands on `terminal`, so its hover wash
   (`base.hover.tile`, a dark step on the tile in light, no longer near-white) and focus ring
   flatten over the tile. The wall draws the hover wash under the pointer on a tile's cells where

@@ -157,6 +157,16 @@
             "unicode": "┆",
             "ascii": ":",
             "means": "A dashed box's sides and a dashed edge down (clip-timeline's landing, a title clip's ends, a thing of unknown length at its time)."
+        },
+        "line-rising": {
+            "unicode": "╱",
+            "ascii": "/",
+            "means": "A line stepped through cells where it rises across a cell (picture-zones' regions and lines, a row counted twice as tall as a column); it has no heavier form."
+        },
+        "line-falling": {
+            "unicode": "╲",
+            "ascii": "\\",
+            "means": "A line stepped through cells where it falls across a cell, as line-rising."
         }
     },
     "box": {

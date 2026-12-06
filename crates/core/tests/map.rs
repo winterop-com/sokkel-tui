@@ -469,6 +469,21 @@ fn the_playhead_steps_returns_to_live_and_plays() {
         tl.handle(&mut st, KeyPress::new(Key::Home)),
         PlaybackEvent::Seek(Some(0))
     );
+    // Shift with an arrow is a tick's step; PageUp is ten steps, the spec's own, so the tick is
+    // Shift with the arrow alone. Undrawn, the strip is taken as 100 columns: a tick is 30 minutes.
+    assert_eq!(
+        tl.handle(&mut st, KeyPress::shift(Key::Right)),
+        PlaybackEvent::Seek(Some(1_800_000))
+    );
+    assert_eq!(
+        tl.handle(&mut st, KeyPress::shift(Key::Down)),
+        PlaybackEvent::Seek(Some(0))
+    );
+    assert_eq!(
+        tl.handle(&mut st, KeyPress::new(Key::PageUp)),
+        PlaybackEvent::Seek(Some(600_000))
+    );
+    tl.handle(&mut st, KeyPress::new(Key::Home));
     st.focus = PlaybackFocus::Play;
     assert_eq!(tl.handle(&mut st, KeyPress::new(Key::Enter)), PlaybackEvent::Play);
     // An hour of play at 60 times real time is a minute.

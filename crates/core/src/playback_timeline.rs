@@ -24,9 +24,10 @@
 //!   the zone's midnight and the time otherwise, fewer ticks where the words would touch; the live
 //!   chip (`LIVE`, the live word in capitals) on `primary`, centered on the live edge.
 //!
-//! The keys are the spec's, but Shift with an arrow (a tick) does not reach a part: a terminal
-//! reports Shift with a typed character, not with an arrow. Dates are written in English
-//! (`Nov 20, 12:30:00`) on the zone's clock, given as an offset from UTC.
+//! The keys are the spec's. Shift with an arrow (a tick's step) is read where the terminal reports
+//! it ([`KeyPress::shift`]); PageUp, PageDown, Home and End are the spec's own keys (ten steps, the
+//! start, live), so by index.json's cell rules the tick is Shift with the arrow alone. Dates are
+//! written in English (`Nov 20, 12:30:00`) on the zone's clock, given as an offset from UTC.
 
 use crate::button::{Button, ButtonSize, ButtonVariant, IconPlace};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
@@ -352,8 +353,8 @@ impl<'a> PlaybackTimeline<'a> {
             }
             PlaybackFocus::Live if key.is_press() => self.seek(state, None),
             PlaybackFocus::Playhead => match key.key {
-                Key::Left | Key::Down => self.seek(state, Some(shown - self.step)),
-                Key::Right | Key::Up => self.seek(state, Some(shown + self.step)),
+                Key::Left | Key::Down => self.seek(state, Some(shown - self.arrow_step(state, key.shift))),
+                Key::Right | Key::Up => self.seek(state, Some(shown + self.arrow_step(state, key.shift))),
                 Key::PageDown => self.seek(state, Some(shown - 10 * self.step)),
                 Key::PageUp => self.seek(state, Some(shown + 10 * self.step)),
                 Key::Home => self.seek(state, Some(self.from)),
@@ -441,6 +442,14 @@ impl<'a> PlaybackTimeline<'a> {
             }
             _ => PlaybackEvent::Ignored,
         }
+    }
+
+    /// An arrow's step: a step, or with Shift a tick's step on the strip as last drawn.
+    fn arrow_step(&self, state: &PlaybackState, shift: bool) -> i64 {
+        if !shift {
+            return self.step;
+        }
+        self.tick_step(state.geom.map_or(100, |g| g.strip.width).max(1))
     }
 
     /// The tick step: the least of the usual steps whose words do not touch.
