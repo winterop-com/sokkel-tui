@@ -235,7 +235,7 @@ fn the_bar_holds_the_search_and_the_count_then_the_selection() {
     let mut s = TableState::default();
     let (_, lines) = draw(&table, 80, 9, &mut s);
     assert!(lines[1].contains("⌕ Search runs"), "{lines:?}");
-    assert!(lines[1].trim_end().ends_with("3 rows │"), "{lines:?}");
+    assert!(lines[1].trim_end().ends_with("3 rows  Columns  │"), "{lines:?}");
     assert!(lines[2].contains("Job"), "the head under the bar");
     let area = Rect::new(0, 0, 80, 9);
     assert_eq!(table.hit(area, Position::new(5, 1), &s), Some(TableHit::Search));
@@ -613,4 +613,189 @@ fn a_table_stacks_by_its_own_stack_below_and_its_columns_least_width() {
     assert!(!table().stack_below(Some(48)).stacked(55));
     assert!(table().stack_below(Some(48)).stacked(47));
     assert!(!table().stack_below(None).stacked(10));
+}
+
+#[test]
+fn rows_reorder_on_comma_and_period_while_drawn_as_given() {
+    use sokkel_tui::{KeyPress, move_item};
+    let look = look();
+    let c = columns();
+    let mut r = rows();
+    let key = |k| KeyPress::new(k);
+    let mut s = TableState::default();
+    s.selected.insert(0);
+    // `.` moves the active row a place down: the app applies it, and the selection follows.
+    let ev = s.handle(&Table::new(&look, &c, &r).reorder(true), key(Key::Char('.')));
+    assert_eq!(ev, TableEvent::Reordered { from: 0, to: 1 });
+    if let TableEvent::Reordered { from, to } = ev {
+        move_item(&mut r, from, to);
+    }
+    assert_eq!(r[1].cells[0].words(), "nightly-export");
+    assert_eq!(s.active, 1, "the active row goes with it");
+    assert!(
+        s.selected.contains(&1) && !s.selected.contains(&0),
+        "the selection follows"
+    );
+    let table = Table::new(&look, &c, &r).reorder(true).focused(true);
+    assert_eq!(table.tip(&s).as_deref(), Some("nightly-export moved to 2 of 3"));
+    // Its grip before its first cell.
+    let (_, lines) = draw(&table, 80, 8, &mut s);
+    let grip = look.glyphs().grip;
+    assert!(lines[4].contains(&format!("{grip} nightly-export")), "{lines:?}");
+    // `,` moves it back up; at the top it stays, the key taken.
+    assert_eq!(
+        s.handle(&table, key(Key::Char(','))),
+        TableEvent::Reordered { from: 1, to: 0 }
+    );
+    move_item(&mut r, 1, 0);
+    let table = Table::new(&look, &c, &r).reorder(true);
+    assert_eq!(s.handle(&table, key(Key::Char(','))), TableEvent::Moved);
+    assert!(table.tip(&s).is_none(), "said until the next key");
+    // Sorted, the rows are not drawn as given: no move.
+    s.sort = Some((0, SortDir::Ascending));
+    assert_eq!(s.handle(&table, key(Key::Char('.'))), TableEvent::Ignored);
+    // Without onReorder, neither key moves.
+    s.sort = None;
+    assert_eq!(
+        s.handle(&Table::new(&look, &c, &r), key(Key::Char('.'))),
+        TableEvent::Ignored
+    );
+}
+
+#[test]
+fn a_rows_grip_takes_a_press_and_a_drag() {
+    use ratatui::layout::Position;
+    use sokkel_tui::{Pointer, PointerKind, TableHit};
+    let look = look();
+    let (c, r) = (columns(), rows());
+    let table = Table::new(&look, &c, &r).reorder(true);
+    let mut s = TableState::default();
+    let (_, lines) = draw(&table, 80, 8, &mut s);
+    let grip = look.glyphs().grip;
+    assert!(lines[3].starts_with(&format!("│ {grip} nightly-export")), "{lines:?}");
+    let area = Rect::new(0, 0, 80, 8);
+    assert_eq!(table.hit(area, Position::new(2, 3), &s), Some(TableHit::Grip(0)));
+    table.press(&mut s, TableHit::Grip(0));
+    assert_eq!(s.lifted, Some(0));
+    let ev = table.drag(
+        area,
+        &mut s,
+        Pointer {
+            kind: PointerKind::Drag,
+            at: Position::new(2, 5),
+        },
+    );
+    assert_eq!(ev, TableEvent::Reordered { from: 0, to: 2 });
+    assert_eq!(s.lifted, Some(2));
+    table.drag(
+        area,
+        &mut s,
+        Pointer {
+            kind: PointerKind::Release,
+            at: Position::new(2, 5),
+        },
+    );
+    assert_eq!(s.lifted, None);
+}
+
+#[test]
+fn in_a_table_that_edits_comma_and_period_move_and_f2_opens() {
+    use sokkel_tui::KeyPress;
+    let look = look();
+    let c = vec![Column::new("Job"), Column::new("Every").editable()];
+    let r = vec![
+        Row::new([Cell::text("nightly-export"), Cell::text("every hour")]),
+        Row::new([Cell::text("send-digest"), Cell::text("daily")]),
+    ];
+    let key = |k| KeyPress::new(k);
+    let mut s = TableState::default();
+    let table = Table::new(&look, &c, &r).editing(true).reorder(true).focused(true);
+    s.handle(&table, key(Key::Right));
+    assert_eq!(
+        s.handle(&table, key(Key::Char('.'))),
+        TableEvent::Reordered { from: 0, to: 1 }
+    );
+    assert!(s.edit.is_none(), "the move's key opens no editor");
+    s.handle(&table, key(Key::F(2)));
+    assert_eq!(
+        s.edit.as_ref().map(|f| f.value().to_string()).as_deref(),
+        Some("daily"),
+        "F2 opens it holding its value"
+    );
+    // Open, `,` is typed into it.
+    s.handle(&table, key(Key::Char(',')));
+    assert_eq!(s.edit.as_ref().unwrap().value(), "daily,");
+    s.handle(&table, key(Key::Escape));
+    // Any other character opens it afresh.
+    s.handle(&table, key(Key::Char('w')));
+    assert_eq!(s.edit.as_ref().unwrap().value(), "w");
+    s.handle(&table, key(Key::Escape));
+    // Without onReorder, `,` is a typed character like any other.
+    let plain = Table::new(&look, &c, &r).editing(true).focused(true);
+    s.handle(&plain, key(Key::Char(',')));
+    assert_eq!(s.edit.as_ref().unwrap().value(), ",");
+}
+
+#[test]
+fn the_columns_menu_hides_and_moves_columns() {
+    use ratatui::layout::Position;
+    use sokkel_tui::{KeyPress, TableHit};
+    let look = look();
+    let (c, r) = (columns(), rows());
+    let table = Table::new(&look, &c, &r).bar("", "Search runs", false).focused(true);
+    let key = |k| KeyPress::new(k);
+    let mut s = TableState::default();
+    draw(&table, 80, 12, &mut s);
+    // Up into the head row, Up again onto the Columns button, Enter opens its menu.
+    s.handle(&table, key(Key::Up));
+    assert!(s.head.is_some());
+    s.handle(&table, key(Key::Up));
+    assert!(s.on_columns && s.head.is_none());
+    assert_eq!(s.handle(&table, key(Key::Enter)), TableEvent::Columns);
+    assert_eq!(s.menu, Some(1));
+    let (_, lines) = draw(&table, 80, 12, &mut s);
+    let text = lines.join("\n");
+    assert!(
+        text.contains("Columns") && text.contains("By") && text.contains("Took"),
+        "{lines:?}"
+    );
+    assert_eq!(
+        table.tip(&s).as_deref(),
+        Some(&*format!("Move By up (,) {} Move By down (.)", look.glyphs().separator))
+    );
+    // `.` moves By after Took; the head follows.
+    assert_eq!(s.handle(&table, key(Key::Char('.'))), TableEvent::Columns);
+    assert_eq!(s.columns, vec![0, 2, 1]);
+    assert_eq!(s.menu, Some(2), "the highlight follows it");
+    // Space hides it.
+    s.handle(&table, key(Key::Char(' ')));
+    assert!(s.hidden.contains(&1));
+    s.handle(&table, key(Key::Escape));
+    assert!(s.menu.is_none() && s.on_columns, "Escape back onto the button");
+    s.handle(&table, key(Key::Down));
+    s.handle(&table, key(Key::Down));
+    let (_, lines) = draw(&table, 80, 12, &mut s);
+    assert!(
+        lines[2].contains("Job") && lines[2].contains("Took") && !lines[2].contains("By"),
+        "{lines:?}"
+    );
+    // A press on the button opens it; on a row's up chevron moves that column.
+    let area = Rect::new(0, 0, 80, 12);
+    let b = (0..80).find(|&x| table.hit(area, Position::new(x, 1), &s) == Some(TableHit::Columns));
+    assert!(b.is_some(), "the button at the bar's end");
+    table.press(&mut s, TableHit::Columns);
+    assert_eq!(table.press(&mut s, TableHit::ColumnUp(1)), TableEvent::Columns);
+    assert_eq!(s.columns, vec![0, 1, 2]);
+    table.press(&mut s, TableHit::Menu(Some(1)));
+    assert!(!s.hidden.contains(&1), "a press on its row shows it again");
+    // A column that does not hide stays checked.
+    let fixed = vec![
+        Column::new("Job"),
+        Column::new("By").hideable(false),
+        Column::new("Took"),
+    ];
+    let t2 = Table::new(&look, &fixed, &r).bar("", "Search runs", false);
+    table.press(&mut s, TableHit::Row(0));
+    assert!(s.menu.is_none(), "a press elsewhere closes the menu");
+    assert_eq!(t2.press(&mut s, TableHit::Menu(Some(1))), TableEvent::Ignored);
 }

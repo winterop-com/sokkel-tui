@@ -10,7 +10,45 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Breaking
+
+- `Key` has a new variant, `Key::F(u8)` (a function key: F2 opens a table's cell), so a match on
+  `Key` without a catch-all no longer compiles.
+- `TableEvent` has two new variants, `Reordered { from, to }` and `Columns`, and `TableHit` five,
+  `Grip`, `Columns`, `Menu`, `ColumnUp` and `ColumnDown`: a breaking change for code that matches
+  them without a catch-all.
+- `TableWords` has five new fields (`columns`, `move_up`, `move_down`, `move_row`, `row_moved`),
+  `Column` one (`hideable`) and `TableState` six (`columns`, `hidden`, `menu`, `on_columns`,
+  `lifted`, `said`): code that builds them field by field breaks.
+- A table with a bar now draws the Columns button at the bar's end, the count before it, as the
+  spec's `reorderable` and `hideable` default to true; `Table::reorderable(false)` and
+  `Column::hideable(false)` leave a column out of it.
+
 ### Added
+
+- The table's row reordering, as sokkel-design 2d7584f's cell rule says (`onReorder`,
+  `Table::reorder`): while the rows are drawn as given (not sorted, grouped or a tree), `,` moves
+  the active row a place up and `.` a place down, where the web takes Alt with ArrowUp and
+  ArrowDown; a grip (`grip-vertical`) stands two columns before each row's first cell and in a
+  card's title line, and a press on it and a drag move the row over the others. Each move is a
+  `TableEvent::Reordered` the app applies to its rows (`move_item`); the active row, the
+  selection and the open rows follow it, and `Table::tip` says `rowMoved`
+  (`nightly-export moved to 2 of 6`) until the next key. In a table that edits, `,` and `.` stay
+  the move's keys and any other character, Enter or F2 opens the cell.
+- F2 opens a table's active cell holding its value, as Enter does (`Key::F`).
+- The table's columns menu (`reorderable`, `Column::hideable`): the bar's Columns button, reached
+  from the head row by Up (from the first row where no head sorts) and opened by Enter, Space or
+  a press, lists every column but the first as a check row with its up and down chevrons; Space
+  or Enter shows or hides one, `,` and `.` move it a place (its `moveUp` and `moveDown`, also by a
+  press on a chevron), Escape goes back to the button. The order and the hidden columns are
+  `TableState::columns` and `TableState::hidden`; every part of the table (heads, rows, cards,
+  widths, the editing cell, hits) draws the columns so arranged. `Table::tip` names the
+  highlighted column's moves with their keys.
+- `move_span`, `move_item` and `moved_index` (from `sortable_grid`), the arithmetic every reordering
+  part shares: `RailMove::apply` and the table use them. `KeyPress::place_move` reads `,` and `.`
+  as the cell rule's earlier and later, for the rail and the table.
+- 03_table reorders its rows and opens its columns menu; the table sheet shows rows that reorder
+  and the columns menu open.
 
 - The rail's reordering, as sokkel-design 2d7584f answers proposal c29 (`onReorder`): in a group
   with `RailGroup::reorder`, `,` moves the focused entry a place up and `.` a place down, a parent

@@ -327,7 +327,7 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 const SHEETS: [(&str, u16, u16); 15] = [
     ("controls", 48, 70),
     ("page", 131, 182),
-    ("table", 149, 149),
+    ("table", 175, 175),
     ("overlays", 68, 104),
     ("palette", 98, 168),
     ("values", 58, 102),

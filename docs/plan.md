@@ -119,15 +119,21 @@ the contract say so that it does?
   disclosure chevron before such rows). Trees (`Row::child`/`depth`: a
   parent's children under it while open, set in under its first cell, kept with it when sorted;
   the keys pass closed ones, Left from a child goes to its parent). Editing (`Table::editing`, `Column::editable`:
-  the active cell in the ring's edges, Left and Right across the columns, Enter or a typed
+  the active cell in the ring's edges, Left and Right across the columns, Enter, F2 or a typed
   character opening it in place, Enter saving and moving down, Tab on, Escape dropping it;
-  `TableEvent::Edited` with the value in `TableState::saved`; text only, no F2 yet: `Key` has no
-  function keys). Heads wrap (`headLines` 2, contract 0.32: a content column
+  `TableEvent::Edited` with the value in `TableState::saved`; text and a select). Heads wrap (`headLines` 2, contract 0.32: a content column
   starts at its whole head and gives way no further than its longest word, its head then wrapping
   between words onto a second row, cut past that). Column resize (`Column::resizable`: the gap after its head
   is its edge, a drag through `Table::drag`, `<` `>` `=` on a chosen head; `TableState::sizes`).
-  A select editor (`Column::choices`, proposal c14). Not yet: the date editor, reordering (its
-  keys are Alt chords), the columns menu, the grid.
+  A select editor (`Column::choices`, proposal c14). F2 opens a cell as Enter does (`Key::F`).
+  Row reordering (`Table::reorder`, `onReorder`, the C29 cell rule): `,` and `.` move the active
+  row while the rows are drawn as given, a grip before each first cell takes a press and a drag,
+  `TableEvent::Reordered` for the app (`move_item`), the selection and open rows following, the
+  status line saying `rowMoved` (`Table::tip`); in a table that edits `,` and `.` stay the move's.
+  The columns menu (`reorderable`, `Column::hideable`): the bar's Columns button, Up from the head
+  row, a check row a column with its move chevrons, Space to show or hide, `,` and `.` to move,
+  the arrangement in `TableState::columns` and `hidden` (proposal c30). Not yet: the date editor,
+  the grid.
 - `rail`, `top_bar`, `status_line`, `shell` (step 5): the rail's head, groups, entries (icon,
   label, count, unread dot, the active bar, a description under it, parents folding their
   children under their labels, a status dot in a tone; collapsed, a parent's children in a flyout beside the rail, which

@@ -284,11 +284,7 @@ pub struct RailMove {
 impl RailMove {
     /// Apply it to a list in the group's order (the app's own, or [`RailGroup::entries`]).
     pub fn apply<T>(&self, items: &mut [T]) {
-        if self.to < self.from && self.from + self.len <= items.len() {
-            items[self.to..self.from + self.len].rotate_right(self.len);
-        } else if self.to > self.from && self.to + self.len <= items.len() {
-            items[self.from..self.to + self.len].rotate_left(self.len);
-        }
+        crate::sortable_grid::move_span(items, self.from, self.to, self.len);
     }
 }
 
