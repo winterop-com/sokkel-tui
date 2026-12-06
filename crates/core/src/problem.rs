@@ -173,20 +173,7 @@ impl<'a> Problem<'a> {
     /// The actions' rows at `width`: each button's place, from the actions' first row.
     fn action_places(&self, width: u16) -> Vec<(u16, u16)> {
         let room = width.saturating_sub(INDENT + 1);
-        let (mut x, mut row) = (0u16, 0u16);
-        self.actions
-            .iter()
-            .map(|b| {
-                let w = b.width();
-                if x > 0 && x + w > room {
-                    x = 0;
-                    row += 1;
-                }
-                let at = (x, row);
-                x += w + 1;
-                at
-            })
-            .collect()
+        crate::cells::flow(self.actions.iter().map(|b| b.width()), room, 1)
     }
 
     fn technical_rows(&self, width: u16) -> u16 {

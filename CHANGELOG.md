@@ -12,6 +12,17 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- The run timeline's legend wraps, as parts/run-timeline says (`sizes.legend`): its entries go
+  onto further rows instead of being dropped, the hint stands at the end of the last row where it
+  fits and on a row of its own where it does not (its words wrapped when wider than the row), and
+  the ruler and the lanes stand under however many rows it takes.
+- A time zone by name: `TimeZone` (`Europe/Oslo`, the system's own, or a fixed offset), read from
+  the IANA database through `jiff`, a new dependency. `RunTimeline::time_zone` and
+  `RunTimeline::zone` write the ticks on the zone's clock, a step of a day landing on its midnight
+  across a change of its clock, as sokkel-ui places them.
+- `cells::flow`: pieces laid out in rows that wrap, the one layout the problem's actions, the item
+  card's status, the detail pane's verbs and the task card's actions and facts already shared.
+
 - The clip timeline (`ClipTimeline`), from parts/clip-timeline and its `cells` note: tracks of
   two rows under a ruler of timecode, headers with the kind's icon and the Mute or Hide and Lock
   toggles, clips in their colors with labels and waveforms, titles dashed, the chosen boxed, the
@@ -44,6 +55,11 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   wash (asked in proposal c13). On the `content` sheet, now with a pending and a failed card.
 
 ### Changed
+
+- `RunTimeline::height` takes the box's width, as the legend's rows depend on it. A run timeline
+  with no zone given writes its ticks on the system's own zone (the spec's default), no longer UTC;
+  `RunTimeline::utc_offset` still sets a fixed one.
+- The `ops` sheet is a row taller at each width, so the tour under the run timeline is drawn whole.
 
 - Builds sokkel-design a13fe9c (#264), which answers proposal c28, picture zones in cells: a
   region's fill and edge are its tone's (`picture-zones.<tone>.rest.container`, and

@@ -311,36 +311,17 @@ impl<'a> TaskCard<'a> {
 
     /// The actions laid out at `width`, a column apart, wrapping: each one's (column, line).
     fn action_places(&self, width: u16) -> Vec<(u16, u16)> {
-        let room = TaskCard::room(width);
-        let (mut x, mut line) = (0u16, 0u16);
-        let mut out = Vec::new();
-        for k in 0..self.actions.len() {
-            let w = self.button(k).width();
-            if x > 0 && x + w > room {
-                x = 0;
-                line += 1;
-            }
-            out.push((x, line));
-            x += w + 1;
-        }
-        out
+        let widths = (0..self.actions.len()).map(|k| self.button(k).width());
+        crate::cells::flow(widths, TaskCard::room(width), 1)
     }
 
     /// The facts laid out at `width`, two columns apart, wrapping: each one's (column, line).
     fn fact_places(&self, width: u16) -> Vec<(u16, u16)> {
-        let room = TaskCard::room(width);
-        let (mut x, mut line) = (0u16, 0u16);
-        let mut out = Vec::new();
-        for (t, v) in &self.facts {
-            let w = (text::width(t) + 1 + text::width(v)) as u16;
-            if x > 0 && x + w > room {
-                x = 0;
-                line += 1;
-            }
-            out.push((x, line));
-            x += w + 2;
-        }
-        out
+        let widths = self
+            .facts
+            .iter()
+            .map(|(t, v)| (text::width(t) + 1 + text::width(v)) as u16);
+        crate::cells::flow(widths, TaskCard::room(width), 2)
     }
 
     fn has_line(&self) -> bool {

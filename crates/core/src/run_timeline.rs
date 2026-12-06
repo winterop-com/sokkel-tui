@@ -7,11 +7,15 @@
 //! upcoming runs shift sideways as one, by the pointer or the arrow keys, and stay where they are
 //! until the app moves them. A total lane closes the list.
 //!
-//! In cells (the spec has no `cells` note; sokkel-tui's reading, proposal c15):
+//! In cells (sokkel-tui's reading, proposal c15, and the spec's `cells` note):
 //! - The box is drawn in `border` by `radius-surface` on `card`. Inside it, the legend (a row in
 //!   the help role, entries two columns apart for 16 px, the dot a column from its words for 6 px)
 //!   and the ruler (one row for its 32 px) are each ruled under by a rule row teed into the box.
-//!   Entries that do not fit the row are left out, the hint first: the legend does not wrap.
+//!   The entries wrap onto further rows as they would in a browser (`sizes.legend`: 4 px between
+//!   lines, which is no row; [`crate::cells::flow`]); an entry wider than the row is cut short. The
+//!   hint stands at the end of the entries' last row where it fits there, else at the end of a row
+//!   of its own, its words wrapped when it is wider than the row. The ruler and the lanes stand
+//!   under however many rows the legend takes ([`RunTimeline::height`] at the width).
 //! - The names' column is 192 px (23 columns) from 640 px (76 columns) of box, 112 px (13 columns)
 //!   below, on the ruler's row too. A name is padded a column (12 px); its 8 px down is no row. A
 //!   lane is its name's row and, with a detail, the detail's row (help, `muted-foreground`): its
@@ -29,8 +33,11 @@
 //!   40 px (5 columns) of now. Each tick's line is the box's `down` glyph in the grid line's ground
 //!   down every lane's rows; the now line the same in `primary` over them, and Now on the ruler in
 //!   capitals on `primary` in `primary-foreground`, a column of padding each side (4 px).
-//! - The time zone is a fixed offset from UTC ([`RunTimeline::utc_offset`]), UTC by default: the
-//!   core reads no zone database.
+//! - The time zone is the system's own by default, or one named ([`RunTimeline::time_zone`],
+//!   `Europe/Oslo`) read from the IANA database through [`crate::TimeZone`], or a fixed offset
+//!   ([`RunTimeline::utc_offset`]). As sokkel-ui places them, the ticks step from the zone's clock
+//!   at the axis's start, a step of a day or more landing on the zone's midnight across a change of
+//!   its clock; each label is written on the zone's clock at its own time.
 //! - The chosen lane is washed `accent` across, its name's 2 px start edge `focus-mark` in `primary`
 //!   at the name's first column. Hover is the name on `muted`, the track on the track hover's flat
 //!   ground. Keyboard focus on a name is `focus-mark` in `ring` there (a list row's focus). In
@@ -55,6 +62,7 @@ use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
 use crate::status::Status;
 use crate::text::{self, TextRole};
+use crate::time_zone::TimeZone;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
@@ -266,6 +274,23 @@ pub enum TimelineEvent {
     },
 }
 
+/// One entry of the legend laid out: its state (none for Scheduled), its words, its place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LegendEntry {
+    state: Option<String>,
+    words: String,
+    x: u16,
+    row: u16,
+}
+
+/// The legend laid out in a box: its entries, the hint's lines (column, row, words) and its rows.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct LegendPlan {
+    entries: Vec<LegendEntry>,
+    hint: Vec<(u16, u16, String)>,
+    rows: u16,
+}
+
 /// A run timeline. Build it each frame from the app's lanes and draw it.
 #[derive(Debug, Clone)]
 pub struct RunTimeline<'a> {
@@ -280,7 +305,7 @@ pub struct RunTimeline<'a> {
     snap: Option<i64>,
     legend: Option<Vec<String>>,
     show_legend: bool,
-    offset: i64,
+    zone: TimeZone,
     words: TimelineWords,
 }
 
@@ -299,7 +324,7 @@ impl<'a> RunTimeline<'a> {
             snap: None,
             legend: None,
             show_legend: true,
-            offset: 0,
+            zone: TimeZone::system(),
             words: TimelineWords::default(),
         }
     }
@@ -346,9 +371,25 @@ impl<'a> RunTimeline<'a> {
         self
     }
 
-    /// The time zone as minutes east of UTC, for the ticks and their midnights; UTC by default.
+    /// The IANA time zone the ticks and times are written in, and whose midnights a step of a day
+    /// lands on (`timeZone`, `Europe/Oslo`); the system's own when left out. A name the zone
+    /// database does not know leaves the zone as it was.
+    pub fn time_zone(mut self, name: &str) -> Self {
+        if let Some(z) = TimeZone::named(name) {
+            self.zone = z;
+        }
+        self
+    }
+
+    /// The time zone itself: named, the system's own or a fixed offset.
+    pub fn zone(mut self, zone: TimeZone) -> Self {
+        self.zone = zone;
+        self
+    }
+
+    /// A clock `minutes` east of UTC that never changes, for the ticks and their midnights.
     pub fn utc_offset(mut self, minutes: i32) -> Self {
-        self.offset = minutes as i64 * MIN;
+        self.zone = TimeZone::fixed(minutes);
         self
     }
 
@@ -436,11 +477,74 @@ impl<'a> RunTimeline<'a> {
         self.show_legend && (!self.legend_states().is_empty() || self.any_upcoming() || self.has_handle())
     }
 
-    /// The rows it takes: the box, the legend and its rule, the ruler and its rule, the lanes and
-    /// the rules between them.
-    pub fn height(&self) -> u16 {
+    /// The legend laid out in a box `width` wide: the entries in rows a column in from the box's
+    /// sides (12 px), two columns apart (16 px), wrapping; the hint (from 640 px, while the chosen
+    /// lane can be shifted) at the end of the last row where it fits after the entries, else at the
+    /// end of a row of its own, wrapped between words when it is wider than the row.
+    fn legend_plan(&self, width: u16) -> LegendPlan {
+        if !self.shows_legend() {
+            return LegendPlan::default();
+        }
+        let room = width.saturating_sub(4).max(1);
+        let gap = cols(16.0);
+        let mut items: Vec<(Option<String>, String)> = self
+            .legend_states()
+            .into_iter()
+            .map(|s| {
+                let words = Status::of(s.clone()).words().to_string();
+                (Some(s), words)
+            })
+            .collect();
+        if self.any_upcoming() {
+            items.push((None, self.words.scheduled.clone()));
+        }
+        let ellipsis = self.look.glyphs().ellipsis;
+        let items: Vec<(Option<String>, String)> = items
+            .into_iter()
+            .map(|(s, w)| (s, text::truncate(&w, room.saturating_sub(2) as usize, ellipsis)))
+            .collect();
+        let widths: Vec<u16> = items.iter().map(|(_, w)| 2 + text::width(w) as u16).collect();
+        let places = crate::cells::flow(widths.iter().copied(), room, gap);
+        let mut plan = LegendPlan {
+            rows: places.last().map_or(0, |p| p.1 + 1),
+            ..LegendPlan::default()
+        };
+        // Where the last row's entries end, for the hint after them.
+        let end = places.last().zip(widths.last()).map(|(p, w)| p.0 + w);
+        for ((state, words), (x, row)) in items.into_iter().zip(places) {
+            plan.entries.push(LegendEntry { state, words, x, row });
+        }
+        if self.has_handle() && width as f64 * PX_PER_COL >= 640.0 {
+            let hint = &self.words.hint;
+            let hw = text::width(hint) as u16;
+            match end {
+                Some(e) if e + gap + hw <= room => plan.hint.push((room - hw, plan.rows - 1, hint.clone())),
+                _ if hw <= room => {
+                    plan.hint.push((room - hw, plan.rows, hint.clone()));
+                    plan.rows += 1;
+                }
+                _ => {
+                    for line in text::wrap(hint, room as usize) {
+                        plan.hint.push((0, plan.rows, line));
+                        plan.rows += 1;
+                    }
+                }
+            }
+        }
+        plan.rows = plan.rows.max(1);
+        plan
+    }
+
+    /// The rows it takes in a box `width` wide: the box, the legend's rows and its rule, the ruler
+    /// and its rule, the lanes and the rules between them.
+    pub fn height(&self, width: u16) -> u16 {
         let lanes: u16 = self.lanes.iter().map(TimelineLane::rows).sum();
-        2 + if self.shows_legend() { 2 } else { 0 } + 2 + lanes + self.lanes.len().saturating_sub(1) as u16
+        let legend = if self.shows_legend() {
+            self.legend_plan(width).rows + 1
+        } else {
+            0
+        };
+        2 + legend + 2 + lanes + self.lanes.len().saturating_sub(1) as u16
     }
 
     /// The stops in Tab's order: each lane's name, the handle after the chosen lane's.
@@ -654,7 +758,7 @@ impl<'a> RunTimeline<'a> {
     /// A tick's label: the day at the zone's midnight or for a step of a day or more, else the
     /// time on a 24-hour clock.
     pub fn tick_label(&self, t: i64, step: i64) -> String {
-        let local = t + self.offset;
+        let local = self.zone.local_ms(t);
         let day = local.div_euclid(DAY);
         let in_day = local.rem_euclid(DAY);
         if in_day == 0 || step >= DAY {
@@ -668,18 +772,26 @@ impl<'a> RunTimeline<'a> {
         }
     }
 
-    /// The ticks on the axis for a track `tw` wide: each one's time.
+    /// The ticks on the axis for a track `tw` wide: each one's time. They step from the zone's
+    /// clock at the axis's start; a step of a day or more lands on the zone's midnight even across
+    /// a change of its clock (as sokkel-ui's `timelineTicks`).
     fn ticks(&self, tw: u16) -> (i64, Vec<i64>) {
         let step = self.step(tw);
-        let local = self.from + self.offset;
-        let mut t = local.div_euclid(step) * step;
-        if t < local {
-            t += step;
+        let off = self.zone.offset_ms(self.from);
+        let local = self.from + off;
+        let mut at = local.div_euclid(step) * step;
+        if at < local {
+            at += step;
         }
+        at -= off;
         let mut out = Vec::new();
-        while t - self.offset <= self.to {
-            out.push(t - self.offset);
-            t += step;
+        while at <= self.to {
+            out.push(if step >= DAY {
+                at + off - self.zone.offset_ms(at)
+            } else {
+                at
+            });
+            at += step;
         }
         (step, out)
     }
@@ -780,38 +892,27 @@ impl StatefulWidget for &RunTimeline<'_> {
         if self.shows_legend() {
             let li = look.paint(&key("rest", "legend"), "ink").unwrap_or(quiet);
             let lr = look.paint(&key("rest", "legend"), "rule").unwrap_or(edge);
-            let mut x = inner.x + 1;
-            let end = inner.right().saturating_sub(1);
-            let hint = (self.has_handle() && area.width as f64 * PX_PER_COL >= 640.0).then(|| self.words.hint.clone());
-            let mut entries: Vec<(&str, Rgba, String)> = self
-                .legend_states()
-                .into_iter()
-                .map(|s| {
-                    let st = Status::of(s);
-                    (glyphs.status_dot, st.colors(look).0, st.words().to_string())
-                })
-                .collect();
-            if self.any_upcoming() {
-                entries.push((glyphs.dot_hollow, quiet, self.words.scheduled.clone()));
-            }
-            for (g, c, words) in entries {
-                let w = 2 + text::width(&words) as u16;
-                if x + w > end {
+            let plan = self.legend_plan(area.width);
+            let lx = inner.x + 1;
+            for e in &plan.entries {
+                let ey = y + e.row;
+                if ey >= inner.bottom() {
                     break;
                 }
-                buf[(x, y)].set_symbol(g).set_fg(t(c));
-                buf.set_string(x + 2, y, &words, help.fg(t(li)));
-                x += w + 2;
+                let (g, c) = match &e.state {
+                    Some(s) => (glyphs.status_dot, Status::of(s.clone()).colors(look).0),
+                    None => (glyphs.dot_hollow, quiet),
+                };
+                buf[(lx + e.x, ey)].set_symbol(g).set_fg(t(c));
+                buf.set_string(lx + e.x + 2, ey, &e.words, help.fg(t(li)));
             }
-            if let Some(h) = hint {
-                let w = text::width(&h) as u16;
-                // The hint gives way to the entries.
-                if x + w <= end {
-                    buf.set_string(end - w, y, &h, help.fg(t(li)));
+            for (x, row, words) in &plan.hint {
+                if y + row < inner.bottom() {
+                    buf.set_string(lx + x, y + row, words, help.fg(t(li)));
                 }
             }
-            rule_row(buf, y + 1, lr);
-            y += 2;
+            rule_row(buf, y + plan.rows, lr);
+            y += plan.rows + 1;
         }
 
         // The ruler.
@@ -1033,5 +1134,26 @@ impl StatefulWidget for &RunTimeline<'_> {
             buf.set_string(cx, cy, a, Style::new().fg(t(ce)).bg(t(cg)));
             buf.set_string(cx + w - 1, cy, b, Style::new().fg(t(ce)).bg(t(cg)));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tokens::Scheme;
+
+    #[test]
+    fn a_step_of_a_day_lands_on_the_zones_midnight_across_its_clock_change() {
+        let look = Look::new("tidevann", Scheme::Dark).unwrap();
+        // 2026-03-26 to 2026-04-03 UTC; Oslo moves its clock an hour ahead on 2026-03-29.
+        let tl = RunTimeline::new(&look, [], 1_774_483_200_000, 1_775_174_400_000).time_zone("Europe/Oslo");
+        let (step, ticks) = tl.ticks(100);
+        assert_eq!(step, DAY);
+        // Midnight on the 29th is 23:00 UTC the day before; on the 30th, 22:00 UTC.
+        assert!(ticks.contains(&1_774_738_800_000), "{ticks:?}");
+        assert!(ticks.contains(&1_774_821_600_000), "{ticks:?}");
+        assert_eq!(tl.tick_label(1_774_821_600_000, step), "Mar 30");
+        // An hour's step reads the clock at each tick: noon UTC on the 29th is 14:00 there.
+        assert_eq!(tl.tick_label(1_774_785_600_000, HOUR), "14:00");
     }
 }

@@ -6,6 +6,7 @@
 //! - [`look`]: a theme, scheme, density, color depth and character set, and the paints drawn in it.
 //! - [`text`]: text roles as a cell can show them, and text measured in cells.
 //! - [`cells`]: px in columns and rows, and the breakpoints in columns.
+//! - [`time_zone`]: a time zone by its IANA name, the system's own, or a fixed offset.
 //! - [`glyphs`]: the glyphs the parts draw, in Unicode and in ASCII.
 //! - [`keys`]: keys as the parts read them.
 //! - [`focus`]: which stop has focus, how it was reached, and the layers that hold it.
@@ -154,6 +155,7 @@ pub mod task_card;
 pub mod text;
 pub mod text_field;
 pub mod time_field;
+pub mod time_zone;
 pub mod tokens;
 pub mod top_bar;
 pub mod tour;
@@ -316,6 +318,7 @@ pub use task_card::{TaskAction, TaskCard, TaskCardWords, TaskEvent, TaskState};
 pub use text::{Cut, Plural, TextRole};
 pub use text_field::{FieldEvent, FieldFocus, FieldState, FieldWords, Issue, RequiredMark, TextField, Tone};
 pub use time_field::{Clock, TimeEvent, TimeField, TimeFocus, TimeList, TimeState, TimeWords};
+pub use time_zone::TimeZone;
 pub use tokens::{Density, Scheme};
 pub use top_bar::{TopBar, TopBarFocus, TopBarLayout, TopBarWords};
 pub use tour::{Tour, TourEvent, TourFocus, TourSide, TourState, TourStep, TourWords};
