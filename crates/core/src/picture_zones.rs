@@ -4,17 +4,20 @@
 //! as lines, each in its tone and named; a viewer picks one, reshapes it by its corners, or draws a
 //! new one point by point.
 //!
-//! The spec has no `cells` note yet; this is sokkel-tui's reading (proposal c28), after the
-//! detection overlay's (c10) and the map layers' (c17):
+//! As its `cells` note says (proposal c28, answered in sokkel-design a13fe9c), after the detection
+//! overlay's (c10) and the map layers' (c17):
 //! - The picture is the app's (principle 21): the zones draw over the picture's cells and keep
 //!   their grounds. Without a picture ([`PictureZones::picture`] off) the area is `terminal`'s
 //!   ground, laid by the part.
 //! - A point is in shares of the picture, placed in the picture's cells as columns and rows (a
 //!   followed view's [`Share`] moves them with it); a corner stands in the cell it falls in.
-//! - A region's outline is stepped through cells as the map's lines are, in its tone; picked, in
-//!   the heavier `━` and `┃`. Its fill (the tone at 12 percent) is laid only where it has a flat
-//!   form (`primary`'s, `region.rest`), only where no picture is drawn, and not in sixteen colors,
-//!   as a map layer lays none. A line is dashed two cells of three; picked, solid and heavier.
+//! - A region's outline is stepped through cells as the map's lines are: the box's across and
+//!   down and glyphs.json's `line-rising` and `line-falling`, in its tone's edge
+//!   (`picture-zones.<tone>.rest.container`); picked, the heavy box's across and down, the
+//!   diagonals as at rest. Its fill is the tone's flat ground, `picture-zones.<tone>.rest.container`
+//!   at rest and `.selected.container` picked, laid only where no picture is drawn (over the
+//!   picture it would be a blend) and not in sixteen colors, as a map layer lays none. A line is
+//!   dashed two cells of three; picked, solid and heavier.
 //! - The name is a chip on the row above its first point (under it at the picture's top), from its
 //!   column, a column of padding each side, on `name`'s flat ground in its ink and the help role.
 //!   Names keep off the handles, the drawn points and each other (the picked one placed first);
@@ -28,10 +31,11 @@
 //!   the hint a chip on the row above the picture's foot, a column in. Keyboard focus on the layer
 //!   is a square box in the ring's color round the picture's outer cells. A press on the last
 //!   point's cell finishes, as the web's double press does.
-//! - An arrow moves a corner to the next cell, or a hundredth of the picture where that is farther.
-//!   Shift with an arrow never reaches a part (a terminal reports Shift with a typed character), so
-//!   the five-hundredths step is not reached. The status line says a focused handle's `point`
-//!   words and the drawing layer's `drawing` words.
+//! - An arrow moves a corner to the next cell's middle, or a hundredth of the picture where that is
+//!   farther. The larger step, five hundredths or the fifth cell's middle where that is farther, is
+//!   Shift with an arrow where the terminal reports it ([`KeyPress::shift`]), and PageUp, PageDown,
+//!   Home and End up, down, left and right, which reach every terminal (index.json's cell rules).
+//!   The status line says a focused handle's `point` words and the drawing layer's `drawing` words.
 
 use crate::detections::Share;
 use crate::glyphs::Charset;
@@ -74,6 +78,17 @@ pub enum ZoneTone {
     Primary,
     Warning,
     Critical,
+}
+
+impl ZoneTone {
+    /// The tone's name: its variant in the part's paints and its color token.
+    pub fn name(self) -> &'static str {
+        match self {
+            ZoneTone::Primary => "primary",
+            ZoneTone::Warning => "warning",
+            ZoneTone::Critical => "critical",
+        }
+    }
 }
 
 /// One part of a picture a finder watches.
@@ -222,6 +237,8 @@ pub struct PictureZones<'a> {
 
 /// A hundredth of the picture: the least an arrow moves a corner.
 const NUDGE: f64 = 0.01;
+/// The larger step, in hundredths and in cells: five of either, whichever is farther.
+const LARGER: f64 = 5.0;
 
 impl<'a> PictureZones<'a> {
     pub fn new(look: &'a Look, zones: &'a [PictureZone]) -> PictureZones<'a> {
@@ -371,14 +388,14 @@ impl<'a> PictureZones<'a> {
         PictureZonesEvent::Change(zones)
     }
 
-    /// One arrow's step from `s`: to the middle of the next cell, or a hundredth where that is
-    /// farther; kept inside the picture.
-    fn step(s: f64, origin: f64, size: f64, cells: u16, by: i8) -> f64 {
+    /// One step from `s`, `by` cells and hundredths: to the middle of the cell `by` away, or `by`
+    /// hundredths where that is farther; kept inside the picture.
+    fn step(s: f64, origin: f64, size: f64, cells: u16, by: f64) -> f64 {
         let cell = size / cells.max(1) as f64;
         let here = ((s - origin) / cell).floor();
-        let next = origin + (here + by as f64 + 0.5) * cell;
-        let nudge = s + by as f64 * NUDGE;
-        let to = if by < 0 { next.min(nudge) } else { next.max(nudge) };
+        let next = origin + (here + by + 0.5) * cell;
+        let nudge = s + by * NUDGE;
+        let to = if by < 0.0 { next.min(nudge) } else { next.max(nudge) };
         to.clamp(0.0, 1.0)
     }
 
@@ -405,8 +422,9 @@ impl<'a> PictureZones<'a> {
     }
 
     /// A key. Tab and Shift+Tab move along the handles or to the drawing layer (past them it is
-    /// the app's); an arrow moves a focused handle's corner; Enter finishes a drawing and Escape
-    /// gives it up.
+    /// the app's); an arrow moves a focused handle's corner a cell, and Shift with an arrow,
+    /// PageUp, PageDown, Home and End the larger step; Enter finishes a drawing and Escape gives it
+    /// up.
     pub fn handle(&self, state: &mut PictureZonesState, key: KeyPress) -> PictureZonesEvent {
         if key.ctrl || key.alt {
             return PictureZonesEvent::Ignored;
@@ -448,11 +466,16 @@ impl<'a> PictureZones<'a> {
                 let (a, v) = (state.area, self.view);
                 let w = if a.width == 0 { 100 } else { a.width };
                 let h = if a.height == 0 { 100 } else { a.height };
+                let n = if key.shift { LARGER } else { 1.0 };
                 let to = match key.key {
-                    Key::Left => (Self::step(x, v.x, v.w, w, -1), y),
-                    Key::Right => (Self::step(x, v.x, v.w, w, 1), y),
-                    Key::Up => (x, Self::step(y, v.y, v.h, h, -1)),
-                    Key::Down => (x, Self::step(y, v.y, v.h, h, 1)),
+                    Key::Left => (Self::step(x, v.x, v.w, w, -n), y),
+                    Key::Right => (Self::step(x, v.x, v.w, w, n), y),
+                    Key::Up => (x, Self::step(y, v.y, v.h, h, -n)),
+                    Key::Down => (x, Self::step(y, v.y, v.h, h, n)),
+                    Key::Home => (Self::step(x, v.x, v.w, w, -LARGER), y),
+                    Key::End => (Self::step(x, v.x, v.w, w, LARGER), y),
+                    Key::PageUp => (x, Self::step(y, v.y, v.h, h, -LARGER)),
+                    Key::PageDown => (x, Self::step(y, v.y, v.h, h, LARGER)),
                     _ => return PictureZonesEvent::Ignored,
                 };
                 self.moved(k, to)
@@ -535,15 +558,17 @@ impl<'a> PictureZones<'a> {
         }
     }
 
-    fn tone(&self, tone: ZoneTone) -> Rgba {
-        let look = self.look;
-        match tone {
-            ZoneTone::Primary => look
-                .paint("picture-zones.base.rest.region", "edge")
-                .unwrap_or_else(|| look.color("primary")),
-            ZoneTone::Warning => look.color("warning"),
-            ZoneTone::Critical => look.color("critical"),
-        }
+    /// A zone's tone's paint, rest or picked (`picture-zones.<tone>.<state>.container`).
+    fn container(tone: ZoneTone, picked: bool) -> String {
+        let state = if picked { "selected" } else { "rest" };
+        format!("picture-zones.{}.{state}.container", tone.name())
+    }
+
+    /// A zone's edge: its tone's paint's edge.
+    fn tone(&self, tone: ZoneTone, picked: bool) -> Rgba {
+        self.look
+            .paint(&Self::container(tone, picked), "edge")
+            .unwrap_or_else(|| self.look.color(tone.name()))
     }
 
     /// The zones in drawing order: the picked one last, over the rest.
@@ -587,13 +612,13 @@ impl StatefulWidget for &PictureZones<'_> {
             pts
         };
 
-        // A region's fill: the tone's flat form, where it has one and no picture is drawn.
+        // A region's fill: its tone's flat ground, rest or picked, where no picture is drawn.
         if !self.picture && map::grounds(look) {
             for z in &order {
-                if z.kind != ZoneKind::Region || z.tone != ZoneTone::Primary {
+                if z.kind != ZoneKind::Region {
                     continue;
                 }
-                if let Some(fill) = look.paint("picture-zones.base.rest.region", "ground") {
+                if let Some(fill) = look.paint(&PictureZones::container(z.tone, picked(z)), "ground") {
                     for c in map::cells_inside(&[outline(z)], area) {
                         buf[(c.x, c.y)].set_bg(t(fill));
                     }
@@ -707,7 +732,7 @@ impl StatefulWidget for &PictureZones<'_> {
             let on = picked(z);
             let pen = if on { Pen::Heavy } else { Pen::Light };
             let dashed = z.kind == ZoneKind::Line && !on;
-            map::stroke(look, buf, area, &outline(z), pen, self.tone(z.tone), dashed);
+            map::stroke(look, buf, area, &outline(z), pen, self.tone(z.tone, on), dashed);
         }
 
         // The path drawn so far, its points, and the handles.

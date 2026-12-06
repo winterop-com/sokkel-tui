@@ -46,8 +46,9 @@
 //!   ground a column right of and a row under the pointer (12 px).
 //! - Keys (the spec's `keyboard`): Tab and Shift+Tab reach each lane's name, then the chosen lane's
 //!   handle after its name, handing focus on past either end; Enter or Space chooses the lane; Left
-//!   and Right shift the runs a snap; Escape puts a drag back. Shift with the arrows (a tick's step)
-//!   is left out: the keys as the parts read them carry no Shift on an arrow.
+//!   and Right shift the runs a snap; Shift with them a tick's step where the terminal reports it
+//!   ([`KeyPress::shift`]), and PageDown and PageUp a tick's step earlier and later in any terminal
+//!   (index.json's cell rules); Escape puts a drag back.
 
 use crate::cells::{PX_PER_COL, cols};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
@@ -530,9 +531,20 @@ impl<'a> RunTimeline<'a> {
                     .map_or(TimelineEvent::Ignored, |l| TimelineEvent::Select(l.id.clone())),
                 _ => TimelineEvent::Ignored,
             },
-            Key::Left | Key::Right if state.focus == TimelineFocus::Handle && self.has_handle() => {
-                let snap = self.snap_ms(state.track.1.max(1));
-                self.shift(if key.key == Key::Left { -snap } else { snap })
+            Key::Left | Key::Right | Key::PageDown | Key::PageUp
+                if state.focus == TimelineFocus::Handle && self.has_handle() =>
+            {
+                let tw = state.track.1.max(1);
+                let by = match key.key {
+                    Key::PageDown | Key::PageUp => self.step(tw),
+                    _ if key.shift => self.step(tw),
+                    _ => self.snap_ms(tw),
+                };
+                self.shift(if matches!(key.key, Key::Left | Key::PageDown) {
+                    -by
+                } else {
+                    by
+                })
             }
             _ => TimelineEvent::Ignored,
         }

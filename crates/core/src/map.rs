@@ -588,9 +588,11 @@ pub(crate) fn cells_inside(rings: &[Vec<(f64, f64)>], clip: Rect) -> Vec<Positio
 /// How a line is stepped through cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pen {
-    /// Light box lines: `─` `│` and the diagonals `╱` `╲`.
+    /// Light box lines: the box's across and down and the diagonals `line-rising` and
+    /// `line-falling`.
     Light,
-    /// Heavier across and down (`━` `┃`), the diagonals as light: a line under the pointer.
+    /// The heavy box's across and down, the diagonals as light (they have no heavier form): a
+    /// line under the pointer, a picked zone.
     Heavy,
     /// A dot each cell (`grid-dot`): a trail.
     Dots,
@@ -602,14 +604,18 @@ fn step_glyph(look: &Look, pen: Pen, dx: f64, dy: f64) -> &'static str {
     if pen == Pen::Dots {
         return g.dot;
     }
-    let unicode = look.charset() == crate::glyphs::Charset::Unicode;
-    let b = if unicode { &g.box_square } else { &g.box_ascii };
+    let b = if pen == Pen::Heavy {
+        &g.box_heavy
+    } else if look.charset() == crate::glyphs::Charset::Unicode {
+        &g.box_square
+    } else {
+        &g.box_ascii
+    };
     let angle = (-dy * 2.0).atan2(dx).to_degrees().rem_euclid(180.0);
-    let heavy = pen == Pen::Heavy && unicode;
     if !(22.5..157.5).contains(&angle) {
-        if heavy { g.heavy_rule } else { b.across }
+        b.across
     } else if (67.5..112.5).contains(&angle) {
-        if heavy { g.line_heavy_down } else { b.down }
+        b.down
     } else if angle < 90.0 {
         g.line_rise
     } else {

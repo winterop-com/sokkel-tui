@@ -192,9 +192,10 @@ pub struct Glyphs {
     pub eye: &'static str,
     /// Hidden (`eye-off`): a clip timeline track's Hide toggle while on.
     pub eye_off: &'static str,
-    /// The map parts' glyphs, sokkel-tui's own until glyphs.json holds them (proposal c17): a
-    /// line's steps rising and falling (`╱` `╲`) and down in its heavy form (`┃`), for the lines a
-    /// map layer steps through cells.
+    /// A line's steps rising and falling (`line-rising`, `line-falling`: glyphs.json's since
+    /// sokkel-design a13fe9c, proposal c28), for the lines a map layer or picture zones step
+    /// through cells; and down in its heavy form (`┃`), sokkel-tui's own (proposal c17), the
+    /// playback timeline's playhead.
     pub line_rise: &'static str,
     pub line_fall: &'static str,
     pub line_heavy_down: &'static str,
@@ -408,8 +409,8 @@ impl Glyphs {
             text_style: "A",
             eye: icon("eye"),
             eye_off: icon("eye-off"),
-            line_rise: own("╱", "/"),
-            line_fall: own("╲", "\\"),
+            line_rise: glyph("line-rising"),
+            line_fall: glyph("line-falling"),
             line_heavy_down: own("┃", "|"),
             arrows: [
                 icon("arrow-up"),

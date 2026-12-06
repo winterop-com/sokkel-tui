@@ -1212,8 +1212,8 @@ mod picture_zones {
     use ratatui::style::Color;
     use ratatui::widgets::StatefulWidget;
     use sokkel_tui::{
-        Key, PictureZone, PictureZones, PictureZonesEvent, PictureZonesState, PictureZonesWords, PointerKind, ZoneKind,
-        ZoneTone, ZonesFocus,
+        Key, KeyPress, PictureZone, PictureZones, PictureZonesEvent, PictureZonesState, PictureZonesWords, PointerKind,
+        ZoneKind, ZoneTone, ZonesFocus,
     };
 
     fn zones() -> Vec<PictureZone> {
@@ -1269,7 +1269,7 @@ mod picture_zones {
     fn a_region_is_filled_only_where_no_picture_is_drawn() {
         let look = look();
         let zs = zones();
-        let fill = look.paint("picture-zones.base.rest.region", "ground").unwrap();
+        let fill = look.paint("picture-zones.primary.rest.container", "ground").unwrap();
         let fill = Color::Rgb(fill.0, fill.1, fill.2);
         let over = draw(&PictureZones::new(&look, &zs), &mut PictureZonesState::default());
         assert_ne!(over[(10, 7)].bg, fill);
@@ -1278,6 +1278,67 @@ mod picture_zones {
             &mut PictureZonesState::default(),
         );
         assert_eq!(bare[(10, 7)].bg, fill);
+    }
+
+    #[test]
+    fn each_tone_fills_and_edges_its_region_at_rest_and_picked() {
+        let look = look();
+        let rgb = |key: &str, field: &str| {
+            let c = look.paint(key, field).unwrap();
+            Color::Rgb(c.0, c.1, c.2)
+        };
+        for tone in [ZoneTone::Primary, ZoneTone::Warning, ZoneTone::Critical] {
+            let zs = vec![zones().remove(0).tone(tone)];
+            let name = tone.name();
+            for picked in [false, true] {
+                let state = if picked { "selected" } else { "rest" };
+                let key = format!("picture-zones.{name}.{state}.container");
+                let mut part = PictureZones::new(&look, &zs).picture(false);
+                if picked {
+                    part = part.selected("quay");
+                }
+                let buf = draw(&part, &mut PictureZonesState::default());
+                assert_eq!(buf[(10, 7)].bg, rgb(&key, "ground"), "{key}");
+                // The edge runs along row 5 from column 4 to 20.
+                assert_eq!(buf[(10, 5)].fg, rgb(&key, "edge"), "{key}");
+                let across = if picked { "━" } else { "─" };
+                assert_eq!(buf[(10, 5)].symbol(), across, "{key}");
+            }
+        }
+        let rest = look.paint("picture-zones.warning.rest.container", "ground");
+        assert_ne!(rest, look.paint("picture-zones.warning.selected.container", "ground"));
+    }
+
+    #[test]
+    fn the_larger_step_is_shift_with_an_arrow_and_the_page_keys() {
+        let look = look();
+        let zs = zones();
+        let part = PictureZones::new(&look, &zs).selected("quay").changes(true);
+        let mut st = PictureZonesState::default().focused(ZonesFocus::Handle(1));
+        draw(&part, &mut st);
+        let corner = |e: PictureZonesEvent| match e {
+            PictureZonesEvent::Change(z) => z[0].points[1],
+            e => panic!("the corner moves: {e:?}"),
+        };
+        // At 40 columns the fifth cell's middle is farther than five hundredths.
+        let (x, _) = corner(part.handle(&mut st, KeyPress::shift(Key::Right)));
+        assert!((x - 25.5 / 40.0).abs() < 1e-9, "{x}");
+        let (x, _) = corner(part.handle(&mut st, key(Key::End)));
+        assert!((x - 25.5 / 40.0).abs() < 1e-9, "{x}");
+        let (x, _) = corner(part.handle(&mut st, key(Key::Home)));
+        assert!((x - 15.5 / 40.0).abs() < 1e-9, "{x}");
+        // Ten rows: five cells down from row 5 runs past the foot and is kept inside the picture.
+        let (_, y) = corner(part.handle(&mut st, key(Key::PageUp)));
+        assert!((y - 0.5 / 10.0).abs() < 1e-9, "{y}");
+        let (_, y) = corner(part.handle(&mut st, KeyPress::shift(Key::Down)));
+        assert_eq!(y, 1.0);
+        let (_, y) = corner(part.handle(&mut st, key(Key::PageDown)));
+        assert_eq!(y, 1.0);
+        // In a wide picture five hundredths is farther than five cells.
+        let mut wide = Buffer::empty(Rect::new(0, 0, 400, 10));
+        part.render(Rect::new(0, 0, 400, 10), &mut wide, &mut st);
+        let (x, _) = corner(part.handle(&mut st, KeyPress::shift(Key::Left)));
+        assert!((x - 0.45).abs() < 1e-9, "{x}");
     }
 
     #[test]

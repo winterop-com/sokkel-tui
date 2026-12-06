@@ -587,6 +587,22 @@ fn lanes_are_chosen_and_the_handle_shifts_the_upcoming_runs() {
             by: -15 * MIN
         }
     );
+    // Shift with an arrow, and PageDown and PageUp in any terminal, shift them a tick's step.
+    let tick = chosen.step(1);
+    assert_eq!(
+        chosen.handle(&mut st, KeyPress::shift(Key::Right)),
+        TimelineEvent::Shift {
+            lane: "sync-inventory".into(),
+            by: tick
+        }
+    );
+    assert_eq!(
+        chosen.handle(&mut st, key(Key::PageUp)),
+        TimelineEvent::Shift {
+            lane: "sync-inventory".into(),
+            by: tick
+        }
+    );
     // The runs stay where they are: a shift that would put the first at or before now does nothing.
     let near = timeline(&look)
         .selected(Some("sync-inventory"))

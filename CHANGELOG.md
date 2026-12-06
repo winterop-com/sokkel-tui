@@ -45,6 +45,19 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Changed
 
+- Builds sokkel-design a13fe9c (#264), which answers proposal c28, picture zones in cells: a
+  region's fill and edge are its tone's (`picture-zones.<tone>.rest.container`, and
+  `.selected.container` picked) for primary, warning and critical, still only where no picture is
+  drawn and not in sixteen colors, in place of `picture-zones.base.rest.region`, so a warning or
+  critical region is filled and a picked one takes the picked fill; a focused handle's corner
+  moves the larger step (five hundredths, or the fifth cell's middle where that is farther) on
+  Shift with an arrow where the terminal reports it and on PageUp, PageDown, Home and End; and a
+  stepped line's diagonals are glyphs.json's `line-rising` and `line-falling`, its picked across
+  and down the heavy box's (the map's shared stroke, so the map layers read them too, unchanged).
+  `ZoneTone::name` gives a tone's name. By the same cell rule the playback timeline's playhead
+  moves a tick on Shift with an arrow, and the run timeline's handle shifts the runs a tick's step
+  on Shift with an arrow and on PageDown and PageUp. On the `video` sheet Gate is picked over no
+  picture.
 - Builds sokkel-design 68629be (#261), which answers proposal c27, the clip timeline in cells:
   a faded clip (carried, or on a muted or hidden track) takes its color's `faded.faded` ground,
   edge and ink in place of a dropped wash; the waveform is in its color's waveform ink

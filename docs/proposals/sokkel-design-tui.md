@@ -1604,6 +1604,24 @@ the part's note. It reads the picture as c10 (0) does and its lines as the map l
    presses add points. A press on a handle holds it, a drag moves its corner to the cell's middle,
    the release lets go.
 
+Answered in sokkel-design a13fe9c (#264), point by point, in picture-zones' `cells`, its paints,
+glyphs.json and `index.json`'s cell rules: the note is this reading. Each tone is a variant whose
+paints resolve its fill, `picture-zones.<tone>.rest.container` at rest and
+`picture-zones.<tone>.selected.container` picked (the tone at 12 and 25 percent over `terminal`,
+with the tone as edge), in place of `picture-zones.base.rest.region`; the fill stays off the
+picture's cells and out of sixteen colors. The arrow's least step is a cell, as asked. Shift's
+larger step is not "never reached": it is five hundredths or the fifth cell's middle where that is
+farther, on Shift with an arrow where the terminal reports it and on PageUp, PageDown, Home and End
+(up, down, left, right), a cell rule and principle 17 for every part: one axis takes PageUp and
+PageDown, two take Home and End across too, and a part whose spec binds those keys keeps Shift with
+the arrow alone. glyphs.json has `line-rising` (`╱`, `/`) and `line-falling` (`╲`, `\`), with no
+heavier form; the across and down are the box's. The crosshair pointer has no cell form a renderer
+must draw. sokkel-tui draws all of it now: each tone's fill and edge at rest and picked, the larger
+step on all five keys, and the lines' glyphs read from glyphs.json through the map's shared stroke
+(the heavy box's across and down when picked). By the same rule the playback timeline takes a tick
+on Shift with an arrow (its PageUp, PageDown, Home and End are its own), and the run timeline a
+tick's step on Shift with an arrow and on PageDown and PageUp.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
