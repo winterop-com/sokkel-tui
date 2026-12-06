@@ -285,7 +285,14 @@ the contract say so that it does?
   arcs; zones solid, hatched or none), `track` (glyph, card, roster) and `playback_timeline` (a
   tick on Shift with an arrow where the terminal reports it, its PageUp, PageDown, Home and End
   being its own; `index.json`'s cell rule since sokkel-design a13fe9c). On the `map` sheet. Not yet: motion (a track's coasting and gliding, the ripple, pulse, halo and the
-  flow are the app's frames or blends), a toned area's fill, the roster's filter bar.
+  flow are the app's frames or blends), a toned area's fill.
+- `filter_bar`: sokkel-ui's `FilterBar` and `FilterChip` on set fields, as proposal c31 reads
+  them (sokkel-design has no part for them): a chip a filter (the field's control while nothing is
+  ticked, the facet, operator and value on `accent` once set, a remove), Filter or `plus` and Clear
+  all; the fields menu and each filter's editor (two operator rows, then the values ticked) are
+  dropdown menus drawn over what the bar stands in. The track roster holds one under its bar, on
+  the affiliation, the kinds there are and the states. On the `map` sheet. Not yet: text, number
+  and date fields, and the search over a long menu.
 - `line_badge`, `departure_board`, `service_notice`: the transit parts in preview from contract
   0.38.0 (7fd955e), as proposal c19 reads them, which 0.38.5's `cells` notes now say. The line badge in a hue, the
   foreground or the line's own color, a least width by size so a column lines up; the departure

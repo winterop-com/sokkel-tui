@@ -5,12 +5,12 @@ use ratatui::layout::{Position, Rect};
 use ratatui::style::Color;
 use sokkel_tui::map::{bearing_words, distance, distance_words, round_distance_words};
 use sokkel_tui::{
-    Affiliation, CompassEvent, Cone, Corner, CoverageLayer, Depth, GoToEvent, GoToFocus, GoToState, Key, KeyPress,
-    Link, LinkLayer, LonLat, Look, MapCompass, MapCoordinates, MapFollow, MapGoTo, MapPick, MapRuler, MapView,
-    PlaybackEvent, PlaybackFocus, PlaybackState, PlaybackTimeline, Pointer, PointerKind, RosterEvent, RosterFocus,
-    RosterLine, RosterState, RulerEvent, RulerState, Scheme, Sweep, Track, TrackCard, TrackCardEvent, TrackCardFocus,
-    TrackEntry, TrackGlyph, TrackKind, TrackLayer, TrackRoster, Unit, Zone, ZoneFill, ZoneLayer, parse_position,
-    snapshot,
+    Affiliation, CompassEvent, Cone, Corner, CoverageLayer, Depth, Filter, FilterMenu, FilterStop, GoToEvent,
+    GoToFocus, GoToState, Key, KeyPress, Link, LinkLayer, LonLat, Look, MapCompass, MapCoordinates, MapFollow, MapGoTo,
+    MapPick, MapRuler, MapView, PlaybackEvent, PlaybackFocus, PlaybackState, PlaybackTimeline, Pointer, PointerKind,
+    RosterEvent, RosterFocus, RosterLine, RosterState, RulerEvent, RulerState, Scheme, Sweep, Track, TrackCard,
+    TrackCardEvent, TrackCardFocus, TrackEntry, TrackGlyph, TrackKind, TrackLayer, TrackRoster, Unit, Zone, ZoneFill,
+    ZoneLayer, parse_position, snapshot,
 };
 
 fn look() -> Look {
@@ -434,9 +434,10 @@ fn the_roster_groups_sorts_folds_and_picks() {
     );
     // A press on a head folds it.
     let buf = draw(50, 14, |f| f.render_stateful_widget(&r, f.area(), &mut st));
-    assert!(row(&buf, 3).contains("▾ ● Friend 2"));
+    assert!(row(&buf, 2).contains("Filter"), "the filter bar under the search");
+    assert!(row(&buf, 4).contains("▾ ● Friend 2"));
     assert_eq!(
-        r.pointer(&mut st, press(5, 3)),
+        r.pointer(&mut st, press(5, 4)),
         RosterEvent::Folded(Affiliation::Friend)
     );
     assert!(st.folded.contains(&Affiliation::Friend));
@@ -445,6 +446,108 @@ fn the_roster_groups_sorts_folds_and_picks() {
         f.render_stateful_widget(&TrackRoster::new(&look, &empty), f.area(), &mut RosterState::default())
     });
     assert!(snapshot::text(&buf).contains("No tracks."));
+}
+
+#[test]
+fn the_roster_filters_on_affiliation_kind_and_state() {
+    let look = look();
+    let mut es = roster_entries();
+    es[2] = es[2].clone().flag(sokkel_tui::TrackFlag::new("Closing"));
+    let r = TrackRoster::new(&look, &es);
+    let fields = r.filter_fields();
+    let ids: Vec<&str> = fields.iter().map(|f| f.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        ["affiliation", "kind", "state"],
+        "the states only when a track has one"
+    );
+    let kinds: Vec<&str> = fields[1].options.iter().map(|o| o.label.as_str()).collect();
+    assert_eq!(
+        kinds,
+        ["Vessel", "Sensor", "Other"],
+        "only the kinds there are, in their order"
+    );
+
+    // Tab from the sort reaches the filter bar's add button, then the list.
+    let mut st = RosterState::default();
+    st.focus = RosterFocus::Sort;
+    r.handle(&mut st, KeyPress::new(Key::Tab));
+    assert_eq!(st.focus, RosterFocus::Filters);
+    assert_eq!(st.filter.focus, Some(FilterStop::Add));
+    assert_eq!(r.tip(&st).as_deref(), Some("Filter"));
+
+    // Add, Kind, then Sensor ticked: only Ada is kept, the menu staying open.
+    let buf = draw(60, 16, |f| f.render_stateful_widget(&r, f.area(), &mut st));
+    assert!(row(&buf, 2).contains("Filter"));
+    assert_eq!(r.handle(&mut st, KeyPress::new(Key::Enter)), RosterEvent::FilterMenu);
+    assert_eq!(st.filter.open, Some(FilterMenu::Fields));
+    r.handle(&mut st, KeyPress::new(Key::Down));
+    assert_eq!(r.handle(&mut st, KeyPress::new(Key::Enter)), RosterEvent::Filtered);
+    assert_eq!(st.filter.open, Some(FilterMenu::Editor(0)));
+    let buf = draw(60, 16, |f| f.render_stateful_widget(&r, f.area(), &mut st));
+    assert!(
+        row(&buf, 2).contains("Kind ▾"),
+        "a filter with nothing ticked is the field's control"
+    );
+    assert!(snapshot::text(&buf).contains("is none of"), "its editor open under it");
+    r.handle(&mut st, KeyPress::new(Key::Down));
+    assert_eq!(r.handle(&mut st, KeyPress::new(Key::Char(' '))), RosterEvent::Filtered);
+    assert_eq!(r.order(&st), vec![1]);
+    assert_eq!(
+        st.filter.open,
+        Some(FilterMenu::Editor(0)),
+        "a check row keeps the menu open"
+    );
+    // The operator turned: every track but Ada.
+    r.handle(&mut st, KeyPress::new(Key::Home));
+    r.handle(&mut st, KeyPress::new(Key::Down));
+    r.handle(&mut st, KeyPress::new(Key::Enter));
+    assert_eq!(st.filter.filters[0], Filter::none_of("kind", ["sensor"]));
+    assert_eq!(r.order(&st), vec![0, 2]);
+    assert_eq!(r.handle(&mut st, KeyPress::new(Key::Escape)), RosterEvent::FilterMenu);
+    assert_eq!(st.filter.focus, Some(FilterStop::Chip(0)));
+    let buf = draw(60, 16, |f| f.render_stateful_widget(&r, f.area(), &mut st));
+    assert!(row(&buf, 2).contains("Kind is not Sensor ×"), "{}", row(&buf, 2));
+    assert_eq!(r.tip(&st).as_deref(), Some("Kind is not Sensor"));
+
+    // An editor closed with nothing ticked takes its filter away.
+    st.filter.focus = Some(FilterStop::Add);
+    r.handle(&mut st, KeyPress::new(Key::Enter));
+    r.handle(&mut st, KeyPress::new(Key::Enter));
+    assert_eq!(st.filter.filters.len(), 2);
+    assert_eq!(r.handle(&mut st, KeyPress::new(Key::Escape)), RosterEvent::Filtered);
+    assert_eq!(st.filter.filters.len(), 1);
+
+    // The state filter keeps the tracks in that state; more than two values are counted.
+    st.filter.filters = vec![Filter::one_of("state", ["Closing"])];
+    assert_eq!(r.order(&st), vec![2]);
+    let bar = r.filter_bar();
+    let three = Filter::one_of("affiliation", ["friend", "hostile", "pending"]);
+    assert_eq!(
+        bar.said(&three),
+        Some(("is any of".to_string(), "Friend +2".to_string()))
+    );
+
+    // A press on the remove button takes the filter away; Clear all takes every one.
+    let buf = draw(60, 16, |f| f.render_stateful_widget(&r, f.area(), &mut st));
+    let x = row(&buf, 2).chars().position(|c| c == '×').unwrap() as u16;
+    assert_eq!(r.pointer(&mut st, press(x, 2)), RosterEvent::Filtered);
+    assert!(st.filter.filters.is_empty());
+    assert_eq!(r.order(&st).len(), 3);
+    st.filter.filters = vec![Filter::one_of("kind", ["vessel"]), Filter::one_of("state", ["Closing"])];
+    st.focus = RosterFocus::Filters;
+    st.filter.focus = Some(FilterStop::Clear);
+    assert_eq!(r.handle(&mut st, KeyPress::new(Key::Enter)), RosterEvent::Filtered);
+    assert!(st.filter.filters.is_empty());
+    assert_eq!(st.filter.focus, Some(FilterStop::Add));
+    assert_eq!(r.handle(&mut st, KeyPress::new(Key::Tab)), RosterEvent::Moved);
+    assert_eq!(st.focus, RosterFocus::List);
+    assert_eq!(r.handle(&mut st, KeyPress::new(Key::BackTab)), RosterEvent::Moved);
+    assert_eq!(
+        st.filter.focus,
+        Some(FilterStop::Add),
+        "back from the list to the bar's last stop"
+    );
 }
 
 #[test]

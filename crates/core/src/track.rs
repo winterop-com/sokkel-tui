@@ -23,6 +23,10 @@
 //!   `chevron-right` folded, the affiliation's dot, its name and its count. Each track is an
 //!   unframed card, two rows on the row's ground, a column in; the picked track on the chosen
 //!   row's ground; the active row `focus-mark` in `ring` at its start while the list has focus.
+//!   Under the bar's first row, the filter bar ([`crate::FilterBar`], proposal c31) on the
+//!   affiliation (each value with its dot), the kinds there are (each with its shape) and, when a
+//!   track has one, the states, a column in and wrapping onto more rows as it needs; its menus
+//!   are drawn over the list. Tab goes the search, the sort, the filter bar's stops, the list.
 //!
 //! The freshness is the app's words (`12 s ago`, [`TrackEntry::updated`]) in the freshness's rest
 //! ink: [`crate::Freshness`] counts from a clock the card is not handed. The chips are drawn with
@@ -31,6 +35,7 @@
 //! the dot before the word in the affiliation's color, which a chip's icon cannot take.
 
 use crate::button::{Button, ButtonVariant, IconPlace};
+use crate::filter_bar::{FilterBar, FilterBarEvent, FilterBarState, FilterBarWords, FilterField, FilterOption};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
 use crate::map::{Affiliation, TrackKind, TrackWords};
@@ -727,6 +732,8 @@ pub enum RosterFocus {
     None,
     Search,
     Sort,
+    /// The filter bar: which of its stops, its state's `focus`.
+    Filters,
     List,
 }
 
@@ -744,9 +751,8 @@ pub struct RosterState {
     pub focus: RosterFocus,
     pub sort: RosterSort,
     pub folded: BTreeSet<Affiliation>,
-    /// Only these affiliations, and only these kinds, where any are named (the filters).
-    pub affiliations: BTreeSet<Affiliation>,
-    pub kinds: BTreeSet<TrackKind>,
+    /// The filters (`affiliation`, `kind`, `state`), the filter bar's focus and its open menu.
+    pub filter: FilterBarState,
     /// The active track, by its id.
     pub active: Option<String>,
     /// The first row of the list in view.
@@ -781,6 +787,10 @@ pub enum RosterEvent {
     Folded(Affiliation),
     /// Open the sort menu ([`TrackRoster::sort_menu`]) under its button.
     OpenSort,
+    /// A filter bar's menu opened or closed.
+    FilterMenu,
+    /// The filters changed.
+    Filtered,
 }
 
 /// The tracks a console watches as one list, gathered under their affiliations' heads.
@@ -792,6 +802,7 @@ pub struct TrackRoster<'a> {
     framed: bool,
     words: RosterWords,
     track_words: TrackWords,
+    filter_words: FilterBarWords,
 }
 
 impl<'a> TrackRoster<'a> {
@@ -803,6 +814,7 @@ impl<'a> TrackRoster<'a> {
             framed: true,
             words: RosterWords::default(),
             track_words: TrackWords::default(),
+            filter_words: FilterBarWords::default(),
         }
     }
 
@@ -823,6 +835,55 @@ impl<'a> TrackRoster<'a> {
         self
     }
 
+    /// The filter bar's words.
+    pub fn filter_words(mut self, words: FilterBarWords) -> Self {
+        self.filter_words = words;
+        self
+    }
+
+    /// The fields it filters on: the affiliation (`affiliation`, the five, each with its dot), the
+    /// kind (`kind`, those a track has, each with its shape) and, when any track has one, the
+    /// states (`state`, the flags' words). A filter's values are the affiliations' and kinds'
+    /// keys (`friend`, `vessel`) and the states' words.
+    pub fn filter_fields(&self) -> Vec<FilterField> {
+        let look = self.look;
+        let w = &self.track_words;
+        let affiliations = Affiliation::ALL
+            .iter()
+            .map(|a| {
+                FilterOption::new(a.key(), w.affiliation(*a))
+                    .icon(look.glyphs().status_dot)
+                    .icon_color(a.token(look))
+            })
+            .collect();
+        let kinds = TrackKind::ALL
+            .iter()
+            .filter(|k| self.tracks.iter().any(|e| e.kind == **k))
+            .map(|k| FilterOption::new(k.key(), w.kind(*k)).icon(k.glyph(look, None)))
+            .collect();
+        let states: BTreeSet<&str> = self
+            .tracks
+            .iter()
+            .flat_map(|e| e.flags.iter().map(|f| f.word.as_str()))
+            .collect();
+        let mut out = vec![
+            FilterField::new("affiliation", self.words.affiliation.clone(), affiliations),
+            FilterField::new("kind", self.words.kind.clone(), kinds),
+        ];
+        if !states.is_empty() {
+            let options = states.into_iter().map(|s| FilterOption::new(s, s)).collect();
+            out.push(FilterField::new("state", self.words.state.clone(), options));
+        }
+        out
+    }
+
+    /// The filter bar, on the roster's fields.
+    pub fn filter_bar(&self) -> FilterBar<'a> {
+        FilterBar::new(self.look, self.filter_fields())
+            .words(self.filter_words.clone())
+            .on("card")
+    }
+
     fn kept(&self, state: &RosterState, e: &TrackEntry) -> bool {
         let q = state.query.value().to_lowercase();
         let found = q.is_empty()
@@ -830,8 +891,36 @@ impl<'a> TrackRoster<'a> {
             || e.code.as_deref().is_some_and(|c| c.to_lowercase().contains(&q))
             || e.id.to_lowercase().contains(&q);
         found
-            && (state.affiliations.is_empty() || state.affiliations.contains(&e.affiliation))
-            && (state.kinds.is_empty() || state.kinds.contains(&e.kind))
+            && state.filter.active().all(|f| match f.field.as_str() {
+                "affiliation" => f.keeps([e.affiliation.key()]),
+                "kind" => f.keeps([e.kind.key()]),
+                "state" => f.keeps(e.flags.iter().map(|x| x.word.as_str())),
+                _ => true,
+            })
+    }
+
+    /// The active track kept in view of the list: the first left where it was filtered away.
+    fn keep_active(&self, state: &mut RosterState) {
+        let stops = self.stops(state);
+        if state
+            .active
+            .as_ref()
+            .is_none_or(|a| !stops.iter().any(|&i| &self.tracks[i].id == a))
+        {
+            state.active = stops.first().map(|&i| self.tracks[i].id.clone());
+        }
+    }
+
+    fn filter_event(&self, state: &mut RosterState, ev: FilterBarEvent) -> RosterEvent {
+        match ev {
+            FilterBarEvent::Ignored => RosterEvent::Ignored,
+            FilterBarEvent::Moved => RosterEvent::Moved,
+            FilterBarEvent::Opened | FilterBarEvent::Closed => RosterEvent::FilterMenu,
+            FilterBarEvent::Changed => {
+                self.keep_active(state);
+                RosterEvent::Filtered
+            }
+        }
     }
 
     /// The tracks kept, in their order: by group (friend first), then by the sort.
@@ -910,6 +999,7 @@ impl<'a> TrackRoster<'a> {
         match state.focus {
             RosterFocus::Search => Some(self.words.search.clone()),
             RosterFocus::Sort => Some(self.words.sort(state.sort).to_string()),
+            RosterFocus::Filters => self.filter_bar().tip(&state.filter),
             RosterFocus::List => {
                 let id = state.active.as_deref()?;
                 let e = self.tracks.iter().find(|e| e.id == id)?;
@@ -921,17 +1011,28 @@ impl<'a> TrackRoster<'a> {
 
     /// A key while a stop has focus. `/` focuses the search; Up and Down move the active track,
     /// the heads no stops of theirs; Enter picks it. Tab moves search, sort, list; past them it
-    /// is the app's.
+    /// is the app's. In the filter bar, Tab goes round its stops first, and its open menu takes
+    /// every key.
     pub fn handle(&self, state: &mut RosterState, key: KeyPress) -> RosterEvent {
-        let order = [RosterFocus::Search, RosterFocus::Sort, RosterFocus::List];
+        let order = [
+            RosterFocus::Search,
+            RosterFocus::Sort,
+            RosterFocus::Filters,
+            RosterFocus::List,
+        ];
         let at = order.iter().position(|f| *f == state.focus);
+        if state.focus == RosterFocus::Filters {
+            let bar = self.filter_bar();
+            let open = state.filter.open.is_some();
+            let ev = bar.handle(&mut state.filter, key);
+            if ev != FilterBarEvent::Ignored || open {
+                return self.filter_event(state, ev);
+            }
+        }
         if key.is(Key::Tab) || key.is(Key::BackTab) {
             let Some(k) = at else { return RosterEvent::Ignored };
-            let next = if key.is(Key::Tab) {
-                k.checked_add(1)
-            } else {
-                k.checked_sub(1)
-            };
+            let forward = key.is(Key::Tab);
+            let next = if forward { k.checked_add(1) } else { k.checked_sub(1) };
             return match next.and_then(|n| order.get(n)) {
                 Some(f) => {
                     state.focus = *f;
@@ -940,6 +1041,10 @@ impl<'a> TrackRoster<'a> {
                     } else {
                         FieldFocus::None
                     };
+                    state.filter.focus = None;
+                    if *f == RosterFocus::Filters {
+                        self.filter_bar().enter(&mut state.filter, forward);
+                    }
                     RosterEvent::Moved
                 }
                 None => RosterEvent::Ignored,
@@ -961,14 +1066,7 @@ impl<'a> TrackRoster<'a> {
                         RosterEvent::Moved
                     }
                     FieldEvent::Edited => {
-                        let stops = self.stops(state);
-                        if state
-                            .active
-                            .as_ref()
-                            .is_none_or(|a| !stops.iter().any(|&i| &self.tracks[i].id == a))
-                        {
-                            state.active = stops.first().map(|&i| self.tracks[i].id.clone());
-                        }
+                        self.keep_active(state);
                         RosterEvent::Edited
                     }
                     FieldEvent::Moved => RosterEvent::Moved,
@@ -976,7 +1074,7 @@ impl<'a> TrackRoster<'a> {
                 }
             }
             RosterFocus::Sort if key.is_press() || key.is(Key::Down) => RosterEvent::OpenSort,
-            RosterFocus::Sort => RosterEvent::Ignored,
+            RosterFocus::Sort | RosterFocus::Filters => RosterEvent::Ignored,
             RosterFocus::List => {
                 if key.is(Key::Char('/')) {
                     state.focus = RosterFocus::Search;
@@ -1011,8 +1109,21 @@ impl<'a> TrackRoster<'a> {
     }
 
     /// A press: a head folds its group, a track's rows pick it, the search and the sort take
-    /// focus. Read from where the last frame drew them.
+    /// focus, the filter bar's stops answer as its own. Read from where the last frame drew them.
     pub fn pointer(&self, state: &mut RosterState, p: Pointer) -> RosterEvent {
+        // The filter bar's open menu takes the pointer first; a press on a stop of the bar is its.
+        let open = state.filter.open.is_some();
+        if open || p.kind == PointerKind::Press {
+            let ev = self.filter_bar().pointer(&mut state.filter, p);
+            if ev != FilterBarEvent::Ignored {
+                state.focus = RosterFocus::Filters;
+                state.query.focus = FieldFocus::None;
+                return self.filter_event(state, ev);
+            }
+            if open {
+                return RosterEvent::Ignored;
+            }
+        }
         match p.kind {
             PointerKind::ScrollDown => {
                 state.top = state.top.saturating_add(2);
@@ -1026,11 +1137,13 @@ impl<'a> TrackRoster<'a> {
             _ => return RosterEvent::Ignored,
         }
         if state.search_at.is_some_and(|r| r.contains(p.at)) {
+            state.filter.focus = None;
             state.focus = RosterFocus::Search;
             state.query.focus = FieldFocus::Control;
             return RosterEvent::Moved;
         }
         if state.sort_at.is_some_and(|r| r.contains(p.at)) {
+            state.filter.focus = None;
             state.focus = RosterFocus::Sort;
             return RosterEvent::OpenSort;
         }
@@ -1047,6 +1160,7 @@ impl<'a> TrackRoster<'a> {
                 state.active = Some(id.clone());
                 state.focus = RosterFocus::List;
                 state.query.focus = FieldFocus::None;
+                state.filter.focus = None;
                 RosterEvent::Select(id)
             }
             None => RosterEvent::Ignored,
@@ -1125,8 +1239,20 @@ impl StatefulWidget for &TrackRoster<'_> {
         );
         state.search_at = Some(search_at);
 
+        // The filter bar under them, a column in, wrapping onto the rows it needs.
+        let bar = self.filter_bar();
+        let fw = inner.width.saturating_sub(2);
+        let fh = bar.height(&state.filter, fw).min(inner.height.saturating_sub(2));
+        if state.focus != RosterFocus::Filters {
+            state.filter.focus = None;
+        }
+        (&bar).render(Rect::new(inner.x + 1, y + 1, fw, fh), buf, &mut state.filter);
+
         // The rule under the bar, teed into the frame.
-        let rule_y = y + 1;
+        let rule_y = y + 1 + fh;
+        if rule_y >= inner.bottom() {
+            return;
+        }
         let rule = look
             .paint("table.base.rest.row", "rule")
             .unwrap_or_else(|| look.color("border"));
@@ -1145,9 +1271,23 @@ impl StatefulWidget for &TrackRoster<'_> {
             inner.width,
             inner.bottom().saturating_sub(rule_y + 1),
         );
+        self.draw_list(body, buf, state);
+        // The filter bar's open menu over the list.
+        bar.render_menu(area, buf, &mut state.filter);
+    }
+}
+
+impl TrackRoster<'_> {
+    /// The groups and their tracks in `body`, under the rule.
+    fn draw_list(&self, body: Rect, buf: &mut Buffer, state: &mut RosterState) {
         if body.height == 0 {
             return;
         }
+        let look = self.look;
+        let g = look.glyphs();
+        let t = |c: Rgba| look.terminal(c);
+        let card = look.color("card");
+        let quiet = look.color("muted-foreground");
         let lines = self.lines(state);
         if lines.is_empty() {
             let w = text::width(&self.words.empty) as u16;

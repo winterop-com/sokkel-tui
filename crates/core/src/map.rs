@@ -240,10 +240,21 @@ impl Affiliation {
     /// (`ansi-green`), unknown `warning` (`ansi-yellow`), pending `muted-foreground`
     /// (`ansi-bright-black`).
     pub fn color(self, look: &Look) -> Rgba {
+        look.color(self.token(look))
+    }
+
+    /// The color token [`Affiliation::color`] reads, by name: for a menu row's icon.
+    pub fn token(self, look: &Look) -> &'static str {
         if look.depth() == Depth::Ansi16 {
-            return look.color(self.sixteen());
+            return self.sixteen();
         }
-        look.color(&format!("track-{}", self.key()))
+        match self {
+            Affiliation::Friend => "track-friend",
+            Affiliation::Hostile => "track-hostile",
+            Affiliation::Neutral => "track-neutral",
+            Affiliation::Unknown => "track-unknown",
+            Affiliation::Pending => "track-pending",
+        }
     }
 
     /// The role token it takes in sixteen colors (sokkel-tui's own, proposal c17, 3).

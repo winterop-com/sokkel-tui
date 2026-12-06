@@ -96,6 +96,7 @@ pub mod detections;
 pub mod dialog;
 pub mod emoji_picker;
 mod field_frame;
+pub mod filter_bar;
 pub mod focus;
 pub mod freshness;
 pub mod glyphs;
@@ -216,6 +217,10 @@ pub use detections::{Detection, DetectionSpan, Picture, Sample, Share};
 pub use dialog::{Confirm, Dialog, DialogEvent, DialogFocus, DialogLayout, DialogWidth, DialogWords};
 pub use emoji_picker::{
     Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, EmojiWords, PickerEvent, PickerFocus, PickerHit, PickerState,
+};
+pub use filter_bar::{
+    Filter, FilterBar, FilterBarEvent, FilterBarState, FilterBarWords, FilterField, FilterMenu, FilterOperator,
+    FilterOption, FilterStop,
 };
 pub use focus::{Focus, FocusId, InputKind};
 pub use freshness::{Freshness, FreshnessState, FreshnessWords};

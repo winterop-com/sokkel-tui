@@ -12,6 +12,12 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- The track roster's filters are a filter bar's: `RosterState::affiliations` and
+  `RosterState::kinds` are gone, replaced by `RosterState::filter` (a `FilterBarState`, its
+  `filters` keyed `affiliation`, `kind` and `state` by the affiliations' and kinds' keys and the
+  states' words). `RosterFocus` has a new variant, `Filters`, and `RosterEvent` two,
+  `FilterMenu` and `Filtered`: code that matches them without a catch-all breaks. The roster's
+  bar is a row taller (more where the filters wrap), so its list starts lower.
 - The table follows sokkel-design 88a286d's answer to proposal c30: Up from the head row (or from
   the first row where no head sorts) no longer reaches the bar's Columns button, which is a Tab
   stop of its own before the table's (Shift+Tab from the table, or `Table::enter` as focus arrives
@@ -33,6 +39,18 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- `filter_bar`: `FilterBar`, sokkel-ui's filter bar on set fields as proposal c31 reads it. A chip
+  a filter (the field's control while nothing is ticked; set, the facet and operator quiet and the
+  value on `accent` with a remove), Filter (or `plus`, Add filter) and Clear all; the fields menu
+  and each filter's editor (the operators `is any of` and `is none of`, then the values ticked,
+  each with its icon) are dropdown menus drawn over what the bar stands in
+  (`FilterBar::render_menu`). `Filter::keeps` filters a listing's rows.
+- The track roster draws its filter bar under the search, count and sort
+  (`TrackRoster::filter_fields`, `TrackRoster::filter_bar`, `TrackRoster::filter_words`): the
+  affiliation (each with its dot), the kinds there are (each with its shape) and, when a track has
+  one, the states. Tab goes the search, the sort, the bar's stops, the list; its menus take the
+  keys and the pointer while open. `Affiliation::token` names the color token an affiliation is
+  drawn in. The map sheet shows a kind filtered away and a new filter's editor open.
 - The table as sokkel-design 88a286d answers proposal c30. The row grip leads the first cell
   after the select column and before a detail's chevron, and a card's title line before its box;
   `muted-foreground` at rest, `foreground` on the hover ground under the pointer
