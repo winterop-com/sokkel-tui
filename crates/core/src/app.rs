@@ -465,6 +465,13 @@ pub trait ShellApp {
     fn chose(&mut self, _id: &str, _option: usize) {}
     /// A rail entry was pressed, by (group, entry).
     fn entry(&mut self, _group: usize, _entry: usize) {}
+    /// A rail entry moved a place in a group with [`crate::RailGroup::reorder`] (`,` up, `.`
+    /// down, `onReorder`): apply it to the app's list ([`crate::RailMove::apply`]). Focus follows
+    /// the entry to [`crate::RailMove::to`], and the status line says the move.
+    fn reorder(&mut self, _m: crate::RailMove) {}
+    /// One of the rail's foot items besides the account was pressed ([`crate::Rail::foot_items`]),
+    /// by its place.
+    fn foot_item(&mut self, _item: usize) {}
     /// The app's shortcuts, each answering to a command id ([`ShellApp::command`]). The runtime's
     /// own come first: Ctrl+K the palette, `?` the shortcuts, `/` the search, `,` the settings.
     fn shortcuts(&self) -> Vec<Binding<String>> {
@@ -573,6 +580,9 @@ fn account_stop() -> FocusId {
 }
 fn home_stop() -> FocusId {
     FocusId::new("sokkel.home")
+}
+fn foot_item_stop(k: usize) -> FocusId {
+    FocusId::new("sokkel.foot-item").child(k as u64)
 }
 fn edge_stop() -> FocusId {
     FocusId::new("sokkel.rail-edge")
@@ -879,7 +889,8 @@ impl<A: ShellApp> Host<A> {
             edge_stop(),
         ];
         let entry = self.shell.entries().iter().any(|&((g, e), _)| entry_stop(g, e) == id);
-        !frame.contains(&id) && !entry
+        let foot = self.shell.foot_items().iter().any(|&(k, _)| foot_item_stop(k) == id);
+        !frame.contains(&id) && !entry && !foot
     }
 
     /// A tab of the panel's strip pressed: it raises the sheet on that tab, or switches the sheet
@@ -966,6 +977,12 @@ impl<A: ShellApp> Host<A> {
         self.shell.rail_back_focus = self.focus.ring(rail_back_stop());
         self.shell.home_focus = self.focus.ring(home_stop());
         self.shell.account_focus = self.focus.ring(account_stop());
+        self.shell.foot_focus = self
+            .shell
+            .foot_items()
+            .iter()
+            .map(|(k, _)| *k)
+            .find(|&k| self.focus.ring(foot_item_stop(k)));
         self.shell.panel_tab_focus = self
             .shell
             .panel_tabs()
@@ -1216,6 +1233,12 @@ impl<A: ShellApp> Host<A> {
                 self.focus.stop(strip_tab_stop(k), r);
             }
         }
+        // The foot's other items, then the account under them.
+        if !self.shell.drawer {
+            for &(k, r) in self.shell.foot_items() {
+                self.focus.stop(foot_item_stop(k), r);
+            }
+        }
         if let Some(r) = self.shell.account() {
             self.focus.stop(account_stop(), r);
             if self.focus.ring(account_stop()) {
@@ -1241,7 +1264,11 @@ impl<A: ShellApp> Host<A> {
             for &((g, e), r) in self.shell.entries() {
                 self.focus.stop(entry_stop(g, e), r);
             }
-            // The account in the drawer's foot, after its entries, as in the rail's foot.
+            // The foot's items and the account in the drawer's foot, after its entries, as in the
+            // rail's foot.
+            for &(k, r) in self.shell.foot_items() {
+                self.focus.stop(foot_item_stop(k), r);
+            }
             if let Some(r) = self.shell.account() {
                 self.focus.stop(account_stop(), r);
                 if self.focus.ring(account_stop()) {
@@ -1424,11 +1451,65 @@ impl<A: ShellApp> Host<A> {
             self.open(Layer::Account);
             return true;
         }
+        if key.is_press()
+            && let Some(k) = self
+                .shell
+                .foot_items()
+                .iter()
+                .map(|(k, _)| *k)
+                .find(|&k| self.focus.is(foot_item_stop(k)))
+        {
+            self.foot_item(k);
+            return true;
+        }
         if key.is_press() && self.focus.is(home_stop()) {
             self.go_home();
             return true;
         }
         false
+    }
+
+    /// `,` or `.` on a rail entry in a group that reorders (`onReorder`): the entry moves a place
+    /// up or down, focus staying on it, and the status line says where it went. True when the
+    /// rail took the key: in such a group even at an end, so the key does nothing else there.
+    fn rail_move(&mut self, key: KeyPress) -> bool {
+        let later = if key.is(Key::Char('.')) {
+            true
+        } else if key.is(Key::Char(',')) {
+            false
+        } else {
+            return false;
+        };
+        let Some((g, e)) = self
+            .shell
+            .entries()
+            .iter()
+            .map(|(e, _)| *e)
+            .find(|&(g, e)| self.focus.is(entry_stop(g, e)))
+        else {
+            return false;
+        };
+        let (m, said, reorders) = {
+            let rail = self.app.chrome(&self.look).rail;
+            let reorders = rail.group_list().get(g).is_some_and(|grp| grp.reorder);
+            let m = rail.reorder(g, e, later);
+            let said = m.as_ref().map(|m| rail.moved(m));
+            (m, said, reorders)
+        };
+        if let Some(m) = m {
+            let to = m.to;
+            self.app.reorder(m);
+            self.focus.saw_key();
+            self.focus.set(entry_stop(g, to));
+            self.shell.said = said;
+        }
+        reorders
+    }
+
+    /// One of the rail's foot items pressed: the app hears it, the drawer closing.
+    fn foot_item(&mut self, k: usize) {
+        self.shell.drawer = false;
+        self.app.foot_item(k);
     }
 
     /// Keyboard focus on a frame stop drawn by the frame without a ring of its own: `focus-mark`
@@ -1999,6 +2080,8 @@ impl<A: ShellApp> Program for Host<A> {
     }
 
     fn key(&mut self, key: KeyPress) -> bool {
+        // What the last move said stands until the next key.
+        self.shell.said = None;
         match self.layer {
             Layer::Palette if key.ctrl && key.key == Key::Char('k') => {
                 self.layer = Layer::None;
@@ -2078,6 +2161,10 @@ impl<A: ShellApp> Program for Host<A> {
                 }
                 return false;
             }
+        }
+        // A rail entry's move, before the shortcuts: `,` is the settings' elsewhere.
+        if self.rail_move(key) {
+            return false;
         }
         // The search's stop is a text stop, but once its typing has ended its plain keys are the
         // app's shortcuts again.
@@ -2277,6 +2364,10 @@ impl<A: ShellApp> Program for Host<A> {
                 }
                 match self.shell.pointer(p) {
                     ShellEvent::Account => self.open(Layer::Account),
+                    ShellEvent::FootItem(k) => {
+                        self.focus.press(p.at);
+                        self.foot_item(k);
+                    }
                     ShellEvent::Home => self.go_home(),
                     ShellEvent::Entry(g, e) => self.entry(g, e),
                     ShellEvent::Palette => self.open(Layer::Palette),

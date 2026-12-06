@@ -1268,3 +1268,134 @@ fn a_strip_without_labels_keeps_its_link_home_and_the_accounts_compact_face() {
         .unwrap_or_else(|| panic!("the menu's foot: {menu}"));
     assert_eq!(last, 29, "level with the strip's foot: {menu}");
 }
+
+/// A rail whose projects the reader puts in order, with a foot item over the account.
+#[derive(Default)]
+struct Ordered {
+    moves: Vec<sokkel_tui::RailMove>,
+    at: String,
+    strip: bool,
+}
+
+impl sokkel_tui::app::ShellApp for Ordered {
+    fn chrome<'a>(&'a self, look: &'a Look) -> sokkel_tui::app::Chrome<'a> {
+        let projects = self.moves.iter().fold(
+            RailGroup::new(
+                Some("Projects"),
+                [
+                    RailEntry::new("harbor").icon("*"),
+                    RailEntry::new("juniper").icon("*"),
+                    RailEntry::new("larkspur").icon("*"),
+                ],
+            )
+            .reorder(),
+            |mut g, m| {
+                g.apply(m);
+                g
+            },
+        );
+        let rail = Rail::new(look, "T", "Tidevann")
+            .groups([
+                RailGroup::new(None, [RailEntry::new("Runs").icon(">").active()]),
+                projects,
+            ])
+            .foot_items([sokkel_tui::RailFootItem::new("+", "New project")])
+            .foot(sokkel_tui::RailFoot {
+                letter: "a".into(),
+                color: "kind-violet".into(),
+                name: "ada".into(),
+            });
+        sokkel_tui::app::Chrome {
+            rail: if self.strip { rail.strip().labels(false) } else { rail },
+            top: TopBar::new(look),
+            foot: StatusLine::new(look).facts([Fact::new("12s ago")]),
+        }
+    }
+
+    fn reorder(&mut self, m: sokkel_tui::RailMove) {
+        self.moves.push(m);
+    }
+
+    fn foot_item(&mut self, k: usize) {
+        self.at = format!("foot item {k}");
+    }
+
+    fn page(&mut self, f: &mut ratatui::Frame, area: Rect, _cx: &mut sokkel_tui::app::Cx) {
+        f.buffer_mut()
+            .set_string(area.x, area.y, format!("at {}", self.at), ratatui::style::Style::new());
+    }
+}
+
+fn ordered(strip: bool, names: &[&str]) -> String {
+    let keys: Vec<KeyPress> = names.iter().filter_map(|k| KeyPress::named(k)).collect();
+    let app = Ordered {
+        strip,
+        ..Ordered::default()
+    };
+    sokkel_tui::snapshot::text(&sokkel_tui::app::shot(app, look(), (120, 30), |_| {}, &keys))
+}
+
+#[test]
+fn comma_and_period_move_a_rail_entry_a_place_and_focus_stays_on_it() {
+    let order = |text: &str| {
+        let at = |name: &str| text.find(name).unwrap_or_else(|| panic!("{name} in {text}"));
+        let mut names = ["harbor", "juniper", "larkspur"];
+        names.sort_by_key(|n| at(n));
+        names
+    };
+    // With no stop on the page, the first stop after it is the foot's: Tab goes on to the account,
+    // Runs, then harbor.
+    let text = ordered(false, &["tab", "tab", "tab", "."]);
+    assert_eq!(order(&text), ["juniper", "harbor", "larkspur"], "{text}");
+    let foot = text.lines().last().unwrap();
+    assert!(foot.contains("harbor moved to 2 of 3"), "the move said: {foot}");
+    // Focus stays on it: a second move takes it on to the end, and no further.
+    let text = ordered(false, &["tab", "tab", "tab", ".", ".", "."]);
+    assert_eq!(order(&text), ["juniper", "larkspur", "harbor"], "{text}");
+    let text = ordered(false, &["tab", "tab", "tab", ".", ".", ","]);
+    assert_eq!(order(&text), ["juniper", "harbor", "larkspur"], "{text}");
+    assert!(text.lines().last().unwrap().contains("harbor moved to 2 of 3"));
+    // What the move said goes with the next key.
+    let text = ordered(false, &["tab", "tab", "tab", ".", "down"]);
+    assert!(!text.lines().last().unwrap().contains("moved"), "{text}");
+    // At the top `,` moves nothing and opens nothing: the settings' key is the move's here.
+    let text = ordered(false, &["tab", "tab", "tab", ","]);
+    assert_eq!(order(&text), ["harbor", "juniper", "larkspur"]);
+    assert!(!text.contains("Appearance"), "no settings: {text}");
+    // On an entry whose group takes no reordering, `,` is the settings still.
+    let text = ordered(false, &["tab", "tab", ","]);
+    assert!(text.contains("Settings"), "{text}");
+    // In a strip without labels too, by the same keys.
+    let text = ordered(true, &["tab", "tab", "tab", "."]);
+    assert!(
+        text.lines().last().unwrap().contains("harbor moved to 2 of 3"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_foot_item_stands_over_the_account_and_is_a_stop() {
+    let text = ordered(false, &[]);
+    let rows: Vec<&str> = text.lines().collect();
+    assert!(rows[29].contains("ada"), "the account on the foot row: {text}");
+    assert!(rows[28].contains("+ New project"), "the item over it: {text}");
+    assert!(rows[27].contains('─'), "the rule over the topmost: {text}");
+    // In a strip, its icon alone, its label in the status line while it has focus.
+    let tabs = (1..12)
+        .map(|n| vec!["tab"; n])
+        .find(|k| ordered(true, k).lines().last().unwrap().contains("New project"))
+        .expect("the foot item reached by Tab");
+    let text = ordered(true, &tabs);
+    let rows: Vec<&str> = text.lines().collect();
+    assert!(rows[28].starts_with("▌ "), "focus-mark at its row's start: {text}");
+    assert_eq!(rows[28].chars().nth(2), Some('+'), "centered: {text}");
+    assert!(!rows[28].contains("New project"));
+    // The account after it: Tab goes on to it.
+    let mut on = tabs.clone();
+    on.push("tab");
+    assert!(ordered(true, &on).lines().last().unwrap().contains("ada"));
+    // Enter presses it.
+    let mut press = tabs;
+    press.push("enter");
+    assert!(ordered(true, &press).contains("at foot item 0"));
+}

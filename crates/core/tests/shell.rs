@@ -1081,3 +1081,101 @@ fn the_panel_strip_wears_side_panels_paints_and_its_labels_role() {
     let x = (0..40).find(|&x| buf[(x, 2)].symbol() == "L").unwrap();
     assert_eq!(buf[(x, 2)].modifier, TextRole::Help.style(&look).add_modifier);
 }
+
+#[test]
+fn a_move_keeps_a_parent_with_its_children_and_a_child_among_its_siblings() {
+    let look = look();
+    let groups = [
+        RailGroup::new(None, [RailEntry::new("Runs"), RailEntry::new("Jobs")]),
+        RailGroup::new(
+            None,
+            [
+                RailEntry::new("harbor"),
+                RailEntry::new("Hosts").parent(true),
+                RailEntry::new("api").child(),
+                RailEntry::new("db").child(),
+                RailEntry::new("larkspur"),
+            ],
+        )
+        .reorder(),
+    ];
+    let r = Rail::new(&look, "T", "Tidevann").groups(groups.clone());
+    // A group without onReorder takes no move.
+    assert_eq!(r.reorder(0, 0, true), None);
+    // harbor down: past Hosts and its children.
+    let m = r.reorder(1, 0, true).unwrap();
+    assert_eq!((m.from, m.to, m.len, m.place, m.count), (0, 3, 1, 2, 3));
+    assert_eq!(r.moved(&m), "harbor moved to 2 of 3");
+    let mut g = groups[1].clone();
+    g.apply(&m);
+    let labels: Vec<&str> = g.entries.iter().map(|e| e.label.as_str()).collect();
+    assert_eq!(labels, ["Hosts", "api", "db", "harbor", "larkspur"]);
+    // Hosts up: with its children.
+    let m = r.reorder(1, 1, false).unwrap();
+    assert_eq!((m.from, m.to, m.len, m.place), (1, 0, 3, 1));
+    let mut g = groups[1].clone();
+    g.apply(&m);
+    let labels: Vec<&str> = g.entries.iter().map(|e| e.label.as_str()).collect();
+    assert_eq!(labels, ["Hosts", "api", "db", "harbor", "larkspur"]);
+    // Hosts down: past larkspur.
+    let m = r.reorder(1, 1, true).unwrap();
+    assert_eq!((m.from, m.to, m.len), (1, 2, 3));
+    let mut g = groups[1].clone();
+    g.apply(&m);
+    let labels: Vec<&str> = g.entries.iter().map(|e| e.label.as_str()).collect();
+    assert_eq!(labels, ["harbor", "larkspur", "Hosts", "api", "db"]);
+    // A child among its parent's: api down, then no further than db.
+    let m = r.reorder(1, 2, true).unwrap();
+    assert_eq!((m.from, m.to, m.len, m.place, m.count), (2, 3, 1, 2, 2));
+    assert_eq!(r.reorder(1, 3, true), None, "db is the last child");
+    assert_eq!(r.reorder(1, 2, false), None, "api is the first child");
+    // The ends.
+    assert_eq!(r.reorder(1, 0, false), None);
+    assert_eq!(r.reorder(1, 4, true), None);
+}
+
+#[test]
+fn the_foot_items_stack_up_from_the_foot_row_under_its_rule() {
+    use sokkel_tui::RailFootItem;
+    let look = look();
+    let strip = rail(&look)
+        .foot_items([RailFootItem::new("+", "New project"), RailFootItem::new("?", "Help")])
+        .strip()
+        .labels(false);
+    let area = Rect::new(0, 0, 7, 16);
+    let mut buf = Buffer::empty(area);
+    (&strip).render(area, &mut buf);
+    let l = lines(&buf);
+    // The account on the foot row, the last item over it, the first over that, the rule on top.
+    assert!(l[15].contains(" a "), "{l:?}");
+    assert_eq!(l[14].chars().nth(2), Some('?'), "an icon alone, centered: {l:?}");
+    assert_eq!(l[13].chars().nth(2), Some('+'), "{l:?}");
+    assert!(l[12].contains('─'), "the rule over the topmost: {l:?}");
+    let layout = strip.layout(area, 0);
+    assert_eq!(
+        layout.foot_items,
+        vec![(0, Rect::new(0, 13, 6, 1)), (1, Rect::new(0, 14, 6, 1))]
+    );
+    assert_eq!(layout.account, Some(Rect::new(0, 15, 6, 1)));
+    assert!(layout.entries.iter().all(|(_, r)| r.bottom() <= 12), "{layout:?}");
+    assert_eq!(strip.foot_tip(1).as_deref(), Some("Help"), "named in the status line");
+    let mut buf = Buffer::empty(area);
+    (&strip.clone().foot_focused(Some(0))).render(area, &mut buf);
+    assert!(lines(&buf)[13].starts_with('▌'), "focus-mark at its row's start");
+    // Without an account the last item stands on the foot row; at compact no rule.
+    let compact = look.clone().with_density(Density::Compact);
+    let bare = Rail::new(&compact, "T", "Tidevann")
+        .foot_items([RailFootItem::new("+", "New project")])
+        .strip()
+        .labels(false);
+    let mut buf = Buffer::empty(area);
+    (&bare).render(area, &mut buf);
+    let l = lines(&buf);
+    assert_eq!(l[15].chars().nth(2), Some('+'), "{l:?}");
+    assert!(!l[14].contains('─'), "no rule at compact: {l:?}");
+    // Expanded: the icon and the label, as an entry's; the label written, so no tip.
+    let open = rail(&look).foot_items([RailFootItem::new("+", "New project")]);
+    let l = draw(29, 16, &open);
+    assert!(l[14].contains("+ New project"), "{l:?}");
+    assert_eq!(open.foot_tip(0), None);
+}

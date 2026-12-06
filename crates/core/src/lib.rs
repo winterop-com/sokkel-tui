@@ -271,7 +271,8 @@ pub use popup::{Item, MenuAlign, PopupRow};
 pub use problem::{Problem, ProblemTone, ProblemWords};
 pub use prompt::{Prompt, PromptEvent, PromptFocus, PromptState, PromptWords};
 pub use rail::{
-    BodyPlaces, Rail, RailBody, RailEntry, RailFolds, RailFoot, RailGroup, RailLayout, RailView, RailWords,
+    BodyPlaces, Rail, RailBody, RailEntry, RailFolds, RailFoot, RailFootItem, RailGroup, RailLayout, RailMove,
+    RailView, RailWords,
 };
 pub use rating::{Rating, RatingWords};
 pub use reaction_bar::{

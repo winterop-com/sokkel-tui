@@ -26,11 +26,23 @@
 //! active entry moves to or into later unfolds ([`RailFolds::follow`]), the others staying as the
 //! reader left them ([`RailFolds::toggle`]); [`Rail::folds`] draws them so.
 //!
-//! Not built: reordering (`onReorder`). Its keys are Alt with the arrows, and no part answers an
-//! Alt chord here (principle 17); the grip and a drag alone would leave it to the pointer.
+//! Reordering (`onReorder`, [`RailGroup::reorder`]): in cells `,` moves the focused entry a place
+//! up in its group and `.` a place down, in place of Alt with ArrowUp and ArrowDown (principle 17,
+//! `index.json`'s cell rules), focus staying on it; a parent moves with its children, a child among
+//! its parent's. The rail draws the order it is given: the move is a [`RailMove`] the app applies
+//! to its list ([`RailMove::apply`]), and the status line says it ([`Rail::moved`], sortable-grid's
+//! `moved`). The grip and a drag are not drawn: the keys reach every move.
+//!
+//! The foot's items besides the account ([`Rail::foot_items`], `cells.pieces.footCell`): one row
+//! each, stacked up from the foot row in the order given, the account (or else the last item) on
+//! the foot row, no blank row between, the foot cell's rule over the topmost at regular. Collapsed
+//! and in a strip an item is its icon alone, centered, named in the status line while it has focus
+//! ([`Rail::foot_tip`]), `focus-mark` in `ring` at its row's start as on an icon entry; expanded,
+//! its icon and its label as an entry's.
 
 use crate::cells::{by_density, cols};
 use crate::look::{Look, Rgba};
+use crate::sortable_grid::SortableWords;
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -226,6 +238,8 @@ impl RailEntry {
 pub struct RailGroup {
     pub title: Option<String>,
     pub entries: Vec<RailEntry>,
+    /// Its entries move a place from the keyboard (`onReorder`): `,` and `.` in cells.
+    pub reorder: bool,
 }
 
 impl RailGroup {
@@ -233,6 +247,64 @@ impl RailGroup {
         RailGroup {
             title: title.map(String::from),
             entries: entries.into_iter().collect(),
+            reorder: false,
+        }
+    }
+
+    /// The reader puts its entries in order (`onReorder`): `,` moves the focused entry a place up,
+    /// `.` a place down. The app hears each move ([`RailMove`]) and applies it to its list.
+    pub fn reorder(mut self) -> Self {
+        self.reorder = true;
+        self
+    }
+
+    /// Apply a move the rail asked for to these entries.
+    pub fn apply(&mut self, m: &RailMove) {
+        m.apply(&mut self.entries);
+    }
+}
+
+/// An entry moved a place in its group (`onReorder`): from where to where in the group's entries,
+/// with the rows that go with it (a parent's children).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RailMove {
+    pub group: usize,
+    /// The entry's place in its group's entries before the move, and after it.
+    pub from: usize,
+    pub to: usize,
+    /// The rows that move: the entry, and a parent's children under it.
+    pub len: usize,
+    /// The entry's label, for what the move says.
+    pub label: String,
+    /// Its place among its siblings after the move, from 1, and how many they are.
+    pub place: usize,
+    pub count: usize,
+}
+
+impl RailMove {
+    /// Apply it to a list in the group's order (the app's own, or [`RailGroup::entries`]).
+    pub fn apply<T>(&self, items: &mut [T]) {
+        if self.to < self.from && self.from + self.len <= items.len() {
+            items[self.to..self.from + self.len].rotate_right(self.len);
+        } else if self.to > self.from && self.to + self.len <= items.len() {
+            items[self.from..self.to + self.len].rotate_left(self.len);
+        }
+    }
+}
+
+/// One of the foot's items besides the account (an add button, say): its icon and the label it
+/// is named by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RailFootItem {
+    pub icon: String,
+    pub label: String,
+}
+
+impl RailFootItem {
+    pub fn new(icon: impl Into<String>, label: impl Into<String>) -> RailFootItem {
+        RailFootItem {
+            icon: icon.into(),
+            label: label.into(),
         }
     }
 }
@@ -289,6 +361,8 @@ pub struct RailLayout {
     pub collapse: Option<Rect>,
     /// The account control in the foot cell: a press opens the account menu.
     pub account: Option<Rect>,
+    /// The foot's other items, by their place, stacked up from the foot row.
+    pub foot_items: Vec<(usize, Rect)>,
     /// The link home (`markHref`): the expanded head's mark and name, or a strip's tile.
     pub home: Option<Rect>,
     /// The row that shows the places again, over a body with its places behind it.
@@ -350,8 +424,11 @@ pub struct Rail<'a> {
     collapsed: bool,
     collapsible: bool,
     foot: Option<RailFoot>,
+    foot_items: Vec<RailFootItem>,
+    foot_focused: Option<usize>,
     focused: Option<(usize, usize)>,
     words: RailWords,
+    move_words: SortableWords,
     pub(crate) size: Option<u16>,
     edge_shown: bool,
     strip: bool,
@@ -374,8 +451,11 @@ impl<'a> Rail<'a> {
             collapsed: false,
             collapsible: false,
             foot: None,
+            foot_items: Vec::new(),
+            foot_focused: None,
             focused: None,
             words: RailWords::default(),
+            move_words: SortableWords::default(),
             size: None,
             edge_shown: false,
             strip: false,
@@ -424,6 +504,96 @@ impl<'a> Rail<'a> {
     pub fn foot(mut self, foot: RailFoot) -> Self {
         self.foot = Some(foot);
         self
+    }
+
+    /// The foot's items besides the account, stacked up from the foot row in this order, the
+    /// account under the last of them on the foot row (without an account, the last item is).
+    pub fn foot_items(mut self, items: impl IntoIterator<Item = RailFootItem>) -> Self {
+        self.foot_items = items.into_iter().collect();
+        self
+    }
+
+    /// The foot item with keyboard focus, by its place.
+    pub fn foot_focused(mut self, item: Option<usize>) -> Self {
+        self.foot_focused = item;
+        self
+    }
+
+    /// The foot's items as given.
+    pub fn foot_item_list(&self) -> &[RailFootItem] {
+        &self.foot_items
+    }
+
+    /// What the status line says while a foot item has focus: its label where it is not written
+    /// (collapsed, a strip), or where it is cut short.
+    pub fn foot_tip(&self, item: usize) -> Option<String> {
+        let it = self.foot_items.get(item)?;
+        let room = self.width().saturating_sub(1).saturating_sub(4);
+        (self.collapsed || text::width(&it.label) as u16 > room).then(|| it.label.clone())
+    }
+
+    /// What a move says (sortable-grid's `move` and `moved`, `{item} moved to {place} of {count}`).
+    pub fn move_words(mut self, words: SortableWords) -> Self {
+        self.move_words = words;
+        self
+    }
+
+    /// Entry `entry` of group `group` moved a place up (`later` false, `,`) or down (`.`) among its
+    /// siblings: a parent with its children, a child among its parent's. `None` where the group
+    /// takes no reordering or the entry is already at that end.
+    pub fn reorder(&self, group: usize, entry: usize, later: bool) -> Option<RailMove> {
+        let entries = &self.groups.get(group).filter(|g| g.reorder)?.entries;
+        let depth = entries.get(entry)?.depth;
+        // Its siblings: the top-level entries, or the children of its parent.
+        let (lo, hi) = if depth == 0 {
+            (0, entries.len())
+        } else {
+            let lo = (0..entry)
+                .rev()
+                .find(|&k| entries[k].depth < depth)
+                .map_or(0, |k| k + 1);
+            let hi = (entry..entries.len())
+                .find(|&k| entries[k].depth < depth)
+                .unwrap_or(entries.len());
+            (lo, hi)
+        };
+        let starts: Vec<usize> = (lo..hi).filter(|&k| entries[k].depth == depth).collect();
+        let end_of = |i: usize| starts.get(i + 1).copied().unwrap_or(hi);
+        let at = starts.iter().position(|&k| k == entry)?;
+        let len = end_of(at) - entry;
+        let (to, place) = if later {
+            let next = *starts.get(at + 1)?;
+            (entry + (end_of(at + 1) - next), at + 2)
+        } else {
+            (*starts.get(at.checked_sub(1)?)?, at)
+        };
+        Some(RailMove {
+            group,
+            from: entry,
+            to,
+            len,
+            label: entries[entry].label.clone(),
+            place,
+            count: starts.len(),
+        })
+    }
+
+    /// What the status line says after a move: `Runs moved to 2 of 3`.
+    pub fn moved(&self, m: &RailMove) -> String {
+        self.move_words.moved(&m.label, m.place, m.count)
+    }
+
+    /// The foot's rows stacked from the foot row up: its items and the account.
+    fn foot_stack(&self) -> u16 {
+        self.foot_items.len() as u16 + u16::from(self.foot.is_some())
+    }
+
+    /// The rows the foot takes: its stack and, at regular, the rule over it.
+    fn foot_rows(&self) -> u16 {
+        match self.foot_stack() {
+            0 => 0,
+            n => n + by_density(self.look, 1, 0),
+        }
     }
 
     /// The entry with keyboard focus, by group and place.
@@ -692,12 +862,24 @@ impl<'a> Rail<'a> {
     pub fn layout(&self, area: Rect, foot: u16) -> RailLayout {
         let mut out = RailLayout::default();
         let look = self.look;
-        if self.foot.is_some() && area.height > 0 {
-            out.account = Some(Rect::new(area.x, area.bottom() - 1, area.width.saturating_sub(1), 1));
+        // The foot's stack, up from the foot row: the items in order, the account last.
+        let stack = self.foot_stack();
+        if stack > 0 && area.height > 0 {
+            let top = area.bottom().saturating_sub(stack);
+            for k in 0..self.foot_items.len() {
+                let y = top + k as u16;
+                if y >= area.y {
+                    out.foot_items
+                        .push((k, Rect::new(area.x, y, area.width.saturating_sub(1), 1)));
+                }
+            }
+            if self.foot.is_some() {
+                out.account = Some(Rect::new(area.x, area.bottom() - 1, area.width.saturating_sub(1), 1));
+            }
         }
         // The head, then the row level with the top bar's rule.
         let mut y = area.y + 1 + by_density(look, 1, 0);
-        let bottom = area.bottom().saturating_sub(foot);
+        let bottom = area.bottom().saturating_sub(foot.max(self.foot_rows()));
         let inner_w = area.width.saturating_sub(1);
         // Collapsed, the mark alone stands in the head and expands the rail: the head is the
         // control then; expanded, the control at the head's end.
@@ -748,12 +930,7 @@ impl<'a> Rail<'a> {
             if self.groups_show() && !self.groups.is_empty() {
                 y += by_density(look, 1, 0);
             }
-            let own_foot = if self.foot.is_some() {
-                1 + by_density(look, 1, 0)
-            } else {
-                0
-            };
-            let bottom = area.bottom().saturating_sub(foot.max(own_foot));
+            let bottom = area.bottom().saturating_sub(foot.max(self.foot_rows()));
             if body.title.is_some() && y < bottom {
                 out.body_title = Some(Rect::new(area.x, y, inner_w, 1));
                 y += 1;
@@ -832,11 +1009,7 @@ impl Widget for &Rail<'_> {
 
         // The groups: a title after a blank row at regular, then the entries.
         let mut y = area.y + 1 + by_density(look, 1, 0);
-        let foot_rows = if self.foot.is_some() {
-            1 + by_density(look, 1, 0)
-        } else {
-            0
-        };
+        let foot_rows = self.foot_rows();
         let bottom = area.bottom().saturating_sub(foot_rows);
         // The back row over a body with its places behind it.
         if let Some(r) = layout.back {
@@ -1046,16 +1219,44 @@ impl Widget for &Rail<'_> {
             }
         }
 
-        // The foot cell, level with the status line: its rule at regular, then the account.
-        if let Some(foot) = &self.foot {
+        // The foot cell, level with the status line: its rule over the topmost of its stack at
+        // regular, then its items one row each, then the account on the foot row.
+        let stack = self.foot_stack();
+        if stack > 0 && foot_rows <= area.height {
             let mut fy = area.bottom() - foot_rows;
-            if foot_rows == 2 {
+            if foot_rows > stack {
                 let rule = paint("rest.footCell", "rule").unwrap_or(edge);
                 for x in area.x..area.right() - 1 {
                     buf[(x, fy)].set_symbol(glyphs.rule).set_fg(t(rule));
                 }
                 fy += 1;
             }
+            let ink = paint("rest.entry", "ink").unwrap_or_else(|| look.color("sidebar-foreground"));
+            for (k, item) in self.foot_items.iter().enumerate() {
+                let st = TextRole::Body.style(look).fg(t(ink));
+                if self.collapsed {
+                    // An icon alone, centered as an icon entry's.
+                    buf.set_string(area.x + inner_w.saturating_sub(1) / 2, fy, &item.icon, st);
+                } else {
+                    buf.set_string(area.x + 1, fy, &item.icon, st);
+                    let room = inner_w.saturating_sub(4) as usize;
+                    buf.set_string(
+                        area.x + 3,
+                        fy,
+                        text::cut(&item.label, room, glyphs.ellipsis, self.cut),
+                        st,
+                    );
+                }
+                if self.foot_focused == Some(k) {
+                    buf[(area.x, fy)]
+                        .set_symbol(glyphs.focus_mark)
+                        .set_fg(look.token("ring"));
+                }
+                fy += 1;
+            }
+        }
+        if let Some(foot) = self.foot.as_ref().filter(|_| foot_rows <= area.height) {
+            let fy = area.bottom() - 1;
             let tile = Style::new().bg(look.token(&foot.color)).fg(look.token("on-fill"));
             let tx = if self.collapsed {
                 area.x + inner_w.saturating_sub(3) / 2
