@@ -1,5 +1,5 @@
-//! The table sheet: the one table selecting, sorting by keys, loading, empty, failed, and stacked
-//! as cards below its stack width.
+//! The table sheet: the one table selecting, sorting by keys, reordering its rows, its columns
+//! menu, loading, empty, failed, and stacked as cards below its stack width.
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
@@ -18,6 +18,11 @@ fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
         let style = TextRole::SectionTitle.style(look).fg(look.token("foreground"));
         f.buffer_mut().set_string(x, y, words, style);
     }
+}
+
+/// What the table says after a row moved, as its `,` or `.` would leave it.
+fn table_words_moved(row: &Row) -> String {
+    sokkel_tui::TableWords::default().moved(row.cells[0].words(), 2, 6)
 }
 
 fn columns() -> Vec<Column> {
@@ -178,6 +183,41 @@ pub fn draw(f: &mut Frame, look: &Look) {
         f,
         "a cell being edited (Enter saves, Tab moves on, Escape drops it)",
         7,
+        &table,
+        &mut state,
+        &mut y,
+    );
+
+    // Rows the reader puts in order: a grip before each, `,` and `.` moving the active row.
+    let mut moved = rows.clone();
+    sokkel_tui::move_item(&mut moved, 0, 1);
+    let table = Table::new(look, &columns, &moved).reorder(true).focused(true);
+    let mut state = TableState::default();
+    state.active = 1;
+    state.said = Some(table_words_moved(&moved[1]));
+    let said = table.tip(&state).unwrap_or_default();
+    place(
+        f,
+        &format!("rows that reorder: `,` and `.` move the active row (the status line: {said})"),
+        10,
+        &table,
+        &mut state,
+        &mut y,
+    );
+
+    // The columns menu open from the bar: Took moved up, Started by hidden.
+    let table = Table::new(look, &columns, &rows)
+        .bar("", "Search runs", false)
+        .focused(true);
+    let mut state = TableState::default();
+    state.columns = vec![0, 1, 3, 2];
+    state.hidden.insert(2);
+    state.menu = Some(2);
+    let tip = table.tip(&state).unwrap_or_default();
+    place(
+        f,
+        &format!("the columns menu: Took moved up, Started by hidden (the status line: {tip})"),
+        11,
         &table,
         &mut state,
         &mut y,

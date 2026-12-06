@@ -12,9 +12,22 @@
 //! marked by `focus-mark` in `ring` in its start column (open-questions T4, recommendation a). The
 //! foot's range sits in the frame's bottom line, at its end.
 //!
-//! Built so far: the table variant with sorting, selection, tones, loading, empty, a failed read
-//! and stacked cards. Not yet: the bar (search, tools), the list variant, groups, trees, detail
-//! rows, row actions, paging, editing, resizing, reordering and the grid view.
+//! Reordering rows (`onReorder`, [`Table::reorder`]): while the rows are drawn as given (not
+//! sorted, grouped or a tree), `,` moves the active row a place up and `.` a place down, in place
+//! of Alt with ArrowUp and ArrowDown (principle 17, `index.json`'s cell rules), and a row's grip
+//! (`grip-vertical`, two columns before its first cell) takes a press and a drag. In a table that
+//! edits, `,` and `.` stay the move's keys and any other character, Enter or F2 opens the cell. The
+//! table draws the rows it is given: each move is a [`TableEvent::Reordered`] the app applies to
+//! its rows ([`crate::move_item`]), and the status line says it ([`Table::tip`], `rowMoved`).
+//!
+//! The columns menu (`reorderable`, a column's `hideable`): the bar's Columns button at its end,
+//! reached from the head row by Up (from the first row where no head sorts), opens a menu of
+//! every column but the first: Space or Enter shows or hides a hideable one, `,` and `.` move the
+//! highlighted one a place up and down (its `moveUp` and `moveDown` buttons, the up and down
+//! chevrons at its row's end, take a press). The order and the hidden columns are the table's
+//! state ([`TableState::columns`], [`TableState::hidden`]); the first column stays first and shown.
+//!
+//! Not yet: the date editor and the grid view.
 
 use crate::button::{Button, ButtonVariant};
 use crate::cells::{PX_PER_COL, by_density, cols};
@@ -63,6 +76,9 @@ pub struct Column {
     /// Its cells edit as one of these (a select editor): Up and Down, or a typed letter, step
     /// through them in place.
     pub choices: Vec<String>,
+    /// The columns menu hides and shows it (`hideable`, true by default). The first column never
+    /// hides.
+    pub hideable: bool,
 }
 
 impl Column {
@@ -76,7 +92,14 @@ impl Column {
             resizable: false,
             cut: crate::text::Cut::End,
             choices: Vec::new(),
+            hideable: true,
         }
+    }
+
+    /// Whether the columns menu hides and shows it (`hideable`, true by default).
+    pub fn hideable(mut self, on: bool) -> Self {
+        self.hideable = on;
+        self
     }
 
     /// Its cells edit as one of `choices` (a select editor), in a table with [`Table::editing`]:
@@ -326,6 +349,15 @@ pub struct TableWords {
     pub loaded: String,
     pub page: String,
     pub load_more: String,
+    /// The columns menu's button and its title.
+    pub columns: String,
+    /// A column's move buttons in the columns menu: `{column}` written in.
+    pub move_up: String,
+    pub move_down: String,
+    /// A row's grip, while the rows reorder: `{row}` written in.
+    pub move_row: String,
+    /// After a row moved: `{row}`, `{place}` and `{count}` written in.
+    pub row_moved: String,
 }
 
 impl Default for TableWords {
@@ -344,6 +376,11 @@ impl Default for TableWords {
             loaded: "{count} loaded".into(),
             page: "Page {page} of {pages}".into(),
             load_more: "Load more".into(),
+            columns: "Columns".into(),
+            move_up: "Move {column} up".into(),
+            move_down: "Move {column} down".into(),
+            move_row: "Move {row}".into(),
+            row_moved: "{row} moved to {place} of {count}".into(),
         }
     }
 }
@@ -366,8 +403,21 @@ impl TableWords {
             "dataTable.loaded" => &self.loaded,
             "dataTable.page" => &self.page,
             "dataTable.loadMore" => &self.load_more,
+            "dataTable.columns" => &self.columns,
+            "dataTable.moveUp" => &self.move_up,
+            "dataTable.moveDown" => &self.move_down,
+            "dataTable.moveRow" => &self.move_row,
+            "dataTable.rowMoved" => &self.row_moved,
             _ => return None,
         })
+    }
+
+    /// What the status line says after a row moved: `nightly-export moved to 2 of 5`.
+    pub fn moved(&self, row: &str, place: usize, of: usize) -> String {
+        self.row_moved
+            .replace("{row}", row)
+            .replace("{place}", &count(place))
+            .replace("{count}", &count(of))
     }
 }
 
@@ -411,6 +461,16 @@ pub enum TableEvent {
     Page(usize),
     /// Load more was pressed: the app gives the rows after these.
     LoadMore,
+    /// A row moved a place (`onReorder`): from and to among the rows as given. The app applies it
+    /// to its rows ([`crate::move_item`]); the table's selection, open rows and active row have
+    /// followed it already.
+    Reordered {
+        from: usize,
+        to: usize,
+    },
+    /// The columns menu opened or closed, showed or hid a column, or moved one
+    /// ([`TableState::columns`], [`TableState::hidden`]): the app may keep them.
+    Columns,
 }
 
 /// One line of the table's body: a group's head (its name and count), or a row by its place.
@@ -492,6 +552,19 @@ pub struct TableState {
     room: u16,
     /// The head's rows in the last frame: two where a head wrapped.
     head_rows: u16,
+    /// The columns in the reader's order, by their index among the columns given (the columns
+    /// menu's moves); empty, or not every column once, is the order given. The first stays first.
+    pub columns: Vec<usize>,
+    /// Columns the columns menu hid, by their index among the columns given.
+    pub hidden: BTreeSet<usize>,
+    /// The columns menu, while it is open: its highlighted row.
+    pub menu: Option<usize>,
+    /// The bar's Columns button chosen by the keys (Up from the head row).
+    pub on_columns: bool,
+    /// The row a press on its grip took, by its place, while it is dragged.
+    pub lifted: Option<usize>,
+    /// What the last move said, for the status line until the next key ([`Table::tip`]).
+    pub said: Option<String>,
 }
 
 impl TableState {
@@ -590,7 +663,12 @@ impl TableState {
     /// move the active cell, and Enter or a typed character opens an editable one. `None` leaves
     /// the key to the rows.
     fn edit_key(&mut self, table: &Table, key: KeyPress) -> Option<TableEvent> {
-        let n = table.columns.len();
+        // The active cell among the columns drawn: a hidden one gives way to the first.
+        let shown = &table.shown;
+        if !shown.contains(&self.cell) {
+            self.cell = shown.first().copied().unwrap_or(0);
+        }
+        let pos = shown.iter().position(|&c| c == self.cell).unwrap_or(0);
         if let Some(mut field) = self.edit.take() {
             let row = self.active_row(table.rows)?;
             let column = self.cell;
@@ -610,8 +688,8 @@ impl TableState {
                 Key::Tab => {
                     let event = saved;
                     self.saved = Some(value);
-                    // On to the next editable column.
-                    if let Some(c) = (column + 1..n).find(|&c| table.columns[c].editable) {
+                    // On to the next editable column drawn.
+                    if let Some(&c) = shown[pos + 1..].iter().find(|&&c| table.columns[c].editable) {
                         self.cell = c;
                     }
                     event
@@ -652,25 +730,27 @@ impl TableState {
             });
         }
         match key.key {
-            Key::Left if self.cell > 0 => {
-                self.cell -= 1;
+            Key::Left if pos > 0 => {
+                self.cell = shown[pos - 1];
                 Some(TableEvent::Moved)
             }
-            Key::Right if self.cell + 1 < n => {
-                self.cell += 1;
+            Key::Right if pos + 1 < shown.len() => {
+                self.cell = shown[pos + 1];
                 Some(TableEvent::Moved)
             }
             // At the first or the last cell the arrows stay the table's.
             Key::Left | Key::Right => Some(TableEvent::Moved),
-            Key::Enter | Key::Char(_) if table.columns.get(self.cell).is_some_and(|c| c.editable) => {
+            // Enter, F2 or a typed character opens it (`,` and `.` are the move's while the rows
+            // reorder, taken before this).
+            Key::Enter | Key::F(2) | Key::Char(_) if table.columns.get(self.cell).is_some_and(|c| c.editable) => {
                 let row = self.active_row(table.rows)?;
                 let held = table.rows[row]
                     .cells
                     .get(self.cell)
                     .map_or(String::new(), |c| c.words().to_string());
                 let choices = &table.columns[self.cell].choices;
-                // Enter opens it holding its value; a typed character starts it afresh (a select
-                // editor's at the first choice that starts with it).
+                // Enter or F2 opens it holding its value; a typed character starts it afresh (a
+                // select editor's at the first choice that starts with it).
                 let start = match key.key {
                     Key::Char(c) if !choices.is_empty() => {
                         let c = c.to_lowercase().next().unwrap_or(c);
@@ -689,6 +769,44 @@ impl TableState {
                 Some(TableEvent::Moved)
             }
             _ => None,
+        }
+    }
+
+    /// A key while the columns menu is open: Up, Down, Home and End move its highlight, Space or
+    /// Enter shows or hides the highlighted column, `,` and `.` move it a place up and down,
+    /// Escape closes it back onto its button, Tab closes it and passes on.
+    fn menu_key(&mut self, table: &Table, key: KeyPress) -> TableEvent {
+        let (rows, of) = table.menu_rows(self);
+        let mut at = self.menu.unwrap_or(1);
+        if let Some(later) = key.place_move() {
+            if let Some(c) = of.get(at).copied().flatten() {
+                table.move_column(self, c, later);
+            }
+            return TableEvent::Columns;
+        }
+        match key.key {
+            Key::Escape => {
+                self.menu = None;
+                self.on_columns = true;
+                TableEvent::Columns
+            }
+            Key::Tab | Key::BackTab => {
+                self.menu = None;
+                TableEvent::Ignored
+            }
+            _ => match crate::popup::handle(&rows, &mut at, key, false) {
+                crate::popup::PopupEvent::Chosen(k) => {
+                    self.menu = Some(k);
+                    if let Some(c) = of.get(k).copied().flatten() {
+                        table.toggle_column(self, c);
+                    }
+                    TableEvent::Columns
+                }
+                _ => {
+                    self.menu = Some(at);
+                    TableEvent::Moved
+                }
+            },
         }
     }
 
@@ -712,13 +830,52 @@ impl TableState {
 
     /// Answer a key while the table has focus.
     pub fn handle(&mut self, table: &Table, key: KeyPress) -> TableEvent {
+        let arranged = table.arranged(self);
+        let table = &arranged;
         let n = table.rows.len();
-        if key.alt || key.ctrl || n == 0 && self.head.is_none() {
+        if key.alt || key.ctrl {
             return TableEvent::Ignored;
         }
-        let sortable: Vec<usize> = (0..table.columns.len())
+        // What the last move said stands until the next key.
+        self.said = None;
+        if self.menu.is_some() {
+            return self.menu_key(table, key);
+        }
+        let sortable: Vec<usize> = table
+            .shown
+            .iter()
+            .copied()
             .filter(|&c| table.columns[c].sortable)
             .collect();
+        if self.head.is_some_and(|h| !sortable.contains(&h)) {
+            self.head = sortable.first().copied();
+        }
+        if self.on_columns {
+            return match key.key {
+                Key::Enter | Key::Char(' ') => {
+                    self.menu = Some(1);
+                    TableEvent::Columns
+                }
+                Key::Down => {
+                    self.on_columns = false;
+                    if !self.stacked && !sortable.is_empty() {
+                        self.head = Some(match self.sort {
+                            Some((c, _)) if sortable.contains(&c) => c,
+                            _ => sortable[0],
+                        });
+                    }
+                    TableEvent::Moved
+                }
+                Key::Escape => {
+                    self.on_columns = false;
+                    TableEvent::Moved
+                }
+                _ => TableEvent::Ignored,
+            };
+        }
+        if n == 0 && self.head.is_none() {
+            return TableEvent::Ignored;
+        }
         if let Some(h) = self.head {
             let at = sortable.iter().position(|&c| c == h).unwrap_or(0);
             return match key.key {
@@ -743,6 +900,12 @@ impl TableState {
                     self.active = 0;
                     TableEvent::Moved
                 }
+                // Up from the head row: the bar's Columns button.
+                Key::Up if table.has_columns_menu(self) => {
+                    self.head = None;
+                    self.on_columns = true;
+                    TableEvent::Moved
+                }
                 // The chosen head's edge: < and > move it 2 columns (16 px), = puts it back.
                 Key::Char(k @ ('<' | '>' | '=')) if table.columns[h].resizable => {
                     if k == '=' {
@@ -759,6 +922,21 @@ impl TableState {
                     TableEvent::Moved
                 }
                 _ => TableEvent::Ignored,
+            };
+        }
+        // `,` and `.` move the active row a place while the rows reorder (Alt with ArrowUp and
+        // ArrowDown in the spec), before an editor's typed character.
+        if table.gripped
+            && self.edit.is_none()
+            && let Some(later) = key.place_move()
+        {
+            let from = self.active.min(n - 1);
+            let to = if later { from + 1 } else { from.wrapping_sub(1) };
+            // At an end the key does nothing else.
+            return if to < n {
+                table.move_row(self, from, to)
+            } else {
+                TableEvent::Moved
             };
         }
         if table.editing
@@ -783,6 +961,11 @@ impl TableState {
                     Some((c, _)) if sortable.contains(&c) => c,
                     _ => sortable[0],
                 });
+                TableEvent::Moved
+            }
+            // Up from the first row where no head sorts: the bar's Columns button.
+            Key::Up if at == 0 && table.has_columns_menu(self) => {
+                self.on_columns = true;
                 TableEvent::Moved
             }
             Key::Up => moved(self, at.saturating_sub(1)),
@@ -904,6 +1087,15 @@ pub struct Table<'a> {
     stack_below: Option<u16>,
     /// The narrowest its columns go (`minWidth`), in columns; never less than their least width.
     min_width: u16,
+    /// The reader puts the rows in order (`onReorder`).
+    reorder: bool,
+    /// The columns menu moves columns (`reorderable`, true by default).
+    reorderable: bool,
+    /// The columns drawn, in order, by their index among the columns given: as given, or as the
+    /// state arranges them ([`Table::arranged`]).
+    shown: Vec<usize>,
+    /// The rows reorder now: [`Table::reorder`], and drawn as given. Each row draws its grip.
+    gripped: bool,
 }
 
 /// A table's `stackBelow` (576 px) and `minWidth` (768 px, 48rem), in columns.
@@ -933,7 +1125,99 @@ impl<'a> Table<'a> {
             bar: None,
             stack_below: Some(cols(STACK_BELOW_PX)),
             min_width: cols(MIN_WIDTH_PX),
+            reorder: false,
+            reorderable: true,
+            shown: (0..columns.len()).collect(),
+            gripped: false,
         }
+    }
+
+    /// The reader puts the rows in order (`onReorder`): while they are drawn as given (not sorted,
+    /// grouped or a tree), `,` moves the active row a place up and `.` a place down, and a row's
+    /// grip takes a press and a drag. Each move is a [`TableEvent::Reordered`].
+    pub fn reorder(mut self, on: bool) -> Self {
+        self.reorder = on;
+        self
+    }
+
+    /// Whether the columns menu moves columns (`reorderable`, true by default); off, it only
+    /// shows and hides them.
+    pub fn reorderable(mut self, on: bool) -> Self {
+        self.reorderable = on;
+        self
+    }
+
+    /// The columns in the state's order, the hidden ones too: the order given where the state's is
+    /// not every column once, the first column always first.
+    fn order_of(&self, state: &TableState) -> Vec<usize> {
+        let n = self.columns.len();
+        let mut seen = vec![false; n];
+        let whole = state.columns.len() == n
+            && state.columns.first() == Some(&0)
+            && state
+                .columns
+                .iter()
+                .all(|&c| c < n && !std::mem::replace(&mut seen[c], true));
+        if whole { state.columns.clone() } else { (0..n).collect() }
+    }
+
+    /// This table as the state arranges it: its columns in the reader's order less the hidden
+    /// ones, and whether its rows reorder now.
+    fn arranged(&self, state: &TableState) -> Table<'a> {
+        let mut t = self.clone();
+        t.shown = self
+            .order_of(state)
+            .into_iter()
+            .filter(|&c| c == 0 || !state.hidden.contains(&c))
+            .collect();
+        t.gripped =
+            self.reorder && state.sort.is_none() && state.group.is_none() && !self.rows.iter().any(|r| r.depth > 0);
+        t
+    }
+
+    /// The columns the menu lists, in order: every column but the first where they move, else the
+    /// hideable ones.
+    fn menu_columns(&self, state: &TableState) -> Vec<usize> {
+        let movable: Vec<usize> = self.order_of(state).into_iter().skip(1).collect();
+        if self.reorderable && movable.len() > 1 {
+            movable
+        } else {
+            movable.into_iter().filter(|&c| self.columns[c].hideable).collect()
+        }
+    }
+
+    /// Whether the bar holds the Columns button: a bar, not the selection's, and a column to move
+    /// or hide.
+    fn has_columns_menu(&self, state: &TableState) -> bool {
+        self.bar.is_some() && state.selected.is_empty() && !self.menu_columns(state).is_empty()
+    }
+
+    /// The columns menu's rows: its title, then a check row a column (an inset row where the column
+    /// does not hide), its move chevrons at the end; and each row's column.
+    fn menu_rows(&self, state: &TableState) -> (Vec<crate::popup::PopupRow>, Vec<Option<usize>>) {
+        use crate::popup::{Item, PopupRow};
+        let glyphs = self.look.glyphs();
+        let list = self.menu_columns(state);
+        let moves = self.reorderable && list.len() > 1;
+        let mut rows = vec![PopupRow::Label(self.words.columns.clone())];
+        let mut of = vec![None];
+        for (k, &c) in list.iter().enumerate() {
+            let col = &self.columns[c];
+            let mut item = Item::new(col.header.clone());
+            item = if col.hideable {
+                item.check(!state.hidden.contains(&c))
+            } else {
+                item.inset()
+            };
+            if moves {
+                let up = if k > 0 { glyphs.chevron_up } else { " " };
+                let down = if k + 1 < list.len() { glyphs.chevron_down } else { " " };
+                item = item.shortcut(format!("{up} {down}"));
+            }
+            rows.push(PopupRow::Item(item));
+            of.push(Some(c));
+        }
+        (rows, of)
     }
 
     /// Below how many columns of its own box its rows stack as cards (`stackBelow`, 69 by
@@ -957,10 +1241,11 @@ impl<'a> Table<'a> {
     /// its sort glyph), at least four, as the columns give way; the gaps, padding, select and
     /// actions columns.
     pub fn least_width(&self) -> u16 {
-        let n = self.columns.len() as u16;
+        let n = self.shown.len() as u16;
         let floor: u16 = self
-            .columns
+            .shown
             .iter()
+            .map(|&i| &self.columns[i])
             .map(|c| {
                 let word = c.header.split_whitespace().map(text::width).max().unwrap_or(0) as u16;
                 (word + if c.sortable { 2 } else { 0 }).max(4)
@@ -1164,11 +1449,10 @@ impl<'a> Table<'a> {
     /// The head's rows at these widths: two where any head wraps, else one.
     fn head_rows(&self, widths: &[u16]) -> u16 {
         let name = |c: &Column| TextRole::ColumnHead.transform(self.look, &c.header);
-        let wraps = self
-            .columns
-            .iter()
-            .zip(widths)
-            .any(|(c, &w)| self.head_lines(&name(c), w, c.sortable).len() > 1);
+        let wraps = self.shown.iter().any(|&i| {
+            let c = &self.columns[i];
+            self.head_lines(&name(c), widths[i], c.sortable).len() > 1
+        });
         if wraps { 2 } else { 1 }
     }
 
@@ -1185,11 +1469,12 @@ impl<'a> Table<'a> {
             TableVariant::List => {
                 let inner = width.saturating_sub(if self.framed { 2 } else { 0 });
                 let need: u16 = self
-                    .columns
+                    .shown
                     .iter()
+                    .map(|&i| &self.columns[i])
                     .map(|c| text::width(&c.header) as u16 + if c.sortable { 2 } else { 0 })
                     .sum::<u16>()
-                    + 2 * self.columns.len().saturating_sub(1) as u16
+                    + 2 * self.shown.len().saturating_sub(1) as u16
                     + 2 * self.pad()
                     + self.select_w();
                 need > inner
@@ -1217,7 +1502,13 @@ impl<'a> Table<'a> {
     /// The columns before the first cell: the select box, and the disclosure chevron while a row
     /// has a detail.
     fn select_w(&self) -> u16 {
-        (if self.selectable { 4 } else { 0 }) + self.lead_w()
+        (if self.selectable { 4 } else { 0 }) + self.lead_w() + self.grip_w()
+    }
+
+    /// A row's grip and the gap after it, while the rows reorder: two columns before its first
+    /// cell.
+    fn grip_w(&self) -> u16 {
+        if self.gripped { 2 } else { 0 }
     }
 
     /// The disclosure chevron's columns, while some row has a detail.
@@ -1243,8 +1534,9 @@ impl<'a> Table<'a> {
     pub fn widths_sized(&self, room: u16, sizes: &BTreeMap<usize, u16>) -> Vec<u16> {
         let look = self.look;
         let gap = 2u16;
-        let n = self.columns.len() as u16;
+        let n = self.shown.len() as u16;
         let room = room.saturating_sub(2 * self.pad() + self.select_w() + self.actions_w() + gap * n.saturating_sub(1));
+        let drawn = |i: usize| self.shown.contains(&i);
         let head_w = |c: &Column| text::width(&c.header) as u16 + if c.sortable { 2 } else { 0 };
         // A column is never narrower than its head's longest word (and its sort glyph): its head
         // wraps between words onto two lines before it is cut (`headLines`).
@@ -1276,6 +1568,12 @@ impl<'a> Table<'a> {
                 *x = size;
             }
         }
+        // A hidden column takes no room.
+        for (i, x) in w.iter_mut().enumerate() {
+            if !drawn(i) {
+                *x = 0;
+            }
+        }
         let used: u16 = w.iter().sum();
         if used <= room {
             // The room left goes to the fill columns by weight, else to the last column.
@@ -1285,7 +1583,7 @@ impl<'a> Table<'a> {
                 .iter()
                 .enumerate()
                 .map(|(i, c)| match c.width {
-                    ColumnWidth::Fill(k) if !sizes.contains_key(&i) => k,
+                    ColumnWidth::Fill(k) if !sizes.contains_key(&i) && drawn(i) => k,
                     _ => 0,
                 })
                 .collect();
@@ -1306,7 +1604,7 @@ impl<'a> Table<'a> {
             let mut over = used - room;
             while over > 0 {
                 let Some(i) = (0..w.len())
-                    .filter(|&i| !sizes.contains_key(&i) && w[i] > word_w(&self.columns[i]).max(4))
+                    .filter(|&i| drawn(i) && !sizes.contains_key(&i) && w[i] > word_w(&self.columns[i]).max(4))
                     .max_by_key(|&i| w[i])
                 else {
                     break;
@@ -1397,6 +1695,15 @@ pub enum TableHit {
     PagePrev,
     PageNext,
     LoadMore,
+    /// A row's grip, by its place, while the rows reorder: a press takes the row, a drag moves it.
+    Grip(usize),
+    /// The bar's Columns button.
+    Columns,
+    /// The open columns menu: a column's row, by the column, or the menu's box around its rows.
+    Menu(Option<usize>),
+    /// A column's move chevrons in the columns menu, by the column.
+    ColumnUp(usize),
+    ColumnDown(usize),
 }
 
 impl TableState {
@@ -1409,15 +1716,30 @@ impl TableState {
 impl Table<'_> {
     /// What a pointer at `at` hits in the table drawn in `area` with `state`.
     pub fn hit(&self, area: Rect, at: Position, state: &TableState) -> Option<TableHit> {
-        if !area.contains(at) || self.rows.is_empty() || self.loading || self.failed.is_some() {
+        let table = &self.arranged(state);
+        if !area.contains(at) {
             return None;
         }
+        // The open columns menu lies over the rest.
+        if let Some(hit) = table.menu_hit(area, at, state) {
+            return Some(hit);
+        }
+        if table.columns_button(area, state).is_some_and(|r| r.contains(at)) {
+            return Some(TableHit::Columns);
+        }
+        if self.rows.is_empty() || self.loading || self.failed.is_some() {
+            return None;
+        }
+        table.hit_rows(area, at, state)
+    }
+
+    fn hit_rows(&self, area: Rect, at: Position, state: &TableState) -> Option<TableHit> {
         let n = self.rows.len();
         if self.stacked(area.width) {
             let look = self.look;
             let pad_y = by_density(look, 1, 0);
             let gap = by_density(look, 1, 0);
-            let card_h = 2 + 2 * pad_y + self.columns.len().max(1) as u16;
+            let card_h = 2 + 2 * pad_y + self.shown.len().max(1) as u16;
             let k = ((at.y - area.y) / (card_h + gap)) as usize;
             let within = (at.y - area.y) % (card_h + gap);
             let place = state.offset + k;
@@ -1425,8 +1747,15 @@ impl Table<'_> {
                 return None;
             }
             let box_row = within == 1 + pad_y;
-            if self.selectable && box_row && (area.x + 2..area.x + 6).contains(&at.x) {
-                return Some(TableHit::SelectBox(place));
+            let mut x = area.x + 2;
+            if self.selectable {
+                if box_row && (x..x + 4).contains(&at.x) {
+                    return Some(TableHit::SelectBox(place));
+                }
+                x += 4;
+            }
+            if self.gripped && box_row && (x..x + 2).contains(&at.x) {
+                return Some(TableHit::Grip(place));
             }
             return Some(TableHit::Card(place));
         }
@@ -1461,7 +1790,8 @@ impl Table<'_> {
             }
             let widths = self.widths_sized(inner.width, &state.sizes);
             let mut x = inner.x + g.pad + self.select_w();
-            for (i, w) in widths.iter().enumerate() {
+            for &i in &self.shown {
+                let w = widths[i];
                 if (x..x + w).contains(&at.x) {
                     return Some(TableHit::Head(i));
                 }
@@ -1487,11 +1817,17 @@ impl Table<'_> {
         if self.row_actions && at.x + 3 + g.pad > inner.right() {
             return Some(TableHit::Actions(place));
         }
+        // The row's grip, just before its first cell.
+        let grip_x = inner.x + g.pad + self.select_w() - self.grip_w();
+        if self.gripped && (grip_x..grip_x + 2).contains(&at.x) {
+            return Some(TableHit::Grip(place));
+        }
         // In a table that edits, a press lands on a cell.
         if self.editing && !in_box {
             let widths = self.widths_sized(inner.width, &state.sizes);
             let mut x = inner.x + g.pad + self.select_w();
-            for (c, w) in widths.iter().enumerate() {
+            for &c in &self.shown {
+                let w = widths[c];
                 if (x..x + w + 2).contains(&at.x) {
                     return Some(TableHit::Cell(place, c));
                 }
@@ -1505,18 +1841,99 @@ impl Table<'_> {
         })
     }
 
+    /// The bar's Columns button, where the bar holds it: at the bar's end.
+    fn columns_button(&self, area: Rect, state: &TableState) -> Option<Rect> {
+        if !self.has_columns_menu(state) || state.stacked {
+            return None;
+        }
+        let g = self.geom(area, state.head_rows.max(1));
+        let y = g.bar_y?;
+        let w = self.columns_button_face(false).opens_menu(false).width();
+        let x = g.inner.right().checked_sub(w + g.pad)?;
+        (x > g.inner.x).then(|| Rect::new(x, y, w, 1))
+    }
+
+    /// The Columns button as drawn: a ghost button with its words (the web's icon has no glyph in
+    /// glyphs.json).
+    fn columns_button_face(&self, focused: bool) -> Button<'_> {
+        Button::new(self.look, self.words.columns.clone())
+            .variant(ButtonVariant::Ghost)
+            .size(crate::button::ButtonSize::Sm)
+            .focused(focused)
+    }
+
+    /// The open columns menu's box, under its button and lined up with its end, inside the table.
+    fn menu_area(
+        &self,
+        area: Rect,
+        state: &TableState,
+    ) -> Option<(Rect, Vec<crate::popup::PopupRow>, Vec<Option<usize>>)> {
+        state.menu?;
+        let anchor = self.columns_button(area, state)?;
+        let (rows, of) = self.menu_rows(state);
+        let popup = crate::popup::Popup::new(self.look, crate::popup::PopupKind::Menu, &rows);
+        let r = popup.place_aligned(anchor, area, cols(256.0).min(area.width), crate::popup::MenuAlign::End);
+        Some((r, rows, of))
+    }
+
+    /// What a pointer hits in the open columns menu: a row's move chevrons, else the row.
+    fn menu_hit(&self, area: Rect, at: Position, state: &TableState) -> Option<TableHit> {
+        let (r, rows, of) = self.menu_area(area, state)?;
+        if !r.contains(at) {
+            return None;
+        }
+        let popup = crate::popup::Popup::new(self.look, crate::popup::PopupKind::Menu, &rows);
+        let k = popup.offset_for(r.height, state.menu.unwrap_or(0)) + (at.y.saturating_sub(r.y + 1)) as usize;
+        let Some(Some(c)) = of.get(k).copied().filter(|_| at.y > r.y && at.y + 1 < r.bottom()) else {
+            return Some(TableHit::Menu(None));
+        };
+        // The chevrons stand at the row's end, before its padding: up, a space, down.
+        let down_x = r.right().saturating_sub(3);
+        if self.reorderable && of.len() > 2 {
+            if at.x == down_x {
+                return Some(TableHit::ColumnDown(c));
+            }
+            if at.x == down_x.saturating_sub(2) {
+                return Some(TableHit::ColumnUp(c));
+            }
+        }
+        Some(TableHit::Menu(Some(c)))
+    }
+
     /// A drag or release after a press took a column's edge ([`TableHit::Edge`]): the column
     /// follows the pointer, between its head's width and the table's room, and lets go on release.
+    /// After a press on a row's grip ([`TableHit::Grip`]) the row follows the pointer over the
+    /// others, a [`TableEvent::Reordered`] each time it passes one, and lets go on release.
     pub fn drag(&self, area: Rect, state: &mut TableState, p: crate::keys::Pointer) -> TableEvent {
         use crate::keys::PointerKind;
+        let table = &self.arranged(state);
+        if let Some(from) = state.lifted {
+            return match p.kind {
+                PointerKind::Drag => match table.place_at(area, p.at.y, state) {
+                    Some(to) if to != from && table.gripped => table.move_row(state, from, to),
+                    _ => TableEvent::Ignored,
+                },
+                PointerKind::Release => {
+                    state.lifted = None;
+                    TableEvent::Moved
+                }
+                _ => TableEvent::Ignored,
+            };
+        }
         let Some(c) = state.resizing else {
             return TableEvent::Ignored;
         };
         match p.kind {
             PointerKind::Drag => {
-                let g = self.geom(area, state.head_rows);
-                let widths = self.widths_sized(g.inner.width, &state.sizes);
-                let x0 = g.inner.x + g.pad + self.select_w() + widths[..c].iter().map(|w| w + 2).sum::<u16>();
+                let g = table.geom(area, state.head_rows);
+                let widths = table.widths_sized(g.inner.width, &state.sizes);
+                let before: u16 = table
+                    .shown
+                    .iter()
+                    .take_while(|&&i| i != c)
+                    .map(|&i| widths[i] + 2)
+                    .sum();
+                let x0 = g.inner.x + g.pad + table.select_w() + before;
                 let min = (text::width(&self.columns[c].header) as u16 + 2).max(4);
                 let to = p.at.x.saturating_sub(x0).clamp(min, state.room.max(min));
                 state.sizes.insert(c, to);
@@ -1528,6 +1945,107 @@ impl Table<'_> {
             }
             _ => TableEvent::Ignored,
         }
+    }
+
+    /// The row drawn at row `y`, by its place, held to the rows: above the first the first, below
+    /// the last the last.
+    fn place_at(&self, area: Rect, y: u16, state: &TableState) -> Option<usize> {
+        let n = self.rows.len();
+        if n == 0 {
+            return None;
+        }
+        if state.stacked {
+            let pad_y = by_density(self.look, 1, 0);
+            let gap = by_density(self.look, 1, 0);
+            let card_h = 2 + 2 * pad_y + self.shown.len().max(1) as u16;
+            let k = (y.saturating_sub(area.y) / (card_h + gap)) as usize;
+            return Some((state.offset + k).min(n - 1));
+        }
+        let g = self.geom(area, state.head_rows);
+        let lines = state.lines(self.rows);
+        let at = (state.offset + y.saturating_sub(g.body.y) as usize).min(lines.len().saturating_sub(1));
+        // On a detail line, its row.
+        lines[..=at].iter().rev().find_map(|l| match l {
+            BodyLine::Row(p) => Some(*p),
+            _ => None,
+        })
+    }
+
+    /// Move the row at place `from` to `to` (the rows drawn as given, so a place is its index): the
+    /// active row, the selection, the open rows and a taken row follow it, and the status line says
+    /// where it went.
+    fn move_row(&self, state: &mut TableState, from: usize, to: usize) -> TableEvent {
+        use crate::sortable_grid::moved_index;
+        let n = self.rows.len();
+        let label = self.rows[from]
+            .cells
+            .first()
+            .map_or(String::new(), |c| c.words().to_string());
+        state.active = to;
+        state.selected = state.selected.iter().map(|&r| moved_index(r, from, to)).collect();
+        state.expanded = state.expanded.iter().map(|&r| moved_index(r, from, to)).collect();
+        state.opened = state.opened.map(|r| moved_index(r, from, to));
+        if state.lifted.is_some() {
+            state.lifted = Some(to);
+        }
+        state.said = Some(self.words.moved(&label, to + 1, n));
+        TableEvent::Reordered { from, to }
+    }
+
+    /// Move the column `c` a place earlier or later in the columns menu's order, the first staying
+    /// first; the menu's highlight follows it.
+    fn move_column(&self, state: &mut TableState, c: usize, later: bool) -> TableEvent {
+        let list = self.menu_columns(state);
+        if !self.reorderable || list.len() < 2 {
+            return TableEvent::Ignored;
+        }
+        let Some(k) = list.iter().position(|&x| x == c) else {
+            return TableEvent::Ignored;
+        };
+        let to = if later { k + 1 } else { k.wrapping_sub(1) };
+        if to >= list.len() {
+            return TableEvent::Ignored;
+        }
+        let mut order = self.order_of(state);
+        // The menu lists every column but the first: its places are one on in the order.
+        crate::sortable_grid::move_item(&mut order, k + 1, to + 1);
+        state.columns = order;
+        if state.menu.is_some() {
+            state.menu = Some(to + 1);
+        }
+        TableEvent::Columns
+    }
+
+    /// Show or hide a hideable column.
+    fn toggle_column(&self, state: &mut TableState, c: usize) -> TableEvent {
+        if c == 0 || !self.columns.get(c).is_some_and(|col| col.hideable) {
+            return TableEvent::Ignored;
+        }
+        if !state.hidden.remove(&c) {
+            state.hidden.insert(c);
+        }
+        TableEvent::Columns
+    }
+
+    /// What the status line says: the last move's words; in the columns menu the highlighted
+    /// column's moves and their keys.
+    pub fn tip(&self, state: &TableState) -> Option<String> {
+        if let Some(s) = &state.said {
+            return Some(s.clone());
+        }
+        let k = state.menu?;
+        let (_, of) = self.menu_rows(state);
+        let c = (*of.get(k)?)?;
+        if !self.reorderable || of.len() < 3 {
+            return None;
+        }
+        let name = &self.columns[c].header;
+        let dot = self.look.glyphs().separator;
+        Some(format!(
+            "{} (,) {dot} {} (.)",
+            self.words.move_up.replace("{column}", name),
+            self.words.move_down.replace("{column}", name)
+        ))
     }
 
     /// Where a row's menu button stands, for a row at `place` drawn in `area` (its menu opens
@@ -1546,8 +2064,42 @@ impl Table<'_> {
     /// does not select), a box turns its row's selection over, the head's box selects every row or
     /// none, a sortable head turns its order.
     pub fn press(&self, state: &mut TableState, hit: TableHit) -> TableEvent {
+        let table = &self.arranged(state);
         state.head = None;
+        state.on_columns = false;
+        state.said = None;
         match hit {
+            TableHit::Columns => {
+                state.menu = match state.menu {
+                    Some(_) => None,
+                    None => Some(1),
+                };
+                return TableEvent::Columns;
+            }
+            TableHit::Menu(Some(c)) => {
+                let (_, of) = table.menu_rows(state);
+                state.menu = of.iter().position(|&x| x == Some(c)).or(state.menu);
+                return table.toggle_column(state, c);
+            }
+            TableHit::Menu(None) => return TableEvent::Ignored,
+            TableHit::ColumnUp(c) | TableHit::ColumnDown(c) => {
+                let (_, of) = table.menu_rows(state);
+                state.menu = of.iter().position(|&x| x == Some(c)).or(state.menu);
+                return table.move_column(state, c, matches!(hit, TableHit::ColumnDown(_)));
+            }
+            _ => {}
+        }
+        // A press anywhere else closes the columns menu.
+        let closed = state.menu.take().is_some();
+        match hit {
+            TableHit::Grip(p) => {
+                state.active = p;
+                state.lifted = table.gripped.then_some(p);
+                TableEvent::Moved
+            }
+            TableHit::Columns | TableHit::Menu(_) | TableHit::ColumnUp(_) | TableHit::ColumnDown(_) => {
+                TableEvent::Ignored
+            }
             TableHit::Row(p) | TableHit::Card(p) => {
                 state.active = p;
                 // A row with a detail opens or closes it.
@@ -1634,6 +2186,7 @@ impl Table<'_> {
                 _ => TableEvent::Ignored,
             },
             TableHit::LoadMore => TableEvent::LoadMore,
+            TableHit::Head(_) | TableHit::Search if closed => TableEvent::Columns,
             TableHit::Head(_) | TableHit::Search => TableEvent::Ignored,
             TableHit::Clear => {
                 state.selected.clear();
@@ -1663,13 +2216,15 @@ impl ratatui::widgets::StatefulWidget for &Table<'_> {
         if area.width < 8 || area.height < 3 {
             return;
         }
-        state.stacked = self.stacked(area.width);
-        state.room = self.geom(area, 1).inner.width;
+        let table = &self.arranged(state);
+        state.stacked = table.stacked(area.width);
+        state.room = table.geom(area, 1).inner.width;
         if state.stacked {
-            draw_cards(self, area, buf, state);
+            draw_cards(table, area, buf, state);
         } else {
-            draw_table(self, area, buf, state);
+            draw_table(table, area, buf, state);
         }
+        draw_menu(table, area, buf, state);
     }
 }
 
@@ -1714,7 +2269,7 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
     // The head row, and the rule under it as a row of tees.
     let head_ground = look.paint("table.base.rest.head", "ground").unwrap_or(card);
     if let Some(y) = geo.bar_y {
-        draw_bar(table, Rect::new(inner.x, y, inner.width, 1), geo.pad, buf, state);
+        draw_bar(table, area, Rect::new(inner.x, y, inner.width, 1), geo.pad, buf, state);
     }
     let head_row = Rect::new(inner.x, geo.head_y, inner.width, state.head_rows.max(1));
     buf.set_style(head_row, Style::new().bg(t(head_ground)));
@@ -1739,7 +2294,8 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
         );
     }
     let mut x = inner.x + geo.pad + table.select_w();
-    for (i, c) in table.columns.iter().enumerate() {
+    for &i in &table.shown {
+        let c = &table.columns[i];
         let w = widths[i];
         let sorted = state.sort.filter(|(s, _)| *s == i).map(|(_, d)| d);
         let key = if sorted.is_some() { "sorted" } else { "rest" };
@@ -1837,8 +2393,8 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
         let bar = look.paint("table.base.rest.placeholder", "ground").unwrap_or(card);
         for y in body.y..body.bottom() {
             let mut x = body.x + geo.pad + table.select_w();
-            for w in &widths {
-                let len = (*w * 6 / 10).max(1);
+            for w in table.shown.iter().map(|&i| widths[i]) {
+                let len = (w * 6 / 10).max(1);
                 buf.set_style(Rect::new(x, y, len, 1), Style::new().bg(t(bar)));
                 x += w + 2;
             }
@@ -1968,7 +2524,19 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             }
             x += table.lead_w();
         }
-        for (i, c) in table.columns.iter().enumerate() {
+        // The row's grip while the rows reorder: quiet, in `ring` while a press holds it.
+        if table.gripped {
+            let lifted = state.lifted == Some(k);
+            let g = if lifted {
+                look.color("ring")
+            } else {
+                look.color("muted-foreground")
+            };
+            buf.set_string(x, y, glyphs.grip, Style::new().fg(t(g)).bg(t(ground)));
+            x += table.grip_w();
+        }
+        for &i in &table.shown {
+            let c = &table.columns[i];
             // A child's first cell is set in under its parent's.
             let inset = if i == 0 { indent.min(widths[i]) } else { 0 };
             let (sx, sw) = (x + inset, widths[i] - inset);
@@ -2100,7 +2668,7 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
 
 /// The bar over the heads: the search at its start and the count at its end; while rows are
 /// selected, "{count} selected" and Clear.
-fn draw_bar(table: &Table, row: Rect, pad: u16, buf: &mut Buffer, state: &TableState) {
+fn draw_bar(table: &Table, area: Rect, row: Rect, pad: u16, buf: &mut Buffer, state: &TableState) {
     let Some(bar) = &table.bar else { return };
     let look = table.look;
     let glyphs = look.glyphs();
@@ -2141,11 +2709,34 @@ fn draw_bar(table: &Table, row: Rect, pad: u16, buf: &mut Buffer, state: &TableS
     };
     let shown = text::truncate(words, w.saturating_sub(4) as usize, glyphs.ellipsis);
     buf.set_string(r.x + 3, r.y, &shown, TextRole::Body.style(look).fg(t(ink)));
-    // The count at the end: how many rows there are, the range when unframed.
+    // The Columns button at the end, its ring beside it while the keys chose it; the count before
+    // it: how many rows there are.
+    let mut end = row.right().saturating_sub(pad);
+    if let Some(b) = table.columns_button(area, state) {
+        let chosen = table.focused && state.on_columns && state.menu.is_none();
+        table
+            .columns_button_face(chosen)
+            .opens_menu(state.menu.is_some())
+            .render(b, buf);
+        end = b.x.saturating_sub(1);
+    }
     let n = table.total.unwrap_or(table.rows.len());
     let said = table.words.rows.say(n).replace(&n.to_string(), &count(n));
     let sw = text::width(&said) as u16;
-    buf.set_string(row.right().saturating_sub(sw + pad), row.y, said, help.fg(t(quiet)));
+    if end > sw + r.right() {
+        buf.set_string(end - sw, row.y, said, help.fg(t(quiet)));
+    }
+}
+
+/// The open columns menu, over the rows under its button.
+fn draw_menu(table: &Table, area: Rect, buf: &mut Buffer, state: &TableState) {
+    let Some((r, rows, _)) = table.menu_area(area, state) else {
+        return;
+    };
+    let at = state.menu.unwrap_or(1);
+    let popup = crate::popup::Popup::new(table.look, crate::popup::PopupKind::Menu, &rows).highlight(Some(at));
+    let offset = popup.offset_for(r.height, at);
+    (&popup.offset(offset)).render(r, buf);
 }
 
 /// Below its stack width: each row a card, its first column the title and every other a line of
@@ -2157,7 +2748,7 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
     let page = look.color("background");
     let pad_y = by_density(look, 1, 0);
     let gap = by_density(look, 1, 0);
-    let lines = table.columns.len().max(1) as u16;
+    let lines = table.shown.len().max(1) as u16;
     let card_h = 2 + 2 * pad_y + lines;
     if table.rows.is_empty() || table.loading || table.failed.is_some() {
         // The states draw as the table draws them, in a frame.
@@ -2174,10 +2765,10 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
         state.offset = state.active + 1 - per_view;
     }
     let name_w = table
-        .columns
+        .shown
         .iter()
         .skip(1)
-        .map(|c| text::width(&c.header))
+        .map(|&i| text::width(&table.columns[i].header))
         .max()
         .unwrap_or(0)
         .min(cols(192.0) as usize) as u16;
@@ -2233,6 +2824,15 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             buf.set_string(tx, ly, g, Style::new().fg(t(ink)).bg(t(ground)));
             tx += 4;
         }
+        if table.gripped {
+            let g = if state.lifted == Some(k) {
+                look.color("ring")
+            } else {
+                quiet
+            };
+            buf.set_string(tx, ly, glyphs.grip, Style::new().fg(t(g)).bg(t(ground)));
+            tx += table.grip_w();
+        }
         let title = r.cells.first().cloned().unwrap_or_else(Cell::missing);
         let title_w = w.saturating_sub(tx - x);
         let title_cut = table.columns.first().map_or(crate::text::Cut::End, |c| c.cut);
@@ -2247,7 +2847,8 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             tx += text::width(&s) as u16;
         }
         ly += 1;
-        for (i, c) in table.columns.iter().enumerate().skip(1) {
+        for &i in table.shown.iter().skip(1) {
+            let c = &table.columns[i];
             let name = text::truncate(&c.header, name_w as usize, glyphs.ellipsis);
             buf.set_string(x, ly, &name, TextRole::Help.style(look).fg(t(quiet)).bg(t(ground)));
             let cell = r.cells.get(i).cloned().unwrap_or_else(Cell::missing);

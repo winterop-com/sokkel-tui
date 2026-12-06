@@ -5,9 +5,12 @@
 //! Usage: cargo run --example 03_table [-- light]
 //! Keys: Up, Down, PgUp, PgDn, Home, End move; Space selects; Up from the first row enters the
 //! head row, where Left and Right choose a head and Enter turns its order; Enter on a row picks it.
-//! `/` searches the jobs in the bar (Enter or Escape leaves the search); `l` switches between the
-//! table and the list variant. The mouse: a press on a row, a box, a head, the search or Clear; the
-//! wheel; the pager's arrows at the foot. Ctrl+Q quits.
+//! `,` and `.` move the active row a place up and down while the rows are drawn as given (no sort,
+//! no search). Up from the head row reaches the bar's Columns button: Enter opens its menu, where
+//! Space shows or hides a column and `,` and `.` move it. `/` searches the jobs in the bar (Enter
+//! or Escape leaves the search); `l` switches between the table and the list variant. The mouse: a
+//! press on a row, a box, a head, the search, Clear or Columns; a row's grip dragged; the wheel;
+//! the pager's arrows at the foot. Ctrl+Q quits.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -89,6 +92,7 @@ impl App {
     fn table(&self) -> Table<'_> {
         Table::new(&self.look, &self.columns, &self.rows)
             .selectable(true)
+            .reorder(self.query.is_empty())
             .focused(!self.searching)
             .bar(self.query.clone(), "Search the jobs", self.searching)
             .paging(self.page, 30)
@@ -119,6 +123,11 @@ impl App {
     fn picked(&mut self, event: TableEvent) {
         match event {
             TableEvent::Opened(r) => self.picked = Some(format!("Picked run {} ({})", r + 1, JOBS[r % 5])),
+            // A row moved: the rows here, and the page they came from.
+            TableEvent::Reordered { from, to } => {
+                sokkel_tui::move_item(&mut self.rows, from, to);
+                sokkel_tui::move_item(&mut self.all, from, to);
+            }
             // The pager asks for a page: its forty runs, the search kept.
             TableEvent::Page(p) => {
                 self.page = p;
@@ -163,11 +172,13 @@ impl app::Program for App {
             }
             _ => {}
         }
-        if key.is(Key::Escape) && self.state.head.is_none() {
+        // On the rows (not the head row, the Columns button or its menu), Escape quits and Enter
+        // picks the active row, where Space selects.
+        let on_rows = self.state.head.is_none() && !self.state.on_columns && self.state.menu.is_none();
+        if key.is(Key::Escape) && on_rows {
             return true;
         }
-        // Enter on a row picks it, where Space selects.
-        if key.is(Key::Enter) && self.state.head.is_none() {
+        if key.is(Key::Enter) && on_rows {
             let r = self.state.active_row(&self.rows);
             self.picked = r.map(|r| format!("Picked run {} ({})", r + 1, JOBS[r % 5]));
             return false;
@@ -199,8 +210,10 @@ impl app::Program for App {
             }
             PointerKind::Move => self.hover = Some(p.at),
             // A head's edge taken by a press follows a drag and lets go on release.
+            // A row's grip taken by a press moves the row as it is dragged.
             PointerKind::Drag | PointerKind::Release => {
-                table.drag(self.area, &mut state, p);
+                let event = table.drag(self.area, &mut state, p);
+                self.picked(event);
             }
             _ => {}
         }
@@ -247,9 +260,11 @@ impl app::Program for App {
             ),
             None => "as given".into(),
         };
+        // The table's own words first: a row's move, the columns menu's keys.
         let note = self
-            .picked
-            .clone()
+            .table()
+            .tip(&self.state)
+            .or_else(|| self.picked.clone())
             .unwrap_or_else(|| "Space selects, Enter picks".into());
         let foot = StatusLine::new(look).note(note, NoteTone::Plain).facts([
             Fact::labeled("sort", sort),

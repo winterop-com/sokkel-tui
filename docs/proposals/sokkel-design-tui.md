@@ -1677,7 +1677,32 @@ account and the link home were already as the note holds them; `RailGroup::reord
 `.` (a parent moving with its children, a child among its parent's; the app applies the
 `RailMove`, the status line says sortable-grid's `moved` until the next key; `,` stays the
 settings' key elsewhere), and `Rail::foot_items` stacks the foot's items over the account. The
-table's row reordering is not built yet.
+table's row reordering is built too (c30 asks what the note should say of its grip).
+
+## (c30) The table's row grip and columns menu in cells
+
+parts/table's `cells` note names `grip-vertical` among its glyphs but says nothing of where a grip
+stands, and nothing of the bar's columns menu. sokkel-tui draws them by this reading:
+
+1. **The grip.** While the rows reorder (`onReorder`, drawn as given) each row's grip is two
+   columns (the glyph and a gap) just before its first cell, after the select box and a detail's
+   chevron, the head's first label moving with it (the web's 24 px and 4 px margin, read as the
+   select column is read: the glyph and a gap). In a card it leads the title line, after the box.
+   Quiet in `muted-foreground`, in `ring` while a press holds it. `,` and `.` are its keys (the C29
+   rule), the grip itself no stop. Asked: this as the note's reading.
+2. **The Columns button.** The web's icon (`columns-3`) has no glyph in glyphs.json, so in cells
+   the button is a ghost `sm` button with its words (`columns`) at the bar's end, the count a
+   column before it. Asked: a glyph, or the words as the reading.
+3. **Reaching it.** The table is one stop and the bar's controls are the web's own stops; in
+   sokkel-tui Up from the head row (or from the first row where no head sorts) chooses the button,
+   its ring beside it, and Enter or Space opens the menu; Down goes back. Asked: whether the
+   keyboard list should name this, or the bar's controls be stops of their own.
+4. **The menu.** The dropdown menu's popup lined up with the button's end, its title a label row,
+   each column a check row (an inset row where it does not hide) with its `moveUp` and `moveDown`
+   chevrons at its end, an end's missing one blank. Up, Down, Home and End move the highlight;
+   Space or Enter shows or hides; `,` and `.` move the highlighted column, where the web's are two
+   buttons a row, by the C29 rule's reading of a move earlier and later; Escape closes it onto the
+   button. The status line names the moves with their keys. Asked: this as the note's reading.
 
 ## (d) Where it lives
 

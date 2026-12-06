@@ -27,6 +27,36 @@ use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::StatefulWidget;
 
+/// Move the `len` items at `from` so the first of them stands at `to`, the others shifting a place
+/// to make room: what a part's move reports, applied to a list (a rail group's entries with a
+/// parent's children, a table's rows or its columns). Nothing moves when either end is out of range.
+pub fn move_span<T>(items: &mut [T], from: usize, to: usize, len: usize) {
+    if to < from && from + len <= items.len() {
+        items[to..from + len].rotate_right(len);
+    } else if to > from && to + len <= items.len() {
+        items[from..to + len].rotate_left(len);
+    }
+}
+
+/// Move the item at `from` to `to`, the others shifting a place ([`move_span`] of one).
+pub fn move_item<T>(items: &mut [T], from: usize, to: usize) {
+    move_span(items, from, to, 1);
+}
+
+/// Where the item at `index` stands after [`move_item`] from `from` to `to`: what an index kept
+/// beside the list (a selection, an open row) becomes.
+pub fn moved_index(index: usize, from: usize, to: usize) -> usize {
+    if index == from {
+        to
+    } else if from < to && (from + 1..=to).contains(&index) {
+        index - 1
+    } else if to < from && (to..from).contains(&index) {
+        index + 1
+    } else {
+        index
+    }
+}
+
 /// A sortable grid's words, with the spec's English defaults.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SortableWords {

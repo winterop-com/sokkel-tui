@@ -305,7 +305,9 @@ pub use settings::{
 pub use shell::{Shell, ShellEvent, ShellLayout, ShellState, ShellWords};
 pub use shortcuts::{Binding, KeyContext, Keys, ShortcutWords, Shortcuts};
 pub use side_panel::{PanelStrip, PanelTab, SidePanel, SidePanelEvent, SidePanelLayout, SidePanelWords, SoleTab};
-pub use sortable_grid::{SortCell, SortEvent, SortState, SortableGrid, SortableWords};
+pub use sortable_grid::{
+    SortCell, SortEvent, SortState, SortableGrid, SortableWords, move_item, move_span, moved_index,
+};
 pub use stat::{Stat, StatSize, StatVariant};
 pub use status::Status;
 pub use status_line::{Fact, NoteTone, StatusLine};

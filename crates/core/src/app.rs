@@ -1473,11 +1473,7 @@ impl<A: ShellApp> Host<A> {
     /// up or down, focus staying on it, and the status line says where it went. True when the
     /// rail took the key: in such a group even at an end, so the key does nothing else there.
     fn rail_move(&mut self, key: KeyPress) -> bool {
-        let later = if key.is(Key::Char('.')) {
-            true
-        } else if key.is(Key::Char(',')) {
-            false
-        } else {
+        let Some(later) = key.place_move() else {
             return false;
         };
         let Some((g, e)) = self

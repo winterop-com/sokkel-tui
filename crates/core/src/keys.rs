@@ -24,6 +24,8 @@ pub enum Key {
     End,
     PageUp,
     PageDown,
+    /// A function key by its number: `F(2)` is F2.
+    F(u8),
 }
 
 /// A key and whether Ctrl (Mod), Alt or Shift was held with it.
@@ -77,6 +79,18 @@ impl KeyPress {
     /// Enter or Space, unmodified: what presses a button.
     pub fn is_press(&self) -> bool {
         self.is(Key::Enter) || self.is(Key::Char(' '))
+    }
+
+    /// A move a place, where a spec gives Alt with an arrow (`index.json`'s cell rule, principle
+    /// 17): `,` moves earlier (`Some(false)`, up or toward the start) and `.` later (`Some(true)`).
+    pub fn place_move(&self) -> Option<bool> {
+        if self.is(Key::Char(',')) {
+            Some(false)
+        } else if self.is(Key::Char('.')) {
+            Some(true)
+        } else {
+            None
+        }
     }
 }
 
@@ -140,6 +154,7 @@ impl KeyPress {
             KeyCode::End => Key::End,
             KeyCode::PageUp => Key::PageUp,
             KeyCode::PageDown => Key::PageDown,
+            KeyCode::F(n) => Key::F(n),
             _ => return None,
         };
         Some(KeyPress {
