@@ -368,6 +368,28 @@ fn repeated(f: &mut Frame, look: &Look, c: &mut Column) {
         f.render_stateful_widget(&group, r, &mut st);
         row_words(f, look, &st, &["Job: nightly-export", "Job: rebuild-index"]);
     }
+    c.note(
+        f,
+        look,
+        "inside a RepeatedDrag: the second row picked up by its grip and moved up a place",
+    );
+    let group = RepeatedGroup::new(look, "Steps", [1, 1, 1]).moves(true).drags(true);
+    let mut st = RepeatedState::new().focused(RepeatedFocus::Grip(1));
+    group.handle(&mut st, KeyPress::new(Key::Char(' ')));
+    group.handle(&mut st, KeyPress::new(Key::Up));
+    let h = group.height(c.w - 2);
+    if let Some(r) = c.take(f, h) {
+        f.render_stateful_widget(&group, r, &mut st);
+        row_words(
+            f,
+            look,
+            &st,
+            &["Job: rebuild-index", "Job: nightly-export", "Job: send-digest"],
+        );
+    }
+    c.y -= 1;
+    c.note(f, look, &group.tip(&st).unwrap_or_default());
+    c.y += 1;
     c.note(f, look, "read only, an issue for the whole group");
     let group = RepeatedGroup::new(look, "Recipients", [1])
         .adds(true)

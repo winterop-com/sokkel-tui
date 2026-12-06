@@ -14,12 +14,24 @@
 //! down are three columns, the arrow with a column each side, a shut one faded; Remove is the
 //! button's ghost in `muted-foreground`; Add is the button's ghost. Keyboard focus is the ring
 //! beside each button, and the group's issues are said in the status line while its title has
-//! focus. The drag grip (`RepeatedDrag`) is not drawn yet.
+//! focus.
+//!
+//! Inside a `RepeatedDrag` ([`RepeatedGroup::drags`]) each row of a group that moves its rows has
+//! a grip: `grip-vertical` in the icon button's ink, a column with a column's gap before the box,
+//! level with the row's head, so the boxes stand two columns in. With the grip focused, Up and
+//! Down move the row a place, the focus following it; Space or Enter picks it up and puts it down;
+//! Escape puts a picked-up row back where it was picked up. A press on the grip picks the row up,
+//! a drag over another row's box moves it there, and letting go puts it down. As in the sortable
+//! grid (proposal c13) nothing can be drawn lifted at 40 percent and no copy follows the pointer:
+//! the held row moves through the group itself, the others moving aside, its box's edge drawn in
+//! `ring` while it is held ([`RepeatedState::lifted`]). What a screen reader hears (`Move Item 2`,
+//! `Item 2 moved to 1 of 3`) is the status line's tip ([`RepeatedGroup::tip`]).
 
 use crate::button::{Button, ButtonSize, ButtonVariant, IconPlace};
 use crate::field_frame::{self, Frame};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
+use crate::sortable_grid::SortableWords;
 use crate::text::{self, TextRole};
 use crate::text_field::{Issue, RequiredMark, Tone};
 use ratatui::buffer::Buffer;
@@ -72,6 +84,8 @@ pub enum RepeatedFocus {
     Title,
     Add,
     Mark,
+    /// A row's drag grip, inside a `RepeatedDrag`.
+    Grip(usize),
     MoveUp(usize),
     MoveDown(usize),
     Remove(usize),
@@ -95,6 +109,10 @@ pub enum RepeatedEvent {
     },
     /// A shut Move was pressed: it says why ([`RepeatedGroup::tip`]).
     Shut,
+    /// A row was picked up by its grip, by its place.
+    Picked(usize),
+    /// The row picked up was put down where it is now.
+    Dropped(usize),
     IssuesOpened,
     IssuesClosed,
 }
@@ -105,8 +123,13 @@ pub struct RepeatedState {
     pub focus: RepeatedFocus,
     pub hover: Option<RepeatedFocus>,
     pub issue_open: bool,
+    /// A row is picked up by its grip: the place it was picked up from, where Escape puts it back.
+    pub lifted: Option<usize>,
+    /// The words the last move by the grip said, until the next key.
+    pub said: Option<String>,
     areas: Vec<(RepeatedFocus, Rect)>,
     fields: Vec<Rect>,
+    boxes: Vec<Rect>,
 }
 
 impl RepeatedState {
@@ -128,6 +151,11 @@ impl RepeatedState {
     pub fn areas(&self) -> &[(RepeatedFocus, Rect)] {
         &self.areas
     }
+
+    /// Where each row's box was drawn last frame.
+    pub fn boxes(&self) -> &[Rect] {
+        &self.boxes
+    }
 }
 
 /// A repeated group. Build it each frame from the app's rows; draw it, then each row's fields in
@@ -147,7 +175,9 @@ pub struct RepeatedGroup<'a> {
     min: usize,
     max: Option<usize>,
     read_only: bool,
+    drags: bool,
     words: RepeatedWords,
+    drag_words: SortableWords,
 }
 
 impl<'a> RepeatedGroup<'a> {
@@ -166,7 +196,9 @@ impl<'a> RepeatedGroup<'a> {
             min: 0,
             max: None,
             read_only: false,
+            drags: false,
             words: RepeatedWords::default(),
+            drag_words: SortableWords::default(),
         }
     }
 
@@ -231,6 +263,28 @@ impl<'a> RepeatedGroup<'a> {
         self
     }
 
+    /// Inside a `RepeatedDrag`: each row of a group that moves its rows has a drag grip, and moves
+    /// by it from the keyboard and the pointer.
+    pub fn drags(mut self, on: bool) -> Self {
+        self.drags = on;
+        self
+    }
+
+    /// The grip's words: its name and what a move says (`parts/sortable-grid`'s `move`, `moved`).
+    pub fn drag_words(mut self, words: SortableWords) -> Self {
+        self.drag_words = words;
+        self
+    }
+
+    fn shows_grip(&self) -> bool {
+        self.drags && self.shows_move()
+    }
+
+    /// The columns before each row's box: the grip and its gap.
+    fn inset(&self) -> u16 {
+        if self.shows_grip() { 2 } else { 0 }
+    }
+
     fn shows_add(&self) -> bool {
         self.can_add && !self.read_only && self.max.is_none_or(|m| self.rows.len() < m)
     }
@@ -248,8 +302,8 @@ impl<'a> RepeatedGroup<'a> {
         self.words.item.replace("{place}", &(k + 1).to_string())
     }
 
-    /// The stops in Tab order: Add, the mark, then each row's Move up, Move down, Remove and its
-    /// fields (the app's own stops, where [`RepeatedFocus::Fields`] stands).
+    /// The stops in Tab order: Add, the mark, then each row's grip, Move up, Move down, Remove and
+    /// its fields (the app's own stops, where [`RepeatedFocus::Fields`] stands).
     pub fn stops(&self) -> Vec<RepeatedFocus> {
         let mut out = Vec::new();
         if self.shows_add() {
@@ -259,6 +313,9 @@ impl<'a> RepeatedGroup<'a> {
             out.push(RepeatedFocus::Mark);
         }
         for k in 0..self.rows.len() {
+            if self.shows_grip() {
+                out.push(RepeatedFocus::Grip(k));
+            }
             if self.shows_move() {
                 out.push(RepeatedFocus::MoveUp(k));
                 out.push(RepeatedFocus::MoveDown(k));
@@ -296,10 +353,15 @@ impl<'a> RepeatedGroup<'a> {
             .replace("{item}", &self.item(k))
     }
 
-    /// What the status line says: the title's issues, a row button's name, a shut Move's reason.
+    /// What the status line says: the last move by the grip, the title's issues, a row button's
+    /// name, a shut Move's reason.
     pub fn tip(&self, state: &RepeatedState) -> Option<String> {
+        if let Some(s) = &state.said {
+            return Some(s.clone());
+        }
         let n = self.rows.len();
         match state.focus {
+            RepeatedFocus::Grip(k) if k < n => Some(self.drag_words.move_item(&self.item(k))),
             RepeatedFocus::Title | RepeatedFocus::Mark => self.said(),
             RepeatedFocus::MoveUp(0) => Some(self.words.first.clone()),
             RepeatedFocus::MoveDown(k) if k + 1 == n => Some(self.words.last.clone()),
@@ -328,19 +390,60 @@ impl<'a> RepeatedGroup<'a> {
         Some(words.join(" "))
     }
 
-    /// Enter or Space on the focused button.
+    /// Enter or Space on the focused button; on a grip, Up and Down move its row a place, Space or
+    /// Enter picks it up and puts it down, and Escape puts a picked-up row back.
     pub fn handle(&self, state: &mut RepeatedState, key: KeyPress) -> RepeatedEvent {
         if key.alt || key.ctrl {
             return RepeatedEvent::Ignored;
         }
+        state.said = None;
         if state.issue_open && key.is(Key::Escape) {
             state.issue_open = false;
             return RepeatedEvent::IssuesClosed;
+        }
+        if let RepeatedFocus::Grip(k) = state.focus
+            && self.shows_grip()
+            && k < self.rows.len()
+        {
+            return self.grip_key(state, k, key);
         }
         if key.is_press() {
             self.press(state, state.focus)
         } else {
             RepeatedEvent::Ignored
+        }
+    }
+
+    /// Move the row at `from` to `to` by its grip, the focus following it, and say so.
+    fn step(&self, state: &mut RepeatedState, from: usize, to: usize) -> RepeatedEvent {
+        state.focus = RepeatedFocus::Grip(to);
+        state.said = Some(self.drag_words.moved(&self.item(from), to + 1, self.rows.len()));
+        RepeatedEvent::Move { from, to }
+    }
+
+    fn grip_key(&self, state: &mut RepeatedState, k: usize, key: KeyPress) -> RepeatedEvent {
+        let n = self.rows.len();
+        match key.key {
+            Key::Up if k > 0 => self.step(state, k, k - 1),
+            Key::Down if k + 1 < n => self.step(state, k, k + 1),
+            Key::Enter | Key::Char(' ') => {
+                if state.lifted.take().is_some() {
+                    RepeatedEvent::Dropped(k)
+                } else {
+                    state.lifted = Some(k);
+                    RepeatedEvent::Picked(k)
+                }
+            }
+            Key::Escape => match state.lifted.take() {
+                Some(from) if from != k && from < n => {
+                    let ev = self.step(state, k, from);
+                    state.said = None;
+                    ev
+                }
+                Some(_) => RepeatedEvent::Dropped(k),
+                None => RepeatedEvent::Ignored,
+            },
+            _ => RepeatedEvent::Ignored,
         }
     }
 
@@ -384,15 +487,39 @@ impl<'a> RepeatedGroup<'a> {
         }
     }
 
-    /// A pointer event: a press on a button presses it; a move marks the one under it.
+    /// A pointer event: a press on a button presses it; a move marks the one under it. A press on
+    /// a grip picks its row up, a drag over another row's box moves it there, and letting go puts
+    /// it down.
     pub fn pointer(&self, state: &mut RepeatedState, p: Pointer) -> RepeatedEvent {
         let under = state.areas.iter().find(|(_, r)| r.contains(p.at)).map(|&(s, _)| s);
+        if let (Some(_), RepeatedFocus::Grip(k)) = (state.lifted, state.focus) {
+            match p.kind {
+                PointerKind::Drag => {
+                    let over = state.boxes.iter().position(|b| p.at.y >= b.y && p.at.y < b.bottom());
+                    return match over {
+                        Some(to) if to != k && to < self.rows.len() => self.step(state, k, to),
+                        _ => RepeatedEvent::Ignored,
+                    };
+                }
+                PointerKind::Release => {
+                    state.lifted = None;
+                    return RepeatedEvent::Dropped(k);
+                }
+                _ => {}
+            }
+        }
         match p.kind {
             PointerKind::Move if under != state.hover => {
                 state.hover = under;
                 RepeatedEvent::Hovered
             }
             PointerKind::Press => match under {
+                Some(RepeatedFocus::Grip(k)) => {
+                    state.focus = RepeatedFocus::Grip(k);
+                    state.lifted = Some(k);
+                    state.said = None;
+                    RepeatedEvent::Picked(k)
+                }
                 Some(s) => {
                     state.focus = s;
                     self.press(state, s)
@@ -479,6 +606,7 @@ impl StatefulWidget for &RepeatedGroup<'_> {
         let area = area.intersection(buf.area);
         state.areas.clear();
         state.fields.clear();
+        state.boxes.clear();
         if area.width < 16 || area.height == 0 {
             return;
         }
@@ -577,13 +705,45 @@ impl StatefulWidget for &RepeatedGroup<'_> {
             if y + bh > area.bottom() {
                 break;
             }
-            let rect = Rect::new(area.x, y, area.width, bh);
+            let inset = self.inset();
+            let rect = Rect::new(area.x + inset, y, area.width - inset, bh);
+            let held = self.shows_grip() && state.lifted.is_some() && state.focus == RepeatedFocus::Grip(k);
+            let row_edge = if held { look.color("ring") } else { edge };
             Block::new()
                 .borders(Borders::ALL)
                 .border_set(look.border_set("radius-surface"))
-                .border_style(Style::new().fg(t(edge)))
+                .border_style(Style::new().fg(t(row_edge)))
                 .render(rect, buf);
+            state.boxes.push(rect);
             let hy = y + 1 + py;
+            if self.shows_grip() {
+                let f = RepeatedFocus::Grip(k);
+                let hover = state.hover == Some(f) && !held;
+                let key = if hover {
+                    "button.icon-button.hover.container"
+                } else {
+                    "button.icon-button.rest.container"
+                };
+                let gi = ink(key, "muted-foreground");
+                let mut st = Style::new().fg(t(gi));
+                if hover && let Some(g) = look.paint(key, "ground") {
+                    st = st.bg(t(g));
+                }
+                let r = Rect::new(area.x, hy, 1, 1);
+                buf.set_string(r.x, hy, glyphs.grip, st);
+                if state.focus == f {
+                    if look.depth() == Depth::None {
+                        buf[(r.x, hy)].modifier.insert(Modifier::REVERSED);
+                    } else {
+                        let ring = t(look.color("ring"));
+                        if r.x > buf.area.x {
+                            buf[(r.x - 1, hy)].set_symbol(glyphs.ring_start).set_fg(ring);
+                        }
+                        buf[(r.x + 1, hy)].set_symbol(glyphs.ring_end).set_fg(ring);
+                    }
+                }
+                state.areas.push((f, r));
+            }
             let cx = rect.x + 2;
             let cw = rect.width.saturating_sub(4);
             let name_style = TextRole::Badge

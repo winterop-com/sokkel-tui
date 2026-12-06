@@ -616,7 +616,13 @@ For the others this is sokkel-tui's reading, asked for as their notes, or a bett
    the pointer: a picked-up card moves through the grid itself, the others moving aside, its ring
    drawn in `grip-vertical`, and the cell says it is held so the app may draw it as it likes. Asked:
    a `faded.dragging` with colors (the item's is empty), and whether that reading suits the
-   contract. The screen reader's words are the status line's tip.
+   contract. The screen reader's words are the status line's tip. The repeated group's grip
+   (`RepeatedDrag`, drawn as its `cells` note places it) moves a row the same way: the held row
+   moves through the group, the others moving aside, its box's edge drawn in `ring` while it is
+   held (the box is already an edge, so it needs no grip glyphs down its sides), and its words
+   (`Move Item 2`, `Item 2 moved to 1 of 3`, the sortable words over the row's name) are the
+   status line's tip. A drag moves the row over whichever row's box the pointer is level with.
+   Asked with the grid's: whether a held row's edge in `ring` suits the contract.
 6. **Board item panel.** The head and sections as parts/detail-pane draws them; chips on
    `secondary` padded a column (labels drawn as the same chip until the public chip lands). The bar
    one row of `rule-heavy`, as the meter. A step a row reaching a column into the padding (the

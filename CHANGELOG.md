@@ -12,6 +12,18 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- The repeated group's drag grip, as parts/repeated-group and its `cells` note say
+  (`RepeatedGroup::drags`, a `RepeatedDrag` around the form): inside one, each row of a group
+  that moves its rows has `grip-vertical` a column before a gap of one before its box, level with
+  its head, a stop before Move up (`RepeatedFocus::Grip`). With the grip focused Up and Down move
+  the row a place with the focus following it, Space or Enter picks it up and puts it down
+  (`RepeatedEvent::Picked`, `RepeatedEvent::Dropped`), and Escape puts a picked-up row back. A
+  press on the grip picks the row up, a drag over another row's box moves it there, and letting
+  go puts it down. The held row's box is edged in `ring` (`RepeatedState::lifted`). The grip's
+  name and each move are said in the status line as the sortable grid says them (`Move Item 2`,
+  `Item 2 moved to 1 of 3`; `RepeatedGroup::drag_words`). On the `fields` sheet, now taller.
+  `RepeatedFocus` and `RepeatedEvent` have new variants, so an exhaustive match on either needs
+  arms for them.
 - The task card draws its state as a status chip, as parts/task-card says: the chip in the
   state's tone (paused `warning`, done `good`, failed `critical`, executing `info`, pending
   `neutral`) on the card's `flatOn` ground, with the state's dot before its word; executing's dot
