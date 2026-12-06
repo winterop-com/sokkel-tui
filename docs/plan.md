@@ -197,8 +197,10 @@ the contract say so that it does?
   input finished to its spec: the reveal, sealed, Replace and Cancel), `color_field`,
   `repeated_group`, `period_picker`, `tree_select` and `code_editor`, drawn by their `cells` notes
   and, where a spec has none (date, color, code editor), by proposal c12's readings. Down opens a
-  field's popup where the web uses Alt+Down. Not yet: the repeated group's drag grip; the code
-  editor's selection, completion, hover, schema checks, find bar and folding.
+  field's popup where the web uses Alt+Down. The repeated group's drag grip (`RepeatedGroup::drags`,
+  `RepeatedDrag`): Up and Down on the grip, Space or Enter to pick up and put down, Escape back, a
+  press and a drag on the grip, the moves said in the status line as the sortable grid says them
+  (proposal c13). Not yet: the code editor's selection, completion, hover, schema checks, find bar and folding.
 - `markdown_tree`, `markdown_view`, `json_tree`, `letter`, `item_card`, `task_card`,
   `sortable_grid`, `board_item_panel`: seven content parts, the JSON tree by its `cells` note and the
   rest by sokkel-tui's reading (proposal c13). The markdown tree read from text or from the

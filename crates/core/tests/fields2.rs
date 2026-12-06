@@ -551,6 +551,131 @@ fn repeated_moves_removes_and_says_a_shut_move() {
     assert_eq!(ro.stops(), vec![RepeatedFocus::Fields(0), RepeatedFocus::Fields(1)]);
 }
 
+#[test]
+fn repeated_grip_stands_before_each_box_and_moves_by_keys() {
+    let look = look();
+    let g = RepeatedGroup::new(&look, "Steps", [1, 1, 1]).moves(true).drags(true);
+    assert_eq!(
+        &g.stops()[..3],
+        &[
+            RepeatedFocus::Grip(0),
+            RepeatedFocus::MoveUp(0),
+            RepeatedFocus::MoveDown(0)
+        ],
+        "the grip comes first in a row"
+    );
+    let mut st = RepeatedState::new().focused(RepeatedFocus::Grip(1));
+    let h = g.height(40);
+    let buf = buffer(40, h, |fr| {
+        fr.render_stateful_widget(&g, Rect::new(0, 0, 40, h), &mut st)
+    });
+    // The grip a column, then a gap (the ring's end while focused), then the box.
+    let head = row(&buf, 1 + 7 + 2);
+    assert!(head.starts_with(look.glyphs().grip), "{head}");
+    assert!(head.contains("Item 2"), "{head}");
+    assert_eq!(buf[(1, 10)].symbol(), look.glyphs().ring_end);
+    assert_eq!(buf[(2, 8)].symbol(), look.border_set("radius-surface").top_left);
+    assert_eq!(st.field_areas()[0].x, 4, "the fields stand two columns further in");
+    assert_eq!(st.boxes().len(), 3);
+    assert_eq!(g.tip(&st).as_deref(), Some("Move Item 2"));
+
+    // Up and Down move the row a place, the focus following it, and say so.
+    assert_eq!(g.handle(&mut st, key(Key::Up)), RepeatedEvent::Move { from: 1, to: 0 });
+    assert_eq!(st.focus, RepeatedFocus::Grip(0));
+    assert_eq!(g.tip(&st).as_deref(), Some("Item 2 moved to 1 of 3"));
+    assert_eq!(g.handle(&mut st, key(Key::Up)), RepeatedEvent::Ignored, "already first");
+    assert_eq!(
+        g.tip(&st).as_deref(),
+        Some("Move Item 1"),
+        "the next key clears what a move said"
+    );
+    assert_eq!(
+        g.handle(&mut st, key(Key::Down)),
+        RepeatedEvent::Move { from: 0, to: 1 }
+    );
+
+    // Space picks it up, a move carries it, Escape puts it back where it was picked up.
+    assert_eq!(g.handle(&mut st, key(Key::Char(' '))), RepeatedEvent::Picked(1));
+    assert_eq!(st.lifted, Some(1));
+    assert_eq!(
+        g.handle(&mut st, key(Key::Down)),
+        RepeatedEvent::Move { from: 1, to: 2 }
+    );
+    assert_eq!(
+        g.handle(&mut st, key(Key::Escape)),
+        RepeatedEvent::Move { from: 2, to: 1 }
+    );
+    assert_eq!((st.focus, st.lifted), (RepeatedFocus::Grip(1), None));
+    // Enter picks it up and puts it down where it is.
+    assert_eq!(g.handle(&mut st, key(Key::Enter)), RepeatedEvent::Picked(1));
+    assert_eq!(g.handle(&mut st, key(Key::Up)), RepeatedEvent::Move { from: 1, to: 0 });
+    assert_eq!(g.handle(&mut st, key(Key::Enter)), RepeatedEvent::Dropped(0));
+    assert_eq!(st.lifted, None);
+
+    // No grip outside a RepeatedDrag, with one row, or read only.
+    assert!(
+        !RepeatedGroup::new(&look, "Steps", [1, 1])
+            .moves(true)
+            .stops()
+            .contains(&RepeatedFocus::Grip(0))
+    );
+    assert!(
+        !RepeatedGroup::new(&look, "Steps", [1])
+            .moves(true)
+            .drags(true)
+            .stops()
+            .contains(&RepeatedFocus::Grip(0))
+    );
+    let ro = RepeatedGroup::new(&look, "Steps", [1, 1])
+        .moves(true)
+        .drags(true)
+        .read_only(true);
+    assert!(!ro.stops().contains(&RepeatedFocus::Grip(0)));
+}
+
+#[test]
+fn repeated_grip_drags_a_row_and_draws_it_held() {
+    let look = look();
+    let g = RepeatedGroup::new(&look, "Steps", [1, 1, 1]).moves(true).drags(true);
+    let mut st = RepeatedState::new();
+    let h = g.height(40);
+    let draw = |st: &mut RepeatedState| buffer(40, h, |fr| fr.render_stateful_widget(&g, Rect::new(0, 0, 40, h), st));
+    draw(&mut st);
+    let at = |x: u16, y: u16, kind| Pointer {
+        kind,
+        at: Position::new(x, y),
+    };
+    let grip = st.areas().iter().find(|(f, _)| *f == RepeatedFocus::Grip(0)).unwrap().1;
+    assert_eq!(
+        g.pointer(&mut st, at(grip.x, grip.y, PointerKind::Press)),
+        RepeatedEvent::Picked(0)
+    );
+    assert_eq!((st.focus, st.lifted), (RepeatedFocus::Grip(0), Some(0)));
+    // Held: its box's edge in the ring's color.
+    let buf = draw(&mut st);
+    let ring = look.terminal(look.color("ring"));
+    assert_eq!(buf[(2, 1)].fg, ring);
+    assert_ne!(buf[(2, 8)].fg, ring);
+    // A drag over the third row's box moves it there.
+    let third = st.boxes()[2];
+    assert_eq!(
+        g.pointer(&mut st, at(20, third.y + 2, PointerKind::Drag)),
+        RepeatedEvent::Move { from: 0, to: 2 }
+    );
+    assert_eq!(g.tip(&st).as_deref(), Some("Item 1 moved to 3 of 3"));
+    assert_eq!(
+        g.pointer(&mut st, at(20, third.y + 2, PointerKind::Drag)),
+        RepeatedEvent::Ignored
+    );
+    assert_eq!(
+        g.pointer(&mut st, at(20, third.y + 2, PointerKind::Release)),
+        RepeatedEvent::Dropped(2)
+    );
+    assert_eq!(st.lifted, None);
+    // Without a grip pressed, a drag moves nothing.
+    assert_eq!(g.pointer(&mut st, at(20, 2, PointerKind::Drag)), RepeatedEvent::Ignored);
+}
+
 // Period picker.
 
 #[test]
