@@ -1078,3 +1078,109 @@ fn the_panel_toggle_is_a_stop_after_the_top_bar_and_shows_and_hides_the_panel() 
         assert!(!closed.contains("in the panel"), "Space hides it: {closed}");
     }
 }
+
+/// A side panel with two tabs, in a strip at the foot below md.
+struct Stripped {
+    open: bool,
+    tab: usize,
+}
+
+impl sokkel_tui::app::ShellApp for Stripped {
+    fn chrome<'a>(&'a self, look: &'a Look) -> sokkel_tui::app::Chrome<'a> {
+        sokkel_tui::app::Chrome {
+            rail: Rail::new(look, "T", "Tidevann"),
+            top: TopBar::new(look),
+            foot: StatusLine::new(look),
+        }
+    }
+
+    fn page(&mut self, f: &mut ratatui::Frame, area: Rect, _cx: &mut sokkel_tui::app::Cx) {
+        f.buffer_mut()
+            .set_string(area.x, area.y, "the page", ratatui::style::Style::new());
+    }
+
+    fn panel_width(&self) -> Option<u16> {
+        self.open.then_some(44)
+    }
+
+    fn panel_tabs(&self) -> Vec<sokkel_tui::PanelTab> {
+        vec![
+            sokkel_tui::PanelTab::new("run", "Run").icon(">"),
+            sokkel_tui::PanelTab::new("log", "Log").icon("="),
+        ]
+    }
+
+    fn panel_tab(&self) -> usize {
+        self.tab
+    }
+
+    fn show_panel_tab(&mut self, tab: usize) {
+        self.tab = tab;
+    }
+
+    fn panel_toggle(&self) -> bool {
+        true
+    }
+
+    fn panel_strip(&self) -> bool {
+        true
+    }
+
+    fn open_panel(&mut self) {
+        self.open = true;
+    }
+
+    fn close_panel(&mut self) {
+        self.open = false;
+    }
+
+    fn panel(&mut self, f: &mut ratatui::Frame, area: Rect, _cx: &mut sokkel_tui::app::Cx) {
+        let words = if self.tab == 0 { "the run" } else { "the log" };
+        f.buffer_mut()
+            .set_string(area.x, area.y, words, ratatui::style::Style::new());
+    }
+}
+
+#[test]
+fn the_panels_strip_raises_switches_and_lowers_the_sheet_by_keys() {
+    let ring = look().glyphs().ring_start;
+    let shot = |keys: &[&str]| {
+        let keys: Vec<KeyPress> = keys.iter().filter_map(|k| KeyPress::named(k)).collect();
+        let buf = sokkel_tui::app::shot(Stripped { open: false, tab: 0 }, look(), (80, 24), |_| {}, &keys);
+        sokkel_tui::snapshot::text(&buf)
+    };
+    let foot = |text: &str| text.lines().skip(21).collect::<Vec<_>>().join("\n");
+    // Tab reaches the shown tab: its ring in the strip.
+    let n = (1..10)
+        .find(|&n| foot(&shot(&vec!["tab"; n])).contains(ring))
+        .expect("the strip's shown tab is a stop");
+    let to = vec!["tab"; n];
+    let with = |more: &[&str]| {
+        let mut keys = to.clone();
+        keys.extend_from_slice(more);
+        shot(&keys)
+    };
+    let raised = with(&["enter"]);
+    assert!(raised.contains("the run") && !raised.contains("the page"), "{raised}");
+    let lowered = with(&["enter", "space"]);
+    assert!(
+        lowered.contains("the page") && !lowered.contains("the run"),
+        "{lowered}"
+    );
+    // Right moves focus along without pressing; Enter there raises the sheet on that tab.
+    assert!(with(&["right"]).contains("the page"));
+    let log = with(&["right", "enter"]);
+    assert!(log.contains("the log"), "{log}");
+    // With the sheet up, another tab switches it; Escape lowers it.
+    assert!(with(&["enter", "right", "enter"]).contains("the log"));
+    assert!(with(&["enter", "esc"]).contains("the page"));
+    // From md, no strip: the toggle.
+    let wide = sokkel_tui::snapshot::text(&sokkel_tui::app::shot(
+        Stripped { open: false, tab: 0 },
+        look(),
+        (100, 24),
+        |_| {},
+        &[],
+    ));
+    assert!(!wide.lines().last().unwrap_or("").contains("Run"));
+}

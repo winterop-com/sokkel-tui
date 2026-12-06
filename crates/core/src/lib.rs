@@ -25,7 +25,8 @@
 //! - [`rail`], [`top_bar`], [`status_line`]: the frame's parts, and [`shell`] where they go.
 //! - [`dialog`], [`menu`], [`select`]: the overlays, over the popup [`popup`] they share.
 //! - [`banner`]: [`Banner`], a state that holds, across the top of the content.
-//! - [`side_panel`]: [`SidePanel`], the side panel's head (its tabs or its title) and its sizes.
+//! - [`side_panel`]: [`SidePanel`], the side panel's head (its tabs or its title) and its sizes, and
+//!   [`PanelStrip`], its tabs at the window's foot below md.
 //! - [`dashboard`]: the dashboard grid, [`DashboardPanel`] and [`StatPanel`].
 //! - [`prompt`]: [`Prompt`], a dialog asking for one value.
 //! - [`palette`]: the command palette; [`settings`]: the settings dialog.
@@ -290,7 +291,7 @@ pub use settings::{
 };
 pub use shell::{Shell, ShellEvent, ShellLayout, ShellState, ShellWords};
 pub use shortcuts::{Binding, KeyContext, Keys, ShortcutWords, Shortcuts};
-pub use side_panel::{PanelTab, SidePanel, SidePanelEvent, SidePanelLayout, SidePanelWords, SoleTab};
+pub use side_panel::{PanelStrip, PanelTab, SidePanel, SidePanelEvent, SidePanelLayout, SidePanelWords, SoleTab};
 pub use sortable_grid::{SortCell, SortEvent, SortState, SortableGrid, SortableWords};
 pub use stat::{Stat, StatSize, StatVariant};
 pub use status::Status;

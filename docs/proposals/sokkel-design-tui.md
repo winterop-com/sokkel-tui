@@ -1390,6 +1390,47 @@ drew none. It draws one now, where `patterns/shell` puts it, and the head follow
    (`ShellApp::open_panel`, `close_panel`); the shell's words are `ShellWords`, by message id.
    Asked: nothing.
 
+## (c26) The panel's strip and the narrowed rail in cells
+
+`patterns/shell` puts a side panel's tabs in a strip at the foot below md (`panelStrip`) and
+narrows the rail to its icons from lg up to xl while the panel is open (`anatomy.panel`). Its
+`cells` note says neither. sokkel-tui draws both as sokkel-ui does (`PanelTabStrip`, `Shell`'s
+`crowded`):
+
+1. **xl in columns.** The index's `cells.breakpoints` has md (90) and lg (120), and the tokens have
+   no `breakpoint-xl`; the shell's 1280 px is sokkel-ui's `xl` (80rem). At 8.4 px a column it is
+   about 152, read as md (91) and lg (122) are: 150 columns (`cells::XL_COLS`). Asked: an `xl`
+   entry in `cells.breakpoints` (`breakpoint-xl` 1280, 150 columns), so a renderer reads it.
+2. **The narrowed rail.** From 120 up to 150 columns, while the panel is open as a column, the rail
+   is drawn collapsed (its 7 columns, each entry its icon), whatever the app holds; its mark (the
+   collapse control) widens it for the reader, and collapse narrows it again, until the narrowing
+   ends (the panel closed, the window wider or narrower), when the reader's choice goes. A strip
+   rail stays a strip. A collapsed rail's parent opens its flyout, as it does collapsed. Asked:
+   nothing, unless the shell's `cells` note should say 150 columns.
+3. **The strip.** Below md, with the panel's tabs given, the strip stands under the status line
+   at the window's foot, across it, in place of the panel toggle (which is not drawn): its top
+   border a rule row of the box glyphs' across in `border-strong` on `sidebar`; then the tabs,
+   sharing the row's width less a column at each end (`px-2`), a column apart (`gap-1`). A tab
+   with an icon is two rows, its icon over its label (the help role, as the rail's strip label),
+   as a rail strip entry stands; with none they are one row of labels. `spacing-shell-tabs`
+   (56 px) is the rows the tabs need, as a bar's height is. A tab at rest in `muted-foreground`,
+   hovered on `hover` in `foreground`, the open tab on `secondary` in `foreground` in the label
+   role; with the sheet down none is chosen. Keyboard focus is the focus ring's bars in `ring` in
+   the column beside each end, on both rows. sokkel-tui reads side-panel's `tab` and `panel`
+   paints for them, since `shell` has no `panelStrip` piece. Asked: the strip's cells in the
+   shell's `cells` note (`pieces.panelStrip`) and its paints as a piece of the shell.
+4. **The sheet it raises.** It rises from the strip across the window, from under the top bar (and
+   the banner) to the strip's rule, over the status line, as sokkel-ui's sheet runs from
+   `spacing-shell-top` to the strip: no start edge (it spans the window) and no rounded top (a
+   ground with no edge has no corners in cells); its head names the shown tab, keeping a column at
+   its end. What lies above it is under the scrim; the strip is drawn over the scrim and stays in
+   reach. Asked: nothing.
+5. **Its reach.** One stop after the panel's content: the tab focus is on, or else the shown one.
+   Left, Right, Home and End move focus along the tabs (wrapping) without pressing them; Enter or
+   Space presses: it raises the sheet on that tab, switches the sheet to it, or, on the open tab,
+   lowers it; Escape and a press above the sheet lower it too. No key of its own and no Alt chord.
+   Asked: nothing.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

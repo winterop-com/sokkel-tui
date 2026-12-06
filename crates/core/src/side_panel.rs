@@ -173,6 +173,11 @@ impl<'a> SidePanel<'a> {
         &self.tabs
     }
 
+    /// The shown tab, by its place.
+    pub fn active_tab(&self) -> usize {
+        self.active
+    }
+
     /// The widths the edge keeps the panel between, in columns: its least, its own and its most
     /// (280, 352 and 640 px).
     pub fn sizes() -> (u16, u16, u16) {
@@ -376,6 +381,197 @@ impl<'a> SidePanel<'a> {
         }
         if edge && area.x > buf.area.x {
             buf[(area.x - 1, y)].set_symbol(boxes.tee_start).set_fg(t(rule));
+        }
+    }
+}
+
+/// The side panel's tabs as a strip at the foot of the window, below md (patterns/shell
+/// `panelStrip`; sokkel-ui `PanelTabStrip`): a press on a tab raises the panel as a sheet on that
+/// tab, another tab switches the sheet to it, the open tab lowers it. While the sheet is down no
+/// tab is chosen.
+///
+/// In cells (sokkel-tui's reading, proposal c26; the shell's `cells` note says nothing of it yet):
+/// the strip's top border is a rule row of the box glyphs' across in `border-strong`, on the
+/// `sidebar` ground; then the tabs, sharing the row's width less a column at each end (`px-2`),
+/// a column apart (`gap-1`). A tab with an icon is two rows, its icon over its label as the rail's
+/// strip entry stands, the label in the help role; the strip's tabs are one row when none has an
+/// icon. The 56 px (`spacing-shell-tabs`) is the rows the tabs need, as a bar's height is. Rest in
+/// `muted-foreground`, hover on `hover`, the open tab on `secondary` in `foreground` in the label
+/// role (side-panel's `tab` paints); keyboard focus the focus ring's bars in `ring` in the column
+/// beside each end.
+#[derive(Debug, Clone)]
+pub struct PanelStrip<'a> {
+    look: &'a Look,
+    tabs: Vec<PanelTab>,
+    active: usize,
+    open: bool,
+    focus: Option<usize>,
+    hover: Option<usize>,
+}
+
+impl<'a> PanelStrip<'a> {
+    pub fn new(look: &'a Look, tabs: impl IntoIterator<Item = PanelTab>) -> PanelStrip<'a> {
+        PanelStrip {
+            look,
+            tabs: tabs.into_iter().collect(),
+            active: 0,
+            open: false,
+            focus: None,
+            hover: None,
+        }
+    }
+
+    /// The panel's shown tab, by its place: the one Tab reaches.
+    pub fn active(mut self, k: usize) -> Self {
+        self.active = k.min(self.tabs.len().saturating_sub(1));
+        self
+    }
+
+    /// Whether the sheet is up: the shown tab is then chosen.
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    /// Keyboard focus on a tab, by its place: its ring is drawn.
+    pub fn focused(mut self, tab: Option<usize>) -> Self {
+        self.focus = tab;
+        self
+    }
+
+    /// The pointer over a tab, by its place.
+    pub fn hovered(mut self, tab: Option<usize>) -> Self {
+        self.hover = tab;
+        self
+    }
+
+    /// The rows the strip takes for `tabs`: its rule, and two rows a tab where one has an icon,
+    /// else one.
+    pub fn height(tabs: &[PanelTab]) -> u16 {
+        if tabs.is_empty() {
+            0
+        } else if tabs.iter().any(|t| t.icon.is_some()) {
+            3
+        } else {
+            2
+        }
+    }
+
+    /// Each tab's place in the strip's `area` (its rule row included), by its place.
+    pub fn layout(&self, area: Rect) -> Vec<(usize, Rect)> {
+        let n = self.tabs.len() as u16;
+        if n == 0 || area.height < 2 {
+            return Vec::new();
+        }
+        let rows = area.height - 1;
+        let room = area.width.saturating_sub(2 + n - 1);
+        let (each, over) = (room / n, room % n);
+        if each == 0 {
+            return Vec::new();
+        }
+        let mut x = area.x + 1;
+        (0..n)
+            .map(|k| {
+                let w = each + u16::from(k < over);
+                let r = Rect::new(x, area.y + 1, w, rows);
+                x += w + 1;
+                (k as usize, r)
+            })
+            .collect()
+    }
+
+    /// The tab a press at `at` lands on.
+    pub fn hit(&self, area: Rect, at: Position) -> Option<usize> {
+        self.layout(area)
+            .into_iter()
+            .find(|(_, r)| r.contains(at))
+            .map(|(k, _)| k)
+    }
+
+    /// A key on the focused tab `at`: Left and Right move focus to the tab before or after,
+    /// wrapping, Home and End to the first or the last, without pressing it; Enter or Space
+    /// presses it ([`SidePanelEvent::Show`]: the app raises, switches or lowers the sheet).
+    pub fn key(&self, at: usize, key: KeyPress) -> SidePanelEvent {
+        let n = self.tabs.len();
+        if n == 0 || key.ctrl || key.alt {
+            return SidePanelEvent::Ignored;
+        }
+        match key.key {
+            Key::Left => SidePanelEvent::Focus((at + n - 1) % n),
+            Key::Right => SidePanelEvent::Focus((at + 1) % n),
+            Key::Home => SidePanelEvent::Focus(0),
+            Key::End => SidePanelEvent::Focus(n - 1),
+            Key::Enter | Key::Char(' ') => SidePanelEvent::Show(at),
+            _ => SidePanelEvent::Ignored,
+        }
+    }
+
+    fn paint(&self, key: &str, field: &str) -> Option<Rgba> {
+        self.look.paint(&format!("side-panel.base.{key}"), field)
+    }
+
+    /// Draw the strip in `area`: its rule on the first row, its tabs under it.
+    pub fn render(&self, area: Rect, buf: &mut Buffer) {
+        let area = area.intersection(buf.area);
+        if area.height == 0 {
+            return;
+        }
+        let look = self.look;
+        let glyphs = look.glyphs();
+        let t = |c: Rgba| look.terminal(c);
+        let ground = self
+            .paint("rest.panel", "ground")
+            .unwrap_or_else(|| look.color("sidebar"));
+        ratatui::widgets::Widget::render(ratatui::widgets::Clear, area, buf);
+        buf.set_style(area, Style::new().bg(t(ground)));
+        let rule = self
+            .paint("rest.head", "rule")
+            .unwrap_or_else(|| look.color("border-strong"));
+        let across = look.box_glyphs("radius-surface").across;
+        for x in area.x..area.right() {
+            buf[(x, area.y)].set_symbol(across).set_fg(t(rule)).set_bg(t(ground));
+        }
+        for (k, r) in self.layout(area) {
+            let tab = &self.tabs[k];
+            let chosen = self.open && k == self.active;
+            let state = if chosen {
+                "selected"
+            } else if self.hover == Some(k) {
+                "hover"
+            } else {
+                "rest"
+            };
+            let key = format!("{state}.tab");
+            let tg = self.paint(&key, "ground").unwrap_or(ground);
+            let ti = self
+                .paint(&key, "ink")
+                .unwrap_or_else(|| look.color("muted-foreground"));
+            buf.set_style(r, Style::new().bg(t(tg)));
+            let room = r.width.saturating_sub(2) as usize;
+            let centered = |words: &str| r.x + 1 + (room as u16).saturating_sub(text::width(words) as u16) / 2;
+            let mut y = r.y;
+            if let Some(icon) = tab.icon.as_deref().filter(|_| r.height > 1) {
+                buf.set_string(centered(icon), y, icon, Style::new().fg(t(ti)).bg(t(tg)));
+                y += 1;
+            }
+            let role = if chosen {
+                TextRole::Label
+            } else if r.height > 1 {
+                TextRole::Help
+            } else {
+                TextRole::Body
+            };
+            let label = text::truncate(&tab.label, room, glyphs.ellipsis);
+            buf.set_string(centered(&label), y, &label, role.style(look).fg(t(ti)).bg(t(tg)));
+            if self.focus == Some(k) {
+                let ring = Style::new().fg(t(look.color("ring"))).bg(t(ground));
+                for y in r.y..r.bottom() {
+                    buf.set_string(r.x - 1, y, glyphs.ring_start, ring);
+                    if r.right() < area.right() {
+                        buf.set_string(r.right(), y, glyphs.ring_end, ring);
+                    }
+                }
+            }
         }
     }
 }

@@ -143,7 +143,13 @@ the contract say so that it does?
   `ShellApp::panel_tabs`; its end keeping 6 columns for the toggle, 1 in the sheet), the panel
   toggle (`Shell::panel_toggle`, `ShellApp::panel_toggle`/`open_panel`: three columns in the
   window's top-right corner, over the top bar's end or in the head's corner, a stop after the top
-  bar's, its name by message id in `ShellWords`; proposal c25), its resize edge (keys and a drag), and the
+  bar's, its name by message id in `ShellWords`; proposal c25), its resize edge (keys and a drag), the
+  panel's strip below md (`ShellApp::panel_strip`, `Shell::panel_strip`, `PanelStrip`: the tabs at
+  the window's foot under the status line in the toggle's place, each its icon over its label, a
+  press raising the panel as a sheet across the window from the strip, the open tab lowering it;
+  one stop, the arrows along the tabs), the rail narrowed to its icons from lg up to xl (150
+  columns, `cells::XL_COLS`) while the panel is open as a column, its mark widening it again
+  (`ShellState::narrowed`, `widened`; proposal c26), and the
   detail pane for it (`DetailPane`, `PaneSection`, with section actions and wide facts; no ground
   of its own, so it stands on the panel's or a dialog's). The rail's body (`Rail::body`: behind a
   back row or under the places; `ShellApp::rail_body`).
@@ -335,7 +341,7 @@ the contract say so that it does?
   after scripted keys, for `make specimens`.
 - `crates/core/examples/06_shell.rs`: the shell and the runs page, every part from the core, in every theme and
   scheme, below and above the md line, collapsed and as a drawer, with the side panel and its
-  toggle.
+  toggle, the panel's strip below md (`tabs`) and the rail narrowed by the panel below xl.
 - `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `transit`, `calendar`, `video`), every part in its variants and states, in
   color, in ASCII and without color.
 
