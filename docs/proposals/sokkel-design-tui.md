@@ -1533,6 +1533,59 @@ the part's note. Like the detection timeline (c10, 2) it reads a lane as rows, n
     crossings, `┄` and `┆` (ASCII `V` `~` `T` `s` `x` `L` `l`, `v`, `+`, `-` and `:`). Hide uses
     glyphs.json's `eye` and `eye-off`.
 
+## (c28) Picture zones in cells
+
+parts/picture-zones is stable and built in sokkel-ui and sokkel-egui, with no `cells` note.
+sokkel-tui draws it (`PictureZones`, on the `video` sheet) by the reading below and asks for it as
+the part's note. It reads the picture as c10 (0) does and its lines as the map layers' (c17).
+
+0. **The picture is the app's.** The zones draw over the picture's cells and keep their grounds;
+   without a picture the area is the `terminal` ground. A point in shares of the picture is placed
+   in its cells as columns and rows, a corner in the cell it falls in; inside a followed view the
+   points move with it (`view`, as the detection overlay's marks do).
+1. **A region** is its outline stepped through cells as the map's lines are (c17: `─` `│` `╱` `╲`
+   by the way a segment runs, a row counted twice as tall as a column) in its tone: `region`'s edge
+   for `primary`, else `warning` or `critical`. Picked (3 px) is the heavier `━` and `┃`. **The
+   fill** (the tone at 12 percent, 25 picked) is laid only where it has a flat form, only where no
+   picture is drawn (as the detection overlay's selected wash, c10 4) and not in sixteen colors
+   (`mapWash`'s reading: the edge carries it): today only `primary`'s rest fill has one
+   (`region.rest`, flat over `terminal`), so a warning or critical region has no fill, and a picked
+   one keeps the rest fill, its heavier edge carrying the choice. Asked: a `flat` for each tone's
+   fill at rest and picked, or this reading as the note's.
+2. **A line** (2 px, dashed 6 on and 4 off) is stepped the same way, dashed two cells of three;
+   picked, solid in the heavier glyphs.
+3. **The name** is a one-row chip on the row above its first point's cell (4 px above is the row
+   above), from the point's column, padded a column each side (4 px), on `name`'s flat ground in its
+   ink and the help role (450 is not bold in a cell), cut with an ellipsis and kept inside the
+   picture. At the picture's top row it goes under the point. **Words over lines**: names are
+   placed before the lines, and every line, the drawing path and the drawing layer's ring keep off
+   the cells that hold words (the map's rule: letters, the cells beside them, the gaps between),
+   so no line crosses a name. A name keeps off the handles (with the ring's column each side), the
+   drawn points and other names (the picked one placed first, then the later given); one with no
+   room on either side of its point is left out.
+4. **A handle** (12 px) is one cell: `status-dot` in `handle.ground` on `handle.edge` as the
+   cell's ground (the 2 px ring). Keyboard focus is `focus-ring-start` and `focus-ring-end` in the
+   focus ring's flat color in the cells beside it.
+5. **Drawing.** Each point added is `status-dot` in `primary` (8 px is one cell too); the path so
+   far stepped in `primary`, dashed two cells of three (4 on and 3 off reads the same as the
+   line's 6 and 4 in cells). The hint is the name's chip on the row above the picture's foot, a
+   column in (8 px is a column; the row under the top where points stand there). Keyboard focus on
+   the layer is a square box in the focus ring's flat color round the picture's outer cells (the
+   inset ring). The crosshair pointer has no cell form. A press adds the point at its cell's middle;
+   a press on the last point's cell finishes, as the web's double press does (two presses at one
+   point); points in one cell are one.
+6. **Keys.** Tab reaches each handle of the picked zone, or the drawing layer. An arrow moves a
+   corner a hundredth of the picture, but a hundredth is under a column below 100 columns and a
+   tenth of a row in a 10-row picture, so an arrow would often move nothing a reader sees: in cells
+   an arrow moves the corner to the next cell's middle, or a hundredth where that is farther.
+   Shift with an arrow never reaches a part (c27, 10), so the five-hundredths step is not reached.
+   The status line says a focused handle's `point` words and the layer's `drawing` words.
+   Asked: the cell as the arrow's least step, and the note saying Shift is not reached.
+7. **The pointer.** With `onSelect` a press on a zone picks it, or lets the picked one go: a line
+   by the cells it passes, a region by its inside or its edge, the last given on top; while drawing
+   presses add points. A press on a handle holds it, a drag moves its corner to the cell's middle,
+   the release lets go.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

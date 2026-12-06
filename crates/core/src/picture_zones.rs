@@ -1,0 +1,739 @@
+//! PictureZones, from sokkel-design `parts/picture-zones`.
+//!
+//! The parts of a picture a finder watches, drawn over it: regions as tinted shapes and tripwires
+//! as lines, each in its tone and named; a viewer picks one, reshapes it by its corners, or draws a
+//! new one point by point.
+//!
+//! The spec has no `cells` note yet; this is sokkel-tui's reading (proposal c28), after the
+//! detection overlay's (c10) and the map layers' (c17):
+//! - The picture is the app's (principle 21): the zones draw over the picture's cells and keep
+//!   their grounds. Without a picture ([`PictureZones::picture`] off) the area is `terminal`'s
+//!   ground, laid by the part.
+//! - A point is in shares of the picture, placed in the picture's cells as columns and rows (a
+//!   followed view's [`Share`] moves them with it); a corner stands in the cell it falls in.
+//! - A region's outline is stepped through cells as the map's lines are, in its tone; picked, in
+//!   the heavier `━` and `┃`. Its fill (the tone at 12 percent) is laid only where it has a flat
+//!   form (`primary`'s, `region.rest`), only where no picture is drawn, and not in sixteen colors,
+//!   as a map layer lays none. A line is dashed two cells of three; picked, solid and heavier.
+//! - The name is a chip on the row above its first point (under it at the picture's top), from its
+//!   column, a column of padding each side, on `name`'s flat ground in its ink and the help role.
+//!   Names keep off the handles, the drawn points and each other (the picked one placed first);
+//!   one with no room on either side of its point is left out. Every line, the drawing path and the
+//!   focus ring keep off the cells that hold words ([`crate::map`]'s rule), so no line crosses a
+//!   name's letters.
+//! - A handle is one cell: `status-dot` in `handle.ground` on `handle.edge` as the cell's ground
+//!   (its 2 px ring). Keyboard focus is `focus-ring-start` and `focus-ring-end` beside it in the
+//!   focus ring's flat color.
+//! - Drawing: each point added is `status-dot` in `primary`, the path so far dashed in `primary`,
+//!   the hint a chip on the row above the picture's foot, a column in. Keyboard focus on the layer
+//!   is a square box in the ring's color round the picture's outer cells. A press on the last
+//!   point's cell finishes, as the web's double press does.
+//! - An arrow moves a corner to the next cell, or a hundredth of the picture where that is farther.
+//!   Shift with an arrow never reaches a part (a terminal reports Shift with a typed character), so
+//!   the five-hundredths step is not reached. The status line says a focused handle's `point`
+//!   words and the drawing layer's `drawing` words.
+
+use crate::detections::Share;
+use crate::glyphs::Charset;
+use crate::keys::{Key, KeyPress, Pointer, PointerKind};
+use crate::look::{Look, Rgba};
+use crate::map::{self, ChipPaint, Pen};
+use crate::text::{self, TextRole};
+use ratatui::buffer::Buffer;
+use ratatui::layout::{Position, Rect};
+use ratatui::style::Style;
+use ratatui::widgets::StatefulWidget;
+
+/// A point of a picture, in shares of its width and height from its top left corner.
+pub type PicturePoint = (f64, f64);
+
+/// What a zone is: a closed shape, or a tripwire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ZoneKind {
+    /// A closed shape through three points or more.
+    #[default]
+    Region,
+    /// A line through two points or more.
+    Line,
+}
+
+impl ZoneKind {
+    /// How many points a drawn zone of this kind needs.
+    pub fn least_points(self) -> usize {
+        match self {
+            ZoneKind::Region => 3,
+            ZoneKind::Line => 2,
+        }
+    }
+}
+
+/// How a zone stands out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ZoneTone {
+    #[default]
+    Primary,
+    Warning,
+    Critical,
+}
+
+/// One part of a picture a finder watches.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PictureZone {
+    pub id: String,
+    pub name: String,
+    pub kind: ZoneKind,
+    pub points: Vec<PicturePoint>,
+    pub tone: ZoneTone,
+}
+
+impl PictureZone {
+    pub fn new(
+        id: impl Into<String>,
+        name: impl Into<String>,
+        kind: ZoneKind,
+        points: impl IntoIterator<Item = PicturePoint>,
+    ) -> PictureZone {
+        PictureZone {
+            id: id.into(),
+            name: name.into(),
+            kind,
+            points: points.into_iter().collect(),
+            tone: ZoneTone::Primary,
+        }
+    }
+
+    pub fn tone(mut self, tone: ZoneTone) -> Self {
+        self.tone = tone;
+        self
+    }
+}
+
+/// The part's words, with the spec's English defaults.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PictureZonesWords {
+    pub zones: String,
+    /// A corner's handle: `{place}` and `{zone}` are put in.
+    pub point: String,
+    pub drawing: String,
+}
+
+impl Default for PictureZonesWords {
+    fn default() -> PictureZonesWords {
+        PictureZonesWords {
+            zones: "Zones".into(),
+            point: "Point {place} of {zone}".into(),
+            drawing: "Click to add points, then press Enter to finish".into(),
+        }
+    }
+}
+
+impl PictureZonesWords {
+    /// A word by its message id (`pictureZones.zones`).
+    pub fn by_id(&self, id: &str) -> Option<&str> {
+        Some(match id {
+            "pictureZones.zones" => &self.zones,
+            "pictureZones.point" => &self.point,
+            "pictureZones.drawing" => &self.drawing,
+            _ => return None,
+        })
+    }
+
+    /// A corner's name: `Point 2 of Quay`.
+    pub fn point(&self, zone: &str, place: usize) -> String {
+        self.point
+            .replace("{place}", &place.to_string())
+            .replace("{zone}", zone)
+    }
+}
+
+/// Where keyboard focus is in the part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ZonesFocus {
+    /// A corner of the picked zone, by its place in its points.
+    Handle(usize),
+    /// The drawing layer.
+    Draw,
+}
+
+/// The focus, the points drawn so far, a handle held by the pointer, and where the last frame
+/// drew the picture.
+#[derive(Debug, Clone, Default)]
+pub struct PictureZonesState {
+    pub focus: Option<ZonesFocus>,
+    /// Focus came from the keyboard: the ring shows.
+    pub keyboard: bool,
+    /// The points of the zone being drawn.
+    pub drawn: Vec<PicturePoint>,
+    dragging: Option<usize>,
+    area: Rect,
+}
+
+impl PictureZonesState {
+    /// Focus on a stop from the keyboard.
+    pub fn focused(mut self, focus: ZonesFocus) -> Self {
+        self.focus = Some(focus);
+        self.keyboard = true;
+        self
+    }
+
+    /// Points already drawn.
+    pub fn drawing(mut self, points: impl IntoIterator<Item = PicturePoint>) -> Self {
+        self.drawn = points.into_iter().collect();
+        self
+    }
+
+    /// The handle held by the pointer, if one is.
+    pub fn dragging(&self) -> Option<usize> {
+        self.dragging
+    }
+}
+
+/// What a key or a press did.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PictureZonesEvent {
+    Ignored,
+    /// Focus moved, or the drawing was set aside without enough points.
+    Moved,
+    /// Pick this zone, or let the picked one go (`onSelect` with nothing).
+    Select(Option<String>),
+    /// Every zone, the picked one's corner moved (`onChange`).
+    Change(Vec<PictureZone>),
+    /// A point was added to the zone being drawn (in the state's `drawn`).
+    Point(PicturePoint),
+    /// A drawn zone's points, once it has enough (`onDrawn`).
+    Drawn(Vec<PicturePoint>),
+    /// Drawing was given up (`onDrawCancel`).
+    DrawCancel,
+}
+
+/// The zones over a picture. Build it each frame and draw it over the picture's cells.
+#[derive(Debug, Clone)]
+pub struct PictureZones<'a> {
+    look: &'a Look,
+    zones: &'a [PictureZone],
+    selected: Option<String>,
+    selects: bool,
+    changes: bool,
+    draw: Option<ZoneKind>,
+    picture: bool,
+    view: Share,
+    words: PictureZonesWords,
+}
+
+/// A hundredth of the picture: the least an arrow moves a corner.
+const NUDGE: f64 = 0.01;
+
+impl<'a> PictureZones<'a> {
+    pub fn new(look: &'a Look, zones: &'a [PictureZone]) -> PictureZones<'a> {
+        PictureZones {
+            look,
+            zones,
+            selected: None,
+            selects: false,
+            changes: false,
+            draw: None,
+            picture: true,
+            view: Share::WHOLE,
+            words: PictureZonesWords::default(),
+        }
+    }
+
+    /// The zone picked: heavier, its corners handles with [`PictureZones::changes`].
+    pub fn selected(mut self, id: impl Into<String>) -> Self {
+        self.selected = Some(id.into());
+        self
+    }
+
+    /// Each zone is pressable (`onSelect`).
+    pub fn selects(mut self, on: bool) -> Self {
+        self.selects = on;
+        self
+    }
+
+    /// The picked zone's corners are handles (`onChange`).
+    pub fn changes(mut self, on: bool) -> Self {
+        self.changes = on;
+        self
+    }
+
+    /// A new zone of this kind is drawn point by point (`draw`).
+    pub fn draws(mut self, kind: Option<ZoneKind>) -> Self {
+        self.draw = kind;
+        self
+    }
+
+    /// Whether the app draws a picture under the zones (on by default). Off, the area is
+    /// `terminal`'s ground and a region's fill is laid.
+    pub fn picture(mut self, on: bool) -> Self {
+        self.picture = on;
+        self
+    }
+
+    /// The part of the picture its cells show (a followed view): the zones move with it.
+    pub fn view(mut self, view: Share) -> Self {
+        self.view = view;
+        self
+    }
+
+    pub fn words(mut self, words: PictureZonesWords) -> Self {
+        self.words = words;
+        self
+    }
+
+    fn picked(&self) -> Option<(usize, &PictureZone)> {
+        let id = self.selected.as_deref()?;
+        self.zones.iter().enumerate().find(|(_, z)| z.id == id)
+    }
+
+    /// The picked zone's corners are handles: with `changes`, and not while drawing.
+    fn handles_on(&self) -> Option<&PictureZone> {
+        if !self.changes || self.draw.is_some() {
+            return None;
+        }
+        self.picked().map(|(_, z)| z)
+    }
+
+    /// A point in columns and rows of a picture drawn at `area`; one inside the picture is kept
+    /// inside its last cell.
+    fn place(&self, area: Rect, p: PicturePoint) -> (f64, f64) {
+        let v = self.view;
+        let one = |s: f64, origin: f64, size: f64, at: u16, cells: u16| {
+            let share = (s - origin) / size.max(f64::EPSILON);
+            let c = at as f64 + share * cells as f64;
+            if (0.0..=1.0).contains(&share) {
+                c.min(at as f64 + cells as f64 - 1e-6)
+            } else {
+                c
+            }
+        };
+        (
+            one(p.0, v.x, v.w, area.x, area.width),
+            one(p.1, v.y, v.h, area.y, area.height),
+        )
+    }
+
+    fn cell(&self, area: Rect, p: PicturePoint) -> Option<Position> {
+        let (x, y) = self.place(area, p);
+        let inside = x >= area.x as f64 && y >= area.y as f64 && x < area.right() as f64 && y < area.bottom() as f64;
+        inside.then(|| Position::new(x.floor() as u16, y.floor() as u16))
+    }
+
+    /// The share of the picture at the middle of the cell `at`.
+    fn share_at(&self, area: Rect, at: Position) -> PicturePoint {
+        let v = self.view;
+        let x = v.x + ((at.x.saturating_sub(area.x)) as f64 + 0.5) / area.width.max(1) as f64 * v.w;
+        let y = v.y + ((at.y.saturating_sub(area.y)) as f64 + 0.5) / area.height.max(1) as f64 * v.h;
+        (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0))
+    }
+
+    /// The cells of the picked zone's handles in a picture drawn at `area`, by corner.
+    pub fn handle_cells(&self, area: Rect) -> Vec<(usize, Position)> {
+        let Some(z) = self.handles_on() else {
+            return Vec::new();
+        };
+        z.points
+            .iter()
+            .enumerate()
+            .filter_map(|(k, p)| Some((k, self.cell(area, *p)?)))
+            .collect()
+    }
+
+    /// What the status line says while a stop has focus: a handle's `point` words, or the drawing
+    /// layer's `drawing` words.
+    pub fn tip(&self, state: &PictureZonesState) -> Option<String> {
+        match state.focus? {
+            ZonesFocus::Draw => self.draw.map(|_| self.words.drawing.clone()),
+            ZonesFocus::Handle(k) => {
+                let z = self.handles_on()?;
+                (k < z.points.len()).then(|| self.words.point(&z.name, k + 1))
+            }
+        }
+    }
+
+    /// The zones' tab stops: the picked zone's handles, or the drawing layer.
+    fn stops(&self) -> Vec<ZonesFocus> {
+        if self.draw.is_some() {
+            return vec![ZonesFocus::Draw];
+        }
+        self.handles_on()
+            .map(|z| (0..z.points.len()).map(ZonesFocus::Handle).collect())
+            .unwrap_or_default()
+    }
+
+    fn moved(&self, k: usize, to: PicturePoint) -> PictureZonesEvent {
+        let Some((at, _)) = self.picked() else {
+            return PictureZonesEvent::Ignored;
+        };
+        let mut zones = self.zones.to_vec();
+        if let Some(p) = zones[at].points.get_mut(k) {
+            *p = to;
+        }
+        PictureZonesEvent::Change(zones)
+    }
+
+    /// One arrow's step from `s`: to the middle of the next cell, or a hundredth where that is
+    /// farther; kept inside the picture.
+    fn step(s: f64, origin: f64, size: f64, cells: u16, by: i8) -> f64 {
+        let cell = size / cells.max(1) as f64;
+        let here = ((s - origin) / cell).floor();
+        let next = origin + (here + by as f64 + 0.5) * cell;
+        let nudge = s + by as f64 * NUDGE;
+        let to = if by < 0 { next.min(nudge) } else { next.max(nudge) };
+        to.clamp(0.0, 1.0)
+    }
+
+    /// Hands back the drawn points when there are enough, and clears them.
+    fn finish(&self, state: &mut PictureZonesState) -> PictureZonesEvent {
+        let area = state.area;
+        let mut kept: Vec<PicturePoint> = Vec::new();
+        for p in state.drawn.drain(..) {
+            let same = kept.last().is_some_and(|l| {
+                if area.is_empty() {
+                    (l.0 - p.0).hypot(l.1 - p.1) <= 0.005
+                } else {
+                    self.cell(area, *l) == self.cell(area, p)
+                }
+            });
+            if !same {
+                kept.push(p);
+            }
+        }
+        match self.draw {
+            Some(kind) if kept.len() >= kind.least_points() => PictureZonesEvent::Drawn(kept),
+            _ => PictureZonesEvent::Moved,
+        }
+    }
+
+    /// A key. Tab and Shift+Tab move along the handles or to the drawing layer (past them it is
+    /// the app's); an arrow moves a focused handle's corner; Enter finishes a drawing and Escape
+    /// gives it up.
+    pub fn handle(&self, state: &mut PictureZonesState, key: KeyPress) -> PictureZonesEvent {
+        if key.ctrl || key.alt {
+            return PictureZonesEvent::Ignored;
+        }
+        let stops = self.stops();
+        if key.is(Key::Tab) || key.is(Key::BackTab) {
+            let now = state.focus.and_then(|f| stops.iter().position(|s| *s == f));
+            let next = match (now, key.is(Key::Tab)) {
+                (None, true) => Some(0),
+                (None, false) => stops.len().checked_sub(1),
+                (Some(k), true) => k.checked_add(1),
+                (Some(k), false) => k.checked_sub(1),
+            };
+            return match next.and_then(|n| stops.get(n)) {
+                Some(&s) => {
+                    state.focus = Some(s);
+                    state.keyboard = true;
+                    PictureZonesEvent::Moved
+                }
+                None => {
+                    state.focus = None;
+                    PictureZonesEvent::Ignored
+                }
+            };
+        }
+        match state.focus.filter(|f| stops.contains(f)) {
+            Some(ZonesFocus::Draw) if key.is(Key::Enter) => self.finish(state),
+            Some(ZonesFocus::Draw) if key.is(Key::Escape) => {
+                state.drawn.clear();
+                PictureZonesEvent::DrawCancel
+            }
+            Some(ZonesFocus::Handle(k)) => {
+                let Some(z) = self.handles_on() else {
+                    return PictureZonesEvent::Ignored;
+                };
+                let Some(&(x, y)) = z.points.get(k) else {
+                    return PictureZonesEvent::Ignored;
+                };
+                let (a, v) = (state.area, self.view);
+                let w = if a.width == 0 { 100 } else { a.width };
+                let h = if a.height == 0 { 100 } else { a.height };
+                let to = match key.key {
+                    Key::Left => (Self::step(x, v.x, v.w, w, -1), y),
+                    Key::Right => (Self::step(x, v.x, v.w, w, 1), y),
+                    Key::Up => (x, Self::step(y, v.y, v.h, h, -1)),
+                    Key::Down => (x, Self::step(y, v.y, v.h, h, 1)),
+                    _ => return PictureZonesEvent::Ignored,
+                };
+                self.moved(k, to)
+            }
+            _ => PictureZonesEvent::Ignored,
+        }
+    }
+
+    /// The zone under `at`: the last given whose line passes the cell, or whose inside or edge
+    /// holds it.
+    pub fn hit(&self, area: Rect, at: Position) -> Option<&PictureZone> {
+        if !area.contains(at) {
+            return None;
+        }
+        let mid = (at.x as f64 + 0.5, at.y as f64 + 0.5);
+        self.zones.iter().rev().find(|z| {
+            let mut pts: Vec<(f64, f64)> = z.points.iter().map(|p| self.place(area, *p)).collect();
+            if z.kind == ZoneKind::Region {
+                if map::inside(&pts, mid) {
+                    return true;
+                }
+                if let Some(&first) = pts.first() {
+                    pts.push(first);
+                }
+            }
+            map::passes(&pts, at)
+        })
+    }
+
+    /// The pointer. Drawing, a press adds a point at its cell's middle (a press on the last
+    /// point's cell finishes); a press on a handle holds it and a drag moves its corner; else a
+    /// press on a zone picks it, or lets the picked one go.
+    pub fn pointer(&self, state: &mut PictureZonesState, p: Pointer) -> PictureZonesEvent {
+        let area = state.area;
+        match p.kind {
+            PointerKind::Press if self.draw.is_some() => {
+                if !area.contains(p.at) {
+                    return PictureZonesEvent::Ignored;
+                }
+                state.focus = Some(ZonesFocus::Draw);
+                state.keyboard = false;
+                let at = self.share_at(area, p.at);
+                if state.drawn.last().is_some_and(|l| self.cell(area, *l) == Some(p.at)) {
+                    return self.finish(state);
+                }
+                state.drawn.push(at);
+                PictureZonesEvent::Point(at)
+            }
+            PointerKind::Press => {
+                if let Some(&(k, _)) = self.handle_cells(area).iter().rev().find(|(_, c)| *c == p.at) {
+                    state.dragging = Some(k);
+                    state.focus = Some(ZonesFocus::Handle(k));
+                    state.keyboard = false;
+                    return PictureZonesEvent::Moved;
+                }
+                if !self.selects {
+                    return PictureZonesEvent::Ignored;
+                }
+                match self.hit(area, p.at) {
+                    Some(z) if self.selected.as_deref() == Some(z.id.as_str()) => PictureZonesEvent::Select(None),
+                    Some(z) => PictureZonesEvent::Select(Some(z.id.clone())),
+                    None => PictureZonesEvent::Ignored,
+                }
+            }
+            PointerKind::Drag => match state.dragging {
+                Some(k) if self.handles_on().is_some() => {
+                    let at = Position::new(
+                        p.at.x.clamp(area.x, area.right().saturating_sub(1)),
+                        p.at.y.clamp(area.y, area.bottom().saturating_sub(1)),
+                    );
+                    self.moved(k, self.share_at(area, at))
+                }
+                _ => PictureZonesEvent::Ignored,
+            },
+            PointerKind::Release if state.dragging.is_some() => {
+                state.dragging = None;
+                PictureZonesEvent::Moved
+            }
+            _ => PictureZonesEvent::Ignored,
+        }
+    }
+
+    fn tone(&self, tone: ZoneTone) -> Rgba {
+        let look = self.look;
+        match tone {
+            ZoneTone::Primary => look
+                .paint("picture-zones.base.rest.region", "edge")
+                .unwrap_or_else(|| look.color("primary")),
+            ZoneTone::Warning => look.color("warning"),
+            ZoneTone::Critical => look.color("critical"),
+        }
+    }
+
+    /// The zones in drawing order: the picked one last, over the rest.
+    fn order(&self) -> Vec<&PictureZone> {
+        let mut out: Vec<&PictureZone> = self.zones.iter().collect();
+        if let Some(p) = out.iter().position(|z| Some(z.id.as_str()) == self.selected.as_deref()) {
+            let z = out.remove(p);
+            out.push(z);
+        }
+        out
+    }
+}
+
+impl StatefulWidget for &PictureZones<'_> {
+    type State = PictureZonesState;
+
+    fn render(self, area: Rect, buf: &mut Buffer, state: &mut PictureZonesState) {
+        let area = area.intersection(buf.area);
+        state.area = area;
+        if area.width < 2 || area.height < 2 {
+            return;
+        }
+        let look = self.look;
+        let g = look.glyphs();
+        let t = |c: Rgba| look.terminal(c);
+        if !self.picture {
+            buf.set_style(area, Style::new().bg(look.token("terminal")));
+            for p in area.positions() {
+                buf[(p.x, p.y)].set_symbol(" ");
+            }
+        }
+        let order = self.order();
+        let picked = |z: &PictureZone| self.selected.as_deref() == Some(z.id.as_str());
+        let outline = |z: &PictureZone| -> Vec<(f64, f64)> {
+            let mut pts: Vec<(f64, f64)> = z.points.iter().map(|p| self.place(area, *p)).collect();
+            if z.kind == ZoneKind::Region
+                && let Some(&first) = pts.first()
+            {
+                pts.push(first);
+            }
+            pts
+        };
+
+        // A region's fill: the tone's flat form, where it has one and no picture is drawn.
+        if !self.picture && map::grounds(look) {
+            for z in &order {
+                if z.kind != ZoneKind::Region || z.tone != ZoneTone::Primary {
+                    continue;
+                }
+                if let Some(fill) = look.paint("picture-zones.base.rest.region", "ground") {
+                    for c in map::cells_inside(&[outline(z)], area) {
+                        buf[(c.x, c.y)].set_bg(t(fill));
+                    }
+                }
+            }
+        }
+
+        // The markers drawn last, and the cells words keep off: a handle with its ring's columns.
+        let handles = self.handle_cells(area);
+        let drawing = self.draw.is_some();
+        let points: Vec<Position> = if drawing {
+            state.drawn.iter().filter_map(|p| self.cell(area, *p)).collect()
+        } else {
+            Vec::new()
+        };
+        let mut keep_off: Vec<Rect> = handles
+            .iter()
+            .map(|(_, c)| Rect::new(c.x.saturating_sub(1), c.y, 3, 1))
+            .chain(points.iter().map(|c| Rect::new(c.x, c.y, 1, 1)))
+            .collect();
+        let hits = |r: Rect, keep: &[Rect]| keep.iter().any(|k| k.intersects(r));
+
+        let name_key = "picture-zones.base.rest.name";
+        let chip_paint = ChipPaint {
+            ground: look.paint(name_key, "ground").unwrap_or_else(|| look.color("terminal")),
+            ink: look
+                .paint(name_key, "ink")
+                .unwrap_or_else(|| look.color("terminal-foreground")),
+            ring: None,
+            role: TextRole::Help,
+        };
+        let chip_at = |x: u16, y: u16, words: &str| -> Rect {
+            let w = (text::width(words) as u16 + 2).min(area.width);
+            let x = x.min(area.right() - w);
+            Rect::new(x, y, w, 1)
+        };
+
+        // The drawing hint: on the row above the foot, a column in (the focus ring takes the outer
+        // cells); on the row under the top where points stand on it.
+        if drawing && area.height >= 4 && area.width >= 5 {
+            let words = &self.words.drawing;
+            let w = (text::width(words) as u16 + 2).min(area.width - 2);
+            let low = Rect::new(area.x + 1, area.bottom() - 2, w, 1);
+            let high = Rect::new(area.x + 1, area.y + 1, w, 1);
+            let r = if hits(low, &keep_off) && !hits(high, &keep_off) {
+                high
+            } else {
+                low
+            };
+            map::chip(look, buf, r, words, &chip_paint);
+            keep_off.push(r);
+        }
+
+        // Names: the picked first, then the later given; each on the row above its first point or
+        // under it, or left out.
+        let mut placed: Vec<Rect> = Vec::new();
+        for z in order.iter().rev() {
+            let Some(first) = z.points.first().and_then(|p| self.cell(area, *p)) else {
+                continue;
+            };
+            let mut rows = Vec::new();
+            if first.y > area.y {
+                rows.push(first.y - 1);
+            }
+            if first.y + 1 < area.bottom() {
+                rows.push(first.y + 1);
+            }
+            let spot = rows
+                .into_iter()
+                .map(|y| chip_at(first.x, y, &z.name))
+                .find(|r| r.width >= 3 && !hits(*r, &keep_off) && !placed.iter().any(|p| map::crowds(*p, *r)));
+            if let Some(r) = spot {
+                map::chip(look, buf, r, &z.name, &chip_paint);
+                placed.push(r);
+            }
+        }
+
+        let ring = look
+            .ring("picture-zones.base.focus.handle", "ring")
+            .unwrap_or_else(|| look.color("ring"));
+
+        // The drawing layer's focus: a square box round the picture's outer cells, off the words.
+        if drawing && state.keyboard && state.focus == Some(ZonesFocus::Draw) {
+            let b = if look.charset() == Charset::Ascii {
+                &g.box_ascii
+            } else {
+                &g.box_square
+            };
+            let (x0, y0, x1, y1) = (area.x, area.y, area.right() - 1, area.bottom() - 1);
+            let mut put = |x: u16, y: u16, s: &str| {
+                if !map::holds_words(buf, Position::new(x, y)) {
+                    buf[(x, y)].set_symbol(s).set_fg(t(ring));
+                }
+            };
+            for x in x0 + 1..x1 {
+                put(x, y0, b.across);
+                put(x, y1, b.across);
+            }
+            for y in y0 + 1..y1 {
+                put(x0, y, b.down);
+                put(x1, y, b.down);
+            }
+            put(x0, y0, b.top_start);
+            put(x1, y0, b.top_end);
+            put(x0, y1, b.bottom_start);
+            put(x1, y1, b.bottom_end);
+        }
+
+        // The outlines and lines, the picked one last and heavier; a line dashed at rest.
+        for z in &order {
+            let on = picked(z);
+            let pen = if on { Pen::Heavy } else { Pen::Light };
+            let dashed = z.kind == ZoneKind::Line && !on;
+            map::stroke(look, buf, area, &outline(z), pen, self.tone(z.tone), dashed);
+        }
+
+        // The path drawn so far, its points, and the handles.
+        let primary = look.color("primary");
+        if drawing {
+            let pts: Vec<(f64, f64)> = state.drawn.iter().map(|p| self.place(area, *p)).collect();
+            map::stroke(look, buf, area, &pts, Pen::Light, primary, true);
+            for c in &points {
+                buf[(c.x, c.y)].set_symbol(g.status_dot).set_fg(t(primary));
+            }
+        }
+        let handle_key = "picture-zones.base.rest.handle";
+        let dot = look
+            .paint(handle_key, "ground")
+            .unwrap_or_else(|| look.color("terminal-foreground"));
+        let rim = look.paint(handle_key, "edge").unwrap_or_else(|| look.color("terminal"));
+        for (k, c) in &handles {
+            buf[(c.x, c.y)].set_symbol(g.status_dot).set_fg(t(dot)).set_bg(t(rim));
+            if state.keyboard && state.focus == Some(ZonesFocus::Handle(*k)) {
+                if c.x > area.x {
+                    buf[(c.x - 1, c.y)].set_symbol(g.ring_start).set_fg(t(ring));
+                }
+                if c.x + 1 < area.right() {
+                    buf[(c.x + 1, c.y)].set_symbol(g.ring_end).set_fg(t(ring));
+                }
+            }
+        }
+    }
+}
