@@ -544,34 +544,6 @@ fn rings_of(view: &MapView, part: &[Vec<LonLat>]) -> Vec<Vec<(f64, f64)>> {
         .collect()
 }
 
-fn in_part(rings: &[Vec<(f64, f64)>], p: (f64, f64)) -> bool {
-    rings.iter().filter(|r| map::inside(r, p)).count() % 2 == 1
-}
-
-/// The cells inside an area's rings, within `clip`.
-fn cells_inside(rings: &[Vec<(f64, f64)>], clip: Rect) -> Vec<Position> {
-    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-    for &(x, y) in rings.iter().flatten() {
-        x0 = x0.min(x);
-        y0 = y0.min(y);
-        x1 = x1.max(x);
-        y1 = y1.max(y);
-    }
-    let xa = (x0.floor() as i64).max(clip.x as i64);
-    let ya = (y0.floor() as i64).max(clip.y as i64);
-    let xb = (x1.ceil() as i64).min(clip.right() as i64);
-    let yb = (y1.ceil() as i64).min(clip.bottom() as i64);
-    let mut out = Vec::new();
-    for y in ya..yb {
-        for x in xa..xb {
-            if in_part(rings, (x as f64 + 0.5, y as f64 + 0.5)) {
-                out.push(Position::new(x as u16, y as u16));
-            }
-        }
-    }
-    out
-}
-
 /// The middle of an outline's area (its centroid), in columns and rows.
 fn centroid(ring: &[(f64, f64)]) -> ((f64, f64), f64) {
     let (mut a, mut cx, mut cy) = (0.0, 0.0, 0.0);
@@ -671,7 +643,7 @@ impl<'a> ZoneLayer<'a> {
         self.zones
             .iter()
             .rev()
-            .find(|z| z.parts.iter().any(|part| in_part(&rings_of(&self.view, part), p)))
+            .find(|z| z.parts.iter().any(|part| map::in_part(&rings_of(&self.view, part), p)))
             .map(|z| z.id.clone())
     }
 
@@ -715,13 +687,13 @@ impl Widget for &ZoneLayer<'_> {
                 match fill {
                     ZoneFill::Solid if z.tone.is_none() && map::grounds(look) => {
                         if let Some(gr) = look.paint(&format!("zone-layer.base.{st}.fill"), "ground") {
-                            for c in cells_inside(&rings, clip) {
+                            for c in map::cells_inside(&rings, clip) {
                                 buf[(c.x, c.y)].set_bg(t(gr));
                             }
                         }
                     }
                     ZoneFill::Hatched => {
-                        for c in cells_inside(&rings, clip) {
+                        for c in map::cells_inside(&rings, clip) {
                             let cell = &mut buf[(c.x, c.y)];
                             if hatches(c) && cell.symbol() == " " {
                                 cell.set_symbol(g.line_rise).set_fg(t(tone));
@@ -1277,7 +1249,7 @@ impl Widget for &CoverageLayer<'_> {
                 && map::grounds(look)
                 && let Some(gr) = look.paint("coverage-layer.base.rest.cone", "ground")
             {
-                for c in cells_inside(std::slice::from_ref(&outline), clip) {
+                for c in map::cells_inside(std::slice::from_ref(&outline), clip) {
                     buf[(c.x, c.y)].set_bg(t(gr));
                 }
             }

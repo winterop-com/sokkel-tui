@@ -59,7 +59,7 @@
 //!   (detections, spans, the picture handed back), [`detection_timeline`]
 //!   ([`DetectionTimeline`]), [`camera_control`] ([`CameraControl`]), [`detection_overlay`]
 //!   ([`DetectionOverlay`]), [`video_follow`] ([`VideoFollow`]), [`camera_wall`] ([`CameraWall`])
-//!   and [`detection_gallery`] ([`DetectionGallery`]).
+//!   [`detection_gallery`] ([`DetectionGallery`]) and [`picture_zones`] ([`PictureZones`]).
 
 pub mod agenda;
 pub mod alert_ticker;
@@ -120,6 +120,7 @@ pub mod page_header;
 pub mod page_state;
 pub mod palette;
 pub mod period_picker;
+pub mod picture_zones;
 pub mod playback_timeline;
 pub mod popup;
 pub mod problem;
@@ -258,6 +259,10 @@ pub use palette::{
 };
 pub use period_picker::{
     Period, PeriodEvent, PeriodFocus, PeriodList, PeriodPicker, PeriodState, PeriodType, PeriodWords,
+};
+pub use picture_zones::{
+    PicturePoint, PictureZone, PictureZones, PictureZonesEvent, PictureZonesState, PictureZonesWords, ZoneKind,
+    ZoneTone, ZonesFocus,
 };
 pub use playback_timeline::{PlaybackEvent, PlaybackFocus, PlaybackState, PlaybackTimeline, PlaybackWords};
 pub use popup::{Item, MenuAlign, PopupRow};

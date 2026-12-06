@@ -1,7 +1,7 @@
-//! The video sheet: the detection timeline, the camera control, the detection overlay and the
-//! video follow over a plain stand-in for the app's picture (sokkel-tui draws no picture), the
-//! camera wall, the detection gallery and the clip timeline. Tidevann's cameras watch its harbor,
-//! Juniper yard and Larkspur dock, and its editor cuts what they saw.
+//! The video sheet: the detection timeline, the camera control, the detection overlay, the video
+//! follow and the picture zones over a plain stand-in for the app's picture (sokkel-tui draws no
+//! picture), the camera wall, the detection gallery and the clip timeline. Tidevann's cameras watch
+//! its harbor, Juniper yard and Larkspur dock, and its editor cuts what they saw.
 
 use ratatui::{
     Frame,
@@ -14,8 +14,9 @@ use sokkel_tui::{
     Affiliation, Arrival, ArrivalPlace, Camera, CameraControl, CameraControlState, CameraFocus, CameraHeld,
     CameraPreset, CameraState, CameraWall, CameraWallState, Clip, ClipColor, ClipFocus, ClipTimeline,
     ClipTimelineState, ClipTrack, ClipTrackKind, Detection, DetectionGallery, DetectionOverlay, DetectionSpan,
-    DetectionTimeline, DetectionTimelineState, GalleryState, Grip, Look, MarkLook, OverlayState, Picture, Pointer,
-    PointerKind, Sample, Sighting, TextRole, VideoFollow, VideoFollowState, WallMin,
+    DetectionTimeline, DetectionTimelineState, GalleryState, Grip, Look, MarkLook, OverlayState, Picture, PictureZone,
+    PictureZones, PictureZonesState, Pointer, PointerKind, Sample, Sighting, TextRole, VideoFollow, VideoFollowState,
+    WallMin, ZoneKind, ZoneTone, ZonesFocus,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -212,6 +213,76 @@ fn follows(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
         follow.render(area, f.buffer_mut(), &mut st);
     }
     ph + 4
+}
+
+/// What the finder watches on the harbor camera: the quay, the gate's lane and a tripwire along
+/// the fence.
+fn harbor_zones() -> Vec<PictureZone> {
+    vec![
+        PictureZone::new(
+            "quay",
+            "Quay",
+            ZoneKind::Region,
+            [(0.08, 0.55), (0.46, 0.5), (0.52, 0.9), (0.12, 0.94)],
+        ),
+        PictureZone::new(
+            "gate",
+            "Gate",
+            ZoneKind::Region,
+            [(0.62, 0.3), (0.9, 0.34), (0.86, 0.62), (0.6, 0.58)],
+        )
+        .tone(ZoneTone::Warning),
+        PictureZone::new(
+            "fence",
+            "Fence",
+            ZoneKind::Line,
+            [(0.3, 0.2), (0.56, 0.42), (0.96, 0.78)],
+        )
+        .tone(ZoneTone::Critical),
+    ]
+}
+
+fn zones(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
+    heading(f, look, x, y, "PictureZones");
+    note(
+        f,
+        look,
+        x,
+        y + 1,
+        "over the app's picture, Quay picked, its second corner focused | no picture, a region drawn",
+    );
+    let pw = (w - 2) / 2;
+    let ph = sokkel_tui::cells::picture_rows(pw, 16.0, 9.0);
+    let found = harbor_zones();
+    let a = Rect::new(x, y + 3, pw, ph);
+    stand_in(
+        f,
+        look,
+        Picture {
+            cells: a,
+            view: Share::WHOLE,
+        },
+    );
+    let part = PictureZones::new(look, &found)
+        .selected("quay")
+        .selects(true)
+        .changes(true);
+    let mut st = PictureZonesState::default().focused(ZonesFocus::Handle(1));
+    part.render(a, f.buffer_mut(), &mut st);
+    let mut said = part.tip(&st);
+    let b = Rect::new(x + pw + 2, y + 3, pw, ph);
+    let part = PictureZones::new(look, &found)
+        .picture(false)
+        .draws(Some(ZoneKind::Region));
+    let mut st =
+        PictureZonesState::default()
+            .focused(ZonesFocus::Draw)
+            .drawing([(0.18, 0.12), (0.4, 0.16), (0.44, 0.4)]);
+    part.render(b, f.buffer_mut(), &mut st);
+    if let (Some(a), Some(b)) = (said.take(), part.tip(&st)) {
+        note(f, look, x, y + 3 + ph, &format!("focus says: {a} | {b}"));
+    }
+    ph + 5
 }
 
 fn wall(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
@@ -451,6 +522,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
     y += controls(f, look, x, y, w);
     y += overlays(f, look, x, y, w);
     y += follows(f, look, x, y, w);
+    y += zones(f, look, x, y, w);
     y += wall(f, look, x, y, w);
     y += gallery(f, look, x, y, w);
     clip_timeline(f, look, x, y, w);

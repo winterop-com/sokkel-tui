@@ -1137,3 +1137,187 @@ mod clip_timeline {
         assert_eq!(w.at("00:00:01:12"), "Playhead at 00:00:01:12");
     }
 }
+
+mod picture_zones {
+    use super::{at, key, look, row};
+    use ratatui::buffer::Buffer;
+    use ratatui::layout::Rect;
+    use ratatui::style::Color;
+    use ratatui::widgets::StatefulWidget;
+    use sokkel_tui::{
+        Key, PictureZone, PictureZones, PictureZonesEvent, PictureZonesState, PictureZonesWords, PointerKind, ZoneKind,
+        ZoneTone, ZonesFocus,
+    };
+
+    fn zones() -> Vec<PictureZone> {
+        vec![
+            PictureZone::new(
+                "quay",
+                "Quay",
+                ZoneKind::Region,
+                [(0.1, 0.5), (0.5, 0.5), (0.5, 0.9), (0.1, 0.9)],
+            ),
+            PictureZone::new("fence", "Fence", ZoneKind::Line, [(0.0, 0.2), (1.0, 0.2)]).tone(ZoneTone::Critical),
+        ]
+    }
+
+    fn draw(part: &PictureZones, st: &mut PictureZonesState) -> Buffer {
+        let mut buf = Buffer::empty(Rect::new(0, 0, 40, 10));
+        part.render(Rect::new(0, 0, 40, 10), &mut buf, st);
+        buf
+    }
+
+    #[test]
+    fn words_answer_by_message_id_and_say_a_corner() {
+        let w = PictureZonesWords::default();
+        assert_eq!(w.by_id("pictureZones.zones"), Some("Zones"));
+        assert_eq!(
+            w.by_id("pictureZones.drawing"),
+            Some("Click to add points, then press Enter to finish")
+        );
+        assert_eq!(w.point("Quay", 2), "Point 2 of Quay");
+    }
+
+    #[test]
+    fn a_line_never_crosses_a_name() {
+        let look = look();
+        // The fence runs along row 2; Quay's name stands on row 4, above its first point. A line
+        // through the name's row keeps off its letters.
+        let mut zs = zones();
+        zs.push(PictureZone::new(
+            "wire",
+            "Wire",
+            ZoneKind::Line,
+            [(0.0, 0.45), (1.0, 0.45)],
+        ));
+        let part = PictureZones::new(&look, &zs);
+        let buf = draw(&part, &mut PictureZonesState::default());
+        assert!(row(&buf, 4).contains("Quay"), "{:?}", row(&buf, 4));
+        assert!(row(&buf, 1).contains("Fence"), "{:?}", row(&buf, 1));
+        // The fence is dashed at rest: two cells of three.
+        assert!(row(&buf, 2).contains("── ──"), "{:?}", row(&buf, 2));
+    }
+
+    #[test]
+    fn a_region_is_filled_only_where_no_picture_is_drawn() {
+        let look = look();
+        let zs = zones();
+        let fill = look.paint("picture-zones.base.rest.region", "ground").unwrap();
+        let fill = Color::Rgb(fill.0, fill.1, fill.2);
+        let over = draw(&PictureZones::new(&look, &zs), &mut PictureZonesState::default());
+        assert_ne!(over[(10, 7)].bg, fill);
+        let bare = draw(
+            &PictureZones::new(&look, &zs).picture(false),
+            &mut PictureZonesState::default(),
+        );
+        assert_eq!(bare[(10, 7)].bg, fill);
+    }
+
+    #[test]
+    fn tab_reaches_each_handle_and_an_arrow_moves_its_corner_a_cell() {
+        let look = look();
+        let zs = zones();
+        let part = PictureZones::new(&look, &zs).selected("quay").changes(true);
+        let mut st = PictureZonesState::default();
+        draw(&part, &mut st);
+        assert_eq!(part.handle_cells(Rect::new(0, 0, 40, 10)).len(), 4);
+        assert_eq!(part.handle(&mut st, key(Key::Tab)), PictureZonesEvent::Moved);
+        assert_eq!(part.handle(&mut st, key(Key::Tab)), PictureZonesEvent::Moved);
+        assert_eq!(st.focus, Some(ZonesFocus::Handle(1)));
+        assert_eq!(part.tip(&st).as_deref(), Some("Point 2 of Quay"));
+        let PictureZonesEvent::Change(moved) = part.handle(&mut st, key(Key::Right)) else {
+            panic!("an arrow moves the corner");
+        };
+        // A hundredth is under a cell at 40 columns: the corner moves to the next cell's middle.
+        let (x, y) = moved[0].points[1];
+        assert!((x - 21.5 / 40.0).abs() < 1e-9, "{x}");
+        assert_eq!(y, 0.5);
+        let PictureZonesEvent::Change(moved) = part.handle(&mut st, key(Key::Up)) else {
+            panic!("an arrow moves the corner");
+        };
+        assert!((moved[0].points[1].1 - 4.5 / 10.0).abs() < 1e-9);
+        for _ in 0..3 {
+            part.handle(&mut st, key(Key::Tab));
+        }
+        assert_eq!(st.focus, None, "past the last handle it is the app's");
+    }
+
+    #[test]
+    fn a_press_picks_a_zone_and_lets_it_go() {
+        let look = look();
+        let zs = zones();
+        let mut st = PictureZonesState::default();
+        let part = PictureZones::new(&look, &zs).selects(true);
+        draw(&part, &mut st);
+        assert_eq!(
+            part.pointer(&mut st, at(PointerKind::Press, 10, 7)),
+            PictureZonesEvent::Select(Some("quay".into()))
+        );
+        assert_eq!(
+            part.pointer(&mut st, at(PointerKind::Press, 30, 2)),
+            PictureZonesEvent::Select(Some("fence".into()))
+        );
+        let part = PictureZones::new(&look, &zs).selects(true).selected("quay");
+        assert_eq!(
+            part.pointer(&mut st, at(PointerKind::Press, 10, 7)),
+            PictureZonesEvent::Select(None)
+        );
+        assert_eq!(
+            part.pointer(&mut st, at(PointerKind::Press, 35, 8)),
+            PictureZonesEvent::Ignored
+        );
+    }
+
+    #[test]
+    fn a_handle_is_dragged() {
+        let look = look();
+        let zs = zones();
+        let part = PictureZones::new(&look, &zs).selected("quay").changes(true);
+        let mut st = PictureZonesState::default();
+        draw(&part, &mut st);
+        assert_eq!(
+            part.pointer(&mut st, at(PointerKind::Press, 20, 5)),
+            PictureZonesEvent::Moved
+        );
+        assert_eq!(st.dragging(), Some(1));
+        let PictureZonesEvent::Change(moved) = part.pointer(&mut st, at(PointerKind::Drag, 30, 3)) else {
+            panic!("a drag moves the corner");
+        };
+        assert_eq!(moved[0].points[1], (30.5 / 40.0, 3.5 / 10.0));
+        part.pointer(&mut st, at(PointerKind::Release, 30, 3));
+        assert_eq!(st.dragging(), None);
+    }
+
+    #[test]
+    fn drawing_adds_points_and_hands_them_back() {
+        let look = look();
+        let zs = zones();
+        let part = PictureZones::new(&look, &zs).draws(Some(ZoneKind::Region));
+        let mut st = PictureZonesState::default();
+        let buf = draw(&part, &mut st);
+        assert!(row(&buf, 8).contains("Click to add points"), "{:?}", row(&buf, 8));
+        assert!(matches!(
+            part.pointer(&mut st, at(PointerKind::Press, 5, 1)),
+            PictureZonesEvent::Point(_)
+        ));
+        part.pointer(&mut st, at(PointerKind::Press, 15, 1));
+        // Two points are too few for a region: Enter sets them aside.
+        assert_eq!(part.handle(&mut st, key(Key::Enter)), PictureZonesEvent::Moved);
+        assert!(st.drawn.is_empty());
+        for (x, y) in [(5, 1), (15, 1), (15, 6)] {
+            part.pointer(&mut st, at(PointerKind::Press, x, y));
+        }
+        // A press on the last point's cell finishes, as a double press does.
+        let PictureZonesEvent::Drawn(points) = part.pointer(&mut st, at(PointerKind::Press, 15, 6)) else {
+            panic!("the drawn zone is handed back");
+        };
+        assert_eq!(points.len(), 3);
+        part.pointer(&mut st, at(PointerKind::Press, 5, 1));
+        assert_eq!(part.handle(&mut st, key(Key::Escape)), PictureZonesEvent::DrawCancel);
+        assert!(st.drawn.is_empty());
+        assert_eq!(
+            part.tip(&st).as_deref(),
+            Some("Click to add points, then press Enter to finish")
+        );
+    }
+}
