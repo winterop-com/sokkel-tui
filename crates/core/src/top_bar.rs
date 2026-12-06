@@ -9,7 +9,8 @@
 //! 27 columns, 30 from lg. Crumbs have the chevron between them with a column each side; below md
 //! the last crumb stands alone, after `chevron-left` when there is a way back. The palette's button
 //! carries its keys; below md it is the search icon alone. The rule under the bar is a row at
-//! regular and none at compact, as the status line's over the foot.
+//! regular and none at compact, as the status line's over the foot. With `panelToggle` the bar's
+//! end keeps 6 columns (48 px) for the shell's panel toggle, where it keeps 1 without.
 
 use crate::button::Button;
 use crate::cells::{by_density, cols};
@@ -75,6 +76,7 @@ pub struct TopBar<'a> {
     actions: Vec<Button<'a>>,
     focus: TopBarFocus,
     words: TopBarWords,
+    panel_toggle: bool,
 }
 
 impl<'a> TopBar<'a> {
@@ -90,6 +92,7 @@ impl<'a> TopBar<'a> {
             actions: Vec::new(),
             focus: TopBarFocus::None,
             words: TopBarWords::default(),
+            panel_toggle: false,
         }
     }
 
@@ -121,6 +124,13 @@ impl<'a> TopBar<'a> {
 
     pub fn actions(mut self, actions: impl IntoIterator<Item = Button<'a>>) -> Self {
         self.actions = actions.into_iter().collect();
+        self
+    }
+
+    /// The shell's panel toggle stands over the bar's end (`panelToggle`): the bar keeps 6 columns
+    /// (48 px) there for it. The shell sets it while its panel is closed or a sheet.
+    pub fn panel_toggle(mut self, on: bool) -> Self {
+        self.panel_toggle = on;
         self
     }
 
@@ -180,7 +190,7 @@ impl<'a> TopBar<'a> {
             x += w + 2;
         }
         // At the end: the palette's button, then the actions a column apart.
-        let mut end = area.right().saturating_sub(1);
+        let mut end = area.right().saturating_sub(if self.panel_toggle { 6 } else { 1 });
         let mut acts: Vec<Rect> = Vec::new();
         for b in self.actions.iter().rev() {
             end = end.saturating_sub(b.width());
@@ -208,10 +218,10 @@ impl<'a> TopBar<'a> {
         if self.narrow && self.trail.len() > 1 {
             x += 2;
         }
-        let limit = out
-            .palette
-            .or(out.actions.first().copied())
-            .map_or(area.right(), |r| r.x.saturating_sub(2));
+        let limit = out.palette.or(out.actions.first().copied()).map_or(
+            area.right().saturating_sub(if self.panel_toggle { 6 } else { 0 }),
+            |r| r.x.saturating_sub(2),
+        );
         let gaps = 3 * shown.len().saturating_sub(1) as u16;
         let room = limit.saturating_sub(x).saturating_sub(gaps);
         let mut widths: Vec<u16> = shown.iter().map(|(_, c)| text::width(c) as u16).collect();

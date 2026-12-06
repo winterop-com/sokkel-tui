@@ -49,7 +49,9 @@ specimens:
 		"tidevann dark 120 30 strip" "tidevann light 120 30 strip" "tidevann dark 120 30 body panel" \
 		"tidevann light 80 24 panel" "tidevann light 160 30 body panel" "tidevann dark 160 30 panel" \
 		"tidevann dark 120 30 strip panel" "tidevann light 120 30 strip panel" "tidevann light 120 30 collapsed panel" \
-		"terminal dark 160 30 panel" "tidevann light 80 24 drawer panel" "tidevann dark 80 24 drawer panel"; do \
+		"terminal dark 160 30 panel" "tidevann light 80 24 drawer panel" "tidevann dark 80 24 drawer panel" \
+		"tidevann dark 120 30 panel ansi16" "tidevann light 120 30 panel ansi16" "tidevann dark 80 24 panel ansi16" \
+		"tidevann light 80 24 panel ansi16" "tidevann dark 120 30 ansi16" "tidevann light 80 24 ansi16"; do \
 		set -- $$s; t=$$1; m=$$2; c=$$3; r=$$4; shift 4; \
 		out=specimens/$$t-$$m-$$c$$(for f in "$$@"; do printf -- '-%s' $$f; done); \
 		target/debug/examples/06_shell $$t $$m $$c $$r $$out "$$@" || exit 1; \

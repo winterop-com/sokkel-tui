@@ -765,3 +765,72 @@ fn a_pressed_entry_is_no_place_the_folds_follow() {
     assert!(!folds.follow(&groups));
     assert!(!folds.is_open("Hosts"));
 }
+
+#[test]
+fn the_panel_toggle_stands_in_the_windows_top_right_corner() {
+    use ratatui::layout::Position;
+    use sokkel_tui::{PanelTab, Pointer, PointerKind, Shell, ShellEvent, ShellState, ShellWords, SidePanel};
+    let look = look();
+    let glyphs = look.glyphs();
+    let shell = |open: bool| {
+        Shell::new(&look, rail(&look), TopBar::new(&look), StatusLine::new(&look))
+            .panel(open.then_some(40))
+            .panel_head(Some(SidePanel::new(&look, [PanelTab::new("d", "Detail")])))
+            .panel_toggle(true)
+    };
+    let window = Rect::new(0, 0, 140, 30);
+    // Closed: over the top bar's end, a column from the window's end; the bar keeps 6 columns.
+    let mut state = ShellState::default();
+    let mut buf = Buffer::empty(window);
+    shell(false).render(window, &mut buf, &mut state);
+    assert_eq!(state.panel_toggle_area(), Some(Rect::new(136, 0, 3, 1)));
+    assert_eq!(buf[(137, 0)].symbol(), glyphs.panel_right);
+    assert!(
+        state.palette_area().unwrap().right() <= 140 - 6,
+        "the bar keeps the toggle's room"
+    );
+    let rest = look.paint("shell.base.rest.panelToggle", "ink").unwrap();
+    assert_eq!(buf[(137, 0)].fg, look.terminal(rest));
+    // Open from lg: the panel a column level with the top bar, its head on the bar's row with the
+    // toggle in its corner, the bar ending at the panel's edge.
+    let mut buf = Buffer::empty(window);
+    shell(true).render(window, &mut buf, &mut state);
+    let edge = state.panel_edge_area().unwrap();
+    assert_eq!((edge.x, edge.y), (100, 0), "level with the top bar");
+    assert_eq!(
+        state.panel_area().unwrap().y,
+        2,
+        "the content under the head and its rule"
+    );
+    assert!(
+        state.palette_area().unwrap().right() <= 100,
+        "the bar stops at the panel"
+    );
+    assert_eq!(state.panel_toggle_area(), Some(Rect::new(136, 0, 3, 1)));
+    let open = look.paint("shell.base.panelOpen.panelToggle", "ink").unwrap();
+    assert_eq!(buf[(137, 0)].fg, look.terminal(open), "foreground while open");
+    let row: String = (101..136).map(|x| buf[(x, 0)].symbol().to_string()).collect();
+    assert!(row.contains("Detail"), "the head's title: {row:?}");
+    // A press on it, and its name in the status line while it has focus.
+    let press = Pointer {
+        at: Position::new(137, 0),
+        kind: PointerKind::Press,
+    };
+    assert_eq!(state.pointer(press), ShellEvent::PanelToggle);
+    state.panel_toggle_focus = true;
+    let mut buf = Buffer::empty(window);
+    shell(true).render(window, &mut buf, &mut state);
+    assert_eq!(buf[(135, 0)].symbol(), glyphs.ring_start);
+    assert!(lines(&buf)[29].contains("Hide the panel"), "{:?}", lines(&buf)[29]);
+    let mut buf = Buffer::empty(window);
+    shell(false).render(window, &mut buf, &mut state);
+    assert!(lines(&buf)[29].contains("Show the panel"));
+    // Below lg the panel is a sheet under the top bar: the toggle stays over the bar's end.
+    let small = Rect::new(0, 0, 100, 24);
+    let mut buf = Buffer::empty(small);
+    shell(true).render(small, &mut buf, &mut state);
+    assert!(state.panel_sheet().is_some());
+    assert_eq!(state.panel_toggle_area(), Some(Rect::new(96, 0, 3, 1)));
+    assert_eq!(ShellWords::default().by_id("shell.showPanel"), Some("Show the panel"));
+    assert_eq!(ShellWords::default().by_id("shell.hidePanel"), Some("Hide the panel"));
+}

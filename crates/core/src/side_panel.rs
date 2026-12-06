@@ -13,8 +13,9 @@
 //! labels and the row scrolls sideways to the shown tab. With one tab and `soleTab` title, the
 //! head is the shown tab's label in `foreground`, cut with the ellipsis.
 //!
-//! The head's end keeps a column (the sheet's 8 px): sokkel-tui's shell draws no panel toggle in
-//! that corner, so the column's 48 px are not kept.
+//! The head's end keeps 6 columns (`headEnd`, 48 px) for the shell's panel toggle, which stands in
+//! its corner while the panel is a column and open; in the sheet below lg it keeps 1 (`headEndSheet`,
+//! 8 px). A tab never runs under the toggle.
 
 use crate::keys::{Key, KeyPress};
 use crate::look::{Look, Rgba};
@@ -193,6 +194,13 @@ impl<'a> SidePanel<'a> {
         self.sheet || self.tabs.len() == 1 && self.sole_tab == SoleTab::Title
     }
 
+    /// The columns the head's row keeps for its title or tabs in `width`: a column at its start,
+    /// and at its end 6 for the shell's panel toggle (1 in the sheet).
+    fn room(&self, width: u16) -> u16 {
+        let end = if self.sheet { 1 } else { 6 };
+        width.saturating_sub(1 + end)
+    }
+
     /// Whether each tab stands as its icon in `room` columns: the labels do not fit, and every
     /// tab has one.
     fn as_icons(&self, room: u16) -> bool {
@@ -224,8 +232,8 @@ impl<'a> SidePanel<'a> {
         if self.tabs.is_empty() || area.height == 0 {
             return out;
         }
-        // A column at the start, a column at the end.
-        let (x0, room) = (head.x + 1, head.width.saturating_sub(2));
+        // A column at the start; at the end the toggle's room, or a column in the sheet.
+        let (x0, room) = (head.x + 1, self.room(head.width));
         if self.titled() {
             out.title = Some(Rect::new(x0, head.y, room, 1));
             return out;
@@ -285,7 +293,7 @@ impl<'a> SidePanel<'a> {
     /// What the status line says while the tab `k` has focus: its label, when it stands as its
     /// icon.
     pub fn tip(&self, area: Rect, k: usize) -> Option<String> {
-        let room = area.width.saturating_sub(2);
+        let room = self.room(area.width);
         (!self.titled() && self.as_icons(room)).then(|| self.tabs.get(k).map(|t| t.label.clone()))?
     }
 
@@ -319,7 +327,7 @@ impl<'a> SidePanel<'a> {
                 TextRole::Label.style(look).fg(t(ink)).bg(t(ground)),
             );
         }
-        let icons = !self.titled() && self.as_icons(area.width.saturating_sub(2));
+        let icons = !self.titled() && self.as_icons(self.room(area.width));
         for (k, r) in &l.tabs {
             let state = if *k == self.active {
                 "selected"

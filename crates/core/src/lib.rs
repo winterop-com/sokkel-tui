@@ -288,7 +288,7 @@ pub use settings::{
     Choice, Setting, SettingsDialog, SettingsEvent, SettingsFocus, SettingsGroup, SettingsLayout, SettingsSection,
     SettingsState, SettingsWords,
 };
-pub use shell::{Shell, ShellEvent, ShellLayout, ShellState};
+pub use shell::{Shell, ShellEvent, ShellLayout, ShellState, ShellWords};
 pub use shortcuts::{Binding, KeyContext, Keys, ShortcutWords, Shortcuts};
 pub use side_panel::{PanelTab, SidePanel, SidePanelEvent, SidePanelLayout, SidePanelWords, SoleTab};
 pub use sortable_grid::{SortCell, SortEvent, SortState, SortableGrid, SortableWords};

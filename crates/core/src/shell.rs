@@ -99,7 +99,58 @@ pub struct Shell<'a> {
     banner: Option<crate::banner::Banner<'a>>,
     panel: Option<u16>,
     panel_head: Option<crate::side_panel::SidePanel<'a>>,
+    panel_toggle: bool,
+    words: ShellWords,
     page_needs: Option<u16>,
+}
+
+/// The words the frame says, with the spec's English defaults, each under its message id
+/// (patterns/shell `messages`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShellWords {
+    /// `shell.menu`: the top bar's menu button below md.
+    pub menu: String,
+    /// `shell.close`: what closes the drawer.
+    pub close: String,
+    /// `shell.showPanel` and `shell.hidePanel`: the panel toggle's name while the panel is closed,
+    /// and while it is open.
+    pub show_panel: String,
+    pub hide_panel: String,
+    /// `shell.panelTabs`: the panel's strip of tabs at the foot.
+    pub panel_tabs: String,
+    /// `shell.openPalette`, `shell.openShortcuts`.
+    pub open_palette: String,
+    pub open_shortcuts: String,
+}
+
+impl Default for ShellWords {
+    fn default() -> Self {
+        ShellWords {
+            menu: "Open the navigation".into(),
+            close: "Close the navigation".into(),
+            show_panel: "Show the panel".into(),
+            hide_panel: "Hide the panel".into(),
+            panel_tabs: "Panel".into(),
+            open_palette: "Open the command palette".into(),
+            open_shortcuts: "Show the keyboard shortcuts".into(),
+        }
+    }
+}
+
+impl ShellWords {
+    /// A word by its message id (`shell.showPanel`).
+    pub fn by_id(&self, id: &str) -> Option<&str> {
+        Some(match id {
+            "shell.menu" => &self.menu,
+            "shell.close" => &self.close,
+            "shell.showPanel" => &self.show_panel,
+            "shell.hidePanel" => &self.hide_panel,
+            "shell.panelTabs" => &self.panel_tabs,
+            "shell.openPalette" => &self.open_palette,
+            "shell.openShortcuts" => &self.open_shortcuts,
+            _ => return None,
+        })
+    }
 }
 
 /// What lives between frames: the rail collapsed or not, the drawer open or not, and where the
@@ -164,6 +215,11 @@ pub struct ShellState {
     panel_frame: Option<Rect>,
     panel_edge: Option<Rect>,
     panel_tabs: Vec<(usize, Rect)>,
+    /// Keyboard focus on the panel toggle, as the runtime's focus says: its ring shows.
+    pub panel_toggle_focus: bool,
+    panel_toggle: Option<Rect>,
+    panel_toggle_hover: bool,
+    panel_open: bool,
 }
 
 /// What a key or a press did to the frame.
@@ -185,6 +241,8 @@ pub enum ShellEvent {
     ToPage,
     /// The top bar's command palette button was pressed.
     Palette,
+    /// The panel toggle was pressed: the app shows its side panel, or hides it while it shows.
+    PanelToggle,
     /// The account control in the rail's foot cell was pressed: open the account menu over
     /// [`ShellState::account`].
     Account,
@@ -200,6 +258,8 @@ impl<'a> Shell<'a> {
             banner: None,
             panel: None,
             panel_head: None,
+            panel_toggle: false,
+            words: ShellWords::default(),
             page_needs: None,
         }
     }
@@ -231,6 +291,22 @@ impl<'a> Shell<'a> {
     /// ([`ShellState::panel_area`]) is then under the head's rule.
     pub fn panel_head(mut self, head: Option<crate::side_panel::SidePanel<'a>>) -> Self {
         self.panel_head = head;
+        self
+    }
+
+    /// The panel toggle (patterns/shell `panelToggle`): the app has a side panel the reader shows
+    /// and hides. It stands in the window's top-right corner, a column from its end, on the top
+    /// bar's row: over the bar's end while the panel is closed ([`Shell::panel`] None) or a sheet,
+    /// in the panel head's corner while it is an open column. A press gives
+    /// [`ShellEvent::PanelToggle`]; its name ([`ShellWords`]) is said in the status line while it
+    /// has focus.
+    pub fn panel_toggle(mut self, on: bool) -> Self {
+        self.panel_toggle = on;
+        self
+    }
+
+    pub fn words(mut self, words: ShellWords) -> Self {
+        self.words = words;
         self
     }
 
@@ -318,7 +394,47 @@ impl<'a> Shell<'a> {
             state.rail_back = l.back;
             state.rail_body = l.body;
         }
-        let mut top = self.top.clone().window(shell.width);
+        // The side panel as a column from lg: at the window's end beside the content, level with
+        // the top bar, the bar and the content narrowed by it (patterns/shell, desktop). Below lg
+        // it is a sheet over the page, placed after the banner.
+        let mut shell = shell;
+        state.panel = None;
+        state.panel_edge = None;
+        state.panel_frame = None;
+        state.panel_tabs.clear();
+        state.panel_sheet = false;
+        let panel = self.panel.filter(|_| !state.kiosk && shell.content.width > 8);
+        let sheet = shell.width != Width::Wide;
+        if let Some(w) = panel {
+            state.panel_own = w;
+        }
+        if let Some(w) = panel.filter(|_| !sheet) {
+            let (min, _, max) = crate::side_panel::SidePanel::sizes();
+            let w = state
+                .panel_size
+                .unwrap_or(w)
+                .clamp(min, max)
+                .min(shell.content.width / 2);
+            shell.top.width -= w;
+            shell.content.width -= w;
+            state.panel_frame = Some(Rect {
+                x: shell.content.right(),
+                y: shell.top.y,
+                width: w,
+                height: shell.top.height + shell.content.height,
+            });
+        }
+        // The panel toggle in the window's top-right corner, a column from its end, on the top
+        // bar's row: over the bar's end while the panel is closed or a sheet (the bar keeps its
+        // room), in the panel head's corner while the panel is an open column.
+        state.panel_toggle = (self.panel_toggle && shell.top.height > 0 && window.width >= 16)
+            .then(|| Rect::new(window.right() - 4, window.y, 3, 1));
+        state.panel_open = panel.is_some();
+        let mut top = self
+            .top
+            .clone()
+            .window(shell.width)
+            .panel_toggle(state.panel_toggle.is_some() && state.panel_frame.is_none());
         if top.has_search() {
             top = top.search(state.query.clone());
         }
@@ -344,8 +460,18 @@ impl<'a> Shell<'a> {
             (&top).render(shell.top, buf);
         }
         // The banner's row, and the whole of its words in the status line when they are cut short.
-        let mut shell = shell;
-        let mut tip = None;
+        // The panel toggle's name while it has focus.
+        let mut tip = state
+            .panel_toggle
+            .filter(|_| state.panel_toggle_focus)
+            .map(|_| crate::button::Tip {
+                words: if state.panel_open {
+                    self.words.hide_panel.clone()
+                } else {
+                    self.words.show_panel.clone()
+                },
+                shortcut: None,
+            });
         state.banner = None;
         if let Some(b) = &self.banner
             && shell.content.height > 1
@@ -357,44 +483,29 @@ impl<'a> Shell<'a> {
             b.render(row, buf);
             state.banner = Some(row);
             if let Some(words) = b.focus_tip() {
-                tip = Some(crate::button::Tip { words, shortcut: None });
+                tip = tip.or(Some(crate::button::Tip { words, shortcut: None }));
             } else if b.cut(shell.content.width) {
-                tip = Some(crate::button::Tip {
+                tip = tip.or(Some(crate::button::Tip {
                     words: b.words().to_string(),
                     shortcut: None,
-                });
+                }));
             }
             shell.content.y += 1;
             shell.content.height -= 1;
         }
-        // The side panel: a column at the content's end from lg, a sheet over the page below it,
-        // drawn after the page (`render_panel`).
-        state.panel = None;
-        state.panel_edge = None;
-        state.panel_frame = None;
-        state.panel_tabs.clear();
-        state.panel_sheet = false;
-        if let Some(w) = self.panel.filter(|_| !state.kiosk && shell.content.width > 8) {
-            let sheet = shell.width != Width::Wide;
-            let (min, _, max) = crate::side_panel::SidePanel::sizes();
-            state.panel_own = w;
-            let w = if sheet {
-                // The window's width less 6 columns (48 px), from its end, over the rail too.
-                window.width.saturating_sub(6).max(8)
-            } else {
-                state
-                    .panel_size
-                    .unwrap_or(w)
-                    .clamp(min, max)
-                    .min(shell.content.width / 2)
-            };
-            let r = Rect {
+        // Below lg the side panel is a sheet over the page under the top bar and the banner, drawn
+        // after the page (`render_panel`): the window's width less 6 columns (48 px), from its
+        // end, over the rail too.
+        if panel.is_some() && sheet {
+            let w = window.width.saturating_sub(6).max(8);
+            state.panel_frame = Some(Rect {
                 x: shell.content.right().saturating_sub(w),
                 width: w,
                 ..shell.content
-            };
-            state.panel_frame = Some(r);
-            state.panel_sheet = sheet;
+            });
+            state.panel_sheet = true;
+        }
+        if let Some(r) = state.panel_frame {
             let inner = Rect {
                 x: r.x + 1,
                 width: r.width - 1,
@@ -413,9 +524,9 @@ impl<'a> Shell<'a> {
             if !sheet {
                 state.panel_edge = Some(Rect { width: 1, ..r });
                 self.draw_panel(buf, state);
-                shell.content.width -= w;
             }
         }
+        self.draw_toggle(buf, state);
         // Else a focused rail entry's words: a collapsed one's label, a cut one's whole.
         let tip = tip.or_else(|| rail.tip().map(|words| crate::button::Tip { words, shortcut: None }));
         match (&state.note, tip) {
@@ -480,6 +591,50 @@ impl<'a> Shell<'a> {
     pub fn render_panel(&self, buf: &mut Buffer, state: &mut ShellState) {
         if state.panel_sheet {
             self.draw_panel(buf, state);
+            // The toggle stands over the scrim, in reach, as sokkel-ui's over its sheet.
+            self.draw_toggle(buf, state);
+        }
+    }
+
+    /// The panel toggle (patterns/shell `panelToggle`): its glyph a column in from each end, in
+    /// `muted-foreground`, `foreground` while the panel is open; hovered on the `hover` ground in
+    /// `foreground`; keyboard focus the focus ring's bars in `ring` in the columns beside it. It has
+    /// no ground of its own at rest, so it keeps the bar's, the panel head's or the scrim's.
+    fn draw_toggle(&self, buf: &mut Buffer, state: &ShellState) {
+        let Some(r) = state.panel_toggle.map(|r| r.intersection(buf.area)) else {
+            return;
+        };
+        if r.width < 3 {
+            return;
+        }
+        let look = self.look;
+        let t = |c| look.terminal(c);
+        let glyphs = look.glyphs();
+        let toggle = |state: &str, field: &str| look.paint(&format!("shell.base.{state}.panelToggle"), field);
+        let (ink, ground) = if state.panel_toggle_hover {
+            (toggle("hover", "ink"), toggle("hover", "ground"))
+        } else if state.panel_open {
+            (toggle("panelOpen", "ink"), None)
+        } else {
+            (toggle("rest", "ink"), None)
+        };
+        let ink = ink.unwrap_or_else(|| look.color("muted-foreground"));
+        for x in r.x..r.right() {
+            let cell = &mut buf[(x, r.y)];
+            cell.set_symbol(" ");
+            if let Some(g) = ground {
+                cell.set_bg(t(g));
+            }
+        }
+        buf[(r.x + 1, r.y)].set_symbol(glyphs.panel_right).set_fg(t(ink));
+        if state.panel_toggle_focus {
+            let ring = t(look.color("ring"));
+            if r.x > buf.area.x {
+                buf[(r.x - 1, r.y)].set_symbol(glyphs.ring_start).set_fg(ring);
+            }
+            if r.right() < buf.area.right() {
+                buf[(r.right(), r.y)].set_symbol(glyphs.ring_end).set_fg(ring);
+            }
         }
     }
 
@@ -566,6 +721,15 @@ impl ShellState {
     pub fn pointer(&mut self, p: Pointer) -> ShellEvent {
         // The side panel's edge: a press takes it, a drag moves it (the panel grows toward the
         // start), a release lets it go.
+        let on_toggle = self.panel_toggle.is_some_and(|r| r.contains(p.at)) && self.drawer_at.is_none();
+        match p.kind {
+            PointerKind::Press if on_toggle => return ShellEvent::PanelToggle,
+            PointerKind::Move if on_toggle != self.panel_toggle_hover => {
+                self.panel_toggle_hover = on_toggle;
+                return ShellEvent::Changed;
+            }
+            _ => {}
+        }
         let on_panel_edge = self.panel_edge.is_some_and(|r| r.contains(p.at));
         match p.kind {
             PointerKind::Press if on_panel_edge => {
@@ -761,6 +925,11 @@ impl ShellState {
     /// Where the side panel's resize edge stands, while it is a column.
     pub fn panel_edge_area(&self) -> Option<Rect> {
         self.panel_edge
+    }
+
+    /// The panel toggle as drawn, while the shell has one.
+    pub fn panel_toggle_area(&self) -> Option<Rect> {
+        self.panel_toggle
     }
 
     /// The side panel's tabs as drawn, by their place.

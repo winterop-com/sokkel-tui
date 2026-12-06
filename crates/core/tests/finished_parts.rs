@@ -221,8 +221,9 @@ fn a_side_panels_head_holds_its_tabs_or_its_title() {
     assert_eq!(head.key(0, KeyPress::new(Key::Left)), SidePanelEvent::Focus(1));
     assert_eq!(head.key(1, KeyPress::new(Key::Right)), SidePanelEvent::Focus(0));
     assert_eq!(head.key(0, KeyPress::new(Key::Enter)), SidePanelEvent::Show(0));
-    // Labels that do not fit stand as their icons, each named in the status line.
-    let narrow = Rect::new(0, 0, 9, 4);
+    // Labels that do not fit stand as their icons, each named in the status line: the head keeps
+    // a column at its start and 6 at its end for the shell's panel toggle, so 7 of 14 are theirs.
+    let narrow = Rect::new(0, 0, 14, 4);
     assert_eq!(
         head.layout(narrow)
             .tabs
@@ -232,6 +233,17 @@ fn a_side_panels_head_holds_its_tabs_or_its_title() {
         [3, 3]
     );
     assert_eq!(head.tip(narrow, 0).as_deref(), Some("Detail"));
+    // In the sheet the end keeps a column (headEndSheet): a sheet's head is its title.
+    let wide = SidePanel::new(&look, tabs.clone()).active(1);
+    let many = SidePanel::new(
+        &look,
+        (0..8).map(|k| PanelTab::new(format!("t{k}"), format!("Tab {k}"))),
+    );
+    let row = Rect::new(0, 0, 30, 4);
+    let last = many.layout(row).tabs.last().unwrap().1;
+    assert!(last.right() <= 30 - 6, "a tab never runs under the toggle: {last:?}");
+    let sheet = wide.sheet(true).layout(row).title.unwrap();
+    assert_eq!((sheet.x, sheet.right()), (1, 29), "a column at each end in the sheet");
     // One tab with soleTab title: its label is the head.
     let titled = SidePanel::new(&look, [PanelTab::new("detail", "nightly-export")]);
     assert!(titled.titled() && titled.layout(area).title.is_some());
