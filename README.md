@@ -25,7 +25,7 @@ That is the `07_runs` example: `cargo run --example 07_runs`, then Ctrl+K for th
   `Section`, `Table`, the dashboard (`DashboardPanel`, `StatPanel`), the frame (`Rail`, `TopBar`, `StatusLine`), and the overlays `Dialog`,
   `DropdownMenu`, `Select`, `CommandPalette` and `SettingsDialog`.
 - The video parts (`DetectionTimeline`, `CameraControl`, `DetectionOverlay`, `VideoFollow`,
-  `CameraWall`, `DetectionGallery`): a picture is the app's, so each part hands back where the
+  `CameraWall`, `DetectionGallery`, `ClipTimeline`): a picture is the app's, so each part hands back where the
   picture goes (`Picture`, the area in cells and the part of the picture shown) and draws the rest
   around and over it.
 - The chat parts' mention list (`Mentions`), shared by `Composer` and `MessageComposer`: the

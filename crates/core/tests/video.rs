@@ -826,3 +826,314 @@ fn the_pointer_washes_a_sightings_rows_unless_it_is_selected() {
         );
     }
 }
+
+// The clip timeline (proposal c27, sokkel-tui's reading until the spec has a `cells` note).
+
+mod clip_timeline {
+    use super::*;
+    use sokkel_tui::clip_timeline::{fit_zoom, place_clip, timecode, zoom_step};
+    use sokkel_tui::{
+        Arrival, ArrivalPlace, Clip, ClipChange, ClipColor, ClipFocus, ClipTimeline, ClipTimelineEvent,
+        ClipTimelineState, ClipTimelineWords, ClipTrack, ClipTrackKind, TrackToggle,
+    };
+
+    fn tracks() -> Vec<ClipTrack> {
+        vec![
+            ClipTrack::new("v1", "Video", ClipTrackKind::Video),
+            ClipTrack::new("t1", "Titles", ClipTrackKind::Title),
+            ClipTrack::new("a1", "Voice", ClipTrackKind::Audio).locked(true),
+        ]
+    }
+
+    fn clips() -> Vec<Clip> {
+        vec![
+            Clip::new("c1", "v1", 0.0, 10.0, "harbor-wide"),
+            Clip::new("c2", "v1", 10.0, 10.0, "juniper-pan").color(ClipColor::Teal),
+            Clip::new("c3", "t1", 2.0, 4.0, "Tidevann"),
+            Clip::new("c4", "a1", 0.0, 20.0, "voice-ada").waveform([0.2, 0.9, 0.5, 0.1]),
+        ]
+    }
+
+    fn draw(tl: &ClipTimeline, st: &mut ClipTimelineState, w: u16) -> Buffer {
+        let area = Rect::new(0, 0, w, tl.height());
+        let mut buf = Buffer::empty(area);
+        tl.render(area, &mut buf, st);
+        buf
+    }
+
+    #[test]
+    fn timecode_fit_ticks_and_placing() {
+        assert_eq!(timecode(5.5, 30.0), "00:00:05:15");
+        assert_eq!(timecode(3725.0, 30.0), "01:02:05:00");
+        assert_eq!(fit_zoom(640.0, 10.0), 64.0, "the length fills the room");
+        assert_eq!(
+            fit_zoom(640.0, 3600.0),
+            960.0 / 3600.0,
+            "a long length fitted to 960 px"
+        );
+        assert_eq!(zoom_step(16.0, 1), 20.0);
+        assert_eq!(zoom_step(1000.0, 0), 600.0, "held to zoomMax");
+        let others = [(0.0, 10.0), (10.0, 10.0)];
+        assert_eq!(place_clip(25.0, 4.0, &others), Some(25.0), "free where asked");
+        assert_eq!(
+            place_clip(18.0, 4.0, &others),
+            Some(20.0),
+            "the nearest free place beside"
+        );
+        assert_eq!(place_clip(5.0, 2.0, &others), None, "nothing free within its length");
+        let tr = tracks();
+        let cl = clips();
+        let look = look();
+        let tl = ClipTimeline::new(&look, &tr, &cl, 20.0);
+        // A labeled tick keeps its timecode and two columns: 13 columns, 109.2 px.
+        assert_eq!(tl.tick_step(16.0), 10.0);
+        assert_eq!(
+            tl.tick_step(600.0),
+            10.0 / 30.0,
+            "ten frames at 30 fps: five are 100 px"
+        );
+    }
+
+    #[test]
+    fn the_box_holds_the_ruler_the_headers_and_two_rows_a_track() {
+        let look = look();
+        let tr = tracks();
+        let cl = clips();
+        let tl = ClipTimeline::new(&look, &tr, &cl, 20.0).playhead(5.0).selected(["c1"]);
+        assert_eq!(tl.height(), 12, "box 2, ruler 2, three tracks of 2 and 2 rules");
+        let mut st = ClipTimelineState::default();
+        let buf = draw(&tl, &mut st, 120);
+        assert!(row(&buf, 0).starts_with("╭─"), "{}", row(&buf, 0));
+        assert!(row(&buf, 1).contains("00:00:05:00"), "the corner: {}", row(&buf, 1));
+        assert!(row(&buf, 1).contains("00:00:10:00"), "a labeled tick: {}", row(&buf, 1));
+        assert!(
+            row(&buf, 2).contains('▼'),
+            "the knob on the ruler's rule: {}",
+            row(&buf, 2)
+        );
+        assert!(row(&buf, 3).contains("Video") && row(&buf, 3).contains("juniper-pan"));
+        assert!(row(&buf, 3).contains("harbor-wide"));
+        assert!(row(&buf, 2).contains('┏'), "the chosen clip's ring over the rule above");
+        assert!(
+            row(&buf, 5).starts_with('├'),
+            "a rule row between tracks: {}",
+            row(&buf, 5)
+        );
+        assert!(
+            row(&buf, 6).contains("┆T Tidevann"),
+            "a title dashed with T: {}",
+            row(&buf, 6)
+        );
+        assert!(row(&buf, 10).chars().any(|c| "▁▂▃▄▅▆▇█".contains(c)), "the waveform");
+        assert!(row(&buf, 11).starts_with('╰'));
+        // 120 columns is 1008 px: the headers are 176 px, 21 columns.
+        assert_eq!(tl.header_width(120), 21);
+        assert_eq!(tl.header_width(70), 13, "under 640 px, 112 px");
+        // The clip's wash is its color's flat ground.
+        let x = row(&buf, 3).chars().position(|c| c == 'j').unwrap() as u16;
+        let wash = look.paint("clip-timeline.teal.rest.container", "ground").unwrap();
+        assert_eq!(buf[(x, 4)].bg, look.terminal(wash));
+    }
+
+    #[test]
+    fn keys_walk_seek_choose_split_and_delete() {
+        let look = look();
+        let tr = tracks();
+        let cl = clips();
+        let tl = ClipTimeline::new(&look, &tr, &cl, 20.0)
+            .playhead(5.0)
+            .selected(["c1", "c4"])
+            .selects(true)
+            .changes(true)
+            .splits(true)
+            .deletes(true)
+            .track_toggles(true);
+        let mut st = ClipTimelineState::default();
+        draw(&tl, &mut st, 120);
+        assert_eq!(tl.handle(&mut st, key(Key::Tab)), ClipTimelineEvent::Moved);
+        assert_eq!(st.focus, Some(ClipFocus::Toggle(0, false)));
+        assert_eq!(tl.tip(&st).as_deref(), Some("Hide"));
+        assert_eq!(
+            tl.handle(&mut st, key(Key::Enter)),
+            ClipTimelineEvent::Track("v1".into(), TrackToggle::Hidden(true))
+        );
+        for _ in 0..6 {
+            tl.handle(&mut st, key(Key::Tab));
+        }
+        assert_eq!(st.focus, Some(ClipFocus::Playhead));
+        assert_eq!(tl.tip(&st).as_deref(), Some("Playhead at 00:00:05:00"));
+        let ClipTimelineEvent::Playhead(t) = tl.handle(&mut st, key(Key::Right)) else {
+            panic!("a frame later")
+        };
+        assert!((t - (5.0 + 1.0 / 30.0)).abs() < 1e-9);
+        assert_eq!(st.said.as_deref(), Some("Playhead at 00:00:05:01"));
+        assert_eq!(tl.handle(&mut st, key(Key::End)), ClipTimelineEvent::Playhead(20.0));
+        tl.handle(&mut st, key(Key::Tab));
+        assert_eq!(st.focus, Some(ClipFocus::Clip("c1".into())));
+        assert_eq!(tl.tip(&st).as_deref(), Some("harbor-wide, 00:00:00:00 to 00:00:10:00"));
+        assert_eq!(
+            tl.handle(&mut st, key(Key::Enter)),
+            ClipTimelineEvent::Selected(vec!["c1".into()])
+        );
+        assert_eq!(
+            tl.handle(&mut st, KeyPress::ctrl(Key::Char(' '))),
+            ClipTimelineEvent::Selected(vec!["c4".into()]),
+            "Ctrl takes a chosen clip away"
+        );
+        // S splits the chosen clips the playhead stands in, not on a locked track.
+        assert_eq!(
+            tl.handle(&mut st, key(Key::Char('s'))),
+            ClipTimelineEvent::Split(vec!["c1".into()], 5.0)
+        );
+        assert_eq!(st.said.as_deref(), Some("harbor-wide split at 00:00:05:00"));
+        assert_eq!(
+            tl.handle(&mut st, key(Key::Delete)),
+            ClipTimelineEvent::Delete(vec!["c1".into()])
+        );
+        assert_eq!(st.said.as_deref(), Some("Clip deleted"));
+        // Alt is never answered; , and . nudge, all or none.
+        let alt = KeyPress {
+            key: Key::Left,
+            ctrl: false,
+            alt: true,
+        };
+        assert_eq!(tl.handle(&mut st, alt), ClipTimelineEvent::Ignored);
+        assert_eq!(tl.handle(&mut st, key(Key::Char('.'))), ClipTimelineEvent::Moved);
+        assert_eq!(
+            st.said.as_deref(),
+            Some("harbor-wide cannot go there"),
+            "it would cover juniper-pan"
+        );
+        let one = ClipTimeline::new(&look, &tr, &cl, 20.0).selected(["c3"]).changes(true);
+        let ClipTimelineEvent::Clips(ch) = one.handle(&mut st, key(Key::Char(','))) else {
+            panic!("moved a frame")
+        };
+        assert_eq!(ch[0].id, "c3");
+        assert!((ch[0].start.unwrap() - (2.0 - 1.0 / 30.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_pointer_scrubs_chooses_drags_and_trims() {
+        let look = look();
+        let tr = tracks();
+        let cl = clips();
+        let tl = ClipTimeline::new(&look, &tr, &cl, 20.0)
+            .selects(true)
+            .changes(true)
+            .zoom(42.0);
+        let mut st = ClipTimelineState::default();
+        draw(&tl, &mut st, 120);
+        // 42 px a second is 5 columns; the lanes start at column 23.
+        let x = |t: f64| 23 + (t * 5.0) as u16;
+        assert_eq!(
+            tl.pointer(&mut st, at(PointerKind::Press, x(4.0), 1)),
+            ClipTimelineEvent::Playhead(4.0)
+        );
+        assert_eq!(
+            tl.pointer(&mut st, at(PointerKind::Drag, x(6.0), 1)),
+            ClipTimelineEvent::Playhead(6.0)
+        );
+        tl.pointer(&mut st, at(PointerKind::Release, x(6.0), 1));
+        // A press on the title chooses it; carried 3 s on it moves.
+        assert_eq!(
+            tl.pointer(&mut st, at(PointerKind::Press, x(4.0), 6)),
+            ClipTimelineEvent::Selected(vec!["c3".into()])
+        );
+        tl.pointer(&mut st, at(PointerKind::Drag, x(7.0), 6));
+        assert!(st.dragging());
+        let buf = draw(&tl, &mut st, 120);
+        assert!(snapshot::text(&buf).contains("Start 00:00:05:00"), "the card");
+        assert_eq!(
+            tl.pointer(&mut st, at(PointerKind::Release, x(7.0), 6)),
+            ClipTimelineEvent::Clips(vec![ClipChange {
+                id: "c3".into(),
+                start: Some(5.0),
+                ..ClipChange::default()
+            }])
+        );
+        assert_eq!(st.said.as_deref(), Some("Tidevann moved to 00:00:05:00"));
+        // Its end column is a grip: dragged, it trims, never past the end of a neighbor.
+        tl.pointer(&mut st, at(PointerKind::Press, x(6.0) - 1, 6));
+        tl.pointer(&mut st, at(PointerKind::Drag, x(8.0) - 1, 6));
+        let ClipTimelineEvent::Clips(ch) = tl.pointer(&mut st, at(PointerKind::Release, x(8.0) - 1, 6)) else {
+            panic!("trimmed")
+        };
+        assert!((ch[0].duration.unwrap() - 6.0).abs() < 0.3, "{ch:?}");
+        // Escape puts a carried clip back.
+        tl.pointer(&mut st, at(PointerKind::Press, x(4.0), 6));
+        tl.pointer(&mut st, at(PointerKind::Drag, x(9.0), 6));
+        assert_eq!(tl.handle(&mut st, key(Key::Escape)), ClipTimelineEvent::Moved);
+        assert!(!st.dragging());
+        // Let go on juniper-pan, it goes to the nearest free place beside it.
+        tl.pointer(&mut st, at(PointerKind::Press, x(4.0), 3));
+        tl.pointer(&mut st, at(PointerKind::Drag, x(18.0), 3));
+        tl.pointer(&mut st, at(PointerKind::Release, x(18.0), 3));
+        assert_eq!(
+            st.said.as_deref(),
+            Some("harbor-wide moved to 00:00:20:00"),
+            "beside it"
+        );
+        // A press on an empty lane chooses none; a locked track's clip does not move.
+        assert_eq!(
+            tl.pointer(&mut st, at(PointerKind::Press, x(15.0), 6)),
+            ClipTimelineEvent::Selected(vec![])
+        );
+        tl.pointer(&mut st, at(PointerKind::Press, x(5.0), 9));
+        assert_eq!(
+            tl.pointer(&mut st, at(PointerKind::Drag, x(8.0), 9)),
+            ClipTimelineEvent::Ignored
+        );
+    }
+
+    #[test]
+    fn a_thing_from_outside_lands_where_a_track_takes_it() {
+        let look = look();
+        let tr = tracks();
+        let cl = clips();
+        let tl = ClipTimeline::new(&look, &tr, &cl, 30.0).drops(true).zoom(42.0);
+        let mut st = ClipTimelineState::default();
+        draw(&tl, &mut st, 120);
+        let x = |t: f64| 23 + (t * 5.0) as u16;
+        st.arrival = Some(Arrival::new(
+            "harbor-night",
+            Some(4.0),
+            ArrivalPlace::At(Position::new(x(10.0), 6)),
+        ));
+        let buf = draw(&tl, &mut st, 120);
+        assert!(row(&buf, 6).contains('╭') && row(&buf, 7).contains('╰'), "the landing");
+        assert_eq!(
+            tl.let_go(&mut st),
+            ClipTimelineEvent::Dropped(sokkel_tui::clip_timeline::ClipDrop {
+                label: "harbor-night".into(),
+                track: "t1".into(),
+                at: 10.0,
+            })
+        );
+        assert_eq!(st.said.as_deref(), Some("harbor-night added to Titles at 00:00:10:00"));
+        // A locked track takes nothing.
+        st.arrival = Some(Arrival::new("x", None, ArrivalPlace::Track("a1".into())));
+        assert_eq!(tl.let_go(&mut st), ClipTimelineEvent::Moved);
+    }
+
+    #[test]
+    fn its_words_answer_by_message_id_and_say_the_samples() {
+        let w = ClipTimelineWords::default();
+        assert_eq!(w.by_id("clipTimeline.kinds.audio"), Some("Audio"));
+        assert_eq!(w.by_id("clipTimeline.zoomFit"), Some("Fit"));
+        assert_eq!(
+            w.clip("harbor-wide", "00:00:04:00", "00:00:09:15"),
+            "harbor-wide, 00:00:04:00 to 00:00:09:15"
+        );
+        assert_eq!(
+            w.moved("harbor-wide", "00:00:06:00", Some("B-roll")),
+            "harbor-wide moved to B-roll at 00:00:06:00"
+        );
+        assert_eq!(w.deleted(1200, false), "1,200 clips deleted");
+        assert_eq!(w.deleted(1, true), "Clip deleted, the gap closed");
+        assert_eq!(
+            w.dropped("juniper-pan", "Video", "00:00:12:00"),
+            "juniper-pan added to Video at 00:00:12:00"
+        );
+        assert_eq!(w.at("00:00:01:12"), "Playhead at 00:00:01:12");
+    }
+}

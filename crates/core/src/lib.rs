@@ -78,6 +78,7 @@ pub mod cells;
 mod chat;
 pub mod chip;
 pub mod choice_list;
+pub mod clip_timeline;
 pub mod code_editor;
 pub mod color_field;
 pub mod composer;
@@ -180,6 +181,10 @@ pub use camera_control::{
 pub use camera_wall::{Camera, CameraState, CameraWall, CameraWallEvent, CameraWallState, CameraWallWords, WallMin};
 pub use chip::{Chip, ChipEvent, ChipFace, ChipHue, ChipPart, ChipSize, ChipTone, ChipWords, Kind};
 pub use choice_list::{ChoiceList, ChoiceOption};
+pub use clip_timeline::{
+    Arrival, ArrivalPlace, Clip, ClipAccepts, ClipChange, ClipColor, ClipDrop, ClipFocus, ClipTimeline,
+    ClipTimelineEvent, ClipTimelineState, ClipTimelineWords, ClipTrack, ClipTrackKind, Grip, TrackToggle,
+};
 pub use code_editor::{
     ActiveLine, CodeEditor, CodeEditorWords, EditorEvent, EditorState, EditorVariant, Language, Mark, MarkTone,
 };

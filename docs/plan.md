@@ -280,6 +280,19 @@ the contract say so that it does?
   and the wall's asleep wake and facts (not read for cells). A track color's stepped-back form,
   selected wash and lost crosshair are `primary`'s, and every timeline span its full-strength form,
   its hover form, as C10 decides (done in sokkel-design e5af65b).
+- `clip_timeline`: parts/clip-timeline, stable with no `cells` note, as proposal c27 reads it.
+  The box with the headers' column (13 columns under 640 px of its own width), the ruler of
+  timecode with labeled and minor ticks and the corner, two rows a track with rule rows between;
+  the header's kind icon, name and toggles (ghost icon buttons, pressed while on), a locked lane
+  shaded; clips in their color's flat wash, edge and ink, a title dashed with `T`, an audio clip's
+  waveform in `spark-levels`, faded without a wash, chosen in the heavy box, focus in the ring's
+  glyphs; the playhead's column and knob. Tab through the toggles, the knob and the clips; Enter
+  or Space (Ctrl adds), Left, Right, Home and End, `,` and `.` in place of Alt with an arrow, S,
+  Delete and Backspace; a press or a drag on the ruler, a press choosing, a drag moving or
+  trimming with snapping, the landing, the snap line and the card, Escape putting it back; a thing
+  the app carries from another part landing (`arrival`, `let_go`); the fit, `zoom` and
+  `zoom_step`. On the `video` sheet, now taller. Not reached in a terminal: Shift with an arrow (a
+  second) or with Delete (ripple), and the zoom by Ctrl with the wheel (the app's buttons zoom).
 - sokkel-design e5af65b (#245): camera-wall's tile stands on `terminal`, so its hover wash
   (`base.hover.tile`, a dark step on the tile in light, no longer near-white) and focus ring
   flatten over the tile. The wall draws the hover wash under the pointer on a tile's cells where

@@ -1450,6 +1450,89 @@ in the panel's `edge` (it was the head's `rule`, the same color), and a tab's la
 role under an icon and the label role in a one-row strip, the open tab no longer bold on its own; 4
 and 5 stand as drawn.
 
+## (c27) The clip timeline in cells
+
+parts/clip-timeline is stable and built in sokkel-ui and sokkel-egui, with no `cells` note.
+sokkel-tui draws it (`ClipTimeline`, on the `video` sheet) by the reading below and asks for it as
+the part's note. Like the detection timeline (c10, 2) it reads a lane as rows, not px.
+
+1. **The box and its column.** The box glyphs in `border` on `card`, corners by `radius-surface`.
+   The headers' column is 21 columns (176 px) and 13 (112 px) while the timeline's own width is
+   under 640 px (76 columns), as `page_inset` reads 640 against its own box: a part does not know
+   the window. The column is ruled at its end by the box's down glyph, teed into the box at the
+   top and foot (`┬`, `┴`) and crossed (`┼`) by each rule row. Asked: the note, and whether 640 is
+   the window's or the timeline's own width in cells.
+2. **The ruler and the corner.** One row (a bar is one row whatever its 32 px), ruled under by a
+   row of the box's across glyph in `border`. The corner is the playhead's timecode a column in, in
+   `corner.ink`. A labeled tick is the down glyph in `tick.rule` on the ruler's row with its
+   timecode from the next column in `tick.ink`, and `┴` on the rule row; a minor tick is `┴` in
+   `minorTick.ground` on the rule row, drawn while a fifth of a step is a column or more (8 px is
+   one). At the lanes' first column the headers' rule stands for the tick at 0. A label whose tick
+   is scrolled out of sight, or that does not fit whole, is left out. **Tick room**: 88 px is ten
+   columns, too few for `00:00:04:00` (eleven) and the tick's own column, so a step is the first
+   that leaves a tick its timecode and two columns (thirteen at 30 fps) and at least `tickRoom`.
+   Asked: `tickRoom` in cells as the timecode's width and two.
+3. **A track is two rows.** The header's name line and its toggles' row (56 px is no third row:
+   its 2 px gap and the clip's 4 px inset are no cells), each track but the last ruled under by a
+   rule row, the last one's rule the box's foot. The header: the kind's icon in `kindIcon.ink` a
+   column in, the name a column after it in the badge role in `foreground`, cut with an ellipsis;
+   under them, with track toggles, Mute (audio) or Hide (video, title) and Lock, parts/button's
+   ghost icon buttons at xs, three columns each and a column apart for the ring, pressed while on.
+   A locked track's lane is on `lane.locked`'s flat ground. The tracks scroll down under the ruler
+   by whole tracks (the wheel, and focus moving to a hidden track); the lanes sideways by columns,
+   following the playhead moved by a key and the clip focused, as sokkel-ui's scroller does.
+4. **A clip.** The columns from `round(start)` to `round(end)` at the zoom, at least one (2 px is
+   one column), so clips that meet share no column; both rows on its color's flat ground
+   (`clip-timeline.<color>.rest.container`), `edge-start` and `edge-end` in its flat edge at its
+   two ends (two columns or more), its label a column in on the first row in its ink and the badge
+   role, cut with an ellipsis. **A title's dashed edge** is `┆` at both ends and its label has
+   `T` and a space before it. **The waveform** is the second row, a `spark-levels` glyph a column
+   (the loudest sample of the column's part of the source), in the flat edge: one row cannot
+   mirror about a middle, and the ink at 60 percent has no opaque form. Asked: whether
+   spark-levels stand for the mirrored waveform in one row, and a `flat` for the waveform (ink at
+   60 percent over the wash) so a renderer need not borrow the edge.
+5. **Faded** (carried, or on a muted or hidden track): a half strength cannot be drawn. sokkel-tui
+   drops the wash, keeping the lane's ground, and draws the edges, label and waveform in the flat
+   edge. Asked: a `faded` form of each color's wash, edge and ink, or this reading as the note's.
+6. **Chosen** is the heavy box glyphs in `chosen.clip`'s ring color round the clip, its top and foot
+   on the rule rows over and under it (the ruler's rule over the first track, the box's foot under
+   the last), its sides in the clip's end columns: the ring over the clips beside it, as the spec
+   says. **Keyboard focus** on a clip is `focus-ring-start` and `focus-ring-end` in `ring` in the
+   columns beside it on both rows, else (at the lanes' start or end) its label row in reverse video,
+   and reverse video without color; on the knob the two glyphs beside it on the rule row.
+7. **The playhead** is its column in `playhead.ground`: the down glyph on the ruler's row and over
+   each lane row, `┼` on the rule rows, and the knob `▼` on the ruler's rule row (12 by 16 px is one
+   cell). It is drawn over the clips, as the detection timeline's is. Asked: a `knob` glyph.
+8. **A drag.** A grip is a clip's end column (8 px is one) while the clip is three columns or
+   more, so a two-column clip only moves. Under the pointer the grip is on the clip's flat edge (the
+   ink at 25 percent has no opaque form; asked: a `flat` for `grip.hover`). dragFrom is any move to
+   another cell (4 px is under a column). **The landing** is a dashed box over the target lane's
+   two rows, its corners by `radius-control` and its across `┄`, in `landing.edge` (`primary`,
+   `destructive` blocked), the arriving one on `arriving.landing`'s flat ground; a thing of unknown
+   length is `┆` at its time on both rows. **The snap line** is the down glyph in `snapLine.ground`
+   down every lane row (`┼` on the rule rows), under the landing. **The card** is a box (no
+   elevation in cells) at a column right of and a row under the pointer (cardOffset 12 px), on
+   `card.ground` edged in `border`, the words in the help role. snapReach is one column.
+9. **A thing from outside.** sokkel-tui has no drag area shared by parts: the app carries the thing
+   and tells the timeline where it is (`ClipTimelineState::arrival`, at a cell for a pointer, or a
+   track for the keyboard, landing at the playhead); the timeline draws the landing and, let go
+   (`ClipTimeline::let_go`), says where it lands (`onDrop`) or `blocked`.
+10. **Keys.** Alt+Left and Alt+Right are Alt chords, which no part answers: `,` and `.` move the
+    chosen clips a frame earlier and later (typed directly on a Norwegian and a US keyboard, the
+    keys editors commonly nudge with). Shift with an arrow (a second) and with Delete (ripple) do
+    not reach a part: a terminal reports Shift with a typed character, as the playback timeline
+    reads it (c17). Ctrl with Enter or Space adds or takes away (Cmd never reaches a terminal).
+    Cmd or Ctrl with the wheel never arrives either, so the zoom is the app's: it gives `zoom`, its
+    buttons step by a quarter (`zoom_step`, `zoomIn`, `zoomOut`) and Fit takes `ClipTimeline::fit`;
+    the wheel scrolls the tracks. What the spec says to a screen reader is said in the status line
+    (`said`, and the focused stop's words). Asked: `,` and `.` as the cells keys for the nudge, and
+    a typed key for ripple delete and for a second's step, or the note saying they are not reached.
+11. **Glyphs asked for.** `film`, `audio-lines`, `type`, `volume-2`, `volume-x`, `lock` and
+    `lock-open` icons, the knob, the rule crossings (`┼`, `┬`, `┴`) and a dashed box's across and
+    down (`┄`, `┆`). sokkel-tui draws its own until then: `▤` `∿` `T` `♪` `⊘` `▣` `□`, `▼`, the
+    crossings, `┄` and `┆` (ASCII `V` `~` `T` `s` `x` `L` `l`, `v`, `+`, `-` and `:`). Hide uses
+    glyphs.json's `eye` and `eye-off`.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

@@ -23,8 +23,8 @@
 //! track glyph, card and roster, and the playback timeline; `transit` the line badge, the departure
 //! board and the service notice, in preview; `calendar` the agenda, the repeat field and the series
 //! scope dialog, in preview; `video` the detection timeline, the camera control, the detection
-//! overlay and the video follow over a stand-in for the app's picture, the camera wall and the
-//! detection gallery.
+//! overlay and the video follow over a stand-in for the app's picture, the camera wall, the
+//! detection gallery and the clip timeline.
 
 use ratatui::{
     Frame, Terminal,
@@ -339,7 +339,7 @@ const SHEETS: [(&str, u16, u16); 15] = [
     ("map", 76, 119),
     ("transit", 89, 98),
     ("calendar", 74, 126),
-    ("video", 107, 97),
+    ("video", 160, 150),
 ];
 
 fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {

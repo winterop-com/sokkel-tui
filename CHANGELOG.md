@@ -12,6 +12,13 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- The clip timeline (`ClipTimeline`), from parts/clip-timeline, as proposal c27 reads it in
+  cells: tracks of two rows under a ruler of timecode, headers with the kind's icon and the Mute or
+  Hide and Lock toggles, clips in their colors with labels and waveforms, titles dashed, the
+  chosen boxed, the playhead and its knob; keys to walk, seek, choose, nudge (`,` and `.`), split
+  and delete; a pointer to scrub, choose, move and trim with snapping, the landing and the card;
+  drops of a thing the app carries from another part. On the `video` sheet, now taller. New
+  glyphs of sokkel-tui's own for it until glyphs.json holds them, and `eye-off` from glyphs.json.
 - The repeated group's drag grip, as parts/repeated-group and its `cells` note say
   (`RepeatedGroup::drags`, a `RepeatedDrag` around the form): inside one, each row of a group
   that moves its rows has `grip-vertical` a column before a gap of one before its box, level with
