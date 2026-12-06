@@ -141,7 +141,12 @@ the contract say so that it does?
   edge left is kept across runs (`layout.json` beside the kept look). The rail's edge resizes it (a drag, or Tab to it and Left, Right, Home, End,
   Enter; `ShellState::rail_size`, between `minSize` and `maxSize`). The strip (`Rail::strip`: 9
   columns, each entry its icon over its short label, a parent's children in a flyout; it neither
-  collapses nor resizes). A side panel (`ShellApp::panel_width`/`panel`, `Shell::panel`: from lg a
+  collapses nor resizes); without its labels (`Rail::labels(false)`) the collapsed rail's form at
+  its 7 columns, a rule before each group after the first; in either the account's compact face
+  (`stripAccount`: its tile alone, its name in the status line on focus, its menu beside the strip
+  level with the foot) and the tile as the link home (proposal c29). The link home (`Rail::home`,
+  `markHref`: the expanded head's mark and name, or a strip's tile; the rail's first stop, going to
+  the route by `ShellApp::go`). A side panel (`ShellApp::panel_width`/`panel`, `Shell::panel`: from lg a
   column at the window's end on the `sidebar` ground behind an edge, level with the top bar, a
   sheet over the page under the scrim below it), its head (`SidePanel`: tabs or a title,
   `ShellApp::panel_tabs`; its end keeping 6 columns for the toggle, 1 in the sheet), the panel
@@ -380,7 +385,8 @@ the contract say so that it does?
   after scripted keys, for `make specimens`.
 - `crates/core/examples/06_shell.rs`: the shell and the runs page, every part from the core, in every theme and
   scheme, below and above the md line, collapsed and as a drawer, with the side panel and its
-  toggle, the panel's strip below md (`tabs`) and the rail narrowed by the panel below xl.
+  toggle, the panel's strip below md (`tabs`), the rail narrowed by the panel below xl, and the
+  rail as a strip with its labels (`strip`) or without (`icons`, the Navigation setting's Icons).
 - `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `transit`, `calendar`, `video`), every part in its variants and states, in
   color, in ASCII and without color.
 

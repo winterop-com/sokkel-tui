@@ -1622,6 +1622,43 @@ step on all five keys, and the lines' glyphs read from glyphs.json through the m
 on Shift with an arrow (its PageUp, PageDown, Home and End are its own), and the run timeline a
 tick's step on Shift with an arrow and on PageDown and PageUp.
 
+## (c29) The strip without labels and the account's compact face in cells
+
+parts/rail's strip takes `labels` (false: the collapsed rail's size, each entry an `iconEntry`,
+the groups divided by the `groupRule`, its tile still the link to `markHref`, its foot's items
+stacked at its bottom) and draws the account in its foot in a compact face (`stripAccount`, from
+sokkel-ui #885). The `cells` note says the collapsed rail is 7 columns, each entry its icon alone,
+centered, and nothing of a strip, its foot or a link home. sokkel-tui draws them by this reading:
+
+1. **The strip without labels** is the collapsed rail at its 7 columns (`layout.collapsedWidth`,
+   as the note reads it): the head's tile the collapsed mark's three columns (32 and 36 px are one
+   tile in cells), each entry one row with its icon centered, a count or a dot at the row's end, a
+   rule (`rule` in `border-strong`) before each group after the first and in a titled group's
+   place, a blank row before it at regular; a focused entry's label (then its count, dot or status
+   word) in the status line, a parent's children in the collapsed rail's flyout. It neither
+   collapses nor resizes: no edge to drag. Asked: the `cells.width` note to say a strip without
+   labels is the collapsed width, and what the labeled strip's 72 px is (sokkel-tui reads 9
+   columns, each entry its icon over its label).
+2. **The account's compact face** (`stripAccount` and `iconStripAccount`, `density.control-lg` and
+   `density.control`, both one row): in either strip, the account's tile alone (its letter on its
+   color, three columns) centered on the foot row, level with the status line, under the foot
+   cell's rule at regular; never its name. While it has keyboard focus the status line says the
+   name (its tooltip, principle 23) and `focus-mark` in `ring` stands at the row's start, as on an
+   entry. A press, Enter or Space opens the same account menu beside the strip, past its edge as
+   the flyout opens (the 8 px `sideOffset` is no column here), its last row level with the foot row
+   (`align` end). Asked: this as the note's reading.
+3. **The foot's items.** sokkel-tui's foot holds the account alone (`RailFoot`), so the items
+   stacked at the bottom are the account on the foot row. Asked: whether other foot items (an add
+   button) need a cells reading: one row each, stacked up from the foot row, the 4 px between them
+   being no row.
+4. **The link home** (`markHref`, `Rail::home` with a route the app gave): a strip's tile, with or
+   without its labels, and the expanded head's mark and name; a collapsed rail's mark stays the
+   control that expands it. It is the rail's first stop (the keyboard list's "the home link"),
+   `focus-mark` in `ring` at the head row's start while it has keyboard focus; Enter, Space or a
+   press goes to the route (`ShellApp::go`), the history keeping the place left. In a strip, where
+   the name is not written, the status line says it while the tile has focus (its title).
+   Asked: nothing, unless the note should name the stop.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

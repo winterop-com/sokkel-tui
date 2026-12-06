@@ -13,7 +13,10 @@
 //!
 //! Groups, entries with icon, label, count, unread dot and status dot, descriptions, parents and
 //! their flyouts, the active entry, collapsed, strip and drawer forms, the head, the foot cell and
-//! the edge. A body ([`Rail::body`]): the app's content in the expanded rail, in place of the groups
+//! the edge. A strip without its labels ([`Rail::labels`] false) is the collapsed rail's form at
+//! the collapsed width, its tile still the link home ([`Rail::home`]); in either strip the account
+//! draws its compact face (`stripAccount`): its tile alone, centered, its name in the status line
+//! while it has focus, its menu opening beside the strip, level with the foot. A body ([`Rail::body`]): the app's content in the expanded rail, in place of the groups
 //! under a back row (`places` behind, the default; the back row says [`RailWords::places`]), or
 //! under them (`places` above); the app draws it in [`RailLayout::body`]. Collapsed or a strip, the
 //! rail shows its places, the body kept as it was.
@@ -286,6 +289,8 @@ pub struct RailLayout {
     pub collapse: Option<Rect>,
     /// The account control in the foot cell: a press opens the account menu.
     pub account: Option<Rect>,
+    /// The link home (`markHref`): the expanded head's mark and name, or a strip's tile.
+    pub home: Option<Rect>,
     /// The row that shows the places again, over a body with its places behind it.
     pub back: Option<Rect>,
     /// The body's title row, where it has one.
@@ -350,6 +355,8 @@ pub struct Rail<'a> {
     pub(crate) size: Option<u16>,
     edge_shown: bool,
     strip: bool,
+    labels: bool,
+    home: Option<String>,
     fit: bool,
     cut: crate::text::Cut,
     body: Option<RailBody>,
@@ -372,6 +379,8 @@ impl<'a> Rail<'a> {
             size: None,
             edge_shown: false,
             strip: false,
+            labels: true,
+            home: None,
             fit: false,
             cut: crate::text::Cut::End,
             body: None,
@@ -459,6 +468,50 @@ impl<'a> Rail<'a> {
         self.strip
     }
 
+    /// Whether a strip draws each entry's short label under its tile (`labels`, the default).
+    /// Without, the strip is the collapsed rail's form at its width (57, 7 columns): each entry
+    /// its icon alone, centered, named in the status line while it has focus, a parent's children
+    /// in the collapsed rail's flyout, the groups divided by the rule, its tile still the link home
+    /// and its foot at its bottom. It still neither collapses nor resizes. A nav rail ignores it.
+    pub fn labels(mut self, on: bool) -> Self {
+        self.labels = on;
+        self
+    }
+
+    /// A strip that draws its labels.
+    fn labeled_strip(&self) -> bool {
+        self.strip && self.labels
+    }
+
+    /// The app's home (`markHref`), as a route the app gave ([`crate::app::ShellApp::go`]): the
+    /// expanded head's mark and name, and a strip's tile with or without its labels, are a link
+    /// there. A collapsed rail's mark stays the control that expands it.
+    pub fn home(mut self, route: impl Into<String>) -> Self {
+        self.home = Some(route.into());
+        self
+    }
+
+    /// The route the link home goes to, where the rail has one.
+    pub fn home_route(&self) -> Option<&str> {
+        self.home.as_deref()
+    }
+
+    /// What the status line says while the home link or the account has keyboard focus: in a
+    /// strip, where neither the name nor the account's is written, the app's name and the
+    /// account's name (their tooltips, principle 23).
+    pub fn compact_tip(&self, home: bool, account: bool) -> Option<String> {
+        if !self.strip {
+            return None;
+        }
+        if home && self.home.is_some() {
+            return Some(self.name.clone());
+        }
+        if account {
+            return self.account_name();
+        }
+        None
+    }
+
     pub fn is_collapsed(&self) -> bool {
         self.collapsed
     }
@@ -476,7 +529,7 @@ impl<'a> Rail<'a> {
     /// Its width in columns: expanded its size (`defaultSize` 240 px, 29), between `minSize` 200
     /// and `maxSize` 360; 57 collapsed (7).
     pub fn width(&self) -> u16 {
-        if self.strip {
+        if self.labeled_strip() {
             cols(72.0)
         } else if self.collapsed {
             cols(57.0)
@@ -623,10 +676,16 @@ impl<'a> Rail<'a> {
 
     /// The rows an entry takes: one, and its description's while expanded.
     fn entry_rows(&self, entry: &RailEntry) -> u16 {
-        if self.strip {
+        if self.labeled_strip() {
             return 2;
         }
         1 + u16::from(!self.collapsed && entry.description.is_some())
+    }
+
+    /// Whether a group opens with a row of its own: its title, or collapsed the rule in its place;
+    /// a strip without labels draws the rule before every group after the first too.
+    fn group_head(&self, g: usize, group: &RailGroup) -> bool {
+        group.title.is_some() || (self.strip && !self.labels && g > 0)
     }
 
     /// Where the entries land in `area`, its foot cell `foot` rows at the bottom.
@@ -649,6 +708,16 @@ impl<'a> Rail<'a> {
                 Rect::new(area.x + inner_w - 2, area.y, 1, 1)
             });
         }
+        // The link home: a strip's tile (the head's row), or the expanded head's mark and name.
+        if self.home.is_some() && area.height > 0 {
+            if self.strip {
+                out.home = Some(Rect::new(area.x, area.y, inner_w, 1));
+            } else if !self.collapsed {
+                let room = inner_w.saturating_sub(6 + if self.collapsible { 3 } else { 0 });
+                let name = (text::width(&self.name) as u16).min(room);
+                out.home = Some(Rect::new(area.x, area.y, (5 + name).min(inner_w), 1));
+            }
+        }
         if self.back_shows() && y < bottom {
             out.back = Some(Rect::new(area.x, y, inner_w, 1));
             y += 1;
@@ -657,7 +726,7 @@ impl<'a> Rail<'a> {
             if !self.groups_show() {
                 break;
             }
-            if group.title.is_some() {
+            if self.group_head(g, group) {
                 if g > 0 {
                     y += by_density(look, 1, 0);
                 }
@@ -802,20 +871,14 @@ impl Widget for &Rail<'_> {
             if !self.groups_show() {
                 break;
             }
-            if let Some(title) = &group.title {
+            if self.group_head(g, group) {
                 if g > 0 {
                     y += by_density(look, 1, 0);
                 }
                 if y >= bottom {
                     break;
                 }
-                if self.collapsed {
-                    // A rule takes the title's place.
-                    let rule = paint("rest.groupRule", "ground").unwrap_or(edge);
-                    for x in area.x + 2..area.x + inner_w - 1 {
-                        buf[(x, y)].set_symbol(glyphs.rule).set_fg(t(rule));
-                    }
-                } else {
+                if let (false, Some(title)) = (self.collapsed, &group.title) {
                     let ink = paint("rest.groupTitle", "ink").unwrap_or_else(|| look.color("faint"));
                     buf.set_string(
                         area.x + 1,
@@ -823,6 +886,12 @@ impl Widget for &Rail<'_> {
                         text::truncate(&title.to_uppercase(), (inner_w - 2) as usize, glyphs.ellipsis),
                         TextRole::Badge.style(look).fg(t(ink)),
                     );
+                } else {
+                    // A rule takes the title's place.
+                    let rule = paint("rest.groupRule", "ground").unwrap_or(edge);
+                    for x in area.x + 2..area.x + inner_w - 1 {
+                        buf[(x, y)].set_symbol(glyphs.rule).set_fg(t(rule));
+                    }
                 }
                 y += 1;
             }
@@ -861,10 +930,11 @@ impl Widget for &Rail<'_> {
                 } else {
                     st
                 };
-                // A pressed entry's icon: the strip tile's, the collapsed rail's icon entry's, or
-                // the expanded entry's own mark (`entryIcon`, contract 0.38.7) ink.
+                // A pressed entry's icon: the strip tile's, the collapsed rail's icon entry's (a
+                // strip without labels' too), or the expanded entry's own mark (`entryIcon`,
+                // contract 0.38.7) ink.
                 let icon_st = if pressed {
-                    let part = if self.strip {
+                    let part = if self.labeled_strip() {
                         "pressed.stripTile"
                     } else if self.collapsed {
                         "pressed.iconEntry"
@@ -890,7 +960,7 @@ impl Widget for &Rail<'_> {
                         buf.set_string(area.x + inner_w - 2, y, glyphs.status_dot, Style::new().fg(t(dot)));
                     }
                     // In a strip, the label under its icon, short and centered.
-                    if self.strip && y + 1 < bottom {
+                    if self.labeled_strip() && y + 1 < bottom {
                         y += 1;
                         buf.set_style(Rect::new(area.x, y, inner_w, 1), Style::new().bg(t(eg)));
                         let room = inner_w.saturating_sub(2) as usize;

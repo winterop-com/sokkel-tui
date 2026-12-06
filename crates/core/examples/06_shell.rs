@@ -16,8 +16,9 @@
 //! button. Ctrl+Q quits.
 //!
 //! With arguments it writes one frame out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 06_shell -- <theme> <light|dark> <cols> <rows> <out-without-extension> [collapsed] [drawer] [compact] [strip] [body] [panel] [tabs] [ansi16]
-//! (`tabs`: the panel's strip at the foot below md, panelStrip; the interactive run has it.)
+//! cargo run --example 06_shell -- <theme> <light|dark> <cols> <rows> <out-without-extension> [collapsed] [drawer] [compact] [strip] [icons] [body] [panel] [tabs] [ansi16]
+//! (`tabs`: the panel's strip at the foot below md, panelStrip; the interactive run has it.
+//! `icons`: the strip without its labels.)
 
 use ratatui::{Frame, layout::Rect};
 use sokkel_tui::app::{self, Chrome, Cx, Flow, ShellApp};
@@ -55,16 +56,21 @@ const RUNS: &[RunRow] = &[
 
 const SELECTED: usize = 1;
 
-/// The rail's two forms, a setting: the full rail, or the strip of icons over short labels.
-const NAVIGATION: [&str; 2] = ["Full", "Strip"];
+/// The rail's forms, a setting: the full rail, the strip of icons over short labels, or the strip
+/// of icons alone.
+const NAVIGATION: [&str; 3] = ["Full", "Strip", "Icons"];
 
 /// The Details entry: a press that opens the side panel beside the runs, pressed while it is open.
 const DETAILS: (usize, usize) = (0, 7);
 
-fn rail<'a>(look: &'a Look, collapsed: bool, hosts_open: bool, strip: bool, panel: bool) -> Rail<'a> {
+fn rail<'a>(look: &'a Look, collapsed: bool, hosts_open: bool, strip: Option<bool>, panel: bool) -> Rail<'a> {
     let details = RailEntry::new("Details").icon("◫").press();
-    let rail = Rail::new(look, "T", "Tidevann");
-    let rail = if strip { rail.strip() } else { rail };
+    // The mark and the name, or a strip's tile, link to the runs, the app's home.
+    let rail = Rail::new(look, "T", "Tidevann").home("runs");
+    let rail = match strip {
+        Some(labels) => rail.strip().labels(labels),
+        None => rail,
+    };
     rail.groups([
         RailGroup::new(
             Some("Workspace"),
@@ -106,8 +112,9 @@ struct Runs {
     query: String,
     /// Hosts folded open in the rail.
     hosts_open: bool,
-    /// The rail drawn as a strip (the Navigation setting).
+    /// The rail drawn as a strip (the Navigation setting), and without its labels.
     strip: bool,
+    icons: bool,
     /// The rail holds its body (saved views), shown as `view` says.
     body: bool,
     view: RailView,
@@ -125,8 +132,14 @@ impl ShellApp for Runs {
 
     fn chrome<'a>(&'a self, look: &'a Look) -> Chrome<'a> {
         Chrome {
-            rail: rail(look, false, self.hosts_open, self.strip, self.panel)
-                .body(self.body.then(|| RailBody::new().title("Saved views")), self.view),
+            rail: rail(
+                look,
+                false,
+                self.hosts_open,
+                self.strip.then_some(!self.icons),
+                self.panel,
+            )
+            .body(self.body.then(|| RailBody::new().title("Saved views")), self.view),
             top: TopBar::new(look).trail(["Tidevann", "Runs"]).search(""),
             foot: StatusLine::new(look).note("Live", NoteTone::Live).live(true).facts([
                 Fact::labeled("host", "api.example.org").code(),
@@ -270,8 +283,8 @@ impl ShellApp for Runs {
                 "navigation",
                 "Navigation",
                 [Setting::new("navigation", "Navigation", 0)
-                    .description("The rail in full, or a strip of icons over short labels.")
-                    .choice(NAVIGATION, usize::from(self.strip))],
+                    .description("The rail in full, a strip of icons over short labels, or of icons alone.")
+                    .choice(NAVIGATION, usize::from(self.strip) + usize::from(self.icons))],
             )
             .icon("▤")
             .no_reset(),
@@ -280,7 +293,8 @@ impl ShellApp for Runs {
 
     fn chose(&mut self, id: &str, option: usize) {
         if id == "navigation" {
-            self.strip = option == 1;
+            self.strip = option >= 1;
+            self.icons = option == 2;
         }
     }
 }
@@ -348,7 +362,8 @@ fn main() -> std::io::Result<()> {
     let (cols, rows): (u16, u16) = (args[3].parse().unwrap(), args[4].parse().unwrap());
     let (collapsed, drawer) = (flag("collapsed"), flag("drawer"));
     let runs = Runs {
-        strip: flag("strip"),
+        strip: flag("strip") || flag("icons"),
+        icons: flag("icons"),
         body: flag("body"),
         panel: flag("panel"),
         tabs: flag("tabs"),
