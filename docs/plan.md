@@ -142,14 +142,16 @@ the contract say so that it does?
   sheet over the page under the scrim below it), its head (`SidePanel`: tabs or a title,
   `ShellApp::panel_tabs`; its end keeping 6 columns for the toggle, 1 in the sheet), the panel
   toggle (`Shell::panel_toggle`, `ShellApp::panel_toggle`/`open_panel`: three columns in the
-  window's top-right corner, over the top bar's end or in the head's corner, a stop after the top
-  bar's, its name by message id in `ShellWords`; proposal c25), its resize edge (keys and a drag), the
+  window's top-right corner, over the top bar's end or in the head's corner, glyphs.json's
+  `panel-right`, a stop after the top bar's, its name by message id in `ShellWords`; proposal c25,
+  answered), its resize edge (keys and a drag), the
   panel's strip below md (`ShellApp::panel_strip`, `Shell::panel_strip`, `PanelStrip`: the tabs at
   the window's foot under the status line in the toggle's place, each its icon over its label, a
   press raising the panel as a sheet across the window from the strip, the open tab lowering it;
   one stop, the arrows along the tabs), the rail narrowed to its icons from lg up to xl (150
-  columns, `cells::XL_COLS`) while the panel is open as a column, its mark widening it again
-  (`ShellState::narrowed`, `widened`; proposal c26), and the
+  columns, `cells.breakpoints.xl` as `cells::XL_COLS`) while the panel is open as a column, its
+  mark widening it again (`ShellState::narrowed`, `widened`; proposal c26, answered; the strip's
+  cells and paints are `cells.pieces.panelStrip`), and the
   detail pane for it (`DetailPane`, `PaneSection`, with section actions and wide facts; no ground
   of its own, so it stands on the panel's or a dialog's). The rail's body (`Rail::body`: behind a
   back row or under the places; `ShellApp::rail_body`).

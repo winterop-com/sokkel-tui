@@ -1390,6 +1390,14 @@ drew none. It draws one now, where `patterns/shell` puts it, and the head follow
    (`ShellApp::open_panel`, `close_panel`); the shell's words are `ShellWords`, by message id.
    Asked: nothing.
 
+Answered in sokkel-design 59897d5 (#256), as asked: glyphs.json has the icon `panel-right` (Nerd
+Font U+EBF4 `nf-cod-layout_sidebar_right`, Unicode `◨`, ASCII `]`), and the shell's `cells` note
+has `pieces.panelToggle` (three columns, the glyph a column in from each end, its inks and grounds,
+its place a column from the window's end, the ring in five of the six columns kept for it, not
+drawn while the panel's strip stands) and lists `panel-right` and the ring's glyphs. sokkel-tui
+draws the toggle from glyphs.json's `panel-right` now, in its Unicode or ASCII form as every icon
+(it has no Nerd Font set yet), and the toggle as drawn matches `panelToggle`.
+
 ## (c26) The panel's strip and the narrowed rail in cells
 
 `patterns/shell` puts a side panel's tabs in a strip at the foot below md (`panelStrip`) and
@@ -1430,6 +1438,17 @@ narrows the rail to its icons from lg up to xl while the panel is open (`anatomy
    Space presses: it raises the sheet on that tab, switches the sheet to it, or, on the open tab,
    lowers it; Escape and a press above the sheet lower it too. No key of its own and no Alt chord.
    Asked: nothing.
+
+Answered in sokkel-design 59897d5 (#256): 1, `cells.breakpoints.xl` is 150 columns (1280 px;
+`breakpoints.xl` in the index, no `breakpoint-xl` token yet), which sokkel-tui reads as it reads md
+and lg (`cells::XL_COLS`, checked against the index); 2, the shell's `cells.width` says the rail is
+drawn collapsed from lg up to xl while the panel is open as a column; 3, the shell's `cells` has
+`pieces.panelStrip` (`padX` 1, `gap` 1) and the strip wears side-panel's paints: its ground and its
+rule `side-panel.base.rest.panel` (the rule its `edge`), each tab `side-panel.base.<state>.tab`, the
+open tab selected whether hovered or not. Two readings changed to follow it: the rule is now drawn
+in the panel's `edge` (it was the head's `rule`, the same color), and a tab's label is the help
+role under an icon and the label role in a one-row strip, the open tab no longer bold on its own; 4
+and 5 stand as drawn.
 
 ## (d) Where it lives
 

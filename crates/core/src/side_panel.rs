@@ -372,7 +372,7 @@ impl<'a> SidePanel<'a> {
         }
         // The rule under the head, meeting the edge in a tee.
         let rule = self
-            .paint("rest.head", "rule")
+            .paint("rest.panel", "edge")
             .unwrap_or_else(|| look.color("border-strong"));
         let boxes = look.box_glyphs("radius-surface");
         let y = area.y + 1;
@@ -390,15 +390,14 @@ impl<'a> SidePanel<'a> {
 /// tab, another tab switches the sheet to it, the open tab lowers it. While the sheet is down no
 /// tab is chosen.
 ///
-/// In cells (sokkel-tui's reading, proposal c26; the shell's `cells` note says nothing of it yet):
-/// the strip's top border is a rule row of the box glyphs' across in `border-strong`, on the
-/// `sidebar` ground; then the tabs, sharing the row's width less a column at each end (`px-2`),
-/// a column apart (`gap-1`). A tab with an icon is two rows, its icon over its label as the rail's
-/// strip entry stands, the label in the help role; the strip's tabs are one row when none has an
-/// icon. The 56 px (`spacing-shell-tabs`) is the rows the tabs need, as a bar's height is. Rest in
-/// `muted-foreground`, hover on `hover`, the open tab on `secondary` in `foreground` in the label
-/// role (side-panel's `tab` paints); keyboard focus the focus ring's bars in `ring` in the column
-/// beside each end.
+/// In cells (patterns/shell `cells.pieces.panelStrip`): the strip's top border is a rule row of
+/// the box glyphs' across, on its ground, both `side-panel.base.rest.panel` (its `edge` the rule);
+/// then the tabs, sharing the row's width less a column at each end (`padX`), a column apart
+/// (`gap`). A tab with an icon is two rows, its icon over its label in the help role; with none,
+/// one row of labels in the label role. The 56 px (`spacing-shell-tabs`) is the rows the tabs
+/// need, as a bar's height is. Each tab `side-panel.base.<state>.tab`: rest in `muted-foreground`,
+/// hover on its flat ground, the open tab selected whether hovered or not; keyboard focus the
+/// focus ring's bars in `ring` in the column beside each end, on each of its rows.
 #[derive(Debug, Clone)]
 pub struct PanelStrip<'a> {
     look: &'a Look,
@@ -525,7 +524,7 @@ impl<'a> PanelStrip<'a> {
         ratatui::widgets::Widget::render(ratatui::widgets::Clear, area, buf);
         buf.set_style(area, Style::new().bg(t(ground)));
         let rule = self
-            .paint("rest.head", "rule")
+            .paint("rest.panel", "edge")
             .unwrap_or_else(|| look.color("border-strong"));
         let across = look.box_glyphs("radius-surface").across;
         for x in area.x..area.right() {
@@ -554,13 +553,7 @@ impl<'a> PanelStrip<'a> {
                 buf.set_string(centered(icon), y, icon, Style::new().fg(t(ti)).bg(t(tg)));
                 y += 1;
             }
-            let role = if chosen {
-                TextRole::Label
-            } else if r.height > 1 {
-                TextRole::Help
-            } else {
-                TextRole::Body
-            };
+            let role = if r.height > 1 { TextRole::Help } else { TextRole::Label };
             let label = text::truncate(&tab.label, room, glyphs.ellipsis);
             buf.set_string(centered(&label), y, &label, role.style(look).fg(t(ti)).bg(t(tg)));
             if self.focus == Some(k) {

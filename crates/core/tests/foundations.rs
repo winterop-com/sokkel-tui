@@ -181,6 +181,7 @@ fn the_cells_constants_are_the_contracts() {
     let cells = &tokens::index()["cells"];
     assert_eq!(cells["breakpoints"]["md"]["columns"], sokkel_tui::cells::MD_COLS);
     assert_eq!(cells["breakpoints"]["lg"]["columns"], sokkel_tui::cells::LG_COLS);
+    assert_eq!(cells["breakpoints"]["xl"]["columns"], sokkel_tui::cells::XL_COLS);
     let sizes: Vec<(u16, u16)> = cells["checkSizes"]
         .as_array()
         .unwrap()

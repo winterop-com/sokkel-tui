@@ -785,6 +785,10 @@ fn the_panel_toggle_stands_in_the_windows_top_right_corner() {
     shell(false).render(window, &mut buf, &mut state);
     assert_eq!(state.panel_toggle_area(), Some(Rect::new(136, 0, 3, 1)));
     assert_eq!(buf[(137, 0)].symbol(), glyphs.panel_right);
+    // glyphs.json's panel-right, in its Unicode and its ASCII form.
+    let icon = &sokkel_tui::tokens::glyphs()["icons"]["panel-right"];
+    assert_eq!(glyphs.panel_right, icon["unicode"]);
+    assert_eq!(sokkel_tui::Charset::Ascii.glyphs().panel_right, icon["ascii"]);
     assert!(
         state.palette_area().unwrap().right() <= 140 - 6,
         "the bar keeps the toggle's room"
@@ -954,4 +958,40 @@ fn below_md_the_panels_tabs_stand_in_a_strip_at_the_foot() {
     shell(false, true).render(wide, &mut buf, &mut state);
     assert_eq!(state.strip_area(), None);
     assert!(state.panel_toggle_area().is_some());
+}
+
+#[test]
+fn the_panel_strip_wears_side_panels_paints_and_its_labels_role() {
+    use sokkel_tui::text::TextRole;
+    use sokkel_tui::{PanelStrip, PanelTab};
+    let look = look();
+    let t = |c| look.terminal(c);
+    let panel = |f: &str| look.paint("side-panel.base.rest.panel", f).unwrap();
+    let area = Rect::new(0, 0, 40, 2);
+    // No icons: one row of labels in the label role, under a rule row in the panel's edge.
+    let tabs = [PanelTab::new("d", "Detail"), PanelTab::new("l", "Log")];
+    let mut buf = Buffer::empty(area);
+    PanelStrip::new(&look, tabs.clone()).open(true).render(area, &mut buf);
+    let across = look.box_glyphs("radius-surface").across;
+    assert_eq!(buf[(5, 0)].symbol(), across);
+    assert_eq!(buf[(5, 0)].fg, t(panel("edge")));
+    assert_eq!(buf[(5, 0)].bg, t(panel("ground")));
+    let label = TextRole::Label.style(&look).add_modifier;
+    let (_, rest) = PanelStrip::new(&look, tabs.clone()).layout(area)[1];
+    let x = (rest.x..rest.right()).find(|&x| buf[(x, 1)].symbol() == "L").unwrap();
+    assert_eq!(buf[(x, 1)].modifier, label, "a tab at rest in the label role");
+    assert_eq!(
+        buf[(x, 1)].fg,
+        t(look.paint("side-panel.base.rest.tab", "ink").unwrap())
+    );
+    // With icons: the label under its icon in the help role.
+    let tabs = [
+        PanelTab::new("d", "Detail").icon("i"),
+        PanelTab::new("l", "Log").icon("i"),
+    ];
+    let area = Rect::new(0, 0, 40, 3);
+    let mut buf = Buffer::empty(area);
+    PanelStrip::new(&look, tabs).render(area, &mut buf);
+    let x = (0..40).find(|&x| buf[(x, 2)].symbol() == "L").unwrap();
+    assert_eq!(buf[(x, 2)].modifier, TextRole::Help.style(&look).add_modifier);
 }

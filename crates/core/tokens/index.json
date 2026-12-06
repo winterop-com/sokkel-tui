@@ -38,6 +38,10 @@
             "token": "breakpoint-lg",
             "px": 1024,
             "means": "From it the shell's side panel is a column; below it the panel is a sheet."
+        },
+        "xl": {
+            "px": 1280,
+            "means": "From it the shell's rail keeps its own width beside an open side panel; from lg up to it the rail narrows to its icons while the panel is open. sokkel-ui's Shell asks (min-width: 80rem), Tailwind's xl: the tokens have no breakpoint-xl yet, so it is a value here."
         }
     },
     "finger": "spacing-finger",
@@ -58,7 +62,11 @@
                 "columns": 90,
                 "means": "Below it the frame is drawn as a phone draws it: the rail as a drawer, dialogs filling the screen. An 80 by 24 terminal is below it."
             },
-            "lg": {"token": "breakpoint-lg", "columns": 120, "means": "From it the shell's side panel is a column."}
+            "lg": {"token": "breakpoint-lg", "columns": 120, "means": "From it the shell's side panel is a column."},
+            "xl": {
+                "columns": 150,
+                "means": "From it the shell's rail keeps its own width beside an open side panel; from lg up to it the rail narrows to its icons while the panel is open. 1280 px is about 152 columns, read down as md (91) and lg (122) are."
+            }
         },
         "checkSizes": [
             {"columns": 60, "rows": 20, "means": "a tmux split, or a phone over SSH"},
