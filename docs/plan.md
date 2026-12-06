@@ -280,19 +280,23 @@ the contract say so that it does?
   and the wall's asleep wake and facts (not read for cells). A track color's stepped-back form,
   selected wash and lost crosshair are `primary`'s, and every timeline span its full-strength form,
   its hover form, as C10 decides (done in sokkel-design e5af65b).
-- `clip_timeline`: parts/clip-timeline, stable with no `cells` note, as proposal c27 reads it.
-  The box with the headers' column (13 columns under 640 px of its own width), the ruler of
-  timecode with labeled and minor ticks and the corner, two rows a track with rule rows between;
-  the header's kind icon, name and toggles (ghost icon buttons, pressed while on), a locked lane
-  shaded; clips in their color's flat wash, edge and ink, a title dashed with `T`, an audio clip's
-  waveform in `spark-levels`, faded without a wash, chosen in the heavy box, focus in the ring's
-  glyphs; the playhead's column and knob. Tab through the toggles, the knob and the clips; Enter
-  or Space (Ctrl adds), Left, Right, Home and End, `,` and `.` in place of Alt with an arrow, S,
-  Delete and Backspace; a press or a drag on the ruler, a press choosing, a drag moving or
-  trimming with snapping, the landing, the snap line and the card, Escape putting it back; a thing
-  the app carries from another part landing (`arrival`, `let_go`); the fit, `zoom` and
-  `zoom_step`. On the `video` sheet, now taller. Not reached in a terminal: Shift with an arrow (a
-  second) or with Delete (ripple), and the zoom by Ctrl with the wheel (the app's buttons zoom).
+- `clip_timeline`: parts/clip-timeline, as its `cells` note says (proposal c27, answered in
+  sokkel-design 68629be). The box with the headers' column (13 columns under 640 px of its own
+  width), the ruler of timecode with labeled and minor ticks and the corner, two rows a track with
+  rule rows between; the header's kind icon, name and toggles (ghost icon buttons, pressed while
+  on), a locked lane shaded; clips in their color's flat wash, edge and ink, a title dashed with
+  `type`, an audio clip's waveform in `spark-levels` in the color's waveform ink with a silent
+  column blank, faded in the color's `faded.faded` forms, chosen in the heavy box, focus in the
+  ring's glyphs; the playhead's column and knob, a label's letter or a waveform's level under it
+  kept in `primary`. Every glyph from glyphs.json. Tab through the toggles, the knob and the
+  clips; Enter or Space (Ctrl adds), Left, Right, Home and End, PageUp and PageDown (a second),
+  Shift with an arrow (a second) and with Delete or Backspace (ripple) where the terminal reports
+  the Shift, `,` and `.` in place of Alt with an arrow, S, Delete and Backspace; a press or a drag
+  on the ruler, a press choosing, a drag moving or trimming with snapping, the landing, the snap
+  line and the card, Escape putting it back; a thing the app carries from another part landing
+  (`arrival`, `let_go`); the fit, `zoom` and `zoom_step`. On the `video` sheet, now taller. Not
+  reached in a terminal: the zoom by Ctrl with the wheel (the app's buttons zoom), and the icons'
+  Nerd Font forms (sokkel-tui has no Nerd Font set yet).
 - `picture_zones`: parts/picture-zones, stable with no `cells` note, as proposal c28 reads it.
   Regions and lines over the app's picture, stepped through cells as the map's lines (the shared
   `map::stroke`, `map::cells_inside`) in their tone, picked in the heavier glyphs, a line dashed at

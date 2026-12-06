@@ -391,6 +391,14 @@ fn loudness(n: usize, seed: f64) -> Vec<f64> {
         .collect()
 }
 
+/// Silence over a stretch of samples: a pause in the voice.
+fn pause(mut levels: Vec<f64>, quiet: std::ops::Range<usize>) -> Vec<f64> {
+    for l in &mut levels[quiet] {
+        *l = 0.0;
+    }
+    levels
+}
+
 fn clips() -> Vec<Clip> {
     vec![
         Clip::new("c1", "v1", 0.0, 9.5, "harbor-wide"),
@@ -403,7 +411,7 @@ fn clips() -> Vec<Clip> {
             .in_point(1.0)
             .source_duration(20.0)
             .waveform(loudness(120, 0.0)),
-        Clip::new("c8", "a1", 19.0, 12.0, "voice-grace").waveform(loudness(80, 2.0)),
+        Clip::new("c8", "a1", 19.0, 12.0, "voice-grace").waveform(pause(loudness(80, 2.0), 30..44)),
         Clip::new("c9", "a2", 0.0, 36.0, "harbor-ambience").waveform(loudness(200, 5.0)),
     ]
 }
@@ -415,12 +423,12 @@ fn clip_timeline(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
         look,
         x,
         y + 1,
-        "B-roll locked, Harbor sound muted; harbor-wide and voice-ada chosen, juniper-pan focused, the pointer on larkspur-quay's end",
+        "B-roll locked, Harbor sound muted; harbor-wide and voice-ada chosen, juniper-pan focused, the pointer on larkspur-quay's end, the playhead over two labels",
     );
     let tracks = tracks();
     let clips = clips();
     let tl = ClipTimeline::new(look, &tracks, &clips, 40.0)
-        .playhead(6.4)
+        .playhead(3.2)
         .selected(["c1", "c7"])
         .selects(true)
         .changes(true)

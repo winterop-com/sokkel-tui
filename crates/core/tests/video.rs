@@ -936,6 +936,52 @@ mod clip_timeline {
     }
 
     #[test]
+    fn the_playhead_keeps_a_letter_and_faded_clips_take_their_faded_forms() {
+        let look = look();
+        let tr = vec![
+            ClipTrack::new("v1", "Video", ClipTrackKind::Video),
+            ClipTrack::new("v2", "Hidden", ClipTrackKind::Video).hidden(true),
+            ClipTrack::new("a1", "Voice", ClipTrackKind::Audio),
+        ];
+        let cl = vec![
+            Clip::new("c1", "v1", 0.0, 10.0, "harbor-wide"),
+            Clip::new("c2", "v2", 0.0, 10.0, "juniper-pan"),
+            Clip::new("c3", "a1", 0.0, 20.0, "voice-ada").waveform([0.0, 0.0, 0.9, 0.9]),
+        ];
+        let tl = ClipTimeline::new(&look, &tr, &cl, 20.0).playhead(0.5);
+        let mut st = ClipTimelineState::default();
+        let buf = draw(&tl, &mut st, 120);
+        let knob = row(&buf, 2).chars().position(|c| c == '▼').expect("the knob") as u16;
+        let primary = look.terminal(look.color("primary"));
+        let blue = "clip-timeline.blue.rest.container";
+        // Over harbor-wide's label the cell keeps its letter, in primary on the clip's wash.
+        let cell = &buf[(knob, 3)];
+        assert!(
+            cell.symbol().chars().all(char::is_alphabetic),
+            "a letter: {}",
+            row(&buf, 3)
+        );
+        assert_eq!(cell.fg, primary);
+        assert_eq!(cell.bg, look.terminal(look.paint(blue, "ground").unwrap()));
+        // Elsewhere the column is the box's down glyph.
+        assert_eq!(buf[(knob, 4)].symbol(), "│");
+        // The hidden track's clip in its color's faded forms, never the lane's ground.
+        let faded = |f| look.terminal(look.faded_as(blue, f, "faded").unwrap());
+        let x = row(&buf, 6).chars().position(|c| c == 'j').unwrap() as u16;
+        assert_eq!(buf[(x, 6)].bg, faded("ground"));
+        assert_eq!(buf[(x, 6)].fg, faded("ink"));
+        // The waveform in its color's solid ink, a silent column blank.
+        let wave = row(&buf, 10);
+        let lanes = wave.chars().position(|c| "▁▂▃▄▅▆▇█".contains(c)).expect("a level");
+        assert!(lanes > knob as usize + 2, "the silent half is blank: {wave}");
+        assert!(!wave.contains('▁'), "no lowest level for silence: {wave}");
+        let solid = look
+            .solid_on("clip-timeline.green.rest.waveform", "ink", "card")
+            .unwrap();
+        assert_eq!(buf[(lanes as u16, 10)].fg, look.terminal(solid));
+    }
+
+    #[test]
     fn keys_walk_seek_choose_split_and_delete() {
         let look = look();
         let tr = tracks();
@@ -988,14 +1034,35 @@ mod clip_timeline {
         assert_eq!(st.said.as_deref(), Some("harbor-wide split at 00:00:05:00"));
         assert_eq!(
             tl.handle(&mut st, key(Key::Delete)),
-            ClipTimelineEvent::Delete(vec!["c1".into()])
+            ClipTimelineEvent::Delete(vec!["c1".into()], false)
         );
         assert_eq!(st.said.as_deref(), Some("Clip deleted"));
+        // Shift with Delete or Backspace ripples, where the terminal reports the Shift.
+        assert_eq!(
+            tl.handle(&mut st, KeyPress::shift(Key::Backspace)),
+            ClipTimelineEvent::Delete(vec!["c1".into()], true)
+        );
+        assert_eq!(st.said.as_deref(), Some("Clip deleted, the gap closed"));
+        // PageDown and PageUp, and Shift with an arrow, step a second.
+        let at = |e| match e {
+            ClipTimelineEvent::Playhead(t) => t,
+            e => panic!("the playhead moved: {e:?}"),
+        };
+        assert_eq!(at(tl.handle(&mut st, key(Key::PageDown))), 6.0);
+        assert_eq!(at(tl.handle(&mut st, key(Key::PageUp))), 4.0);
+        assert_eq!(at(tl.handle(&mut st, KeyPress::shift(Key::Right))), 6.0);
+        assert_eq!(at(tl.handle(&mut st, KeyPress::shift(Key::Left))), 4.0);
+        assert_eq!(KeyPress::named("shift-delete"), Some(KeyPress::shift(Key::Delete)));
+        assert!(
+            !KeyPress::shift(Key::Char('a')).shift,
+            "a character carries its own Shift"
+        );
         // Alt is never answered; , and . nudge, all or none.
         let alt = KeyPress {
             key: Key::Left,
             ctrl: false,
             alt: true,
+            shift: false,
         };
         assert_eq!(tl.handle(&mut st, alt), ClipTimelineEvent::Ignored);
         assert_eq!(tl.handle(&mut st, key(Key::Char('.'))), ClipTimelineEvent::Moved);

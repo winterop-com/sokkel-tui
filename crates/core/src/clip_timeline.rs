@@ -9,48 +9,55 @@
 //! at the pointer saying its new start or length, never landing on another clip. With drops a
 //! thing the app carries from another part lands on a track that takes it.
 //!
-//! The spec has no `cells` note yet; this is sokkel-tui's reading (proposal c27):
+//! As the spec's `cells` note says (proposal c27, answered in sokkel-design 68629be):
 //! - The box is the box glyphs in `border` on `card`, corners by `radius-surface`. Inside it the
-//!   headers' column (176 px, 21 columns; 112 px, 13 columns, while the timeline is under 640 px
-//!   wide), ruled at its end with the box's down glyph, then the lanes.
+//!   headers' column (176 px, 21 columns; 112 px, 13 columns, while the timeline's own width is
+//!   under 640 px), ruled at its end with the box's down glyph, teed into the box's top and foot
+//!   (`teeTop`, `teeBottom`), then the lanes.
 //! - The ruler and the corner are one row (a bar is one row), ruled under by a row of the box's
 //!   across glyph. The corner is the playhead's timecode a column in, in `foreground`. A labeled
 //!   tick is the down glyph in `border-strong` on the ruler's row and its timecode in
 //!   `muted-foreground` from the next column; its foot and each minor tick (a fifth of a step,
-//!   while that is at least a column) are `┴` on the rule row, in `border-strong` and `border`.
-//!   A step is the first that leaves a labeled tick its timecode and two columns (88 px is ten
-//!   columns, too few for `00:00:04:00`).
+//!   while that is at least a column) are the box's `teeBottom` on the rule row, in
+//!   `border-strong` and `border`. A step is the first that leaves a labeled tick its timecode and
+//!   two columns, and at least 10 (`tickRoom`).
 //! - A track is two rows (its header's name line and toggles' row; 56 px is no third), each track
-//!   but the last ruled under by a rule row, teed into the box and crossed at the headers' rule.
-//!   The header: the kind's icon in `muted-foreground` a column in, the name a column after in the
-//!   badge role, cut with an ellipsis; under them the toggles, parts/button's ghost icon buttons a
-//!   column apart, pressed while on. A locked track's lane is on the lane's locked flat ground.
+//!   but the last ruled under by a rule row, teed into the box and crossed (`cross`) at the
+//!   headers' rule. The header: the kind's icon (`film`, `audio-lines`, `type`) in
+//!   `muted-foreground` a column in, the name a column after in the badge role, cut with an
+//!   ellipsis; under them the toggles, parts/button's ghost icon buttons a column apart, pressed
+//!   while on. A locked track's lane is on the lane's locked flat ground.
 //! - A clip is the columns from its start to its end at the zoom (rounded, at least one), both
 //!   rows, on its color's flat wash, `edge-start` and `edge-end` in its flat edge at its ends (a
-//!   title's `┆`), its label a column in on the first row in its ink and the badge role, a title's
-//!   with `T` before it; an audio clip's waveform is the second row in `spark-levels`, the louder
-//!   of its columns' samples, in its flat edge (its ink at 60 percent has no opaque form). The
-//!   4 px inset is no cell. Faded (a carried clip, or on a muted or hidden track) it keeps no wash:
-//!   its edges, label and waveform in its flat edge on the lane's ground. Chosen, it is boxed in
-//!   the heavy box glyphs in `primary` over the rule rows above and below it, over its neighbors.
-//!   Keyboard focus is `focus-ring-start` and `focus-ring-end` in `ring` in the columns beside it
-//!   on both rows, else, at the lanes' start, its label row in reverse video, and reverse video
-//!   without color.
+//!   title's `dashed-down`), its label a column in on the first row in its ink and the badge role,
+//!   a title's with `type` before it; an audio clip's waveform is the second row in
+//!   `spark-levels`, the loudest of its columns' samples in eighths rounded up, a silent column
+//!   blank, in its color's waveform ink (`clip-timeline.<color>.rest.waveform`, `solid`). The
+//!   4 px inset is no cell. Faded (a carried clip, or on a muted or hidden track) its ground, edge
+//!   and ink are its color's `faded.faded` forms, the waveform in the faded edge. Chosen, it is
+//!   boxed in the heavy box glyphs in `primary` over the rule rows above and below it, over its
+//!   neighbors. Keyboard focus is `focus-ring-start` and `focus-ring-end` in `ring` in the columns
+//!   beside it on both rows, else, at the lanes' start, its label row in reverse video, and
+//!   reverse video without color.
 //! - The playhead is its column in `primary`: the down glyph on the ruler's row and over every
-//!   lane, `┼` on the rule rows, the knob `▼` on the ruler's rule row. Keyboard focus on the knob
-//!   is the ring's two glyphs beside it.
+//!   lane, the box's `cross` on the rule rows, `playhead-knob` on the ruler's rule row. Over a
+//!   clip's label letter or a waveform level the cell keeps its glyph, in `primary` on the clip's
+//!   ground. Keyboard focus on the knob is the ring's two glyphs beside it.
 //! - A grip is a clip's end column (gripWidth 8 px) while the clip is three columns or more; under
 //!   the pointer it is on the clip's flat edge (the ink at 25 percent has no opaque form). A drag
-//!   draws the landing, a dashed rounded box over the target lane's two rows in `primary` (washed
-//!   in the arriving flat ground for a thing from outside), in `destructive` when blocked; the snap
-//!   line, the down glyph in `ring` down every lane; and the card, a box at the pointer a column
-//!   right of and a row below it (cardOffset), saying the start or the length.
+//!   draws the landing, a dashed box (`dashed-across`, `dashed-down`, corners by
+//!   `radius-control`) over the target lane's two rows in `primary` (washed in the arriving flat
+//!   ground for a thing from outside), in `destructive` when blocked; the snap line, the down
+//!   glyph in `ring` down every lane; and the card, a box at the pointer a column right of and a
+//!   row below it (cardOffset), saying the start or the length.
 //! - The keys are the spec's but Alt+Left and Alt+Right (no part answers an Alt chord): `,` and
-//!   `.` move the chosen clips a frame. Shift with an arrow (a second) and with Delete (ripple) do
-//!   not reach a part: a terminal reports Shift with a typed character, not with those keys. Ctrl
-//!   with Enter or Space adds a clip or takes it away. The zoom is the app's (`zoom`, its buttons
-//!   [`zoom_step`] and the fit): a terminal reports no Ctrl with the wheel; the wheel scrolls the
-//!   tracks. What the spec says to a screen reader is said in the status line
+//!   `.` move the chosen clips a frame. PageDown and PageUp move the playhead a second, and so
+//!   does Shift with an arrow where the terminal reports it ([`KeyPress::shift`]); Shift with
+//!   Delete or Backspace ripples there ([`ClipTimelineEvent::Delete`]'s `true`), and no typed key
+//!   stands for it, so where Shift does not arrive the ripple is the app's to offer. Ctrl or Shift
+//!   with Enter, Ctrl with Space, adds a clip or takes it away. The zoom is the app's (`zoom`, its
+//!   buttons [`zoom_step`] and the fit): a terminal reports no Ctrl with the wheel; the wheel
+//!   scrolls the tracks. What the spec says to a screen reader is said in the status line
 //!   (`ClipTimelineState::said`, [`ClipTimeline::tip`]).
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
@@ -648,8 +655,9 @@ pub enum ClipTimelineEvent {
     Clips(Vec<ClipChange>),
     /// The chosen clips the playhead stands inside, split at that time (`onSplit`).
     Split(Vec<String>, f64),
-    /// The chosen clips not on a locked track (`onDelete`, without ripple: see the module).
-    Delete(Vec<String>),
+    /// The chosen clips not on a locked track (`onDelete`), and whether Shift asks to close the
+    /// gap they leave (ripple).
+    Delete(Vec<String>, bool),
     /// A header's toggle (`onTrackChange`): the track's id and what it asks.
     Track(String, TrackToggle),
     /// A thing from outside let go on a track (`onDrop`).
@@ -1058,7 +1066,12 @@ impl<'a> ClipTimeline<'a> {
         ClipTimelineEvent::Split(ids.into_iter().map(|c| c.id.clone()).collect(), at)
     }
 
-    fn delete(&self, state: &mut ClipTimelineState) -> ClipTimelineEvent {
+    /// A frame, or with Shift a second: what an arrow moves the playhead.
+    fn step(&self, shift: bool) -> f64 {
+        if shift { 1.0 } else { self.frame() }
+    }
+
+    fn delete(&self, state: &mut ClipTimelineState, ripple: bool) -> ClipTimelineEvent {
         if !self.deletes {
             return ClipTimelineEvent::Ignored;
         }
@@ -1071,11 +1084,11 @@ impl<'a> ClipTimeline<'a> {
         if ids.is_empty() {
             return ClipTimelineEvent::Ignored;
         }
-        state.said = Some(self.words.deleted(ids.len(), false));
+        state.said = Some(self.words.deleted(ids.len(), ripple));
         if matches!(&state.focus, Some(ClipFocus::Clip(id)) if ids.contains(id)) {
             state.focus = Some(ClipFocus::Playhead);
         }
-        ClipTimelineEvent::Delete(ids)
+        ClipTimelineEvent::Delete(ids, ripple)
     }
 
     /// A key. Tab and Shift+Tab walk the stops; past them it is the app's.
@@ -1120,19 +1133,21 @@ impl<'a> ClipTimeline<'a> {
             return ClipTimelineEvent::Ignored;
         };
         match (key.key, key.ctrl) {
-            (Key::Enter | Key::Char(' '), adding) => match focus {
-                ClipFocus::Clip(id) => self.choose(&id, adding),
-                ClipFocus::Toggle(k, lock) if !adding && k < self.tracks.len() => self.toggle_event(k, lock),
+            (Key::Enter | Key::Char(' '), ctrl) => match focus {
+                ClipFocus::Clip(id) => self.choose(&id, ctrl || key.shift),
+                ClipFocus::Toggle(k, lock) if !ctrl && k < self.tracks.len() => self.toggle_event(k, lock),
                 _ => ClipTimelineEvent::Ignored,
             },
-            (Key::Left, false) => self.seek(state, self.playhead - self.frame(), true),
-            (Key::Right, false) => self.seek(state, self.playhead + self.frame(), true),
+            (Key::Left, false) => self.seek(state, self.playhead - self.step(key.shift), true),
+            (Key::Right, false) => self.seek(state, self.playhead + self.step(key.shift), true),
+            (Key::PageUp, false) => self.seek(state, self.playhead - 1.0, true),
+            (Key::PageDown, false) => self.seek(state, self.playhead + 1.0, true),
             (Key::Home, false) => self.seek(state, 0.0, true),
             (Key::End, false) => self.seek(state, self.length(), true),
             (Key::Char(','), false) => self.nudge(state, -self.frame()),
             (Key::Char('.'), false) => self.nudge(state, self.frame()),
             (Key::Char('s' | 'S'), false) => self.split(state),
-            (Key::Delete | Key::Backspace, false) => self.delete(state),
+            (Key::Delete | Key::Backspace, false) => self.delete(state, key.shift),
             _ => ClipTimelineEvent::Ignored,
         }
     }
@@ -1613,8 +1628,8 @@ impl StatefulWidget for &ClipTimeline<'_> {
         for y in top + 1..bottom {
             buf[(col_rule, y)].set_symbol(bx.down).set_style(rs);
         }
-        buf[(col_rule, top)].set_symbol(g.tee_down).set_style(es);
-        buf[(col_rule, bottom)].set_symbol(g.tee_up).set_style(es);
+        buf[(col_rule, top)].set_symbol(bx.tee_top).set_style(es);
+        buf[(col_rule, bottom)].set_symbol(bx.tee_bottom).set_style(es);
         let mut rule_rows = vec![rule_y];
         for (n, (k, y)) in shown.iter().enumerate() {
             if *k + 1 < self.tracks.len() && (n + 1 < shown.len() || y + 2 < bottom) {
@@ -1630,7 +1645,7 @@ impl StatefulWidget for &ClipTimeline<'_> {
             }
             buf[(left, y)].set_symbol(bx.tee_start).set_style(es);
             buf[(right, y)].set_symbol(bx.tee_end).set_style(es);
-            buf[(col_rule, y)].set_symbol(g.cross).set_style(rs);
+            buf[(col_rule, y)].set_symbol(bx.cross).set_style(rs);
         }
 
         // The headers and the lanes.
@@ -1688,6 +1703,8 @@ impl StatefulWidget for &ClipTimeline<'_> {
         };
         let mut boxes: Vec<(i32, i32, u16)> = Vec::new();
         let mut focus_at: Option<(i32, i32, u16)> = None;
+        // The cells holding a label's letter or a waveform's level, which the playhead keeps.
+        let mut kept: Vec<(u16, u16, String)> = Vec::new();
         for c in self.clips {
             let Some(y) = row_of(&c.track) else { continue };
             let tr = self.track(&c.track).expect("a shown track");
@@ -1696,12 +1713,27 @@ impl StatefulWidget for &ClipTimeline<'_> {
             let cedge = look.paint(&key, "edge").unwrap_or(edge);
             let ink = look.paint(&key, "ink").unwrap_or(fg);
             let faded = tr.muted || tr.hidden || carried.as_deref() == Some(c.id.as_str());
-            let lane_ground = if tr.locked {
-                locked_ground.unwrap_or(ground)
+            // Faded, the color's own faded forms: its wash, edge and ink at half strength over card.
+            let (cg, cedge, ci) = if faded {
+                (
+                    look.faded_as(&key, "ground", "faded").unwrap_or(wash),
+                    look.faded_as(&key, "edge", "faded").unwrap_or(cedge),
+                    look.faded_as(&key, "ink", "faded").unwrap_or(ink),
+                )
             } else {
-                ground
+                (wash, cedge, ink)
             };
-            let (cg, ci) = if faded { (lane_ground, cedge) } else { (wash, ink) };
+            // The waveform in its color's solid ink; faded, in the faded edge.
+            let wave = if faded {
+                cedge
+            } else {
+                look.solid_on(
+                    &format!("clip-timeline.{}.rest.waveform", self.color(c).key()),
+                    "ink",
+                    "card",
+                )
+                .unwrap_or(cedge)
+            };
             let (a, b) = self.columns(c, pps);
             for col in a..b {
                 if let Some(x) = screen(col) {
@@ -1759,6 +1791,14 @@ impl StatefulWidget for &ClipTimeline<'_> {
                     lanes_x,
                     lanes_x + lanes_w,
                 );
+                for col in a + 1..b - 1 {
+                    if let Some(x) = screen(col) {
+                        let s = buf[(x, y)].symbol();
+                        if !s.trim().is_empty() {
+                            kept.push((x, y, s.to_string()));
+                        }
+                    }
+                }
             }
             // The waveform, on the second row.
             if tr.kind == ClipTrackKind::Audio && !c.waveform.is_empty() && inner > 0 {
@@ -1772,10 +1812,16 @@ impl StatefulWidget for &ClipTimeline<'_> {
                     let i0 = ((t0 / source) * n as f64).floor().clamp(0.0, n as f64 - 1.0) as usize;
                     let i1 = ((t1 / source) * n as f64).ceil().clamp(i0 as f64 + 1.0, n as f64) as usize;
                     let level = c.waveform[i0..i1].iter().copied().fold(0.0, f64::max).clamp(0.0, 1.0);
-                    let step = ((level * 8.0).ceil() as usize).clamp(1, 8) - 1;
+                    // A silent column is blank.
+                    let eighths = (level * 8.0).ceil() as usize;
+                    if eighths == 0 {
+                        continue;
+                    }
+                    let s = g.spark[eighths.min(8) - 1];
                     buf[(x, y + 1)]
-                        .set_symbol(g.spark[step])
-                        .set_style(Style::new().bg(t(cg)).fg(t(cedge)));
+                        .set_symbol(s)
+                        .set_style(Style::new().bg(t(cg)).fg(t(wave)));
+                    kept.push((x, y + 1, s.to_string()));
                 }
             }
             if self.selected.contains(&c.id) {
@@ -1804,7 +1850,7 @@ impl StatefulWidget for &ClipTimeline<'_> {
             let mut n = 0;
             while n as f64 * fifth <= reach + NEAR {
                 if let Some(x) = screen(col_of(n as f64 * fifth, pps)) {
-                    buf[(x, rule_y)].set_symbol(g.tee_up).set_style(on.fg(t(minor)));
+                    buf[(x, rule_y)].set_symbol(bx.tee_bottom).set_style(on.fg(t(minor)));
                 }
                 n += 1;
             }
@@ -1817,7 +1863,9 @@ impl StatefulWidget for &ClipTimeline<'_> {
             // At the lanes' first column the headers' rule stands for the tick.
             if let Some(x) = screen(c).filter(|x| *x > lanes_x) {
                 buf[(x, ruler_y)].set_symbol(bx.down).set_style(on.fg(t(tick_rule)));
-                buf[(x, rule_y)].set_symbol(g.tee_up).set_style(on.fg(t(tick_rule)));
+                buf[(x, rule_y)]
+                    .set_symbol(bx.tee_bottom)
+                    .set_style(on.fg(t(tick_rule)));
             }
             // A label whose tick is out of sight, or that does not fit whole, is left out.
             let words = self.tc(at);
@@ -1913,7 +1961,7 @@ impl StatefulWidget for &ClipTimeline<'_> {
         {
             let ring = paint("snapLine", "ground", "ring");
             for y in rule_y + 1..bottom {
-                let s = if rule_rows.contains(&y) { g.cross } else { bx.down };
+                let s = if rule_rows.contains(&y) { bx.cross } else { bx.down };
                 buf[(x, y)].set_symbol(s).set_fg(t(ring));
             }
         }
@@ -1929,10 +1977,19 @@ impl StatefulWidget for &ClipTimeline<'_> {
         let knob_x = screen(col_of(self.playhead, pps));
         if let Some(x) = knob_x {
             for y in ruler_y..bottom {
+                // Over a label's letter or a waveform's level the cell keeps its glyph, in primary
+                // on the clip's ground; a mark drawn over it since (a landing) is not kept.
+                let keeps = kept
+                    .iter()
+                    .any(|(kx, ky, s)| *kx == x && *ky == y && buf[(x, y)].symbol() == s);
+                if keeps {
+                    buf[(x, y)].set_fg(t(head));
+                    continue;
+                }
                 let s = if y == rule_y {
                     g.knob
                 } else if rule_rows.contains(&y) {
-                    g.cross
+                    bx.cross
                 } else {
                     bx.down
                 };

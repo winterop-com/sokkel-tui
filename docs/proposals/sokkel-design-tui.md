@@ -1533,6 +1533,24 @@ the part's note. Like the detection timeline (c10, 2) it reads a lane as rows, n
     crossings, `┄` and `┆` (ASCII `V` `~` `T` `s` `x` `L` `l`, `v`, `+`, `-` and `:`). Hide uses
     glyphs.json's `eye` and `eye-off`.
 
+Answered in sokkel-design 68629be (#261), point by point, in clip-timeline's `cells`, its paints
+and glyphs.json: the note is this reading; 640 is the timeline's own width in cells; tickRoom is
+the larger of 10 columns and the timecode's width and two; spark-levels stand for the waveform, a
+silent column blank, in a new opaque form, `clip-timeline.<color>.rest.waveform`'s `solid` ink;
+the grip's 25 percent has no form and the hovered grip stays on the flat edge. Faded is resolved,
+not dropped: `clip-timeline.<color>.rest.container` holds `faded.faded` (wash, edge and ink at
+half strength over card), a faded clip's waveform in the faded edge. The keys: `,` and `.` nudge;
+PageDown and PageUp step a second, and Shift with an arrow where the terminal reports it; Shift
+with Delete or Backspace ripples where the Shift arrives, with no typed key for it (the app offers
+the ripple among its commands where it does not). glyphs.json has `film`, `audio-lines`, `type`,
+`volume-2`, `volume-x`, `lock` and `lock-open` (with Nerd Font forms), `playhead-knob`,
+`dashed-across`, `dashed-down`, and the box's `teeTop`, `teeBottom` and `cross` in every form. The
+playhead over a label's letter or a waveform's level keeps the glyph in primary on the clip's
+ground. sokkel-tui draws all of it now: the faded forms, the waveform's ink and blank silence,
+the keys (`KeyPress` carries Shift on a key that types no character, and
+`ClipTimelineEvent::Delete` says whether to ripple), the kept letter, and every glyph read from
+glyphs.json, the icons in their Unicode or ASCII form as every icon (it has no Nerd Font set yet).
+
 ## (c28) Picture zones in cells
 
 parts/picture-zones is stable and built in sokkel-ui and sokkel-egui, with no `cells` note.
