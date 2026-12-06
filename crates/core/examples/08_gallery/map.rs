@@ -2,12 +2,13 @@
 //! the map's controls in their corners and alone, the track glyph, the track card and the
 //! roster, and the playback timeline.
 
-use ratatui::{Frame, layout::Rect, style::Style};
+use ratatui::{Frame, layout::Rect, style::Style, widgets::Clear};
 use sokkel_tui::{
-    Affiliation, Cone, Corner, CoverageLayer, Dash, GoToFocus, GoToState, Key, KeyPress, Link, LinkLayer, LonLat, Look,
-    MapCompass, MapCoordinates, MapFollow, MapGoTo, MapRuler, MapView, PlaybackFocus, PlaybackState, PlaybackTimeline,
-    RangeRings, RosterFocus, RosterState, RulerState, StatusTone, Sweep, TextRole, Track, TrackCard, TrackCardFocus,
-    TrackEntry, TrackFlag, TrackGlyph, TrackKind, TrackLayer, TrackRoster, Zone, ZoneFill, ZoneLayer,
+    Affiliation, Cone, Corner, CoverageLayer, Dash, Filter, FilterStop, GoToFocus, GoToState, Key, KeyPress, Link,
+    LinkLayer, LonLat, Look, MapCompass, MapCoordinates, MapFollow, MapGoTo, MapRuler, MapView, PlaybackFocus,
+    PlaybackState, PlaybackTimeline, RangeRings, RosterFocus, RosterState, RulerState, StatusTone, Sweep, TextRole,
+    Track, TrackCard, TrackCardFocus, TrackEntry, TrackFlag, TrackGlyph, TrackKind, TrackLayer, TrackRoster, Zone,
+    ZoneFill, ZoneLayer,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -332,7 +333,8 @@ fn cards(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     y - y0
 }
 
-/// The roster, the neutral group folded, the list focused a row after the picked track. The rows it took.
+/// The roster, the neutral group folded, a kind filtered away, the list focused a row after the
+/// picked track; then the affiliation filter's editor open. The rows it took.
 fn roster(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     let mut y = y0;
     heading(f, look, x, y, "Track roster");
@@ -341,11 +343,41 @@ fn roster(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     let roster = TrackRoster::new(look, &es).selected(Some("tv-106"));
     let mut st = RosterState::default();
     st.folded.insert(Affiliation::Neutral);
+    st.filter.filters.push(Filter::none_of("kind", ["satellite"]));
     st.focus = RosterFocus::List;
     roster.reveal(&mut st, "tv-106");
     roster.handle(&mut st, KeyPress::new(Key::Down));
     let h = 16;
     f.render_stateful_widget(&roster, Rect::new(x, y, w, h), &mut st);
+    y += h;
+    if let Some(tip) = roster.tip(&st) {
+        note(f, look, x + 1, y, &format!("focus says: {tip}"));
+    }
+    y += 2;
+    note(
+        f,
+        look,
+        x,
+        y,
+        "two affiliations kept, State just added: its editor open",
+    );
+    y += 1;
+    let mut st = RosterState::default();
+    st.filter
+        .filters
+        .push(Filter::one_of("affiliation", ["friend", "hostile"]));
+    st.focus = RosterFocus::Filters;
+    st.filter.focus = Some(FilterStop::Add);
+    let h = 14;
+    let area = Rect::new(x, y, w, h);
+    // Add, then State from the fields: its editor opens under its chip, drawn where the frame
+    // put it.
+    for k in [Key::Enter, Key::Down, Key::Down, Key::Enter, Key::Down] {
+        roster.handle(&mut st, KeyPress::new(k));
+    }
+    f.render_stateful_widget(&roster, area, &mut st);
+    f.render_widget(Clear, area);
+    f.render_stateful_widget(&roster, area, &mut st);
     y += h;
     if let Some(tip) = roster.tip(&st) {
         note(f, look, x + 1, y, &format!("focus says: {tip}"));

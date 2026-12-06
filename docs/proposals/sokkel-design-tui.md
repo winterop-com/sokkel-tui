@@ -1002,8 +1002,8 @@ sokkel-tui's reading, asked for as their notes.
    the four orders), a rule teed into the box, group heads on `groupHead`'s ground (chevron, the
    affiliation's dot, its name and count; a press folds), each track an unframed card a column in on
    the row's ground, the picked on the chosen row's, the active row `focus-mark` in `ring` down both
-   its rows. The filter bar (`parts/filter-bar`) is not drawn yet: the filters are held in the
-   roster's state. Asked for: a `cells` note on whether a table's row may be two rows tall.
+   its rows. The filter bar (no `parts/filter-bar` exists) is drawn under the bar's first row as
+   c31 reads it, the filters held in the roster's state. Asked for: a `cells` note on whether a table's row may be two rows tall.
 8. **Playback timeline.** Seven rows in a box: the bar (ghost icon buttons a column apart, the
    readout, the Live button), its rule (the playhead's knob, a `status-dot`, stands on it), the strip
    in two rows (32 px is too tall for one bar; sixteen levels of `spark-levels`), the ticks' row.
@@ -1724,6 +1724,52 @@ here: no columns menu over them, as the web's grid view. sokkel-tui draws all of
 the button and by Shift+Tab on the table, the button is `Glyphs::columns` alone with its name as
 `Table::tip`, and `popup::Item::fixed` draws a check that cannot change. The date editor and the
 grid view (with the bar over stacked cards and its sort menu) remain.
+
+## (c31) The filter bar in cells
+
+parts/track-roster's bar holds "the filter bar", and its summary filters on the affiliation, the
+kind and the states, but sokkel-design has no `filter-bar` or filter chip part: only their words
+(`filterBar.*`, `filterChip.*` in the catalog) and sokkel-ui's `FilterBar` and `FilterChip`.
+sokkel-tui draws the roster's filter bar from those sources by this reading (`filter_bar`, set
+fields only, which is all the roster asks):
+
+1. **The bar.** One row under the roster's search, count and sort, a column in, its pieces a column
+   apart (the web's 8 px gap), wrapping onto more rows as the web's `flex-wrap` does, the rule
+   under the last. Pieces: each filter's chip, then the add button and, with any filter, Clear all.
+   Asked for: a `filter-bar` part with a `cells` note, or this as its reading.
+2. **A filter's chip.** One row as a chip is laid out (proposal c11): a pad column at each end,
+   its edge in them. With nothing ticked (its editor just opened) it is the field's control: the
+   text field's `rest` control paint (`field` ground, `input` edge, `foreground` ink), the facet
+   and `chevron-down` a column after it. Set: the facet and the operator in `muted-foreground`, the
+   value in `foreground` at the label role (the web's medium weight), cut at 192 px, then the
+   remove `x` a column after it, in `muted-foreground`. Its ground is `accent`; its edge, the
+   web's `primary/40`, is drawn `primary`, since a renderer here does not mix (principle 20). Asked
+   for: filter chip paints in the resolved file (rest and set, with the set edge's opaque form),
+   so no renderer reads Tailwind classes for them.
+3. **Add and Clear all.** Ghost `sm` buttons. With no filter, Add is `Filter`: the web's
+   `list-filter` icon beside its own word is left out (glyphs.json's rule; it has no such glyph).
+   With filters it is `plus` alone, three columns, its name (`addMore`, Add filter) said in the
+   status line. The web draws both in `muted-foreground`; the ghost button's own ink is kept here.
+   Asked for: `list-filter` in glyphs.json, and whether the quiet ink is the button's paint.
+4. **The menus.** Dropdown menus drawn over what the bar stands in (the roster's list). Add opens
+   the fields, one row each; the web's search over them (`fields`, `noField`) is left out, Up,
+   Down and a typed letter reaching a field. Choosing one adds its filter and opens its editor
+   under its chip, or opens the chip already there. The editor is one menu where the web has a
+   popover: the operators as two radio rows (`is any of`, `is none of`, the web's segmented
+   Compare), a separator, then the values as check rows with their icons (an affiliation's dot in
+   its color, a kind's shape). Space or Enter ticks a value or picks an operator with the menu
+   open; Escape or Tab closes it, and a filter closed with nothing ticked goes away, as on the web.
+   Asked for: whether the editor of a set field may be one menu, and how a long one is searched.
+5. **Focus.** Each chip and each remove is a Tab stop, then Add, then Clear all (the web's DOM
+   order); the roster's Tab goes the search, the sort, these, the list. Focus on a chip or a button
+   is the ring beside its ends (in the gap between pieces); on a remove, the ring beside the `x`,
+   inside the chip, as a chip's remove. The status line says a chip's filter (`Kind is not
+   Sensor`), a remove's `remove` (`Remove Kind`).
+6. **The words.** A chip says its values as sokkel-ui's `saidFilter`: one value with `is` or `is
+   not`, more with `is any of` or `is none of`; one or two labels, or the first and `more`
+   (`Friend +2`). The roster's fields are sokkel-ui's `trackFilterFields`: the affiliation (the
+   five), the kinds there are, and the states when a track has one, labeled `affiliation`, `kind`
+   and `state` from the roster's words.
 
 ## (d) Where it lives
 
