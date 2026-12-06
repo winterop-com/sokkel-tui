@@ -184,6 +184,8 @@ pub struct Glyphs {
     pub text_style: &'static str,
     /// Preview (`eye`): the message composer's one Preview action in a narrow room.
     pub eye: &'static str,
+    /// Hidden (`eye-off`): a clip timeline track's Hide toggle while on.
+    pub eye_off: &'static str,
     /// The map parts' glyphs, sokkel-tui's own until glyphs.json holds them (proposal c17): a
     /// line's steps rising and falling (`╱` `╲`) and down in its heavy form (`┃`), for the lines a
     /// map layer steps through cells.
@@ -231,6 +233,23 @@ pub struct Glyphs {
     pub maximize_2: &'static str,
     pub minimize_2: &'static str,
     pub video_off: &'static str,
+    /// The clip timeline's glyphs glyphs.json does not hold yet, sokkel-tui's own until it does
+    /// (proposal c27): a track's kind (`film`, `audio-lines`, `type`), its toggles' icons (a
+    /// speaker and a struck one, a shut lock and an open one), the playhead's knob, the rules'
+    /// crossings (`┼`, `┬`, `┴`) and a dashed box's across and down (a title's edge, a landing).
+    pub film: &'static str,
+    pub audio_lines: &'static str,
+    pub title: &'static str,
+    pub volume: &'static str,
+    pub volume_off: &'static str,
+    pub lock: &'static str,
+    pub lock_open: &'static str,
+    pub knob: &'static str,
+    pub cross: &'static str,
+    pub tee_down: &'static str,
+    pub tee_up: &'static str,
+    pub dashed_across: &'static str,
+    pub dashed_down: &'static str,
 }
 
 fn leak(s: &str) -> &'static str {
@@ -380,6 +399,7 @@ impl Glyphs {
             ],
             text_style: "A",
             eye: icon("eye"),
+            eye_off: icon("eye-off"),
             line_rise: own("╱", "/"),
             line_fall: own("╲", "\\"),
             line_heavy_down: own("┃", "|"),
@@ -432,6 +452,19 @@ impl Glyphs {
             maximize_2: icon("maximize-2"),
             minimize_2: icon("minimize-2"),
             video_off: glyph("video-off"),
+            film: own("▤", "V"),
+            audio_lines: own("∿", "~"),
+            title: own("T", "T"),
+            volume: own("♪", "s"),
+            volume_off: own("⊘", "x"),
+            lock: own("▣", "L"),
+            lock_open: own("□", "l"),
+            knob: own("▼", "v"),
+            cross: own("┼", "+"),
+            tee_down: own("┬", "+"),
+            tee_up: own("┴", "+"),
+            dashed_across: own("┄", "-"),
+            dashed_down: own("┆", ":"),
         }
     }
 }

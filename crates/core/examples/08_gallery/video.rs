@@ -1,15 +1,21 @@
 //! The video sheet: the detection timeline, the camera control, the detection overlay and the
 //! video follow over a plain stand-in for the app's picture (sokkel-tui draws no picture), the
-//! camera wall and the detection gallery. Tidevann's cameras watch its harbor, Juniper yard and
-//! Larkspur dock.
+//! camera wall, the detection gallery and the clip timeline. Tidevann's cameras watch its harbor,
+//! Juniper yard and Larkspur dock, and its editor cuts what they saw.
 
-use ratatui::{Frame, layout::Rect, style::Style, widgets::StatefulWidget};
+use ratatui::{
+    Frame,
+    layout::{Position, Rect},
+    style::Style,
+    widgets::StatefulWidget,
+};
 use sokkel_tui::detections::{self, Share};
 use sokkel_tui::{
-    Affiliation, Camera, CameraControl, CameraControlState, CameraFocus, CameraHeld, CameraPreset, CameraState,
-    CameraWall, CameraWallState, Detection, DetectionGallery, DetectionOverlay, DetectionSpan, DetectionTimeline,
-    DetectionTimelineState, GalleryState, Look, MarkLook, OverlayState, Picture, Sample, Sighting, TextRole,
-    VideoFollow, VideoFollowState, WallMin,
+    Affiliation, Arrival, ArrivalPlace, Camera, CameraControl, CameraControlState, CameraFocus, CameraHeld,
+    CameraPreset, CameraState, CameraWall, CameraWallState, Clip, ClipColor, ClipFocus, ClipTimeline,
+    ClipTimelineState, ClipTrack, ClipTrackKind, Detection, DetectionGallery, DetectionOverlay, DetectionSpan,
+    DetectionTimeline, DetectionTimelineState, GalleryState, Grip, Look, MarkLook, OverlayState, Picture, Pointer,
+    PointerKind, Sample, Sighting, TextRole, VideoFollow, VideoFollowState, WallMin,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -294,6 +300,144 @@ fn gallery(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
     h + 5
 }
 
+fn tracks() -> Vec<ClipTrack> {
+    vec![
+        ClipTrack::new("v1", "Video", ClipTrackKind::Video),
+        ClipTrack::new("v2", "B-roll", ClipTrackKind::Video).locked(true),
+        ClipTrack::new("t1", "Titles", ClipTrackKind::Title),
+        ClipTrack::new("a1", "Voice", ClipTrackKind::Audio),
+        ClipTrack::new("a2", "Harbor sound", ClipTrackKind::Audio).muted(true),
+    ]
+}
+
+/// A loudness that swells and falls, `n` samples.
+fn loudness(n: usize, seed: f64) -> Vec<f64> {
+    (0..n)
+        .map(|k| {
+            let x = k as f64 * 0.37 + seed;
+            (0.45 + 0.3 * x.sin() + 0.2 * (x * 2.9).cos()).clamp(0.05, 1.0)
+        })
+        .collect()
+}
+
+fn clips() -> Vec<Clip> {
+    vec![
+        Clip::new("c1", "v1", 0.0, 9.5, "harbor-wide"),
+        Clip::new("c2", "v1", 9.5, 8.5, "juniper-pan").color(ClipColor::Teal),
+        Clip::new("c3", "v1", 18.0, 12.0, "larkspur-quay"),
+        Clip::new("c4", "v2", 4.0, 8.0, "gate-closeup").color(ClipColor::Jade),
+        Clip::new("c5", "t1", 1.0, 5.0, "Tidevann"),
+        Clip::new("c6", "t1", 20.0, 5.0, "Night shift").color(ClipColor::Pink),
+        Clip::new("c7", "a1", 2.0, 14.0, "voice-ada")
+            .in_point(1.0)
+            .source_duration(20.0)
+            .waveform(loudness(120, 0.0)),
+        Clip::new("c8", "a1", 19.0, 12.0, "voice-grace").waveform(loudness(80, 2.0)),
+        Clip::new("c9", "a2", 0.0, 36.0, "harbor-ambience").waveform(loudness(200, 5.0)),
+    ]
+}
+
+fn clip_timeline(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
+    heading(f, look, x, y, "ClipTimeline");
+    note(
+        f,
+        look,
+        x,
+        y + 1,
+        "B-roll locked, Harbor sound muted; harbor-wide and voice-ada chosen, juniper-pan focused, the pointer on larkspur-quay's end",
+    );
+    let tracks = tracks();
+    let clips = clips();
+    let tl = ClipTimeline::new(look, &tracks, &clips, 40.0)
+        .playhead(6.4)
+        .selected(["c1", "c7"])
+        .selects(true)
+        .changes(true)
+        .splits(true)
+        .deletes(true)
+        .track_toggles(true);
+    let mut st = ClipTimelineState::default()
+        .focused(ClipFocus::Clip("c2".into()))
+        .hovering("c3", Grip::End);
+    let h = tl.height();
+    let area = Rect::new(x, y + 3, w, h);
+    tl.render(area, f.buffer_mut(), &mut st);
+    let mut used = 3 + h;
+    if let Some(tip) = tl.tip(&st) {
+        note(f, look, x, y + used, &format!("focus says: {tip}"));
+    }
+    used += 2;
+
+    // A drag: the Tidevann title carried later along its track, its landing, the card and the
+    // snap line where its end meets the playhead.
+    note(
+        f,
+        look,
+        x,
+        y + used,
+        "a pointer carries the Tidevann title: its landing, the card, the snap line",
+    );
+    used += 2;
+    let few: Vec<ClipTrack> = tracks
+        .iter()
+        .filter(|t| t.id != "v2" && t.id != "a2")
+        .cloned()
+        .collect();
+    let on_few: Vec<Clip> = clips
+        .iter()
+        .filter(|c| few.iter().any(|t| t.id == c.track))
+        .cloned()
+        .collect();
+    let clips = on_few;
+    let tl = ClipTimeline::new(look, &few, &clips, 40.0)
+        .playhead(9.5)
+        .selected(["c5"])
+        .selects(true)
+        .changes(true);
+    let mut st = ClipTimelineState::default();
+    let area = Rect::new(x, y + used, w, tl.height());
+    tl.render(area, f.buffer_mut(), &mut st);
+    let pps = tl.fit(area);
+    let lanes_x = area.x + 2 + tl.header_width(area.width);
+    let col = |t: f64| lanes_x + (t * pps / sokkel_tui::cells::PX_PER_COL).round() as u16;
+    let row = area.y + 3 + 3;
+    let ptr = |kind, at: u16| Pointer {
+        kind,
+        at: Position::new(at, row),
+    };
+    // Pressed inside the title and carried 3.5 s on: its end meets the playhead and snaps.
+    tl.pointer(&mut st, ptr(PointerKind::Press, col(2.5)));
+    tl.pointer(&mut st, ptr(PointerKind::Drag, col(6.0)));
+    tl.render(area, f.buffer_mut(), &mut st);
+    used += tl.height() + 1;
+
+    // A thing from another part over the Video track, narrow below 640 px.
+    note(
+        f,
+        look,
+        x,
+        y + used,
+        "narrow: a clip from the bin arriving on Video past larkspur-quay",
+    );
+    used += 2;
+    let nw = w.min(70);
+    let tl = ClipTimeline::new(look, &few, &clips, 40.0).playhead(9.5).drops(true);
+    let area = Rect::new(x, y + used, nw, tl.height());
+    // Scrolled sideways to the end of the lanes.
+    let mut st = ClipTimelineState::default().scrolled(u16::MAX, 0);
+    tl.render(area, f.buffer_mut(), &mut st);
+    let pps = tl.fit(area);
+    let lanes_x = area.x + 2 + tl.header_width(area.width);
+    let at = (lanes_x + (31.0 * pps / sokkel_tui::cells::PX_PER_COL).round() as u16).saturating_sub(st.scroll_x);
+    st.arrival = Some(Arrival::new(
+        "harbor-night",
+        Some(6.0),
+        ArrivalPlace::At(Position::new(at, area.y + 3)),
+    ));
+    tl.render(area, f.buffer_mut(), &mut st);
+    used + tl.height() + 1
+}
+
 pub fn draw(f: &mut Frame, look: &Look) {
     let area = f.area();
     f.buffer_mut().set_style(
@@ -308,5 +452,6 @@ pub fn draw(f: &mut Frame, look: &Look) {
     y += overlays(f, look, x, y, w);
     y += follows(f, look, x, y, w);
     y += wall(f, look, x, y, w);
-    gallery(f, look, x, y, w);
+    y += gallery(f, look, x, y, w);
+    clip_timeline(f, look, x, y, w);
 }
