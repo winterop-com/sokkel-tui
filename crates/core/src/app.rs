@@ -571,6 +571,9 @@ fn drawer_layer() -> FocusId {
 fn account_stop() -> FocusId {
     FocusId::new("sokkel.account")
 }
+fn home_stop() -> FocusId {
+    FocusId::new("sokkel.home")
+}
 fn edge_stop() -> FocusId {
     FocusId::new("sokkel.rail-edge")
 }
@@ -872,6 +875,7 @@ impl<A: ShellApp> Host<A> {
             palette_stop(),
             panel_toggle_stop(),
             account_stop(),
+            home_stop(),
             edge_stop(),
         ];
         let entry = self.shell.entries().iter().any(|&((g, e), _)| entry_stop(g, e) == id);
@@ -960,6 +964,8 @@ impl<A: ShellApp> Host<A> {
         self.shell.panel_edge_focus = self.focus.ring(panel_edge_stop());
         self.shell.panel_toggle_focus = self.focus.ring(panel_toggle_stop());
         self.shell.rail_back_focus = self.focus.ring(rail_back_stop());
+        self.shell.home_focus = self.focus.ring(home_stop());
+        self.shell.account_focus = self.focus.ring(account_stop());
         self.shell.panel_tab_focus = self
             .shell
             .panel_tabs()
@@ -1010,6 +1016,11 @@ impl<A: ShellApp> Host<A> {
             self.focus.stop(menu_stop(), r);
         }
         if !self.shell.drawer {
+            // The link home first, as the rail's keyboard list has it.
+            if let Some(r) = self.shell.home_area() {
+                self.focus.stop(home_stop(), r);
+                self.ring_mark(f, home_stop(), r);
+            }
             if let Some(r) = self.shell.rail_back_area() {
                 self.focus.stop(rail_back_stop(), r);
             }
@@ -1223,6 +1234,10 @@ impl<A: ShellApp> Host<A> {
         }
         if self.in_drawer {
             self.focus.enter_layer(drawer_layer());
+            if let Some(r) = self.shell.home_area() {
+                self.focus.stop(home_stop(), r);
+                self.ring_mark(f, home_stop(), r);
+            }
             for &((g, e), r) in self.shell.entries() {
                 self.focus.stop(entry_stop(g, e), r);
             }
@@ -1409,7 +1424,42 @@ impl<A: ShellApp> Host<A> {
             self.open(Layer::Account);
             return true;
         }
+        if key.is_press() && self.focus.is(home_stop()) {
+            self.go_home();
+            return true;
+        }
         false
+    }
+
+    /// Keyboard focus on a frame stop drawn by the frame without a ring of its own: `focus-mark`
+    /// in `ring` at its start, as on a rail entry.
+    fn ring_mark(&self, f: &mut Frame, id: FocusId, r: Rect) {
+        if self.focus.ring(id) {
+            let look = &self.look;
+            f.buffer_mut()[(r.x, r.y)]
+                .set_symbol(look.glyphs().focus_mark)
+                .set_fg(look.terminal(look.color("ring")));
+        }
+    }
+
+    /// The link home pressed: the app goes to the rail's home route, the drawer closing.
+    fn go_home(&mut self) {
+        let route = self.app.chrome(&self.look).rail.home_route().map(String::from);
+        if let Some(route) = route {
+            self.shell.drawer = false;
+            self.app.go(&route);
+        }
+    }
+
+    /// Where the account menu opens: over the foot cell, or beside a strip, a column past its
+    /// edge (the flyout's gap), its last row level with the foot (`stripAccount`).
+    fn account_anchor(&self) -> Option<Rect> {
+        let r = self.shell.account()?;
+        Some(if self.app.chrome(&self.look).rail.is_strip() {
+            Rect::new(r.right() + 1, r.bottom(), 1, 0)
+        } else {
+            r
+        })
     }
 
     /// The runtime's shortcuts, then the app's.
@@ -2159,7 +2209,7 @@ impl<A: ShellApp> Program for Host<A> {
                 self.flyout_event(g, event, &places);
             }
             Layer::Account => {
-                let Some(anchor) = self.shell.account() else { return };
+                let Some(anchor) = self.account_anchor() else { return };
                 let (rows, acts) = self.account_menu();
                 let mut st = self.account;
                 let event = DropdownMenu::new(&self.look, rows).pointer(&mut st, self.window, anchor, p);
@@ -2227,6 +2277,7 @@ impl<A: ShellApp> Program for Host<A> {
                 }
                 match self.shell.pointer(p) {
                     ShellEvent::Account => self.open(Layer::Account),
+                    ShellEvent::Home => self.go_home(),
                     ShellEvent::Entry(g, e) => self.entry(g, e),
                     ShellEvent::Palette => self.open(Layer::Palette),
                     ShellEvent::PanelToggle => self.toggle_panel(),
@@ -2374,7 +2425,7 @@ impl<A: ShellApp> Program for Host<A> {
                 menu.render(window, anchor, f.buffer_mut(), &self.flyout);
             }
             Layer::Account => {
-                if let Some(anchor) = self.shell.account() {
+                if let Some(anchor) = self.account_anchor() {
                     let (rows, _) = self.account_menu();
                     DropdownMenu::new(&self.look, rows).render(window, anchor, f.buffer_mut(), &self.account);
                 }

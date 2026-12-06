@@ -1184,3 +1184,87 @@ fn the_panels_strip_raises_switches_and_lowers_the_sheet_by_keys() {
     ));
     assert!(!wide.lines().last().unwrap_or("").contains("Run"));
 }
+
+/// A strip without its labels, its tile linking home, the account in its foot.
+struct Icons {
+    at: String,
+}
+
+impl sokkel_tui::app::ShellApp for Icons {
+    fn chrome<'a>(&'a self, look: &'a Look) -> sokkel_tui::app::Chrome<'a> {
+        sokkel_tui::app::Chrome {
+            rail: Rail::new(look, "T", "Tidevann")
+                .home("runs")
+                .groups([RailGroup::new(
+                    None,
+                    [
+                        RailEntry::new("Runs").icon(">").active(),
+                        RailEntry::new("Jobs").icon("#"),
+                    ],
+                )])
+                .foot(sokkel_tui::RailFoot {
+                    letter: "a".into(),
+                    color: "kind-violet".into(),
+                    name: "ada".into(),
+                })
+                .strip()
+                .labels(false),
+            top: TopBar::new(look),
+            foot: StatusLine::new(look).facts([Fact::new("12s ago")]),
+        }
+    }
+
+    fn route(&self) -> String {
+        self.at.clone()
+    }
+
+    fn go(&mut self, route: &str) {
+        self.at = route.into();
+    }
+
+    fn entry(&mut self, _g: usize, e: usize) {
+        self.at = ["runs", "jobs"][e].into();
+    }
+
+    fn page(&mut self, f: &mut ratatui::Frame, area: Rect, _cx: &mut sokkel_tui::app::Cx) {
+        f.buffer_mut()
+            .set_string(area.x, area.y, format!("at {}", self.at), ratatui::style::Style::new());
+    }
+}
+
+#[test]
+fn a_strip_without_labels_keeps_its_link_home_and_the_accounts_compact_face() {
+    let shot = |at: &str, names: &[&str]| {
+        let keys: Vec<KeyPress> = names.iter().filter_map(|k| KeyPress::named(k)).collect();
+        sokkel_tui::app::shot(Icons { at: at.into() }, look(), (120, 30), |_| {}, &keys)
+    };
+    let text = |b: &Buffer| sokkel_tui::snapshot::text(b);
+    // Tab reaches the tile first: the status line names it, Enter goes home.
+    let first = text(&shot("jobs", &["tab"]));
+    let foot = first.lines().last().unwrap();
+    assert!(foot.contains("Tidevann"), "the tile's name in the status line: {foot}");
+    assert!(text(&shot("jobs", &["tab", "enter"])).contains("at runs"));
+    // The account: its name in the status line while it has focus, never beside its tile.
+    let tabs = (1..12)
+        .map(|n| vec!["tab"; n])
+        .find(|k| text(&shot("runs", k)).lines().last().unwrap().contains("ada"))
+        .expect("the account reached by Tab");
+    let rest = text(&shot("runs", &[]));
+    assert!(!rest.contains("ada"), "no name at rest: {rest}");
+    let mut k = tabs.clone();
+    k.push("enter");
+    let buf = shot("runs", &k);
+    let menu = text(&buf);
+    assert!(menu.contains("Settings") && menu.contains("Appearance"), "{menu}");
+    // Beside the strip, past its edge, its last row level with the foot.
+    let rows: Vec<&str> = menu.lines().collect();
+    let settings = rows.iter().position(|r| r.contains("Settings")).unwrap();
+    let x = rows[settings].find("Settings").unwrap();
+    assert!(x > 7, "beside the strip: {menu}");
+    assert_eq!(buf[(7, 29)].symbol(), "╰", "past its edge, as the flyout opens: {menu}");
+    let last = (0..30u16)
+        .rev()
+        .find(|&y| (7..40u16).any(|x| matches!(buf[(x, y)].symbol(), "╰" | "└" | "+")))
+        .unwrap_or_else(|| panic!("the menu's foot: {menu}"));
+    assert_eq!(last, 29, "level with the strip's foot: {menu}");
+}

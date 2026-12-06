@@ -352,6 +352,92 @@ fn a_strip_is_its_icons_over_short_labels_and_never_resizes() {
 }
 
 #[test]
+fn a_strip_without_labels_is_the_collapsed_rail_at_its_width() {
+    use sokkel_tui::{Shell, ShellState};
+    let look = look();
+    let groups = [
+        RailGroup::new(
+            None,
+            [
+                RailEntry::new("Runs").icon(">").active(),
+                RailEntry::new("Hosts").icon("#").unread(),
+            ],
+        ),
+        RailGroup::new(None, [RailEntry::new("harbor").icon("*")]),
+    ];
+    let foot = RailFoot {
+        letter: "a".into(),
+        color: "kind-violet".into(),
+        name: "ada".into(),
+    };
+    let strip = Rail::new(&look, "T", "Tidevann")
+        .home("runs")
+        .groups(groups)
+        .foot(foot)
+        .strip()
+        .labels(false);
+    assert_eq!(strip.width(), 7, "the collapsed rail's 57");
+    assert_eq!(strip.clone().collapsed(false, true).width(), 7, "it never expands");
+    let area = Rect::new(0, 0, 7, 14);
+    let mut buf = Buffer::empty(area);
+    (&strip).render(area, &mut buf);
+    let l = lines(&buf);
+    assert!(
+        !l.iter().any(|r| r.contains("Runs") || r.contains("Hosts")),
+        "no labels: {l:?}"
+    );
+    let runs = l.iter().position(|r| r.contains('>')).expect("Runs' icon");
+    assert!(l[runs + 1].contains('#'), "each entry one row, as collapsed: {l:?}");
+    // A rule before the second group, though it has no title; its tile stays the head's.
+    assert!(l[runs + 2..].iter().any(|r| r.contains('─')), "{l:?}");
+    assert!(l[0].contains(" T "), "{l:?}");
+    let layout = strip.layout(area, 0);
+    assert_eq!(layout.home, Some(Rect::new(0, 0, 6, 1)), "its tile links home");
+    assert_eq!(layout.entries.len(), 3);
+    assert!(layout.entries.iter().all(|(_, r)| r.height == 1));
+    // The account's compact face: its tile alone, centered, no name.
+    let foot_row = &l[13];
+    assert!(foot_row.contains(" a ") && !foot_row.contains("ada"), "{foot_row:?}");
+    assert_eq!(strip.compact_tip(false, true).as_deref(), Some("ada"));
+    assert_eq!(strip.compact_tip(true, false).as_deref(), Some("Tidevann"));
+    // The focused entry's label in the status line, as a collapsed rail says it.
+    assert_eq!(strip.clone().focused(Some((0, 0))).tip().as_deref(), Some("Runs"));
+    // In a shell: no edge, the tile pressed goes home.
+    let shell = Shell::new(&look, strip, TopBar::new(&look), StatusLine::new(&look));
+    let mut state = ShellState::default();
+    let window = Rect::new(0, 0, 120, 30);
+    shell.render(window, &mut Buffer::empty(window), &mut state);
+    assert_eq!(state.edge_area(), None);
+    assert_eq!(state.home_area(), Some(Rect::new(0, 0, 6, 1)));
+    let press = sokkel_tui::Pointer {
+        kind: sokkel_tui::PointerKind::Press,
+        at: ratatui::layout::Position::new(2, 0),
+    };
+    assert_eq!(state.pointer(press), sokkel_tui::ShellEvent::Home);
+}
+
+#[test]
+fn the_expanded_heads_mark_and_name_link_home() {
+    let look = look();
+    let r = rail(&look).home("runs");
+    let home = r.layout(Rect::new(0, 0, 29, 12), 0).home.expect("a link home");
+    assert_eq!((home.x, home.y, home.width), (0, 0, 13), "the mark and the name");
+    let collapse = r.layout(Rect::new(0, 0, 29, 12), 0).collapse.unwrap();
+    assert!(home.right() <= collapse.x, "clear of the collapse control");
+    assert_eq!(
+        r.clone().collapsed(true, true).layout(Rect::new(0, 0, 7, 12), 0).home,
+        None,
+        "collapsed, the mark expands the rail"
+    );
+    assert_eq!(
+        rail(&look).layout(Rect::new(0, 0, 29, 12), 0).home,
+        None,
+        "no markHref, no link"
+    );
+    assert_eq!(r.compact_tip(true, true), None, "expanded, the names are written");
+}
+
+#[test]
 fn a_side_panel_stands_at_the_contents_end_and_is_a_sheet_over_the_page_below_lg() {
     use sokkel_tui::{Shell, ShellState};
     let look = look();

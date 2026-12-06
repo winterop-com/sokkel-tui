@@ -196,6 +196,11 @@ pub struct ShellState {
     search: Option<Rect>,
     palette: Option<Rect>,
     account: Option<Rect>,
+    home: Option<Rect>,
+    /// Keyboard focus on the link home and on the account, as the runtime's focus says: in a
+    /// strip the status line says their names.
+    pub home_focus: bool,
+    pub account_focus: bool,
     drawer_at: Option<Rect>,
     panel: Option<Rect>,
     banner: Option<Rect>,
@@ -259,6 +264,9 @@ pub enum ShellEvent {
     /// The account control in the rail's foot cell was pressed: open the account menu over
     /// [`ShellState::account`].
     Account,
+    /// The link home (the rail's `markHref`) was pressed: the app goes to
+    /// [`Rail::home_route`].
+    Home,
 }
 
 impl<'a> Shell<'a> {
@@ -437,6 +445,7 @@ impl<'a> Shell<'a> {
         state.entries.clear();
         state.collapse = None;
         state.account = None;
+        state.home = None;
         state.drawer_at = None;
         state.rail_back = None;
         state.rail_body = None;
@@ -446,6 +455,7 @@ impl<'a> Shell<'a> {
             state.entries = l.entries;
             state.collapse = l.collapse;
             state.account = l.account;
+            state.home = l.home;
             state.rail_back = l.back;
             state.rail_body = l.body;
         }
@@ -591,7 +601,12 @@ impl<'a> Shell<'a> {
         }
         self.draw_toggle(buf, state);
         // Else a focused rail entry's words: a collapsed one's label, a cut one's whole.
-        let tip = tip.or_else(|| rail.tip().map(|words| crate::button::Tip { words, shortcut: None }));
+        // In a strip, the tile's and the account's names while they have focus (their tooltips).
+        let tip = tip.or_else(|| {
+            rail.tip()
+                .or_else(|| rail.compact_tip(state.home_focus, state.account_focus))
+                .map(|words| crate::button::Tip { words, shortcut: None })
+        });
         match (&state.note, tip) {
             (Some(note), _) => (&self.foot.clone().note(note.clone(), NoteTone::Plain)).render(shell.foot, buf),
             (None, Some(tip)) => (&self.foot.clone().tip(Some(tip))).render(shell.foot, buf),
@@ -735,6 +750,7 @@ impl<'a> Shell<'a> {
         let l = rail.layout(r, 0);
         state.entries = l.entries;
         state.account = l.account;
+        state.home = l.home;
         state.rail_back = l.back;
         state.rail_body = l.body;
         state.drawer_at = Some(r);
@@ -884,6 +900,9 @@ impl ShellState {
                 return ShellEvent::Account;
             }
             self.drawer = false;
+            if hit(self.home) {
+                return ShellEvent::Home;
+            }
             return match entry {
                 Some((g, e)) => ShellEvent::Entry(g, e),
                 None if drawer.contains(at) => {
@@ -892,6 +911,9 @@ impl ShellState {
                 }
                 None => ShellEvent::Changed,
             };
+        }
+        if hit(self.home) {
+            return ShellEvent::Home;
         }
         if hit(self.collapse) {
             self.toggle_rail();
@@ -947,6 +969,11 @@ impl ShellState {
     /// Where the account control was drawn: the account menu opens over it.
     pub fn account(&self) -> Option<Rect> {
         self.account
+    }
+
+    /// Where the link home was drawn (the expanded head's mark and name, a strip's tile).
+    pub fn home_area(&self) -> Option<Rect> {
+        self.home
     }
 
     /// The banner's row, while one shows: its actions and its dismiss are pressed there
