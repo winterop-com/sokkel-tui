@@ -1014,3 +1014,67 @@ fn below_md_keys_alone_open_the_drawer_and_tab_stays_inside_it() {
         "focus back on the menu button"
     );
 }
+
+/// A side panel the panel toggle shows and hides.
+struct Toggled(bool);
+
+impl sokkel_tui::app::ShellApp for Toggled {
+    fn chrome<'a>(&'a self, look: &'a Look) -> sokkel_tui::app::Chrome<'a> {
+        sokkel_tui::app::Chrome {
+            rail: Rail::new(look, "T", "Tidevann"),
+            top: TopBar::new(look),
+            foot: StatusLine::new(look),
+        }
+    }
+
+    fn page(&mut self, f: &mut ratatui::Frame, area: Rect, _cx: &mut sokkel_tui::app::Cx) {
+        f.buffer_mut()
+            .set_string(area.x, area.y, "the page", ratatui::style::Style::new());
+    }
+
+    fn panel_width(&self) -> Option<u16> {
+        self.0.then_some(44)
+    }
+
+    fn panel_toggle(&self) -> bool {
+        true
+    }
+
+    fn open_panel(&mut self) {
+        self.0 = true;
+    }
+
+    fn close_panel(&mut self) {
+        self.0 = false;
+    }
+
+    fn panel(&mut self, f: &mut ratatui::Frame, area: Rect, _cx: &mut sokkel_tui::app::Cx) {
+        f.buffer_mut()
+            .set_string(area.x, area.y, "in the panel", ratatui::style::Style::new());
+    }
+}
+
+#[test]
+fn the_panel_toggle_is_a_stop_after_the_top_bar_and_shows_and_hides_the_panel() {
+    let shot = |open: bool, keys: &[&str], size: (u16, u16)| {
+        let keys: Vec<KeyPress> = keys.iter().filter_map(|k| KeyPress::named(k)).collect();
+        sokkel_tui::snapshot::text(&sokkel_tui::app::shot(Toggled(open), look(), size, |_| {}, &keys))
+    };
+    for size in [(140, 30), (100, 24)] {
+        // Tab from the page reaches the toggle; its name is in the status line.
+        let tabs = (1..12)
+            .find(|&n| {
+                let keys = vec!["tab"; n];
+                shot(false, &keys, size).contains("Show the panel")
+            })
+            .expect("the toggle is a stop");
+        let mut keys = vec!["tab"; tabs];
+        keys.push("enter");
+        let opened = shot(false, &keys, size);
+        assert!(opened.contains("in the panel"), "Enter shows it: {opened}");
+        assert!(opened.contains("Hide the panel"), "focus kept on it: {opened}");
+        keys.push("space");
+        let closed = shot(false, &keys, size);
+        assert!(!closed.contains("in the panel"), "Space hides it: {closed}");
+    }
+}

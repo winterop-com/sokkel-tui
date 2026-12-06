@@ -346,9 +346,20 @@ pub trait ShellApp {
     }
     /// A tab was chosen (a press, or Enter or Space on it): the app shows it.
     fn show_panel_tab(&mut self, _tab: usize) {}
-    /// The side panel's sheet (below lg) was closed by Escape or a press outside it: the app stops
-    /// asking for the panel ([`ShellApp::panel_width`] answers None).
+    /// The side panel's sheet (below lg) was closed by Escape or a press outside it, or the panel
+    /// toggle hid the panel: the app stops asking for the panel ([`ShellApp::panel_width`] answers
+    /// None).
     fn close_panel(&mut self) {}
+    /// Whether the frame draws the panel toggle (patterns/shell `panelToggle`): the app has a side
+    /// panel the reader shows and hides, open while [`ShellApp::panel_width`] answers a width. The
+    /// toggle stands in the window's top-right corner, a stop after the top bar's; a press, or
+    /// Enter or Space on it, calls [`ShellApp::open_panel`] or [`ShellApp::close_panel`].
+    fn panel_toggle(&self) -> bool {
+        false
+    }
+    /// The panel toggle showed the side panel: the app asks for it again
+    /// ([`ShellApp::panel_width`] answers its width).
+    fn open_panel(&mut self) {}
     /// The columns the page needs to show itself as it means to (a table's 69, before its rows
     /// turn into cards): the rail gives way to it, narrowing and then collapsing to its icons,
     /// unless the reader dragged its edge or kept it open.
@@ -556,6 +567,9 @@ fn edge_stop() -> FocusId {
 }
 fn rail_back_stop() -> FocusId {
     FocusId::new("sokkel.rail-back")
+}
+fn panel_toggle_stop() -> FocusId {
+    FocusId::new("sokkel.panel-toggle")
 }
 fn panel_edge_stop() -> FocusId {
     FocusId::new("sokkel.panel-edge")
@@ -841,9 +855,24 @@ impl<A: ShellApp> Host<A> {
         if self.focus.passes_arrows() {
             return false;
         }
-        let frame = [search_stop(), palette_stop(), account_stop(), edge_stop()];
+        let frame = [
+            search_stop(),
+            palette_stop(),
+            panel_toggle_stop(),
+            account_stop(),
+            edge_stop(),
+        ];
         let entry = self.shell.entries().iter().any(|&((g, e), _)| entry_stop(g, e) == id);
         !frame.contains(&id) && !entry
+    }
+
+    /// The panel toggle: the side panel shown, or hidden while it shows.
+    fn toggle_panel(&mut self) {
+        if self.app.panel_width().is_some() {
+            self.app.close_panel();
+        } else {
+            self.app.open_panel();
+        }
     }
 
     /// Forward to a route Back left.
@@ -901,6 +930,7 @@ impl<A: ShellApp> Host<A> {
             .find(|&(g, e)| self.focus.ring(entry_stop(g, e)));
         self.shell.edge_focus = self.focus.ring(edge_stop());
         self.shell.panel_edge_focus = self.focus.ring(panel_edge_stop());
+        self.shell.panel_toggle_focus = self.focus.ring(panel_toggle_stop());
         self.shell.rail_back_focus = self.focus.ring(rail_back_stop());
         self.shell.panel_tab_focus = self
             .shell
@@ -926,6 +956,7 @@ impl<A: ShellApp> Host<A> {
                 .banner(banner)
                 .panel(self.app.panel_width())
                 .panel_head(panel_head_of(&self.app, look))
+                .panel_toggle(self.app.panel_toggle())
                 .page_needs(self.app.page_width())
                 .render(window, f.buffer_mut(), &mut self.shell)
         };
@@ -960,6 +991,10 @@ impl<A: ShellApp> Host<A> {
         }
         if let Some(r) = self.shell.palette_area() {
             self.focus.stop(palette_stop(), r);
+        }
+        // The panel toggle, at the top bar's end or in the panel head's corner.
+        if let Some(r) = self.shell.panel_toggle_area() {
+            self.focus.stop(panel_toggle_stop(), r);
         }
         // The banner's actions and its dismiss, in the row's order.
         if let (Some(b), Some(row)) = (self.banner_part(), self.shell.banner_area()) {
@@ -1294,6 +1329,10 @@ impl<A: ShellApp> Host<A> {
         }
         if key.is_press() && self.focus.is(palette_stop()) {
             self.open(Layer::Palette);
+            return true;
+        }
+        if key.is_press() && self.focus.is(panel_toggle_stop()) {
+            self.toggle_panel();
             return true;
         }
         if key.is_press() && self.focus.is(account_stop()) {
@@ -2067,6 +2106,12 @@ impl<A: ShellApp> Program for Host<A> {
                         self.app.rail_view(crate::rail::RailView::Places);
                         return;
                     }
+                    // A press on the panel toggle shows or hides the panel.
+                    if self.shell.panel_toggle_area().is_some_and(|r| r.contains(p.at)) && !self.shell.drawer {
+                        self.focus.press(p.at);
+                        self.toggle_panel();
+                        return;
+                    }
                     // A press on a side panel's tab shows it; outside the sheet, it closes it.
                     if let Some(k) = self
                         .shell
@@ -2108,6 +2153,7 @@ impl<A: ShellApp> Program for Host<A> {
                     ShellEvent::Account => self.open(Layer::Account),
                     ShellEvent::Entry(g, e) => self.entry(g, e),
                     ShellEvent::Palette => self.open(Layer::Palette),
+                    ShellEvent::PanelToggle => self.toggle_panel(),
                     ShellEvent::Search => {
                         self.focus.press(p.at);
                         let query = self.shell.query.clone();

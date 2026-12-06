@@ -1357,6 +1357,39 @@ on the terminal's own ground against the theme's background, a mark there keepin
 (#222, be1a3e1, after 0.38.12) quiet words in ansi-bright-black keep their index there too.
 sokkel-tui v0.15.0 builds be1a3e1.
 
+## (c25) The shell's panel toggle in cells
+
+c14 (3) left the side panel's head without the room for the shell's panel toggle, since sokkel-tui
+drew none. It draws one now, where `patterns/shell` puts it, and the head follows side-panel's
+`cells` note.
+
+1. **The toggle.** `density.control` square (32 / 28 px) is three columns: its glyph a column in
+   from each end, as the top bar's menu button and the banner's dismiss. It stands on the top bar's
+   row, a column (8 px) from the window's end, so its focus ring's bars (`focus-ring-start`,
+   `focus-ring-end` in `ring`) take the column before it and that last column: the toggle and its
+   ring fill five of the six columns (48 px) the bar or the head keeps for it. Its inks are
+   `shell.base.{rest,hover,panelOpen}.panelToggle`, the hover's flat ground behind it; at rest it
+   has no ground of its own, so it keeps the bar's, the head's or, over a sheet, the scrim's.
+   Asked: nothing, unless the `cells` note should say the three columns and the ring's place.
+2. **Its glyph.** sokkel-ui draws lucide's `PanelRight`; glyphs.json has `panel-left-close` and
+   `panel-left-open` for the rail but no right panel. sokkel-tui draws its own, `◨` (U+25E8, a
+   square with its right half filled; ASCII `]`), the same in both states, the ink saying open.
+   Asked: a `panel-right` icon in glyphs.json (Nerd Font `nf-cod-layout_sidebar_right`).
+3. **Where it stands.** Closed or a sheet, over the top bar's end, the bar keeping 6 columns
+   (top-bar's `panelToggle`); open as a column from lg, in the panel head's corner, the panel
+   running from the window's top beside the top bar and the content, its head on the bar's row and
+   its rule on the bar's rule row (at compact, where the bar has no rule row, on the content's
+   first). The head keeps 6 columns at its end, 1 in the sheet. Below lg the sheet stays under the
+   top bar, as sokkel-tui drew it, and the toggle stays over the bar's end, drawn over the scrim
+   and in reach. Asked: nothing.
+4. **Its reach.** A focus stop after the top bar's (the palette's button), before the page; Enter
+   or Space shows or hides the panel; its name (`shell.showPanel` or `shell.hidePanel`) is said in
+   the status line while it has focus. No key of its own: the shell's `keyboard` list gives it none,
+   and the usual chords for it elsewhere are Alt chords or brackets, which a Norwegian keyboard
+   cannot type. The runtime asks the app (`ShellApp::panel_toggle`) and tells it
+   (`ShellApp::open_panel`, `close_panel`); the shell's words are `ShellWords`, by message id.
+   Asked: nothing.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

@@ -82,6 +82,9 @@ pub struct Glyphs {
     /// The rail's collapse control (`panel-left-close`) and expand control (`panel-left-open`).
     pub collapse: &'static str,
     pub expand: &'static str,
+    /// The shell's panel toggle (sokkel-ui's `PanelRight`): glyphs.json has no `panel-right` yet,
+    /// so sokkel-tui's own (`◨`, ASCII `]`), asked for in proposal c25.
+    pub panel_right: &'static str,
     /// A dialog's corner close (`x`).
     pub close: &'static str,
     pub sort_ascending: &'static str,
@@ -295,6 +298,7 @@ impl Glyphs {
             search: icon("search"),
             collapse: icon("panel-left-close"),
             expand: icon("panel-left-open"),
+            panel_right: own("\u{25E8}", "]"),
             close: icon("x"),
             sort_ascending: glyph("sort-ascending"),
             sort_descending: glyph("sort-descending"),

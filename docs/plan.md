@@ -137,9 +137,13 @@ the contract say so that it does?
   edge left is kept across runs (`layout.json` beside the kept look). The rail's edge resizes it (a drag, or Tab to it and Left, Right, Home, End,
   Enter; `ShellState::rail_size`, between `minSize` and `maxSize`). The strip (`Rail::strip`: 9
   columns, each entry its icon over its short label, a parent's children in a flyout; it neither
-  collapses nor resizes). A side panel (`ShellApp::panel_width`/`panel`, `Shell::panel`: at the content's end on the
-  `sidebar` ground behind an edge from lg, a sheet over the page under the scrim below it), its head
-  (`SidePanel`: tabs or a title, `ShellApp::panel_tabs`), its resize edge (keys and a drag), and the
+  collapses nor resizes). A side panel (`ShellApp::panel_width`/`panel`, `Shell::panel`: from lg a
+  column at the window's end on the `sidebar` ground behind an edge, level with the top bar, a
+  sheet over the page under the scrim below it), its head (`SidePanel`: tabs or a title,
+  `ShellApp::panel_tabs`; its end keeping 6 columns for the toggle, 1 in the sheet), the panel
+  toggle (`Shell::panel_toggle`, `ShellApp::panel_toggle`/`open_panel`: three columns in the
+  window's top-right corner, over the top bar's end or in the head's corner, a stop after the top
+  bar's, its name by message id in `ShellWords`; proposal c25), its resize edge (keys and a drag), and the
   detail pane for it (`DetailPane`, `PaneSection`, with section actions and wide facts; no ground
   of its own, so it stands on the panel's or a dialog's). The rail's body (`Rail::body`: behind a
   back row or under the places; `ShellApp::rail_body`).
@@ -330,7 +334,8 @@ the contract say so that it does?
   the stops with their tips in the status line, Ctrl+Q to quit. With `--frame` it draws one frame
   after scripted keys, for `make specimens`.
 - `crates/core/examples/06_shell.rs`: the shell and the runs page, every part from the core, in every theme and
-  scheme, below and above the md line, collapsed and as a drawer.
+  scheme, below and above the md line, collapsed and as a drawer, with the side panel and its
+  toggle.
 - `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `transit`, `calendar`, `video`), every part in its variants and states, in
   color, in ASCII and without color.
 

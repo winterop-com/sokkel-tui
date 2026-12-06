@@ -6,22 +6,23 @@
 //! Usage: cargo run --example 06_shell [-- light]
 //! Keys: Ctrl+K the palette, `?` the shortcuts, `/` the search (it narrows the runs by job), `,`
 //! the settings, `p` the side panel (its tabs and its edge are stops; a sheet below 120 columns;
-//! Details in the rail is a press that does the same, pressed while the panel is open),
+//! the panel toggle in the window's top-right corner, a stop after the top bar's, and Details in
+//! the rail are presses that do the same, Details pressed while the panel is open),
 //! `b` the rail's body (saved views, behind its back row), Escape closes what is open; the mouse
 //! on the rail's
 //! collapse, its entries, the menu button below md (90 columns: resize the terminal), the palette
 //! button. Ctrl+Q quits.
 //!
 //! With arguments it writes one frame out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 06_shell -- <theme> <light|dark> <cols> <rows> <out-without-extension> [collapsed] [drawer] [compact] [strip] [body] [panel]
+//! cargo run --example 06_shell -- <theme> <light|dark> <cols> <rows> <out-without-extension> [collapsed] [drawer] [compact] [strip] [body] [panel] [ansi16]
 
 use ratatui::{Frame, layout::Rect};
 use sokkel_tui::app::{self, Chrome, Cx, Flow, ShellApp};
 use sokkel_tui::cells::Width;
 use sokkel_tui::{
-    Align, Button, ButtonVariant, Cell, Column, ColumnWidth, Density, DetailPane, Fact, Key, KeyPress, Look, NoteTone,
-    PageHeader, PaneSection, PanelTab, Rail, RailBody, RailEntry, RailFoot, RailGroup, RailView, Row, RowTone, Scheme,
-    Setting, SettingsSection, SortDir, StatusLine, Table, TableState, TextRole, TopBar, snapshot,
+    Align, Button, ButtonVariant, Cell, Column, ColumnWidth, Density, Depth, DetailPane, Fact, Key, KeyPress, Look,
+    NoteTone, PageHeader, PaneSection, PanelTab, Rail, RailBody, RailEntry, RailFoot, RailGroup, RailView, Row,
+    RowTone, Scheme, Setting, SettingsSection, SortDir, StatusLine, Table, TableState, TextRole, TopBar, snapshot,
 };
 
 struct RunRow {
@@ -218,6 +219,15 @@ impl ShellApp for Runs {
         self.panel = false;
     }
 
+    /// The panel toggle in the window's top-right corner shows and hides the side panel too.
+    fn panel_toggle(&self) -> bool {
+        true
+    }
+
+    fn open_panel(&mut self) {
+        self.panel = true;
+    }
+
     fn panel(&mut self, f: &mut Frame, area: Rect, cx: &mut Cx) {
         let pane = if self.tab == 0 {
             DetailPane::new(cx.look).sections([
@@ -319,6 +329,9 @@ fn main() -> std::io::Result<()> {
     if flag("compact") {
         look = look.with_density(Density::Compact);
     }
+    if flag("ansi16") {
+        look = look.with_depth(Depth::Ansi16);
+    }
     let (cols, rows): (u16, u16) = (args[3].parse().unwrap(), args[4].parse().unwrap());
     let (collapsed, drawer) = (flag("collapsed"), flag("drawer"));
     let runs = Runs {
@@ -339,7 +352,7 @@ fn main() -> std::io::Result<()> {
     );
     std::fs::write(
         format!("{}.svg", args[5]),
-        snapshot::svg(buffer, look.token("background"), look.token("foreground")),
+        snapshot::svg_in(buffer, &Look::new(&args[1], scheme).unwrap()),
     )?;
     std::fs::write(format!("{}.txt", args[5]), snapshot::text(buffer))?;
     Ok(())
