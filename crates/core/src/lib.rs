@@ -195,7 +195,7 @@ pub use code_editor::{
 pub use color_field::{ColorEvent, ColorField, ColorFocus, ColorPicker, ColorState, ColorWords};
 pub use composer::{
     Attachment, AttachmentKind, Composer, ComposerEvent, ComposerFocus, ComposerHit, ComposerLayout, ComposerState,
-    ComposerWords,
+    ComposerWords, Dictation, DictationPhase, DictationProblem, DictationWords,
 };
 pub use computed_field::{ComputedField, ComputedWords};
 pub use dashboard::{

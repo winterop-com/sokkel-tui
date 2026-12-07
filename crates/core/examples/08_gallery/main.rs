@@ -335,7 +335,7 @@ const SHEETS: [(&str, u16, u16); 15] = [
     ("fields", 140, 251),
     ("content", 103, 162),
     ("ops", 96, 129),
-    ("chat", 167, 196),
+    ("chat", 224, 287),
     ("map", 92, 136),
     ("transit", 89, 98),
     ("calendar", 74, 126),

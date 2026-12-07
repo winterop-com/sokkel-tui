@@ -853,8 +853,8 @@ their notes.
    always shown, as on a touch screen, since hover is rare in a terminal. **Shift+Enter** reaches a
    terminal program only under the kitty keyboard protocol: the line feed (Ctrl+J, what a terminal
    sends for it) breaks the line, and a pasted newline is kept. Asked for: a renderer note naming
-   that key where Shift with Enter is not reported. Left out for now: dictation, the drop overlay,
-   the video dialog. The mention list is 9.
+   that key where Shift with Enter is not reported. Dictation, the drop and the video dialog are
+   c37. The mention list is 9.
 4. **Message composer.** The same box. The toolbar a row: actions three columns a column apart, a
    group rule the box's `down` glyph with a column either side, the groups that do not fit behind
    More; from 448 px (53 columns) Write and Preview as two extra-small buttons, the chosen one
@@ -1770,6 +1770,72 @@ fields only, which is all the roster asks):
    (`Friend +2`). The roster's fields are sokkel-ui's `trackFilterFields`: the affiliation (the
    five), the kinds there are, and the states when a track has one, labeled `affiliation`, `kind`
    and `state` from the roster's words.
+
+## (c37) The composer's drop, dictation and video dialog in cells
+
+parts/composer's record for sokkel-tui says "Not yet: dictation, the drop overlay and the video
+dialog", and its `cells` note holds the mention list alone. A terminal has no drag over it, no
+microphone and no video of its own, so each is read here for what a terminal can give. sokkel-tui
+draws this reading (`composer`) and asks for it, or a better one, in the note:
+
+1. **The drop is a paste of paths.** Files dragged onto a terminal arrive as a bracketed paste of
+   their paths (shell-escaped, quoted, `file://` or `~/`), as message-composer's `cells` note
+   already says (c21). With `onAttach`, a paste of nothing but paths to files that exist is the
+   drop, wherever focus is in the composer, and is never typed; any word that is not such a path
+   leaves the paste text. `accept` is read by the file's name, since a terminal hands over a path
+   and no type: `.csv` by the name's end, `image/*` and `text/csv` by the type the name's end
+   says (the common types). The files it takes go to `onAttach` and the rest to `onRefuse`, heard
+   together; the app makes the taken ones chips. Asked for: the composer's `cells` note to say so,
+   as message-composer's does.
+2. **No drag over, so no overlay.** A terminal reports no drag over it, only the paste once the
+   files are let go, so the `over` state (the `primary` edge and its ring) and the drop overlay
+   are not drawn. The overlay's words are said in the status line instead, after attach's name
+   while attach has focus (`Attach files  Drop files to attach them`), which is where a reader
+   learns that a drop works at all. Asked for: whether `drop` belongs in attach's tip in a
+   renderer with no drag over, or nowhere.
+3. **Dictation is the app's.** The renderer has no microphone and no recognizer: the app hears,
+   turns speech into text, and says where it stands (`Dictation`: idle, recording with its seconds
+   and either the voice's level as the app samples it or the words heard so far, transcribing, or
+   failed with its problem), and puts what was heard in at the caret, a space kept from the words
+   on either side (sokkel-ui's `insertTranscript`). The composer draws it and takes its keys:
+   - The microphone is a three-column button a column before Send, the ghost of attach with
+     sokkel-tui's own microphone glyph (c16, 8); while it hears, the secondary button with
+     `check`, Finish dictating; while it transcribes, the ghost in its `faded` paint, still a
+     stop, its tip Transcribing. Attach gives way to the dictation's cancel, the ghost `x`,
+     while it hears, with attach offered or not.
+   - The strip stands in the tools' place, one row (its 32 px), from after attach to two columns
+     before the microphone: `status-dot` in `critical` (the 8 px mark is a cell), a column, then
+     the voice's level in `spark-levels`, a cell a sample, the latest at the strip's end, in
+     `foreground`; or the words heard, pinned to the end and cut at their start with the ellipsis
+     so the latest stay in view; or `dictation.recording` while there is neither. The time
+     (`m:ss`) ends the strip in `muted-foreground`; the code face is the terminal's one face.
+     Transcribing: the spinner, a column, `dictation.transcribing` in `muted-foreground`. The mark
+     does not pulse: an opacity has no cell form, and a blink is not asked of the terminal.
+   - A failure is rows of its own between the text and the controls: `circle-alert` (its 14 px is
+     a cell), a column (6 px), the words wrapped at the box's inner width less those two columns,
+     all in `failure`'s `critical-ink` at the help role. Hearing or a failure opens an inline pill,
+     as the spec says.
+   - Escape cancels a dictation that hears or transcribes, or clears its failure, after the
+     mention list has had its Escape; Send waits while one runs. Tab reaches the microphone after
+     the tools, before Send.
+   Asked for: `dictation.refused` names "this site", which a terminal app has none of; a sentence
+   a renderer outside a browser can say (The microphone is not allowed.), or a renderer note that
+   the app words it.
+4. **The video dialog: the dialog the composer's, the video the app's.** A video's picture is the
+   app's (c10, principle 21), so its chip is a file's with `play` (sokkel-tui's own `►`, ASCII
+   `>`, the playback buttons' glyph) before its name in the spinner's place; one still uploading
+   is a file to wait for, as on the web. The web's chip and its corner remove are two buttons; here
+   the chip is one stop as every file is: Enter and Space play it, Delete and Backspace remove it,
+   a press on the chip plays and one on its `x` removes. Its tip is `play` with the name and the
+   detail. Played, it opens parts/dialog at `lg` (80 columns; a sheet below md) titled by the
+   file, its corner close named `close`, Escape closing it and Tab reaching the close; its body is
+   16:9 in cells (`round(w * 9 / 32)` rows, c10, 1) on `terminal`, handed back for the app to draw
+   its video in, with the player's controls, which are the app's with its picture. Asked for: a
+   `play` word, which the spec gives to the media players and sokkel-design has no part for, and
+   `play` in glyphs.json.
+5. **Audio.** A recording's chip stays a file's: its waveform and player are the app's picture
+   and sound, as the video's are. Asked for: whether an audio chip with no player of its own is the
+   reading, or a `spark-levels` waveform in the chip as clip-timeline draws one.
 
 ## (d) Where it lives
 
