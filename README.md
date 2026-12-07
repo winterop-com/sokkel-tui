@@ -45,6 +45,8 @@ That is the `07_runs` example: `cargo run --example 07_runs`, then Ctrl+K for th
     parts over a stand-in picture on the `video` sheet.
   - `09_dashboard`: a dashboard on the runtime: stat tiles, panels in their states, a page that
     scrolls, the panels arranged on `a` (grip, size and remove in each head).
+  - `10_editor`: the code editor on the runtime: a job's JSON with the selection, the clipboard
+    and the find and replace bar.
 
 ![Button and TextField in tidevann dark at 120 columns](docs/assets/controls-tidevann-dark-120.png)
 
@@ -64,7 +66,7 @@ make specimens    # the spike and the parts sheet: specimens/*.svg, *.png (with 
 make tokens       # fetch sokkel-design's resolved tokens at the pinned commit (REF=<commit> moves it)
 ```
 
-The examples run in a terminal: `cargo run --example 01_basic` up to `09_dashboard`. They draw the
+The examples run in a terminal: `cargo run --example 01_basic` up to `10_editor`. They draw the
 exact colors only when `COLORTERM` is `truecolor` (or `24bit`); otherwise each color is the nearest
 of 256, where close grounds (hover, a selected row) can blur together. A terminal known to have
 only sixteen (`TERM` of `linux`, `vt100`, `ansi`) gets the contract's sixteen-color reading: each

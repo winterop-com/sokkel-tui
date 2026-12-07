@@ -12,6 +12,13 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- The code editor: `EditorEvent` has a new variant, `Copied`, and `CodeEditorWords` ten new
+  fields (`find`, `replace`, `next`, `previous`, `match_case`, `by_word`, `replace_one`,
+  `replace_all`, `close`, `replaced`): code that matches the event without a catch-all, or builds
+  the words field by field, breaks. A movement key without Shift now ends a selection (Left and
+  Right at its start and its end), and a key that moves nothing answers `Ignored` where PageUp,
+  PageDown and Home at the document's edge answered `Moved`.
+
 - The dashboard panel draws an arranged grid's tools: `PanelTool` has three new variants (`Grip`,
   `Size`, `Remove`) and `PanelEvent` three (`Move { later }`, `Size`, `Remove`), so a match on
   either without a catch-all no longer compiles. `PanelLayout` has three new fields (`grip`,
@@ -57,6 +64,23 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   `Column::hideable(false)` leave a column out of it.
 
 ### Added
+
+- The code editor's selection, bracket matching and find bar, as proposal c33 reads them. Shift
+  with an arrow, Home, End, PageUp, PageDown, Ctrl+Home or Ctrl+End selects; Ctrl+A selects
+  everything and Ctrl+L the caret's line, again the next; Ctrl+Left and Ctrl+Right step by words;
+  Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste within the editor (`EditorState::clipboard`,
+  `set_clipboard`); typing, Enter, Backspace, Delete and a paste replace the selection; Tab and
+  Shift+Tab indent and outdent every selected line (`EditorState::selection`, `select`,
+  `selected`). The selection on its flat ground, a selected line break the cell after its line,
+  reverse video in sixteen colors and without color. The bracket beside the caret and its partner
+  on the focused selection's ground, underlined in its ring, while the text has focus.
+  `CodeEditor::search` adds the find and replace bar (`FindFocus`, `EditorState::open_find`,
+  `find_open`, `find_focus`): Ctrl+F, F3 or Ctrl+G and Shift+F3 or Ctrl+Shift+G, the query and
+  replace fields, next, previous, match case, by word, replace, replace all and close, wrapping in
+  the box's top rows over a rule; matches underlined in `warning`, the current one selected.
+- `app::Program::copies`: while it is true Ctrl+C goes to the program instead of quitting.
+- `10_editor`: a job's definition edited in a real terminal with the selection, the clipboard and
+  the find bar.
 
 - The dashboard panel's arranged grid tools, as proposal c35 reads sokkel-ui's `DashboardArrange`
   (`DashboardPanel::arranged`, `Arranged`, `ArrangeWords` by message id `dashboardArrange.*`): the

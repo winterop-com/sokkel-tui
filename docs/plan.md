@@ -249,7 +249,11 @@ the contract say so that it does?
   field's popup where the web uses Alt+Down. The repeated group's drag grip (`RepeatedGroup::drags`,
   `RepeatedDrag`): Up and Down on the grip, Space or Enter to pick up and put down, Escape back, a
   press and a drag on the grip, the moves said in the status line as the sortable grid says them
-  (proposal c13). Not yet: the code editor's selection, completion, hover, schema checks, find bar and folding.
+  (proposal c13). The code editor's selection (Shift with the moving keys, Ctrl+A, Ctrl+L, the
+  clipboard keys within the editor), the bracket matching the one at the caret and the find and
+  replace bar (`search`), as proposal c33 reads them; `10_editor` drives them. Not yet: the code
+  editor's completion, hover, schema checks, folding, wiki links, bracket colors, indent guides, a
+  regexp query and selecting every match.
 - `markdown_tree`, `markdown_view`, `json_tree`, `letter`, `item_card`, `task_card`,
   `sortable_grid`, `board_item_panel`: seven content parts, the JSON tree by its `cells` note and the
   rest by sokkel-tui's reading (proposal c13). The markdown tree read from text or from the

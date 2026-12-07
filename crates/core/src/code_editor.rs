@@ -1,37 +1,56 @@
 //! CodeEditor, from sokkel-design `parts/code-editor`.
 //!
 //! A document in a language, colored by its tokens in the `code-*` colors, with line numbers, the
-//! caret's line shaded, undo and Tab indenting. Marks wash a line or underline a range in a tone,
-//! with a dot in the lint gutter and their message said in the status line while the caret is on
-//! their line ([`CodeEditor::tip`]). Boxed like a field, filling a pane, or one line at a control's
-//! height as a query bar.
+//! caret's line shaded, a selection, the bracket matching the one at the caret, undo and Tab
+//! indenting. Marks wash a line or underline a range in a tone, with a dot in the lint gutter and
+//! their message said in the status line while the caret is on their line ([`CodeEditor::tip`]).
+//! With `search`, a find and replace bar over the text. Boxed like a field, filling a pane, or one
+//! line at a control's height as a query bar.
 //!
-//! The spec has no `cells` note; sokkel-tui's reading (proposal c12). Every line is a row; the
-//! field variant draws the input edge at each row's ends as a text area does, the pane none, the
-//! line variant is one row with no gutter. The gutter is the numbers right aligned with a column
-//! each side (12 and 8 px), at least five columns (40 px), on the gutter's flat ground; the caret's
-//! number in its focused ink. The lint gutter, while a mark carries a message, is two columns
-//! (16 px) with the status dot in the mark's tone. The text is padded a column each side and
-//! scrolls both ways to keep the caret in view; a line cut at a side shows the `ellipsis` there, in
-//! `muted-foreground`, from the padding inward. A range mark is underlined in its tone; a line mark
-//! washes the line. Built in: JSON, YAML, SQL and shell, colored by a small scanner (strings,
-//! numbers, constants, keywords, comments, keys, punctuation, operators); any other language draws
-//! in the text's ink. Not yet: the selection, brackets matched, the schema checks, completion,
-//! hover, find and replace, folding, wiki links.
+//! The spec has no `cells` note; sokkel-tui's reading (proposals c12 and c33). Every line is a row;
+//! the field variant draws the input edge at each row's ends as a text area does, the pane none,
+//! the line variant is one row with no gutter. The gutter is the numbers right aligned with a
+//! column each side (12 and 8 px), at least five columns (40 px), on the gutter's flat ground; the
+//! caret's number in its focused ink. The lint gutter, while a mark carries a message, is two
+//! columns (16 px) with the status dot in the mark's tone. The text is padded a column each side
+//! and scrolls both ways to keep the caret in view; a line cut at a side shows the `ellipsis`
+//! there, in `muted-foreground`, from the padding inward. A range mark is underlined in its tone; a
+//! line mark washes the line. Built in: JSON, YAML, SQL and shell, colored by a small scanner
+//! (strings, numbers, constants, keywords, comments, keys, punctuation, operators); any other
+//! language draws in the text's ink.
+//!
+//! The selection is its cells on the selection's flat ground, their inks kept; a selected line
+//! break is the cell after its line's last character. In sixteen colors it is reverse video, and
+//! plain on a line already reversed (the focused active line, a line mark). The bracket matching the one beside the
+//! caret, and the one at the caret, take the focused selection's ground and are underlined in its
+//! ring's color, while the text has focus. The find bar (c33) takes the top rows inside the box,
+//! across the gutters, on `searchPanel`'s ground: the query field, next, previous, match case and
+//! by word, then (editable) the replace field, replace and replace all, a column apart and wrapping
+//! as the web's flex does, the close at the first row's end; a rule in `searchPanel`'s rule under
+//! it. A match is underlined in `warning`; the current one is the selection, as CodeMirror selects
+//! it. Not yet: the schema checks, completion, hover, folding, wiki links, bracket colors, indent
+//! guides, a regexp query, and selecting every match (a selection here is one range).
 //!
 //! Keys: the editing keys, Enter keeping the line's indent, Tab and Shift+Tab indenting and
-//! outdenting the line by two spaces, Ctrl+Z and Ctrl+Y undoing and redoing, Ctrl+Enter running
-//! (`onRun`; Enter too in the line variant). Escape then Tab leaves the editor, as the status line
-//! says while an editable editor has focus (`words.leave`). In the line variant Tab and Shift+Tab
-//! move focus as from a field and no leave hint is said (contract 0.38.9).
+//! outdenting the line or the selected lines by two spaces, Ctrl+Z and Ctrl+Y undoing and redoing,
+//! Ctrl+Enter running (`onRun`; Enter too in the line variant). Shift with an arrow, Home, End,
+//! PageUp, PageDown or Ctrl+Home and Ctrl+End selects; Ctrl+Left and Ctrl+Right step by words;
+//! Ctrl+A selects everything and Ctrl+L the caret's line, again the next (CodeMirror's own, and the
+//! way to select where the terminal does not report Shift with a key); Ctrl+C, Ctrl+X and Ctrl+V
+//! copy, cut and paste within the editor; typing replaces the selection. With `search`: Ctrl+F
+//! opens the bar, F3 or Ctrl+G goes to the next match and Shift+F3 or Ctrl+Shift+G to the
+//! previous, Escape closes the bar back into the text. Escape then Tab leaves the editor, as the
+//! status line says while an editable editor has focus (`words.leave`). In the line variant Tab and
+//! Shift+Tab move focus as from a field and no leave hint is said (contract 0.38.9).
 
+use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::keys::{Key, KeyPress};
 use crate::look::{Depth, Look, Rgba};
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
-use ratatui::widgets::StatefulWidget;
+use ratatui::widgets::{StatefulWidget, Widget};
 
 /// The language a document is read and colored in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -124,6 +143,7 @@ impl Mark {
 pub enum EditorEvent {
     /// Not the editor's: Tab after Escape, say, which leaves it.
     Ignored,
+    /// The caret, the selection or the find bar moved or changed, the document did not.
     Moved,
     /// The document changed (`onChange`): [`EditorState::text`].
     Edited,
@@ -131,15 +151,52 @@ pub enum EditorEvent {
     Run,
     /// Escape: the next Tab leaves the editor.
     Escaped,
+    /// Ctrl+C copied the selection into the editor's clipboard ([`EditorState::clipboard`]), which
+    /// the app may hand on to the system's.
+    Copied,
 }
 
-/// The document, the caret, the scroll and the history: what lives between frames.
+/// A stop in the find bar, in its Tab order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FindFocus {
+    Query,
+    Next,
+    Previous,
+    MatchCase,
+    ByWord,
+    Replace,
+    ReplaceOne,
+    ReplaceAll,
+    Close,
+}
+
+/// The find bar: its two fields, its two switches, whether it is open, and which stop has focus
+/// (none while the focus is back in the text). Shut, it keeps its words for the next Ctrl+F.
+#[derive(Debug, Clone, Default)]
+struct Find {
+    open: bool,
+    query: String,
+    query_at: usize,
+    replace: String,
+    replace_at: usize,
+    case: bool,
+    word: bool,
+    focus: Option<FindFocus>,
+}
+
+/// A place in the document: a line and a byte offset on it, both from 0.
+type Spot = (usize, usize);
+
+/// The document, the caret, the selection, the scroll, the find bar and the history: what lives
+/// between frames.
 #[derive(Debug, Clone)]
 pub struct EditorState {
     lines: Vec<String>,
     /// The caret: a line and a byte offset on it.
     line: usize,
     col: usize,
+    /// The selection's other end; the selection runs from it to the caret.
+    anchor: Option<Spot>,
     top: usize,
     left: usize,
     undo: Vec<(Vec<String>, usize, usize)>,
@@ -147,6 +204,10 @@ pub struct EditorState {
     pub focused: bool,
     escaped: bool,
     cursor_at: Option<Position>,
+    clip: String,
+    find: Option<Find>,
+    /// What the last key did that the status line says once (`replaced $ matches`).
+    said: Option<String>,
 }
 
 impl Default for EditorState {
@@ -162,6 +223,7 @@ impl EditorState {
             lines: text.replace("\r\n", "\n").split('\n').map(String::from).collect(),
             line: 0,
             col: 0,
+            anchor: None,
             top: 0,
             left: 0,
             undo: Vec::new(),
@@ -169,6 +231,9 @@ impl EditorState {
             focused: false,
             escaped: false,
             cursor_at: None,
+            clip: String::new(),
+            find: None,
+            said: None,
         }
     }
 
@@ -182,18 +247,15 @@ impl EditorState {
         self.lines.join("\n")
     }
 
-    /// Replace the document without a step in the history (a new `value`).
+    /// Replace the document without a step in the history (a new `value`). The selection goes;
+    /// the find bar and the clipboard stay.
     pub fn set_text(&mut self, text: &str) {
         let caret = (self.line, self.col);
-        *self = EditorState {
-            focused: self.focused,
-            ..EditorState::new(text)
-        };
+        let kept = (self.focused, std::mem::take(&mut self.clip), self.find.take());
+        *self = EditorState::new(text);
+        (self.focused, self.clip, self.find) = kept;
         self.line = caret.0.min(self.lines.len() - 1);
-        self.col = caret.1.min(self.lines[self.line].len());
-        while !self.lines[self.line].is_char_boundary(self.col) {
-            self.col -= 1;
-        }
+        self.col = Self::fit(&self.lines[self.line], caret.1);
     }
 
     /// The caret: its line and its column, both from 1.
@@ -201,14 +263,85 @@ impl EditorState {
         (self.line + 1, text::width(&self.lines[self.line][..self.col]) + 1)
     }
 
-    /// Put the caret on a line and a column, both from 1.
+    /// Put the caret on a line and a column, both from 1. The selection goes.
     pub fn set_caret(&mut self, line: usize, col: usize) {
-        self.line = line.saturating_sub(1).min(self.lines.len() - 1);
-        self.col = Self::to_col(&self.lines[self.line], col.saturating_sub(1));
+        self.anchor = None;
+        (self.line, self.col) = self.spot(line, col);
+    }
+
+    /// The selection, from its start to its end, each a line and a column from 1 (the end past
+    /// the last character); `None` while nothing is selected.
+    pub fn selection(&self) -> Option<((usize, usize), (usize, usize))> {
+        let (a, b) = self.span()?;
+        let at = |(l, c): Spot| (l + 1, text::width(&self.lines[l][..c]) + 1);
+        Some((at(a), at(b)))
+    }
+
+    /// Select from one place to another, each a line and a column from 1; the caret at `to`.
+    pub fn select(&mut self, from: (usize, usize), to: (usize, usize)) {
+        self.anchor = Some(self.spot(from.0, from.1));
+        (self.line, self.col) = self.spot(to.0, to.1);
+    }
+
+    /// The selected text, if any.
+    pub fn selected(&self) -> Option<String> {
+        let (a, b) = self.span()?;
+        Some(self.between(a, b))
+    }
+
+    /// What Ctrl+C or Ctrl+X last put in the editor's clipboard, which Ctrl+V puts in.
+    pub fn clipboard(&self) -> &str {
+        &self.clip
+    }
+
+    /// Fill the editor's clipboard (from the system's, say), for Ctrl+V.
+    pub fn set_clipboard(&mut self, text: &str) {
+        self.clip = text.to_string();
+    }
+
+    /// Open the find bar with a query, its field focused (`defaultSearch`).
+    pub fn open_find(&mut self, query: &str) {
+        let f = self.find.get_or_insert_with(Find::default);
+        f.query = query.to_string();
+        f.query_at = f.query.len();
+        f.open = true;
+        f.focus = Some(FindFocus::Query);
+    }
+
+    /// Whether the find bar is open.
+    pub fn find_open(&self) -> bool {
+        self.find.as_ref().is_some_and(|f| f.open)
+    }
+
+    /// Shut the find bar, keeping its words.
+    fn shut_find(&mut self) {
+        if let Some(f) = self.find.as_mut() {
+            f.open = false;
+            f.focus = None;
+        }
+    }
+
+    /// The find bar's stop with focus; `None` while the bar is shut or the text has focus.
+    pub fn find_focus(&self) -> Option<FindFocus> {
+        self.find.as_ref().filter(|f| f.open)?.focus
     }
 
     pub fn cursor_position(&self) -> Option<Position> {
         self.cursor_at
+    }
+
+    fn spot(&self, line: usize, col: usize) -> Spot {
+        let l = line.saturating_sub(1).min(self.lines.len() - 1);
+        (l, Self::to_col(&self.lines[l], col.saturating_sub(1)))
+    }
+
+    /// A byte offset on a line, put back on a character's boundary and the line.
+    fn fit(line: &str, mut col: usize) -> usize {
+        col = col.min(line.len());
+        while !line.is_char_boundary(col) {
+            col -= 1;
+        }
+        col
     }
 
     fn to_col(line: &str, cols: usize) -> usize {
@@ -220,6 +353,62 @@ impl EditorState {
             used += text::char_width(c);
         }
         line.len()
+    }
+
+    /// The selection in document order, while it holds anything.
+    fn span(&self) -> Option<(Spot, Spot)> {
+        let a = self.anchor?;
+        let b = (self.line, self.col);
+        match a.cmp(&b) {
+            std::cmp::Ordering::Equal => None,
+            std::cmp::Ordering::Less => Some((a, b)),
+            std::cmp::Ordering::Greater => Some((b, a)),
+        }
+    }
+
+    fn between(&self, a: Spot, b: Spot) -> String {
+        if a.0 == b.0 {
+            return self.lines[a.0][a.1..b.1].to_string();
+        }
+        let mut out = self.lines[a.0][a.1..].to_string();
+        for l in &self.lines[a.0 + 1..b.0] {
+            out.push('\n');
+            out.push_str(l);
+        }
+        out.push('\n');
+        out.push_str(&self.lines[b.0][..b.1]);
+        out
+    }
+
+    /// Take the selection out of the document, the caret where it started.
+    fn cut_out(&mut self) -> bool {
+        let Some((a, b)) = self.span() else {
+            self.anchor = None;
+            return false;
+        };
+        let tail = self.lines[b.0][b.1..].to_string();
+        self.lines.drain(a.0 + 1..=b.0);
+        self.lines[a.0].truncate(a.1);
+        self.lines[a.0].push_str(&tail);
+        (self.line, self.col) = a;
+        self.anchor = None;
+        true
+    }
+
+    /// Text put in at the caret, lines and all, the caret after it.
+    fn put(&mut self, text: &str) {
+        let rest = self.lines[self.line].split_off(self.col);
+        let mut parts = text.split('\n');
+        let l = self.line;
+        self.lines[l].push_str(parts.next().unwrap_or(""));
+        self.col = self.lines[l].len();
+        for p in parts {
+            self.line += 1;
+            self.lines.insert(self.line, p.to_string());
+            self.col = p.len();
+        }
+        let l = self.line;
+        self.lines[l].push_str(&rest);
     }
 
     fn keep(&mut self) {
@@ -250,6 +439,134 @@ impl EditorState {
         self.line = to.min(self.lines.len() - 1);
         self.col = Self::to_col(&self.lines[self.line].clone(), cols);
     }
+
+    /// A word step, as CodeMirror's group moves: over the spaces, then over one group (a word's
+    /// letters, or a run of other characters).
+    fn word_step(&mut self, forward: bool) {
+        let kind = |c: char| {
+            if c.is_whitespace() {
+                0
+            } else if is_word(c) {
+                1
+            } else {
+                2
+            }
+        };
+        if forward {
+            if self.col == self.here().len() {
+                if self.line + 1 < self.lines.len() {
+                    self.line += 1;
+                    self.col = 0;
+                }
+                return;
+            }
+            let rest: Vec<(usize, char)> = self.here()[self.col..].char_indices().collect();
+            let mut i = 0;
+            while i < rest.len() && kind(rest[i].1) == 0 {
+                i += 1;
+            }
+            let k = rest.get(i).map(|c| kind(c.1));
+            while i < rest.len() && Some(kind(rest[i].1)) == k {
+                i += 1;
+            }
+            self.col += rest.get(i).map_or(self.here().len() - self.col, |c| c.0);
+        } else {
+            if self.col == 0 {
+                if self.line > 0 {
+                    self.line -= 1;
+                    self.col = self.here().len();
+                }
+                return;
+            }
+            let before: Vec<(usize, char)> = self.here()[..self.col].char_indices().collect();
+            let mut i = before.len();
+            while i > 0 && kind(before[i - 1].1) == 0 {
+                i -= 1;
+            }
+            let k = (i > 0).then(|| kind(before[i - 1].1));
+            while i > 0 && Some(kind(before[i - 1].1)) == k {
+                i -= 1;
+            }
+            self.col = before.get(i).map_or(0, |c| c.0);
+        }
+    }
+
+    /// The lines a Tab or Shift+Tab works on: the caret's, or each the selection touches (a
+    /// selection ending at a line's start leaves that line out).
+    fn indent_lines(&self) -> std::ops::RangeInclusive<usize> {
+        match self.span() {
+            Some((a, b)) if b.0 > a.0 && b.1 == 0 => a.0..=b.0 - 1,
+            Some((a, b)) => a.0..=b.0,
+            None => self.line..=self.line,
+        }
+    }
+
+    /// Every match of the find bar's query, in document order, each a line and its byte range.
+    fn matches(&self) -> Vec<(usize, usize, usize)> {
+        let Some(f) = self.find.as_ref().filter(|f| !f.query.is_empty()) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for (l, line) in self.lines.iter().enumerate() {
+            for (a, b) in find_in(line, &f.query, f.case, f.word) {
+                out.push((l, a, b));
+                if out.len() >= 10_000 {
+                    return out;
+                }
+            }
+        }
+        out
+    }
+
+    /// Select the next match after the selection (or the caret), or the previous before it,
+    /// round the document's end. False where nothing matches.
+    fn find_step(&mut self, forward: bool) -> bool {
+        let all = self.matches();
+        let (from, to) = self.span().unwrap_or(((self.line, self.col), (self.line, self.col)));
+        let hit = if forward {
+            all.iter()
+                .find(|m| (m.0, m.1) >= to && (m.0, m.2) != to)
+                .or_else(|| all.first())
+        } else {
+            all.iter()
+                .rev()
+                .find(|m| (m.0, m.2) <= from && (m.0, m.1) != from)
+                .or_else(|| all.last())
+        };
+        let Some(&(l, a, b)) = hit else { return false };
+        self.anchor = Some((l, a));
+        (self.line, self.col) = (l, b);
+        true
+    }
+}
+
+/// A letter of a word, as CodeMirror's word characters and the hover's word are.
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// Where a query is found on a line: byte ranges, without overlaps. Without `case` letters match
+/// either case; with `word` a match stands between non-word characters.
+fn find_in(line: &str, query: &str, case: bool, word: bool) -> Vec<(usize, usize)> {
+    let q: Vec<char> = query.chars().collect();
+    let cs: Vec<(usize, char)> = line.char_indices().collect();
+    let same = |a: char, b: char| a == b || (!case && a.to_lowercase().eq(b.to_lowercase()));
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + q.len() <= cs.len() && !q.is_empty() {
+        if (0..q.len()).all(|k| same(cs[i + k].1, q[k])) {
+            let end = cs.get(i + q.len()).map_or(line.len(), |c| c.0);
+            let bounded =
+                !word || ((i == 0 || !is_word(cs[i - 1].1)) && cs.get(i + q.len()).is_none_or(|c| !is_word(c.1)));
+            if bounded {
+                out.push((cs[i].0, end));
+                i += q.len();
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out
 }
 
 /// The scanner's token kinds, each a `syntax-*` paint.
@@ -399,20 +716,73 @@ fn scan(lang: Language, line: &str) -> Vec<(usize, usize, Token)> {
     out
 }
 
-/// The editor's own words (`CODE_EDITOR_WORDS`), with the spec's English defaults.
+/// The brackets on a line that the language reads as brackets (not inside a string or a
+/// comment): each a byte offset and the bracket.
+fn brackets(lang: Language, line: &str) -> Vec<(usize, u8)> {
+    let is = |c: u8| b"()[]{}".contains(&c);
+    let b = line.as_bytes();
+    if lang == Language::Text {
+        return b
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| is(**c))
+            .map(|(i, c)| (i, *c))
+            .collect();
+    }
+    scan(lang, line)
+        .into_iter()
+        .filter(|&(a, e, k)| k == Token::Punctuation && e == a + 1 && is(b[a]))
+        .map(|(a, _, _)| (a, b[a]))
+        .collect()
+}
+
+/// How far a bracket's partner is looked for, in characters (CodeMirror's `maxScanDistance`).
+const BRACKET_REACH: usize = 10_000;
+
+/// The editor's own words (`CODE_EDITOR_WORDS`, and the find bar's, which the web takes from
+/// CodeMirror's `phrases`), with their English defaults.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodeEditorWords {
     /// How to leave an editor whose Tab indents (`codeEditor.leave`).
     pub leave: String,
+    /// The query field's placeholder (`Find`).
+    pub find: String,
+    /// The replace field's placeholder (`Replace`).
+    pub replace: String,
+    pub next: String,
+    pub previous: String,
+    pub match_case: String,
+    pub by_word: String,
+    /// The button that replaces the current match (`replace`).
+    pub replace_one: String,
+    pub replace_all: String,
+    /// The bar's close, said in the status line as its glyph has no words.
+    pub close: String,
+    /// What replace all did, `$` the count (`replaced $ matches`).
+    pub replaced: String,
 }
 
 impl Default for CodeEditorWords {
     fn default() -> CodeEditorWords {
         CodeEditorWords {
             leave: "Tab indents. Press Escape, then Tab, to move on.".into(),
+            find: "Find".into(),
+            replace: "Replace".into(),
+            next: "next".into(),
+            previous: "previous".into(),
+            match_case: "match case".into(),
+            by_word: "by word".into(),
+            replace_one: "replace".into(),
+            replace_all: "replace all".into(),
+            close: "close".into(),
+            replaced: "replaced $ matches".into(),
         }
     }
 }
+
+/// The find bar's query and replace fields: 20 columns of text inside the edges and padding,
+/// down to a third of the bar (at least 12) where it is narrow.
+const FIND_FIELD: u16 = 24;
 
 /// A code editor. Build it each frame; draw it with its [`EditorState`], which holds the document.
 #[derive(Debug, Clone)]
@@ -427,6 +797,7 @@ pub struct CodeEditor<'a> {
     invalid: bool,
     placeholder: Option<String>,
     runs: bool,
+    search: bool,
     words: CodeEditorWords,
 }
 
@@ -443,6 +814,7 @@ impl<'a> CodeEditor<'a> {
             invalid: false,
             placeholder: None,
             runs: false,
+            search: false,
             words: CodeEditorWords::default(),
         }
     }
@@ -496,15 +868,32 @@ impl<'a> CodeEditor<'a> {
         self
     }
 
+    /// The find and replace bar, opened with Ctrl+F (`search`; never in the line variant).
+    pub fn search(mut self, on: bool) -> Self {
+        self.search = on;
+        self
+    }
+
     pub fn words(mut self, words: CodeEditorWords) -> Self {
         self.words = words;
         self
     }
 
-    /// What the status line says: the messages of the marks on the caret's line; else, while the
-    /// editor is editable and its Tab indents, how to leave it (`words.leave`, which sokkel-ui reads
-    /// to a screen reader on the editable text).
+    fn searches(&self) -> bool {
+        self.search && self.variant != EditorVariant::Line
+    }
+
+    /// What the status line says: what the last key did once (`replaced $ matches`); the find
+    /// bar's close by its name while it has focus; the messages of the marks on the caret's line;
+    /// else, while the text is editable and its Tab indents, how to leave it (`words.leave`, which
+    /// sokkel-ui reads to a screen reader on the editable text).
     pub fn tip(&self, state: &EditorState) -> Option<String> {
+        if let Some(said) = &state.said {
+            return Some(said.clone());
+        }
+        if self.searches() && state.find_focus().is_some() {
+            return (state.find_focus() == Some(FindFocus::Close)).then(|| self.words.close.clone());
+        }
         let line = state.line + 1;
         let said: Vec<&str> = self
             .marks
@@ -539,46 +928,95 @@ impl<'a> CodeEditor<'a> {
         if key.alt {
             return EditorEvent::Ignored;
         }
+        state.said = None;
+        if self.searches() {
+            if state.find_focus().is_some() {
+                return self.bar_key(state, key);
+            }
+            match key.key {
+                Key::Char('f') if key.ctrl => {
+                    let f = state.find.get_or_insert_with(Find::default);
+                    f.open = true;
+                    f.focus = Some(FindFocus::Query);
+                    f.query_at = f.query.len();
+                    return EditorEvent::Moved;
+                }
+                Key::F(3) => return self.step(state, !key.shift),
+                Key::Char('g') if key.ctrl => return self.step(state, true),
+                Key::Char('G') if key.ctrl => return self.step(state, false),
+                _ => {}
+            }
+        }
         let escaped = std::mem::take(&mut state.escaped);
-        if key.ctrl {
+        let edit = !self.read_only;
+        if key.ctrl && !matches!(key.key, Key::Home | Key::End | Key::Left | Key::Right) {
             return match key.key {
                 Key::Enter if self.runs => EditorEvent::Run,
-                Key::Char('z') if !self.read_only => match state.undo.pop() {
+                Key::Char('z') if edit => match state.undo.pop() {
                     Some((lines, l, c)) => {
                         state
                             .redo
                             .push((std::mem::replace(&mut state.lines, lines), state.line, state.col));
-                        state.line = l;
-                        state.col = c;
+                        (state.line, state.col, state.anchor) = (l, c, None);
                         EditorEvent::Edited
                     }
                     None => EditorEvent::Ignored,
                 },
-                Key::Char('y') | Key::Char('Z') if !self.read_only => match state.redo.pop() {
+                Key::Char('y') | Key::Char('Z') if edit => match state.redo.pop() {
                     Some((lines, l, c)) => {
                         state
                             .undo
                             .push((std::mem::replace(&mut state.lines, lines), state.line, state.col));
-                        state.line = l;
-                        state.col = c;
+                        (state.line, state.col, state.anchor) = (l, c, None);
                         EditorEvent::Edited
                     }
                     None => EditorEvent::Ignored,
                 },
-                Key::Home => {
-                    state.line = 0;
-                    state.col = 0;
-                    EditorEvent::Moved
-                }
-                Key::End => {
+                Key::Char('a') => {
+                    state.anchor = Some((0, 0));
                     state.line = state.lines.len() - 1;
                     state.col = state.here().len();
                     EditorEvent::Moved
                 }
+                // CodeMirror's selectLine: the lines the selection touches, a line more each time.
+                Key::Char('l') => {
+                    let caret = (state.line, state.col);
+                    let (a, b) = state.span().unwrap_or((caret, caret));
+                    let to = if b.0 + 1 < state.lines.len() {
+                        (b.0 + 1, 0)
+                    } else {
+                        (b.0, state.lines[b.0].len())
+                    };
+                    state.anchor = Some((a.0, 0));
+                    (state.line, state.col) = to;
+                    EditorEvent::Moved
+                }
+                Key::Char('c') => match state.selected() {
+                    Some(t) => {
+                        state.clip = t;
+                        EditorEvent::Copied
+                    }
+                    None => EditorEvent::Ignored,
+                },
+                Key::Char('x') if edit => match state.selected() {
+                    Some(t) => {
+                        state.clip = t;
+                        state.keep();
+                        state.cut_out();
+                        EditorEvent::Edited
+                    }
+                    None => EditorEvent::Ignored,
+                },
+                Key::Char('v') if edit && !state.clip.is_empty() => {
+                    let clip = state.clip.clone();
+                    self.paste(state, &clip)
+                }
                 _ => EditorEvent::Ignored,
             };
         }
-        let edit = !self.read_only;
+        if let Some(moved) = self.movement(state, key) {
+            return moved;
+        }
         match key.key {
             Key::Escape => {
                 state.escaped = true;
@@ -586,50 +1024,6 @@ impl<'a> CodeEditor<'a> {
             }
             Key::Tab | Key::BackTab if escaped || self.read_only || self.variant == EditorVariant::Line => {
                 EditorEvent::Ignored
-            }
-            Key::Left if state.col > 0 => {
-                state.col = state.prev();
-                EditorEvent::Moved
-            }
-            Key::Left if state.line > 0 => {
-                state.line -= 1;
-                state.col = state.here().len();
-                EditorEvent::Moved
-            }
-            Key::Right if state.col < state.here().len() => {
-                state.col = state.next();
-                EditorEvent::Moved
-            }
-            Key::Right if state.line + 1 < state.lines.len() => {
-                state.line += 1;
-                state.col = 0;
-                EditorEvent::Moved
-            }
-            Key::Up if state.line > 0 => {
-                state.vertical(state.line - 1);
-                EditorEvent::Moved
-            }
-            Key::Down if state.line + 1 < state.lines.len() => {
-                state.vertical(state.line + 1);
-                EditorEvent::Moved
-            }
-            Key::PageUp => {
-                state.vertical(state.line.saturating_sub(10));
-                EditorEvent::Moved
-            }
-            Key::PageDown => {
-                state.vertical(state.line + 10);
-                EditorEvent::Moved
-            }
-            Key::Home => {
-                // To the indent's end, then the line's start.
-                let indent = state.here().len() - state.here().trim_start().len();
-                state.col = if state.col == indent { 0 } else { indent };
-                EditorEvent::Moved
-            }
-            Key::End => {
-                state.col = state.here().len();
-                EditorEvent::Moved
             }
             Key::Enter if self.variant == EditorVariant::Line => {
                 if self.runs {
@@ -641,6 +1035,7 @@ impl<'a> CodeEditor<'a> {
             _ if !edit => EditorEvent::Ignored,
             Key::Enter => {
                 state.keep();
+                state.cut_out();
                 let indent: String = state.here().chars().take_while(|c| *c == ' ').collect();
                 let rest = state.lines[state.line].split_off(state.col);
                 state.line += 1;
@@ -650,28 +1045,57 @@ impl<'a> CodeEditor<'a> {
             }
             Key::Tab => {
                 state.keep();
-                let l = state.line;
-                state.lines[l].insert_str(0, "  ");
-                state.col += 2;
+                let lines = state.indent_lines();
+                for l in lines.clone() {
+                    state.lines[l].insert_str(0, "  ");
+                }
+                if lines.contains(&state.line) {
+                    state.col += 2;
+                }
+                if let Some(a) = state.anchor.as_mut()
+                    && lines.contains(&a.0)
+                {
+                    a.1 += 2;
+                }
                 EditorEvent::Edited
             }
             Key::BackTab => {
-                let l = state.line;
-                let n = state.lines[l].len() - state.lines[l].trim_start_matches(' ').len();
-                let take = n.min(2);
-                if take == 0 {
+                let lines = state.indent_lines();
+                let took: Vec<(usize, usize)> = lines
+                    .map(|l| {
+                        let n = state.lines[l].len() - state.lines[l].trim_start_matches(' ').len();
+                        (l, n.min(2))
+                    })
+                    .filter(|&(_, n)| n > 0)
+                    .collect();
+                if took.is_empty() {
                     return EditorEvent::Ignored;
                 }
                 state.keep();
-                state.lines[l].replace_range(..take, "");
-                state.col = state.col.saturating_sub(take);
+                for &(l, n) in &took {
+                    state.lines[l].replace_range(..n, "");
+                    if state.line == l {
+                        state.col = state.col.saturating_sub(n);
+                    }
+                    if let Some(a) = state.anchor.as_mut()
+                        && a.0 == l
+                    {
+                        a.1 = a.1.saturating_sub(n);
+                    }
+                }
                 EditorEvent::Edited
             }
             Key::Char(c) if !c.is_control() => {
                 state.keep();
+                state.cut_out();
                 let (l, col) = (state.line, state.col);
                 state.lines[l].insert(col, c);
                 state.col += c.len_utf8();
+                EditorEvent::Edited
+            }
+            Key::Backspace | Key::Delete if state.span().is_some() => {
+                state.keep();
+                state.cut_out();
                 EditorEvent::Edited
             }
             Key::Backspace if state.col > 0 => {
@@ -709,9 +1133,222 @@ impl<'a> CodeEditor<'a> {
         }
     }
 
-    /// Text pasted at the caret; in the line variant a line break becomes a space.
+    /// The caret's moves, Shift extending the selection from where it stood. Without Shift a
+    /// selection goes, Left and Right putting the caret at its start or its end.
+    fn movement(&self, state: &mut EditorState, key: KeyPress) -> Option<EditorEvent> {
+        use Key::{Down, End, Home, Left, PageDown, PageUp, Right, Up};
+        if !matches!(key.key, Left | Right | Up | Down | PageUp | PageDown | Home | End) {
+            return None;
+        }
+        let before = (state.span(), state.line, state.col);
+        let span = state.span();
+        if key.shift {
+            if span.is_none() {
+                state.anchor = Some((state.line, state.col));
+            }
+        } else {
+            state.anchor = None;
+            if let Some((a, b)) = span
+                && !key.ctrl
+                && matches!(key.key, Left | Right)
+            {
+                (state.line, state.col) = if key.key == Left { a } else { b };
+                return Some(EditorEvent::Moved);
+            }
+        }
+        match (key.ctrl, key.key) {
+            (true, Home) => (state.line, state.col) = (0, 0),
+            (true, End) => {
+                state.line = state.lines.len() - 1;
+                state.col = state.here().len();
+            }
+            (true, Left) => state.word_step(false),
+            (true, Right) => state.word_step(true),
+            (_, Left) if state.col > 0 => state.col = state.prev(),
+            (_, Left) if state.line > 0 => {
+                state.line -= 1;
+                state.col = state.here().len();
+            }
+            (_, Right) if state.col < state.here().len() => state.col = state.next(),
+            (_, Right) if state.line + 1 < state.lines.len() => (state.line, state.col) = (state.line + 1, 0),
+            (_, Up) if state.line > 0 => state.vertical(state.line - 1),
+            (_, Down) if state.line + 1 < state.lines.len() => state.vertical(state.line + 1),
+            (_, PageUp) => state.vertical(state.line.saturating_sub(10)),
+            (_, PageDown) => state.vertical(state.line + 10),
+            (_, Home) => {
+                // To the indent's end, then the line's start.
+                let indent = state.here().len() - state.here().trim_start().len();
+                state.col = if state.col == indent { 0 } else { indent };
+            }
+            (_, End) => state.col = state.here().len(),
+            _ => {}
+        }
+        Some(if (state.span(), state.line, state.col) == before {
+            EditorEvent::Ignored
+        } else {
+            EditorEvent::Moved
+        })
+    }
+
+    /// F3 or Ctrl+G and their Shift: the next or the previous match; with no query, the bar.
+    fn step(&self, state: &mut EditorState, forward: bool) -> EditorEvent {
+        if state.find.as_ref().is_none_or(|f| f.query.is_empty()) {
+            let f = state.find.get_or_insert_with(Find::default);
+            f.open = true;
+            f.focus = Some(FindFocus::Query);
+            return EditorEvent::Moved;
+        }
+        if state.find_step(forward) {
+            EditorEvent::Moved
+        } else {
+            EditorEvent::Ignored
+        }
+    }
+
+    /// The find bar's stops, in Tab order: replace's three only where the text is editable.
+    fn stops(&self) -> Vec<FindFocus> {
+        use FindFocus::*;
+        let mut s = vec![Query, Next, Previous, MatchCase, ByWord];
+        if !self.read_only {
+            s.extend([Replace, ReplaceOne, ReplaceAll]);
+        }
+        s.push(Close);
+        s
+    }
+
+    /// A key while the find bar has focus.
+    fn bar_key(&self, state: &mut EditorState, key: KeyPress) -> EditorEvent {
+        let Some(at) = state.find_focus() else {
+            return EditorEvent::Ignored;
+        };
+        let stops = self.stops();
+        let press = matches!(key.key, Key::Enter | Key::Char(' ')) && !key.ctrl;
+        match key.key {
+            Key::Escape => {
+                state.shut_find();
+                return EditorEvent::Moved;
+            }
+            Key::Tab | Key::BackTab => {
+                let i = stops.iter().position(|s| *s == at).unwrap_or(0);
+                let n = stops.len();
+                let to = if key.key == Key::Tab {
+                    (i + 1) % n
+                } else {
+                    (i + n - 1) % n
+                };
+                if let Some(f) = state.find.as_mut() {
+                    f.focus = Some(stops[to]);
+                }
+                return EditorEvent::Moved;
+            }
+            Key::F(3) => return self.step(state, !key.shift),
+            Key::Char('g') if key.ctrl => return self.step(state, true),
+            Key::Char('G') if key.ctrl => return self.step(state, false),
+            Key::Char('f') if key.ctrl => {
+                if let Some(f) = state.find.as_mut() {
+                    f.focus = Some(FindFocus::Query);
+                }
+                return EditorEvent::Moved;
+            }
+            _ => {}
+        }
+        match at {
+            FindFocus::Query if key.key == Key::Enter => self.step(state, true),
+            FindFocus::Replace if key.key == Key::Enter => self.replace_one(state),
+            FindFocus::Query | FindFocus::Replace => {
+                let Some(f) = state.find.as_mut() else {
+                    return EditorEvent::Ignored;
+                };
+                let (text, caret) = if at == FindFocus::Query {
+                    (&mut f.query, &mut f.query_at)
+                } else {
+                    (&mut f.replace, &mut f.replace_at)
+                };
+                if field_key(text, caret, key) {
+                    EditorEvent::Moved
+                } else {
+                    EditorEvent::Ignored
+                }
+            }
+            _ if !press => EditorEvent::Ignored,
+            FindFocus::Next => self.step(state, true),
+            FindFocus::Previous => self.step(state, false),
+            FindFocus::MatchCase | FindFocus::ByWord => {
+                if let Some(f) = state.find.as_mut() {
+                    if at == FindFocus::MatchCase {
+                        f.case = !f.case;
+                    } else {
+                        f.word = !f.word;
+                    }
+                }
+                EditorEvent::Moved
+            }
+            FindFocus::ReplaceOne => self.replace_one(state),
+            FindFocus::ReplaceAll => self.replace_all(state),
+            FindFocus::Close => {
+                state.shut_find();
+                EditorEvent::Moved
+            }
+        }
+    }
+
+    /// Replace the current match (the selection, where it is one) and go on to the next; with no
+    /// current match, go to the next.
+    fn replace_one(&self, state: &mut EditorState) -> EditorEvent {
+        if self.read_only {
+            return EditorEvent::Ignored;
+        }
+        let with = state.find.as_ref().map(|f| f.replace.clone()).unwrap_or_default();
+        if let Some((a, b)) = state.span()
+            && a.0 == b.0
+            && state.matches().contains(&(a.0, a.1, b.1))
+        {
+            state.keep();
+            state.cut_out();
+            state.put(&with);
+            state.find_step(true);
+            return EditorEvent::Edited;
+        }
+        self.step(state, true)
+    }
+
+    /// Replace every match, one step in the history, and say how many.
+    fn replace_all(&self, state: &mut EditorState) -> EditorEvent {
+        let all = state.matches();
+        if self.read_only || all.is_empty() {
+            return EditorEvent::Ignored;
+        }
+        let with = state.find.as_ref().map(|f| f.replace.clone()).unwrap_or_default();
+        state.keep();
+        for &(l, a, b) in all.iter().rev() {
+            state.lines[l].replace_range(a..b, &with);
+        }
+        state.anchor = None;
+        state.col = EditorState::fit(&state.lines[state.line], state.col);
+        state.said = Some(self.words.replaced.replace('$', &all.len().to_string()));
+        EditorEvent::Edited
+    }
+
+    /// Text pasted at the caret, in place of the selection; in the line variant a line break
+    /// becomes a space.
     pub fn paste(&self, state: &mut EditorState, text: &str) -> EditorEvent {
-        if self.read_only || text.is_empty() {
+        if text.is_empty() {
+            return EditorEvent::Ignored;
+        }
+        if let Some(f) = state.find.as_mut().filter(|f| f.open)
+            && let Some(at @ (FindFocus::Query | FindFocus::Replace)) = f.focus
+        {
+            let line: String = text.chars().filter(|c| !c.is_control()).collect();
+            let (t, c) = if at == FindFocus::Query {
+                (&mut f.query, &mut f.query_at)
+            } else {
+                (&mut f.replace, &mut f.replace_at)
+            };
+            t.insert_str(*c, &line);
+            *c += line.len();
+            return EditorEvent::Moved;
+        }
+        if self.read_only {
             return EditorEvent::Ignored;
         }
         let mut text = text.replace("\r\n", "\n");
@@ -720,21 +1357,261 @@ impl<'a> CodeEditor<'a> {
         }
         let text: String = text.chars().filter(|&c| c == '\n' || !c.is_control()).collect();
         state.keep();
-        let rest = state.lines[state.line].split_off(state.col);
-        let mut parts = text.split('\n');
-        let first = parts.next().unwrap_or("");
-        let l = state.line;
-        state.lines[l].push_str(first);
-        state.col = state.lines[l].len();
-        for p in parts {
-            state.line += 1;
-            state.lines.insert(state.line, p.to_string());
-            state.col = p.len();
-        }
-        let l = state.line;
-        state.lines[l].push_str(&rest);
+        state.cut_out();
+        state.put(&text);
         EditorEvent::Edited
     }
+
+    /// The bracket beside the caret (the one before it first) and its partner, while both are
+    /// brackets the language reads; nothing for one with no partner.
+    fn bracket_pair(&self, state: &EditorState) -> Option<(Spot, Spot)> {
+        let here = brackets(self.language, state.here());
+        let before = (state.col > 0)
+            .then(|| state.prev())
+            .and_then(|p| here.iter().find(|b| b.0 == p));
+        let after = here.iter().find(|b| b.0 == state.col);
+        before
+            .into_iter()
+            .chain(after)
+            .find_map(|&(at, c)| Some(((state.line, at), self.partner(state, (state.line, at), c)?)))
+    }
+
+    fn partner(&self, state: &EditorState, at: Spot, c: u8) -> Option<Spot> {
+        let (open, close) = match c {
+            b'(' | b')' => (b'(', b')'),
+            b'[' | b']' => (b'[', b']'),
+            _ => (b'{', b'}'),
+        };
+        let forward = c == open;
+        let mut depth = 0usize;
+        let mut seen = 0usize;
+        let lines: Box<dyn Iterator<Item = usize>> = if forward {
+            Box::new(at.0..state.lines.len())
+        } else {
+            Box::new((0..=at.0).rev())
+        };
+        for l in lines {
+            let mut bs = brackets(self.language, &state.lines[l]);
+            if !forward {
+                bs.reverse();
+            }
+            for (i, b) in bs {
+                let past = if forward {
+                    l > at.0 || i > at.1
+                } else {
+                    l < at.0 || i < at.1
+                };
+                if !past || (b != open && b != close) {
+                    continue;
+                }
+                if (b == close) == forward {
+                    if depth == 0 {
+                        return Some((l, i));
+                    }
+                    depth -= 1;
+                } else {
+                    depth += 1;
+                }
+            }
+            seen += state.lines[l].len() + 1;
+            if seen > BRACKET_REACH {
+                return None;
+            }
+        }
+        None
+    }
+
+    /// The find bar's pieces laid out in a width: each stop at a row and a column from the bar's
+    /// start and its width, wrapping as the web's flex does; the close at the first row's end.
+    fn bar_layout(&self, width: u16) -> Vec<(FindFocus, u16, u16, u16)> {
+        let mut out = Vec::new();
+        let limit = width.saturating_sub(4);
+        let (mut row, mut x) = (0u16, 1u16);
+        for stop in self.stops() {
+            if stop == FindFocus::Close {
+                out.push((stop, 0, width.saturating_sub(2), 1));
+                continue;
+            }
+            let w = match stop {
+                FindFocus::Query | FindFocus::Replace => FIND_FIELD.min(limit / 3).max(12).min(limit.saturating_sub(1)),
+                FindFocus::MatchCase | FindFocus::ByWord => {
+                    self.check_lead() + text::width(self.check_word(stop)) as u16
+                }
+                _ => self.bar_button(stop, false).width(),
+            };
+            if x > 1 && x + w > limit {
+                row += 1;
+                x = 1;
+            }
+            out.push((stop, row, x, w));
+            x += w + 1;
+        }
+        out
+    }
+
+    /// A switch's box and the column after it, before its words.
+    fn check_lead(&self) -> u16 {
+        text::width(self.look.glyphs().checkbox_off) as u16 + 1
+    }
+
+    fn check_word(&self, stop: FindFocus) -> &str {
+        if stop == FindFocus::MatchCase {
+            &self.words.match_case
+        } else {
+            &self.words.by_word
+        }
+    }
+
+    fn bar_button(&self, stop: FindFocus, focused: bool) -> Button<'a> {
+        let w = &self.words;
+        let words = match stop {
+            FindFocus::Next => &w.next,
+            FindFocus::Previous => &w.previous,
+            FindFocus::ReplaceOne => &w.replace_one,
+            _ => &w.replace_all,
+        };
+        Button::new(self.look, words.clone())
+            .variant(ButtonVariant::Outline)
+            .size(ButtonSize::Sm)
+            .focused(focused)
+    }
+
+    /// Draw the find bar in its rows; the caret's place where a field of it has focus.
+    fn draw_bar(&self, area: Rect, buf: &mut Buffer, state: &EditorState) -> Option<Position> {
+        let look = self.look;
+        let glyphs = look.glyphs();
+        let t = |c: Rgba| look.terminal(c);
+        let bare = look.depth() == Depth::None;
+        let f = state.find.as_ref()?;
+        let panel = "code-editor.base.rest.searchPanel";
+        let ground = look.paint(panel, "ground").unwrap_or_else(|| look.color("muted"));
+        let ink = look.paint(panel, "ink").unwrap_or_else(|| look.color("foreground"));
+        let on = Style::new().bg(t(ground)).fg(t(ink));
+        buf.set_style(area, on);
+        let quiet = look.token("muted-foreground");
+        let ring = look.token("ring");
+        let mut caret = None;
+        for (stop, row, x, w) in self.bar_layout(area.width) {
+            if row >= area.height {
+                continue;
+            }
+            let (x, y) = (area.x + x, area.y + row);
+            let focused = f.focus == Some(stop);
+            let ring_beside = |buf: &mut Buffer| {
+                if bare {
+                    buf.set_style(Rect::new(x, y, w, 1), Style::new().add_modifier(Modifier::REVERSED));
+                } else {
+                    buf[(x - 1, y)].set_symbol(glyphs.ring_start).set_fg(ring);
+                    buf[(x + w, y)].set_symbol(glyphs.ring_end).set_fg(ring);
+                }
+            };
+            match stop {
+                FindFocus::Query | FindFocus::Replace => {
+                    let (words, at, hint) = if stop == FindFocus::Query {
+                        (&f.query, f.query_at, &self.words.find)
+                    } else {
+                        (&f.replace, f.replace_at, &self.words.replace)
+                    };
+                    let field = Style::new().bg(look.token("field"));
+                    let edge = if focused { ring } else { look.token("input") };
+                    buf.set_style(Rect::new(x, y, w, 1), field);
+                    buf[(x, y)].set_symbol(glyphs.edge_start).set_style(field.fg(edge));
+                    buf[(x + w - 1, y)]
+                        .set_symbol(glyphs.edge_end)
+                        .set_style(field.fg(edge));
+                    let room = w.saturating_sub(4) as usize;
+                    if words.is_empty() {
+                        buf.set_stringn(x + 2, y, hint, room, TextRole::Body.style(look).patch(field).fg(quiet));
+                    } else {
+                        let before = text::width(&words[..at]);
+                        let skip = before.saturating_sub(room.saturating_sub(1));
+                        let mut col = 0usize;
+                        let st = TextRole::Body.style(look).patch(field).fg(t(look.color("foreground")));
+                        let mut b4 = [0u8; 4];
+                        for ch in words.chars() {
+                            let cw = text::char_width(ch);
+                            if col >= skip && col + cw <= skip + room {
+                                buf[(x + 2 + (col - skip) as u16, y)]
+                                    .set_symbol(ch.encode_utf8(&mut b4))
+                                    .set_style(st);
+                            }
+                            col += cw;
+                        }
+                        if focused {
+                            caret = Some(Position::new(x + 2 + (before - skip) as u16, y));
+                        }
+                    }
+                    if focused && caret.is_none() {
+                        caret = Some(Position::new(x + 2, y));
+                    }
+                }
+                FindFocus::MatchCase | FindFocus::ByWord => {
+                    let checked = if stop == FindFocus::MatchCase { f.case } else { f.word };
+                    let mark = if checked {
+                        glyphs.checkbox_on
+                    } else {
+                        glyphs.checkbox_off
+                    };
+                    buf.set_string(x, y, mark, on);
+                    buf.set_string(
+                        x + self.check_lead(),
+                        y,
+                        self.check_word(stop),
+                        TextRole::Body.style(look).patch(on),
+                    );
+                    if focused {
+                        ring_beside(buf);
+                    }
+                }
+                FindFocus::Close => {
+                    buf.set_string(x, y, glyphs.close, on.fg(quiet));
+                    if focused {
+                        ring_beside(buf);
+                    }
+                }
+                _ => self.bar_button(stop, focused).render(Rect::new(x, y, w, 1), buf),
+            }
+        }
+        caret
+    }
+
+    /// The find bar's rows in a width: its pieces' rows, then the rule under it.
+    fn bar_rows(&self, state: &EditorState, width: u16) -> u16 {
+        if !self.searches() || !state.find_open() {
+            return 0;
+        }
+        self.bar_layout(width).iter().map(|p| p.1 + 1).max().unwrap_or(1)
+    }
+}
+
+/// A key in one of the find bar's fields: the caret's moves and the editing keys.
+fn field_key(text: &mut String, at: &mut usize, key: KeyPress) -> bool {
+    if key.ctrl {
+        return false;
+    }
+    let prev = |t: &str, a: usize| t[..a].char_indices().last().map_or(0, |(i, _)| i);
+    let next = |t: &str, a: usize| t[a..].chars().next().map_or(a, |c| a + c.len_utf8());
+    match key.key {
+        Key::Char(c) if !c.is_control() => {
+            text.insert(*at, c);
+            *at += c.len_utf8();
+        }
+        Key::Backspace if *at > 0 => {
+            let p = prev(text, *at);
+            text.replace_range(p..*at, "");
+            *at = p;
+        }
+        Key::Delete if *at < text.len() => {
+            let n = next(text, *at);
+            text.replace_range(*at..n, "");
+        }
+        Key::Left if *at > 0 => *at = prev(text, *at),
+        Key::Right if *at < text.len() => *at = next(text, *at),
+        Key::Home => *at = 0,
+        Key::End => *at = text.len(),
+        _ => return false,
+    }
+    true
 }
 
 impl StatefulWidget for &CodeEditor<'_> {
@@ -790,11 +1667,18 @@ impl StatefulWidget for &CodeEditor<'_> {
         }
         let inner_x = area.x + u16::from(edged);
         let inner_w = area.width.saturating_sub(2 * u16::from(edged));
+
+        // The find bar over the text, and the rule under it, while a row of text is left.
+        let bar = self.bar_rows(state, inner_w).min(area.height.saturating_sub(1));
+        let rule = u16::from(bar > 0 && area.height > bar + 1);
+        let text_y = area.y + bar + rule;
+        let rows = (area.height - bar - rule) as usize;
+        let text_focus = focus && state.find_focus().is_none();
+
         let lint = self.lint_width();
         let gutter = self.gutter_width(state);
         let text_x = inner_x + lint + gutter + 1;
         let text_room = (inner_x + inner_w).saturating_sub(text_x + 1) as usize;
-        let rows = area.height as usize;
 
         // Keep the caret in view.
         if state.line < state.top {
@@ -821,12 +1705,12 @@ impl StatefulWidget for &CodeEditor<'_> {
         let gutter_lit = look.paint(&gk("focus"), "ink").unwrap_or(gutter_ink);
         let shaded = match self.active_line {
             ActiveLine::Off => false,
-            ActiveLine::On => focus,
+            ActiveLine::On => text_focus,
             ActiveLine::Always => true,
         } && self.variant != EditorVariant::Line;
         let active = look
             .paint(
-                if focus {
+                if text_focus {
                     "code-editor.base.focus.activeLine"
                 } else {
                     "code-editor.base.always.activeLine"
@@ -839,9 +1723,39 @@ impl StatefulWidget for &CodeEditor<'_> {
             .unwrap_or_else(|| look.color("foreground"));
         let empty = state.lines.len() == 1 && state.lines[0].is_empty();
 
+        // The selection, the bracket pair and the find bar's matches.
+        let span = state.span();
+        let selection = look
+            .paint("code-editor.base.rest.selection", "ground")
+            .unwrap_or_else(|| look.color("accent"));
+        let pair = if text_focus { self.bracket_pair(state) } else { None };
+        let paired = look
+            .paint("code-editor.base.focus.selection", "ground")
+            .unwrap_or(selection);
+        let pair_ring = look
+            .ring("code-editor.base.focus.selection", "ring")
+            .unwrap_or(selection);
+        let matches = if self.searches() && state.find_open() {
+            state.matches()
+        } else {
+            Vec::new()
+        };
+        let found = look.token("warning");
+        let selected = |s: Spot| span.is_some_and(|(a, b)| s >= a && s < b);
+        // A selected cell on its mark's ground. In sixteen colors a line already in reverse video
+        // (the focused active line, a line mark) draws it plain, so it still stands out.
+        let sixteen = look.depth() == Depth::Ansi16;
+        let lit = |st: Style, g: Rgba, line: Rgba| {
+            if sixteen && t(line) == t(g) {
+                return st.bg(ratatui::style::Color::Reset);
+            }
+            let st = st.bg(t(g));
+            if bare { st.add_modifier(Modifier::REVERSED) } else { st }
+        };
+
         for r in 0..rows {
             let k = state.top + r;
-            let y = area.y + r as u16;
+            let y = text_y + r as u16;
             if k >= state.lines.len() {
                 break;
             }
@@ -888,7 +1802,7 @@ impl StatefulWidget for &CodeEditor<'_> {
                 let g = Rect::new(inner_x + lint, y, gutter, 1);
                 buf.set_style(g, Style::new().bg(t(gutter_ground)));
                 let n = (k + 1).to_string();
-                let lit = k == state.line && (shaded || focus);
+                let lit = k == state.line && (shaded || text_focus);
                 let ink = if lit { gutter_lit } else { gutter_ink };
                 buf.set_string(
                     g.right() - 1 - n.len() as u16,
@@ -912,6 +1826,7 @@ impl StatefulWidget for &CodeEditor<'_> {
                 .iter()
                 .filter(|m| m.line == k + 1 && m.range.is_some())
                 .collect();
+            let found_here: Vec<(usize, usize)> = matches.iter().filter(|m| m.0 == k).map(|m| (m.1, m.2)).collect();
             let cut_start = state.left > 0;
             let cut_end = text::width(line) > state.left + text_room;
             let from = state.left + if cut_start { ell_in } else { 0 };
@@ -938,7 +1853,8 @@ impl StatefulWidget for &CodeEditor<'_> {
                 if kind == Token::Comment {
                     st = st.add_modifier(Modifier::ITALIC);
                 }
-                for ch in line[a..b].chars() {
+                for (o, ch) in line[a..b].char_indices() {
+                    let byte = a + o;
                     let w = text::char_width(ch);
                     let at = col;
                     col += w;
@@ -954,22 +1870,52 @@ impl StatefulWidget for &CodeEditor<'_> {
                             .paint(&format!("code-editor.base.{}.rangeMark", m.tone.key()), "mark")
                             .unwrap_or(ink);
                         cs = cs.add_modifier(Modifier::UNDERLINED).underline_color(t(mk));
-                        if bare {
-                            cs = cs.add_modifier(Modifier::UNDERLINED);
-                        }
+                    }
+                    let sel = selected((k, byte));
+                    if !sel && found_here.iter().any(|&(fa, fb)| byte >= fa && byte < fb) {
+                        cs = cs.add_modifier(Modifier::UNDERLINED).underline_color(found);
+                    }
+                    if sel {
+                        cs = lit(cs, selection, lg);
+                    }
+                    if pair.is_some_and(|(p, q)| p == (k, byte) || q == (k, byte)) {
+                        cs = lit(cs, paired, lg)
+                            .add_modifier(Modifier::UNDERLINED)
+                            .underline_color(t(pair_ring));
                     }
                     let x = text_x + (at - state.left) as u16;
                     let mut b4 = [0u8; 4];
                     buf[(x, y)].set_symbol(ch.encode_utf8(&mut b4)).set_style(cs);
                 }
             }
+            // A selected line break: the cell after the line's last character.
+            if span.is_some_and(|(a, b)| a <= (k, line.len()) && b.0 > k) && col >= from && col < to {
+                let x = text_x + (col - state.left) as u16;
+                buf[(x, y)].set_symbol(" ").set_style(lit(Style::new(), selection, lg));
+            }
         }
-        if focus {
+        if bar > 0 {
+            let at = self.draw_bar(Rect::new(inner_x, area.y, inner_w, bar), buf, state);
+            if rule > 0 {
+                let rk = look
+                    .paint("code-editor.base.rest.searchPanel", "rule")
+                    .unwrap_or_else(|| look.color("border"));
+                let y = area.y + bar;
+                buf.set_style(Rect::new(inner_x, y, inner_w, 1), Style::new().bg(t(ground)));
+                for x in inner_x..inner_x + inner_w {
+                    buf[(x, y)].set_symbol(glyphs.rule).set_fg(t(rk));
+                }
+            }
+            if focus {
+                state.cursor_at = at;
+            }
+        }
+        if text_focus {
             let r = state.line - state.top;
             if r < rows {
                 state.cursor_at = Some(Position::new(
                     text_x + (caret_col - state.left) as u16,
-                    area.y + r as u16,
+                    text_y + r as u16,
                 ));
             }
         }
