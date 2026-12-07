@@ -24,6 +24,9 @@ pub enum TextRole {
     Help,
     Badge,
     Statistic,
+    /// `text.page`, a size the web sets at its own weight; a cell draws it plain (a kiosk's clock
+    /// in a narrow room).
+    Page,
     Eyebrow,
 }
 
@@ -42,6 +45,7 @@ impl TextRole {
             TextRole::Help => "help",
             TextRole::Badge => "badge",
             TextRole::Statistic => "statistic",
+            TextRole::Page => "page",
             TextRole::Eyebrow => "eyebrow",
         }
     }

@@ -279,6 +279,15 @@ the contract say so that it does?
   their end and the ruler and lanes under them, and its ticks on a time zone by name
   (`RunTimeline::time_zone`, the system's own by default); the tour's dim, spotlight and card. On
   the `ops` sheet. Not yet: the pulse.
+- `kiosk`: `Kiosk`, patterns/kiosk's frame for a wall, as its `cells` note says (proposal c39,
+  decided as open question C39): the head (the app's mark, the title, quiet actions, the clock;
+  the clock wrapping first, then the actions), the counters as
+  `Stat` tiles in equal columns of at least 17, the stage taking the rows left (at least 8), the
+  aside beside it from 90 columns of its own room (30, 38 or 46 columns, scrolling by itself) or
+  under it, and the foot; stacked and scrolling down below 90. PageUp, PageDown, Home and End
+  scroll the aside while the focus is in it beside the stage, otherwise the frame. The app draws the mark, the stage,
+  the aside and the foot in the cells it is handed. `ShellApp::page_flush` gives it the content
+  to its edges. On the `kiosk` sheet and in `10_wall`, full screen from the start.
 - `emoji_picker`, `reaction_bar`, `composer`, `message_composer`, `call_bar`, `call_tile`: the chat
   and call parts, as proposal c16 reads them (their specs have no `cells` note yet). The emoji picker
   over the app's own emoji (search by name and keyword, the grid of eight with headings that stay,
@@ -468,7 +477,9 @@ the contract say so that it does?
 - `crates/core/examples/10_composer.rs`: the composer in a real terminal, files dropped onto it
   (pasted paths) uploading as chips or refused, the app's dictation faked (a level, the time, a
   transcript at the caret, every second one refused), a video's dialog.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `transit`, `calendar`, `video`), every part in its variants and states, in
+- `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
+  the kiosk frame, full screen from the start; `--frame` draws one frame.
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `kiosk`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

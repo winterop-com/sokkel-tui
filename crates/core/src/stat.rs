@@ -62,6 +62,7 @@ pub struct Stat<'a> {
     emphasis: bool,
     focused: bool,
     hovered: bool,
+    rows: u16,
 }
 
 impl<'a> Stat<'a> {
@@ -82,6 +83,7 @@ impl<'a> Stat<'a> {
             emphasis: false,
             focused: false,
             hovered: false,
+            rows: 0,
         }
     }
 
@@ -148,6 +150,13 @@ impl<'a> Stat<'a> {
 
     pub fn hovered(mut self, hovered: bool) -> Self {
         self.hovered = hovered;
+        self
+    }
+
+    /// A tile drawn at least `rows` tall, its edge at the foot of them: the tallest of a row of
+    /// tiles, so the row's tiles are as tall as each other (a kiosk's counters).
+    pub fn rows(mut self, rows: u16) -> Self {
+        self.rows = rows;
         self
     }
 
@@ -262,7 +271,7 @@ impl Widget for &Stat<'_> {
                 edge = look.color("ring");
             }
             base = base.bg(t(ground));
-            let h = self.height(area.width).min(area.height);
+            let h = self.height(area.width).max(self.rows).min(area.height);
             let r = Rect::new(area.x, area.y, area.width, h);
             buf.set_style(r, base);
             let b = look.box_glyphs("radius-surface");

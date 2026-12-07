@@ -12,6 +12,9 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- `TextRole` has a new variant, `TextRole::Page` (`text.page`, plain in a cell; the kiosk's clock
+  below md): a match on `TextRole` without a catch-all no longer compiles.
+
 - The camera wall draws an asleep camera's wake and its facts (proposal c38): `Camera` has a new
   field, `facts`, `CameraWallState` one, `hovered_fact`, and `Glyphs` one, `moon`, so code that
   builds them field by field breaks; `CameraWallEvent` has a new variant, `Wake`, which a match
@@ -94,6 +97,24 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   `Column::hideable(false)` leave a column out of it.
 
 ### Added
+
+- `kiosk`: `Kiosk`, patterns/kiosk's frame for a wall, as patterns/kiosk's `cells` note says (proposal c39): a head with the
+  app's mark, the title, quiet actions and the clock; counters as `Stat` tiles in equal columns;
+  the stage taking the rows left (at least 8); the aside beside it from 90 columns of the frame's
+  own room (`AsideWidth`: 30, 38 or 46 columns, scrolling by itself) or under it; the foot. Below
+  90 columns it stacks and scrolls down, never sideways. PageUp, PageDown, Home and End, where the
+  focused stop does not take them, scroll the aside while the focus is in it beside the stage,
+  otherwise the frame, and the aside beside the stage while the frame fits: the app names the
+  piece the focus is in (`Kiosk::handle(state, key, focus)`), and names a stop it drew in the
+  aside where `KioskState::shown_in_aside` puts it, bringing it into view with
+  `KioskState::reveal_in_aside`. The head wraps the clock to a second row first, then the actions;
+  the clock is the statistic role wide and the page role stacked (patterns/kiosk's `cells`, open
+  question C39). The app draws the mark, the stage, the aside and the foot in the cells
+  `Kiosk::render` hands it. On the `kiosk` sheet and in the new `10_wall` example, where Tab
+  reaches the sources in the aside.
+- `ShellApp::page_flush` and `Shell::page_flush`: the page takes the content to its edges, without
+  the page's inset, for a frame with padding of its own such as the kiosk.
+- `Stat::rows`: a tile drawn at least that many rows tall, so a row of tiles is even.
 
 - The camera wall's asleep state and facts, as proposal c38 reads the spec. With
   `CameraWall::wakes` an asleep tile shows the wake in the middle of its picture (the moon and

@@ -381,6 +381,11 @@ pub trait ShellApp {
     fn page_width(&self) -> Option<u16> {
         None
     }
+    /// Whether the page takes the content to its edges, without the page's inset and blank top
+    /// row: a page that is a frame with padding of its own, such as a [`crate::Kiosk`].
+    fn page_flush(&self) -> bool {
+        false
+    }
     /// Draw the side panel's content in `area` (a [`crate::DetailPane`], say), after the page,
     /// naming its stops in `cx.focus`.
     fn panel(&mut self, _f: &mut Frame, _area: Rect, _cx: &mut Cx) {}
@@ -1022,6 +1027,7 @@ impl<A: ShellApp> Host<A> {
                 .panel_toggle(self.app.panel_toggle())
                 .panel_strip(self.app.panel_strip())
                 .page_needs(self.app.page_width())
+                .page_flush(self.app.page_flush())
                 .render(window, f.buffer_mut(), &mut self.shell)
         };
         // The drawer is a layer of focus while it is drawn: Tab and Shift+Tab stay inside it, and
