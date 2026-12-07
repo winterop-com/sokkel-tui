@@ -1771,6 +1771,28 @@ fields only, which is all the roster asks):
    five), the kinds there are, and the states when a track has one, labeled `affiliation`, `kind`
    and `state` from the roster's words.
 
+Answered in sokkel-design 03578cd (#279), point by point, in two new parts, `filter-chip` and
+`filter-bar` (each with its `cells`), their resolved paints and `glyphs.json` (open questions,
+C31): 1, the bar is this reading with one change: Add and Clear all are one piece for the flow, so
+Clear all never starts a row alone. 2, the chip's paints are resolved as variants,
+`filter-chip.unset.rest.container` (the field's ground and edge) and
+`filter-chip.set.rest.container` (accent, with primary at 40 percent laid over it as its flat edge), the face's hover and open wash
+keyed by look (`filter-chip.<v>.<hover|open>.face`); no renderer draws the edge as `primary`. 3,
+Add and Clear all keep the bar's quiet ink as a paint (`filter-bar.base.<state>.add` and `.clear`,
+`muted-foreground` at rest, the hover ground in `foreground` on hover and while Add's menu is
+open), and `glyphs.json` names `list-filter` (`nf-cod-list_filter`, `▽`, ASCII `Y`): with no filter
+Add is it, a column and Filter (the icon left out in ASCII), with filters `plus` alone. 4, the
+menus as read here, 30 and 38 columns, the editor's operators radio rows where a field offers more
+than one, a text, number or date field's value one row of a text field's control; a list of more
+than eight rows leads with a search row (Space types into it, Enter picks), eight or fewer have
+none. 5 and 6, as read here. sokkel-tui draws all of it now, the pin at 03578cd: the chip's
+colors from the variants' paints, its face washed while its editor is open and under the pointer
+(`FilterBarState::hover`), Add and Clear all in the bar's paints and wrapping together,
+`Glyphs::list_filter`, the search row over the fields and a long set's values
+(`FilterBarState::query`, the cursor in `FilterBarState::cursor_position`), and text, number and
+date fields (`FilterField::text`, `number`, `date`, `FilterKind`, the operators of each). A chip of
+its own (`FilterChip` with options, Any and its menu, or onOpen) remains.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

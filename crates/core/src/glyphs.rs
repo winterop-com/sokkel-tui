@@ -157,6 +157,9 @@ pub struct Glyphs {
     /// Add (`plus`): a composer's attach, a message composer's add; also the letter's attachment
     /// mark until glyphs.json has a paperclip.
     pub plus: &'static str,
+    /// The filter bar's Add before its word (`list-filter`), left out in ASCII as an icon beside
+    /// its own word is.
+    pub list_filter: &'static str,
     /// A drag handle's grip (`grip-vertical`).
     pub grip: &'static str,
     /// The table's Columns button, an icon alone (`columns-3`).
@@ -378,6 +381,7 @@ impl Glyphs {
             bell: icon("bell"),
             bell_off: icon("bell-off"),
             plus: icon("plus"),
+            list_filter: icon("list-filter"),
             grip: icon("grip-vertical"),
             columns: icon("columns-3"),
             circle_check: icon("circle-check"),

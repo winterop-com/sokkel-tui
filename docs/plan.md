@@ -286,13 +286,18 @@ the contract say so that it does?
   tick on Shift with an arrow where the terminal reports it, its PageUp, PageDown, Home and End
   being its own; `index.json`'s cell rule since sokkel-design a13fe9c). On the `map` sheet. Not yet: motion (a track's coasting and gliding, the ripple, pulse, halo and the
   flow are the app's frames or blends), a toned area's fill.
-- `filter_bar`: sokkel-ui's `FilterBar` and `FilterChip` on set fields, as proposal c31 reads
-  them (sokkel-design has no part for them): a chip a filter (the field's control while nothing is
-  ticked, the facet, operator and value on `accent` once set, a remove), Filter or `plus` and Clear
-  all; the fields menu and each filter's editor (two operator rows, then the values ticked) are
-  dropdown menus drawn over what the bar stands in. The track roster holds one under its bar, on
-  the affiliation, the kinds there are and the states. On the `map` sheet. Not yet: text, number
-  and date fields, and the search over a long menu.
+- `filter_bar`: sokkel-design's `filter-bar` and `filter-chip` (03578cd, its answer to proposal
+  c31): text, set, number and date fields, each filter a chip in
+  `filter-chip.<unset|set>.rest.container`'s flat paint (the facet and operator quiet, the value
+  cut at 192 px, a remove), its face washed in `<hover|open>.face`; Add (`list-filter` and Filter,
+  or `plus` alone) and Clear all ghost buttons in `filter-bar.base.<state>.<add|clear>`, one piece
+  for the flow. The fields menu and each filter's editor are dropdown menus drawn over what the bar
+  stands in: the operators as radio rows, then a set's values ticked, or the value's field (a
+  range's From and To, a number's unit after it, a date typed as YYYY-MM-DD); a list past eight
+  rows leads with a search row. The track roster holds one under its bar, on the affiliation, the
+  kinds there are and the states. On the `filters` sheet, the roster's on `map`. Not yet: a chip
+  of its own (`FilterChip` with options, Any and its own menu, or onOpen), a date picked from a
+  calendar.
 - `line_badge`, `departure_board`, `service_notice`: the transit parts in preview from contract
   0.38.0 (7fd955e), as proposal c19 reads them, which 0.38.5's `cells` notes now say. The line badge in a hue, the
   foreground or the line's own color, a least width by size so a column lines up; the departure

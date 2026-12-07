@@ -7,7 +7,7 @@
 //! `q` or Esc quits.
 //!
 //! With arguments it writes one sheet out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|transit|calendar|video> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
+//! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
 //!
 //! `controls` is Button and TextField; `page` is PageState, PageHeader and Section; `table` is the
 //! table; `overlays` the dialog, the dropdown menu and the select; `palette` the command palette
@@ -20,8 +20,9 @@
 //! alert ticker, the server menu, the status wall, the run timeline and the tour; `chat` the emoji
 //! picker, the reaction bar and chips, the composers, the call bar, the call tile and the call
 //! stage, in preview; `map` the map's layers over a stand-in for the app's map, its controls, the
-//! track glyph, card and roster, and the playback timeline; `transit` the line badge, the departure
-//! board and the service notice, in preview; `calendar` the agenda, the repeat field and the series
+//! track glyph, card and roster, and the playback timeline; `filters` the filter bar and its
+//! chips, nothing filtered, set, wrapped and with each menu open; `transit` the line badge, the
+//! departure board and the service notice, in preview; `calendar` the agenda, the repeat field and the series
 //! scope dialog, in preview; `video` the detection timeline, the camera control, the detection
 //! overlay, the video follow and the picture zones over a stand-in for the app's picture, the
 //! camera wall, the detection gallery and the clip timeline.
@@ -42,6 +43,7 @@ mod calendar;
 mod chat;
 mod content;
 mod fields;
+mod filters;
 mod map;
 mod ops;
 mod overlays;
@@ -324,7 +326,7 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 }
 
 /// The sheets, and the rows each takes at a wide and at a narrow width.
-const SHEETS: [(&str, u16, u16); 15] = [
+const SHEETS: [(&str, u16, u16); 16] = [
     ("controls", 48, 70),
     ("page", 131, 182),
     ("table", 184, 184),
@@ -337,6 +339,7 @@ const SHEETS: [(&str, u16, u16); 15] = [
     ("ops", 96, 129),
     ("chat", 167, 196),
     ("map", 92, 136),
+    ("filters", 77, 78),
     ("transit", 89, 98),
     ("calendar", 74, 126),
     ("video", 181, 165),
@@ -355,6 +358,7 @@ fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {
         "ops" => ops::draw(f, look),
         "chat" => chat::draw(f, look),
         "map" => map::draw(f, look),
+        "filters" => filters::draw(f, look),
         "transit" => transit::draw(f, look),
         "calendar" => calendar::draw(f, look),
         "video" => video::draw(f, look),
@@ -512,7 +516,7 @@ fn main() {
     }
     if args.len() < 7 {
         eprintln!(
-            "usage: cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|transit|calendar|video> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
+            "usage: cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|transit|calendar|video|filters> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
         );
         std::process::exit(2);
     }
