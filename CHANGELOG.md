@@ -189,6 +189,17 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   `side-panel.base.rest.panel`'s edge, and a tab's label in the help role under an icon and the
   label role in a one-row strip, so the open tab under an icon is no longer bold.
 
+### Fixed
+
+- `08_gallery` no longer panics stepping onto the `chat` sheet at 120 columns: its own list gave
+  chat 167 rows where `make specimens` gave 201, and the call stage's caption was written past the
+  buffer's end. The list is now the one place a sheet's rows are kept (`08_gallery sheets` says it
+  and `make specimens` reads it), a sheet between the two widths gets the rows it measures, and
+  the caption clips. A test draws every sheet at 120 and 80 columns, in each theme, scheme and
+  charset, at its listed rows and asserts nothing is drawn past them; it found the `table` sheet
+  cut off mid-card (now 206 rows) and the `palette` sheet's settings dialog filling whatever rows
+  were left (now its own 26, or 28 below md, as the specimens drew it).
+
 ## 0.16.0 (2026-12-05)
 
 Draws sokkel-design e5af65b (sokkel-design #245: camera-wall's tile stands on `terminal`, C10's

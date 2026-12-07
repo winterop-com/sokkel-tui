@@ -611,8 +611,10 @@ fn stages(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
             .fg(dark.token("terminal-foreground"))
             .bg(dark.token("terminal"));
         let cy = b.y.saturating_sub(2).max(o.y);
-        f.buffer_mut()
-            .set_stringn(o.x + (o.width - cw) / 2, cy, caption, cw as usize, style);
+        if cy < f.area().bottom() {
+            f.buffer_mut()
+                .set_stringn(o.x + (o.width - cw) / 2, cy, caption, cw as usize, style);
+        }
     }
     stage.render_bar(area, f.buffer_mut(), &mut st);
     y += area.height + 1;
