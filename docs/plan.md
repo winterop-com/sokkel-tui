@@ -57,9 +57,14 @@ the contract say so that it does?
   status line (`say`), marks and targets (proposal c14). An arranged grid's tools in the head
   (`DashboardPanel::arranged`, proposal c35): the grip, the size menu and remove after the panel's
   own tools, `,` and `.` (and the arrows) on the grip moving the panel a place, a drag carrying it
-  over the others live, the size menu's six widths, the head's second row in a narrow panel. Not
-  yet: the chart's other kinds (the contract has no cells reading for them), the stat tile's
-  arranged tools, the arranged grid's widget palette, configure and its edit mode.
+  over the others live, the size menu's six widths, the head's second row in a narrow panel. The
+  chart's other kinds as proposal c36 reads them (`ChartPanel`, `ChartKind`): bars up and along,
+  grouped and stacked, in eighth blocks; a gauge on the meter's track; a heatmap in the scale's
+  flat colors (one shaded in four); a donut as a bar of its slices; a funnel; a waterfall; and
+  `BarGauge`, a row a reading. Not yet: the kinds c36 leaves out (pie, scatter, histogram,
+  boxplot, bullet, radar, rose, rings, dual, treemap, sunburst, sankey, calendar, parallel,
+  stream, range, fan, linked, candlestick), the stat tile's arranged tools, the arranged grid's
+  widget palette, configure and its edit mode.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
   page over the status line, for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.

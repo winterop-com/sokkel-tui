@@ -1953,6 +1953,91 @@ its words are the catalog's `dashboardArrange.*`). sokkel-tui draws them by this
    button) give way before the grip, the size and remove. Asked for: the head's rows with an
    arranged grid's tools in the note.
 
+## (c36) The chart's other kinds in cells
+
+parts/chart lists 28 kinds, and its `cells.pieces.plot` note reads only lines and areas ("the
+kinds other than lines and areas have no cells reading yet"). sokkel-tui draws six more and
+sokkel-ui's `BarGauge` by this reading (`ChartPanel` with `ChartKind`, `BarGauge`, in the
+dashboard panel's frame), and asks for it, or a better one, as the chart's cells notes. Every kind
+keeps the time series' pieces (c4, c14): the value labels at the plot's start, `grid-dot` across,
+the axis line in `rule` and the categories under it as many as fit, steps and targets dashed
+across, the legend a row of swatches and names that hide what they name, the tooltip said in the
+status line.
+
+1. **Bars up.** A category a band of the plot's columns; its bars centered in it, a fifth of the
+   band left between categories, at most 28 px (`barMaxWidth`) each. Grouped series stand side by
+   side, a column apart where the band has the room (so they stay apart without color). A bar
+   stands in `spark-levels` up from the zero line (or the axis' foot when it starts above zero),
+   eighths of a cell. Stacked series share the bar, positives up and negatives down, a boundary
+   inside a cell drawn by the lower series' block over the next one's ground, as stacked time
+   series do (c4).
+2. **Bars along.** The categories at the start in `muted-foreground`, right-aligned, at most a
+   third of the width; the category axis' line down after them (the box's `down`); a row a bar,
+   grouped series a row each and a blank row between categories where there is room; stacked ones
+   share a row. The bars in left blocks in eighths (`▏▎▍▌▋▊▉█`); the value figures under the plot
+   at its start, middle and end, `grid-dot` down at the middle and the end, targets dashed down.
+   Asked for: the eight left blocks in glyphs.json (sokkel-tui's own meanwhile, ASCII `@` whole
+   cells).
+3. **A bar that starts inside a cell** (below zero, a waterfall's step, a stacked segment) draws
+   the cell's lower part in the panel's ground as the block's ink over the bar's color as the
+   cell's ground. In sixteen colors the panel's ground is the terminal's default and has no ink of
+   its own, and without color or in ASCII a cell holds one color: there such ends round to whole
+   cells. Asked for: whether the contract wants this rounding said, or a renderer's own.
+4. **Without color.** Stacked bars and a donut's slices would be one block: without color every
+   bar's cells are whole and each series takes a shade by its order, darkest first (`█▓▒░`, ASCII
+   `#+:.`), its legend swatch the same shade, so the legend stays the key. Grouped bars keep their
+   column apart. Asked for: a `cells` rule that a series' fill without color is its shade.
+5. **A waterfall** is bars up from where the last one ended to its running total, the total last
+   under the word Total; rises in `good`, falls in `critical`, the total in the first series color
+   (`colors` names others for the words Rise, Fall and Total), joined by `dashed-across` in
+   `muted-foreground` at each step's end. The legend is Rise, Fall and Total. Said: `10  Change
+   -18, Total 18`.
+6. **A gauge.** A dial does not read in cells: in braille its arc is a few dots wide at a panel's
+   size and no figure fits inside it, and the `half` dial's shape is the stat tile's meter anyway.
+   So the gauge is its figure in the statistic role in its step's color (unit a column after, as
+   the stat tile's), the series' name under it in `muted-foreground`, a blank row, then the stat
+   tile's meter (c4): a track of `rule-heavy` filled to the figure in its tone, the meter's track
+   paint past it, the steps' colors as a band of `rule` under it (the web's thin band outside the
+   arc), the scale's ends under that. Rows drop in that order where the body is short: the blank,
+   the name, the band, the ends. No figure is the missing glyph over an empty track.
+7. **A bar gauge** (sokkel-ui `BarGauge`, no spec yet) is a row a reading: its name in
+   `muted-foreground` cut at 96 px, its track in blocks of the meter's track paint (its rule in
+   sixteen colors, without color and in ASCII, as the meter's), the bar in left eighths in the
+   reading's step color, its figure at the end in that color. The web's `gradient` mode fades the
+   bar into the track; a cell does not mix (principle 20), so both modes draw flat. Asked for: a
+   `bar-gauge` part, or this as its reading.
+8. **A heatmap.** A row a series (its name before it), a band of columns a category, a column
+   apart where the band is three or wider (the web's 1 px card edge); the category axis under it.
+   The web ramps from the card to one token, or through several: a cell cannot mix, so one token
+   draws in four shades of itself (`░▒▓█`, the glyph's coverage standing for the mix), and several
+   tokens one level each, a whole block in each flat color. Without color the levels are the four
+   shades. `showScale` is a row under the axis: the low figure, each level twice, the high figure.
+   A missing cell is the missing glyph. Said per cell: `08, Mon  12`. Asked for: the four shades
+   in glyphs.json (ASCII `.:+#`), and whether a one-token scale may shade this way.
+9. **A donut** is a bar of its slices, two rows where the body has the room, each slice its share
+   of the width in left eighths and in its color, a boundary cell the earlier slice's block over
+   the next one's color; the total over it in the statistic role with the `total` word after it;
+   the legend under it with each slice's figure, wrapping. A ring in braille holds one color a
+   cell, so its slices blur where they meet, and its hole cannot hold the total at a panel's size:
+   the bar reads the shares at a glance and in ASCII too. A hidden slice leaves the whole. Said:
+   `failed  96 (7.1%)`. A pie would draw the same bar, so it is left to the donut.
+10. **A funnel** is a row a stage: its name at the start, a bar of whole blocks centered in the
+   room, as wide as its share of the widest (at least 8 percent, the web's `minSize`), and its
+   figure and share of the first at the end (`4,118 · 98%`). The web fades each stage from the
+   first series color into the card; a cell does not mix, so every stage takes the series' color
+   (or its own from `colors`). Said: `matched  2,210, 53% of first` (`chart.ofFirst`).
+11. **Heights.** A kind whose pieces are rows takes the rows they need (`height`): bars along a row
+   a bar, a gauge its six, a heatmap a row a series, a donut its total, bar and legend, a funnel a
+   row a stage; bars up and a waterfall a plot of eight rows.
+12. **Left out, and why.** Scatter, histogram, boxplot, bullet, range, fan, stream, dual, linked
+   and the candlestick could read in braille or blocks, but each adds pieces of its own (a box's
+   quartiles, a band's edges, a second value axis, a zoom) that want a reading of their own; they
+   are for a later round, as the spec's stages say. Radar, rose, rings and sunburst are polar: at
+   two by four dots a cell their spokes and rings blur and their labels have no room. Treemap and
+   sankey need text inside shapes and curved flows a cell grid cannot hold at a panel's size.
+   Calendar is a heatmap of days and would follow 8 once a month's layout in cells is read.
+   Parallel is lines across many axes, each needing its own labels; it does not fit a panel.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

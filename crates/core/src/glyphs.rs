@@ -141,6 +141,12 @@ pub struct Glyphs {
     pub stale: &'static str,
     /// A swatch: a block in its color (a legend's series, a select's theme).
     pub swatch: &'static str,
+    /// A bar's eight widths, narrowest first: left blocks in eighths of a cell (a horizontal bar,
+    /// a bar gauge, a donut's slices). sokkel-tui's own until glyphs.json holds them (proposal c36);
+    /// ASCII has no part of a cell, so its bars end on whole cells.
+    pub bar_levels: [&'static str; 8],
+    /// A heatmap's four shades of one color, lightest first (proposal c36), sokkel-tui's own.
+    pub shades: [&'static str; 4],
     /// One character of a masked value (`mask`): a secret field's input while hidden.
     pub mask: &'static str,
     /// The arrows of a change, up and down (`arrow-up`, `arrow-down`).
@@ -293,6 +299,10 @@ impl Glyphs {
             Charset::Unicode => unicode,
             Charset::Ascii => ascii,
         };
+        let own4 = |unicode: [&'static str; 4], ascii: [&'static str; 4]| match charset {
+            Charset::Unicode => unicode,
+            Charset::Ascii => ascii,
+        };
         let boxed = |set: &str| {
             let b = &file["box"][set];
             let g = |k: &str| {
@@ -377,6 +387,11 @@ impl Glyphs {
             },
             stale: glyph("stale"),
             swatch: glyph("swatch"),
+            bar_levels: match charset {
+                Charset::Unicode => ["▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"],
+                Charset::Ascii => ["@"; 8],
+            },
+            shades: own4(["░", "▒", "▓", "█"], [".", ":", "+", "#"]),
             mask: glyph("mask"),
             arrow_up: icon("arrow-up"),
             arrow_down: icon("arrow-down"),
