@@ -250,6 +250,13 @@
         "triangle-alert": {"nerdFont": "U+EA6C", "nerdFontName": "nf-cod-warning", "unicode": "▲", "ascii": "!"},
         "info": {"nerdFont": "U+EA74", "nerdFontName": "nf-cod-info", "unicode": "i", "ascii": "i"},
         "plus": {"nerdFont": "U+EA60", "nerdFontName": "nf-cod-add", "unicode": "+", "ascii": "+"},
+        "list-filter": {
+            "nerdFont": "U+EB83",
+            "nerdFontName": "nf-cod-list_filter",
+            "unicode": "▽",
+            "ascii": "Y",
+            "note": "The filter bar's Add before its word (Filter), left out in ASCII as an icon beside its own word is (parts/filter-bar, C31)."
+        },
         "menu": {"nerdFont": "U+EB94", "nerdFontName": "nf-cod-menu", "unicode": "≡", "ascii": "="},
         "panel-left-close": {
             "nerdFont": "U+EBF3",

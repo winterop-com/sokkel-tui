@@ -103,6 +103,7 @@ pub struct Shell<'a> {
     panel_strip: bool,
     words: ShellWords,
     page_needs: Option<u16>,
+    flush: bool,
 }
 
 /// The words the frame says, with the spec's English defaults, each under its message id
@@ -291,6 +292,7 @@ impl<'a> Shell<'a> {
             panel_strip: false,
             words: ShellWords::default(),
             page_needs: None,
+            flush: false,
         }
     }
 
@@ -309,6 +311,13 @@ impl<'a> Shell<'a> {
     /// edge or kept it open.
     pub fn page_needs(mut self, cols: Option<u16>) -> Self {
         self.page_needs = cols;
+        self
+    }
+
+    /// The page takes the content to its edges, without the page's inset and blank top row: a
+    /// frame with padding of its own, such as a [`crate::Kiosk`].
+    pub fn page_flush(mut self, on: bool) -> Self {
+        self.flush = on;
         self
     }
 
@@ -630,7 +639,7 @@ impl<'a> Shell<'a> {
             (None, None) => (&self.foot).render(shell.foot, buf),
         }
         self.draw_strip(buf, state);
-        shell.page(look)
+        if self.flush { shell.content } else { shell.page(look) }
     }
 
     /// The panel's strip at the window's foot, with its tabs, while it shows.

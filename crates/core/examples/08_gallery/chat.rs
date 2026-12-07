@@ -4,11 +4,11 @@
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
-    Attachment, CallBar, CallBarItem, CallBarState, CallControl, CallPlacement, CallStage, CallTile, ChipsState,
-    CodeLanguage, Composer, ComposerFocus, ComposerLayout, ComposerMode, ComposerState, Device, DeviceList, Emoji,
-    EmojiGroup, EmojiGroupKind, EmojiPicker, Key, KeyPress, Kind, Look, MentionPerson, Mentions, MessageComposer,
-    MessageFile, MessageState, MessageStop, PickerFocus, PickerState, ReactionBar, ReactionChip, ReactionChips,
-    ReactionState, ScheduleTime, TextRole, text,
+    Attachment, AttachmentKind, CallBar, CallBarItem, CallBarState, CallControl, CallPlacement, CallStage, CallTile,
+    ChipsState, CodeLanguage, Composer, ComposerFocus, ComposerLayout, ComposerMode, ComposerState, Device, DeviceList,
+    Dictation, DictationProblem, Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, Key, KeyPress, Kind, Look,
+    MentionPerson, Mentions, MessageComposer, MessageFile, MessageState, MessageStop, PickerFocus, PickerState,
+    ReactionBar, ReactionChip, ReactionChips, ReactionState, ScheduleTime, TextRole, text,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -313,6 +313,77 @@ fn composers(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     f.render_stateful_widget(&search, Rect::new(x0, y, w, h), &mut st);
     search.render_layer(f.area(), f.buffer_mut(), &mut st);
     y += h + 1;
+
+    // Dictation is the app's: hearing, the level in the tools' place, attach its cancel.
+    let levels = [
+        0.1, 0.3, 0.6, 0.9, 0.7, 0.4, 0.2, 0.5, 0.8, 1.0, 0.6, 0.3, 0.1, 0.4, 0.7, 0.5,
+    ];
+    let hearing = Composer::new(look)
+        .attach(true)
+        .tools(12)
+        .dictation(Dictation::recording(7).levels(levels.iter().copied().cycle().take(60)))
+        .focused(true);
+    let mut st = ComposerState::new("Rerun send-digest after");
+    st.focus = ComposerFocus::Dictate;
+    st.keyboard = true;
+    note(
+        f,
+        look,
+        x0,
+        y,
+        &format!(
+            "dictating, the app's level; focus: {}",
+            hearing.tip(&st).unwrap_or_default()
+        ),
+    );
+    y += 1;
+    let h = hearing.height(w, &st);
+    f.render_stateful_widget(&hearing, Rect::new(x0, y, w, h), &mut st);
+    y += h + 1;
+
+    // The microphone refused: why, over the controls, the pill opened.
+    let failed = Composer::new(look)
+        .attach(true)
+        .layout(ComposerLayout::Inline)
+        .dictation(Dictation::failed(DictationProblem::Refused));
+    let mut st = ComposerState::new("");
+    note(f, look, x0, y, "inline, the dictation failed: Escape clears it");
+    y += 1;
+    let h = failed.height(w, &st);
+    f.render_stateful_widget(&failed, Rect::new(x0, y, w, h), &mut st);
+    y += h + 1;
+
+    // A dropped video and a log: pasted paths, made chips by the app; the video's dialog.
+    let files = [
+        Attachment::new("v1", "harbor-dock.mp4")
+            .kind(AttachmentKind::Video)
+            .detail("MP4, 2.4 MB"),
+        Attachment::new("f1", "rebuild-index.log").detail("LOG, 18 KB"),
+    ];
+    let dropped = Composer::new(look).attachments(files).attach(true).focused(true);
+    let mut st = ComposerState::new("What happened at the dock?");
+    st.focus = ComposerFocus::File(0);
+    st.keyboard = true;
+    note(
+        f,
+        look,
+        x0,
+        y,
+        &format!("dropped files; focus: {}", dropped.tip(&st).unwrap_or_default()),
+    );
+    y += 1;
+    let h = dropped.height(w, &st);
+    f.render_stateful_widget(&dropped, Rect::new(x0, y, w, h), &mut st);
+    y += h + 1;
+    dropped.handle(&mut st, KeyPress::new(Key::Enter));
+    let rows = ((f64::from(w) * 9.0 / 32.0).round() as u16).min(12);
+    note(f, look, x0, y, "Enter: the video's dialog, the picture the app's");
+    y += 1;
+    let window = Rect::new(x0, y, w, rows + 5);
+    if let Some(p) = dropped.render_player(window, f.buffer_mut(), &mut st) {
+        note_in(f, look, p.cells.x + 1, p.cells.y, "the app's video", p.cells.width);
+    }
+    y += window.height + 1;
     y - y0
 }
 

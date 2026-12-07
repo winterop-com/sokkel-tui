@@ -28,7 +28,8 @@
 //! - [`banner`]: [`Banner`], a state that holds, across the top of the content.
 //! - [`side_panel`]: [`SidePanel`], the side panel's head (its tabs or its title) and its sizes, and
 //!   [`PanelStrip`], its tabs at the window's foot below md.
-//! - [`dashboard`]: the dashboard grid, [`DashboardPanel`] and [`StatPanel`].
+//! - [`dashboard`]: the dashboard grid, [`DashboardPanel`], [`StatPanel`], [`TimeSeriesPanel`],
+//!   [`ChartPanel`] (the chart's other kinds in cells, proposal c36) and [`BarGauge`].
 //! - [`prompt`]: [`Prompt`], a dialog asking for one value.
 //! - [`palette`]: the command palette; [`settings`]: the settings dialog.
 //! - [`badge`] ([`Badge`]), [`chip`] ([`Chip`]), [`stat`] ([`Stat`]), [`group_label`]
@@ -46,7 +47,7 @@
 //!   ([`BoardItemPanel`]).
 //! - The ops parts: [`alert_ticker`] ([`AlertTicker`]), [`status_wall`] ([`StatusWall`]),
 //!   [`server_menu`] ([`ServerMenu`]), [`run_timeline`] ([`RunTimeline`]), [`freshness`]
-//!   ([`Freshness`]) and [`tour`] ([`Tour`]).
+//!   ([`Freshness`]) and [`tour`] ([`Tour`]); [`kiosk`] ([`Kiosk`]), the wall's frame they stand in.
 //! - Chat and call: [`emoji_picker`] ([`EmojiPicker`]), [`reaction_bar`] ([`ReactionBar`],
 //!   [`ReactionChips`]), [`composer`] ([`Composer`]), [`message_composer`] ([`MessageComposer`]),
 //!   the [`mention_list`] both composers share ([`Mentions`]), [`call_bar`] ([`CallBar`]),
@@ -105,6 +106,7 @@ pub mod issue_count;
 pub mod item_card;
 pub mod json_tree;
 pub mod keys;
+pub mod kiosk;
 pub mod letter;
 pub mod line_badge;
 pub mod look;
@@ -182,7 +184,9 @@ pub use call_tile::{CallTile, CallTileWords};
 pub use camera_control::{
     CameraControl, CameraControlState, CameraControlWords, CameraEvent, CameraFocus, CameraHeld, CameraPreset,
 };
-pub use camera_wall::{Camera, CameraState, CameraWall, CameraWallEvent, CameraWallState, CameraWallWords, WallMin};
+pub use camera_wall::{
+    Camera, CameraFact, CameraState, CameraWall, CameraWallEvent, CameraWallState, CameraWallWords, WallMin,
+};
 pub use chip::{Chip, ChipEvent, ChipFace, ChipHue, ChipPart, ChipSize, ChipTone, ChipWords, Kind};
 pub use choice_list::{ChoiceList, ChoiceOption};
 pub use clip_timeline::{
@@ -196,12 +200,13 @@ pub use code_editor::{
 pub use color_field::{ColorEvent, ColorField, ColorFocus, ColorPicker, ColorState, ColorWords};
 pub use composer::{
     Attachment, AttachmentKind, Composer, ComposerEvent, ComposerFocus, ComposerHit, ComposerLayout, ComposerState,
-    ComposerWords,
+    ComposerWords, Dictation, DictationPhase, DictationProblem, DictationWords,
 };
 pub use computed_field::{ComputedField, ComputedWords};
 pub use dashboard::{
-    ArrangeWords, Arranged, ChartLine, ChartWords, ColorMode, DashboardPanel, Fill, Legend, PanelEvent, PanelLayout,
-    PanelRead, PanelTool, PanelWords, Series, Span, StatPanel, Threshold, TimeSeriesPanel,
+    ArrangeWords, Arranged, BarGauge, ChartKind, ChartLine, ChartPanel, ChartWords, ColorMode, DashboardPanel, Fill,
+    GaugeBar, Legend, PanelEvent, PanelLayout, PanelRead, PanelTool, PanelWords, Series, Span, StatPanel, Threshold,
+    TimeSeriesPanel,
 };
 pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, DateState, DateWords, Day};
 pub use departure_board::{BoardSize, Departure, DepartureBoard, DepartureBoardWords, DepartureStatus};
@@ -220,8 +225,8 @@ pub use emoji_picker::{
     Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, EmojiWords, PickerEvent, PickerFocus, PickerHit, PickerState,
 };
 pub use filter_bar::{
-    Filter, FilterBar, FilterBarEvent, FilterBarState, FilterBarWords, FilterField, FilterMenu, FilterOperator,
-    FilterOption, FilterStop,
+    Filter, FilterBar, FilterBarEvent, FilterBarState, FilterBarWords, FilterField, FilterKind, FilterMenu,
+    FilterOperator, FilterOption, FilterStop,
 };
 pub use focus::{Focus, FocusId, InputKind};
 pub use freshness::{Freshness, FreshnessState, FreshnessWords};
@@ -231,6 +236,7 @@ pub use issue_count::{IssueCount, IssueCountEvent, IssueCountState, IssueCountWo
 pub use item_card::{CardEvent, CardFocus, CardLayout, CardStatus, ItemCard, ItemCardWords};
 pub use json_tree::{JsonPath, JsonTree, JsonTreeEvent, JsonTreeState, JsonTreeWords};
 pub use keys::{Key, KeyPress, Pointer, PointerKind};
+pub use kiosk::{AsideWidth, Kiosk, KioskEvent, KioskLayout, KioskPiece, KioskState};
 pub use letter::{Letter, LetterLayout, LetterWords};
 pub use line_badge::{LineBadge, LineSize, TransitLine};
 pub use look::{Depth, Look, Rgba};

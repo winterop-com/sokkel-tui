@@ -966,3 +966,190 @@ fn a_paste_of_paths_holds_the_files_and_other_words_are_typed() {
     assert_eq!(plain.paste(&mut st2, &escaped), MessageEvent::Edited);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// A directory of its own under the system's temporary one, holding `names` as small files.
+fn dropped(names: &[&str]) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("sokkel-tui-composer-{}-{}", std::process::id(), names.len()));
+    std::fs::create_dir_all(&dir).unwrap();
+    for n in names {
+        std::fs::write(dir.join(n), b"tidevann").unwrap();
+    }
+    dir
+}
+
+#[test]
+fn a_pasted_path_list_is_the_drop_taken_or_refused_by_accept() {
+    let look = look();
+    let dir = dropped(&["harbor runs.csv", "dock.mp4"]);
+    let csv = dir.join("harbor runs.csv");
+    let mp4 = dir.join("dock.mp4");
+    let paste = format!("'{}' {}", csv.display(), mp4.display());
+    let c = Composer::new(&look)
+        .attach(true)
+        .accept(".csv,text/plain")
+        .focused(true);
+    let mut st = ComposerState::new("");
+    st.focus = ComposerFocus::Send;
+    match c.paste(&mut st, &paste) {
+        ComposerEvent::Files { taken, refused } => {
+            assert_eq!(taken.len(), 1);
+            assert_eq!(taken[0].name, "harbor runs.csv");
+            assert_eq!(refused.len(), 1);
+            assert_eq!(refused[0].name, "dock.mp4");
+            let chip = Attachment::from_file(&refused[0]);
+            assert_eq!(chip.kind, sokkel_tui::AttachmentKind::Video);
+            assert_eq!(chip.detail.as_deref(), Some("MP4, 8 B"));
+        }
+        other => panic!("not the drop: {other:?}"),
+    }
+    assert_eq!(st.value(), "", "never typed");
+    // Without attach, or with a path that is not there, it is text.
+    st.focus = ComposerFocus::Text;
+    let plain = Composer::new(&look);
+    assert_eq!(plain.paste(&mut st, &paste), ComposerEvent::Edited);
+    let mut st = ComposerState::new("");
+    let missing = format!("{} {}/nowhere.csv", csv.display(), dir.display());
+    assert_eq!(c.paste(&mut st, &missing), ComposerEvent::Edited);
+    assert!(st.value().contains("nowhere.csv"));
+}
+
+#[test]
+fn accept_reads_names_and_the_types_they_say() {
+    use sokkel_tui::composer::accepts;
+    assert!(accepts("a.CSV", ".csv"));
+    assert!(accepts("a.png", "image/*"));
+    assert!(accepts("a.log", "text/plain"));
+    assert!(!accepts("a.mp4", "image/*, .csv"));
+    assert!(!accepts("notes", "text/*"));
+    assert!(accepts("anything", ""));
+}
+
+#[test]
+fn attach_says_the_drop_where_the_web_draws_its_overlay() {
+    let look = look();
+    let c = Composer::new(&look).attach(true).focused(true);
+    let mut st = ComposerState::new("");
+    st.focus = ComposerFocus::Attach;
+    assert_eq!(c.tip(&st).as_deref(), Some("Attach files  Drop files to attach them"));
+}
+
+#[test]
+fn the_microphone_starts_finishes_and_cancels_the_apps_dictation() {
+    use sokkel_tui::{Dictation, DictationProblem};
+    let look = look();
+    let idle = Composer::new(&look)
+        .attach(true)
+        .tools(6)
+        .dictation(Dictation::idle())
+        .focused(true);
+    let mut st = ComposerState::new("Rerun");
+    for _ in 0..3 {
+        idle.handle(&mut st, key(Key::Tab));
+    }
+    assert_eq!(st.focus, ComposerFocus::Dictate, "after the tools, before Send");
+    assert_eq!(idle.tip(&st).as_deref(), Some("Dictate"));
+    assert_eq!(idle.handle(&mut st, key(Key::Enter)), ComposerEvent::Dictate);
+    assert!(idle.ready(&st));
+
+    let hearing = Composer::new(&look)
+        .attach(true)
+        .tools(6)
+        .dictation(Dictation::recording(7).levels([0.1, 0.5, 1.0]))
+        .focused(true);
+    assert!(!hearing.ready(&st), "Send waits while it hears");
+    assert_eq!(hearing.tip(&st).as_deref(), Some("Finish dictating"));
+    assert_eq!(hearing.handle(&mut st, key(Key::Enter)), ComposerEvent::FinishDictating);
+    st.focus = ComposerFocus::Attach;
+    assert_eq!(hearing.tip(&st).as_deref(), Some("Cancel dictation"));
+    assert_eq!(hearing.handle(&mut st, key(Key::Enter)), ComposerEvent::CancelDictation);
+    st.focus = ComposerFocus::Text;
+    assert_eq!(
+        hearing.handle(&mut st, key(Key::Escape)),
+        ComposerEvent::CancelDictation
+    );
+    st.focus = ComposerFocus::Attach;
+    hearing.handle(&mut st, key(Key::Tab));
+    assert_eq!(st.focus, ComposerFocus::Dictate, "the tools give way to the strip");
+
+    let mut buf = Buffer::empty(Rect::new(0, 0, 40, 4));
+    hearing.render(Rect::new(0, 0, 40, 4), &mut buf, &mut st);
+    let controls = row(&buf, 2);
+    assert!(controls.contains(look.glyphs().status_dot), "{controls}");
+    assert!(controls.contains("0:07"), "{controls}");
+    let spark = look.glyphs().spark;
+    assert!(
+        controls.contains(&format!("{}{}{}", spark[1], spark[4], spark[7])),
+        "{controls}"
+    );
+    assert!(controls.contains(look.glyphs().check));
+
+    let heard = Composer::new(&look).dictation(Dictation::recording(65).heard("rerun send-digest after rebuild-index"));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 44, 4));
+    heard.render(Rect::new(0, 0, 44, 4), &mut buf, &mut st);
+    let controls = row(&buf, 2);
+    assert!(
+        controls.contains("rebuild-index 1:05"),
+        "the latest words kept: {controls}"
+    );
+
+    let failed = Composer::new(&look)
+        .layout(ComposerLayout::Inline)
+        .dictation(Dictation::failed(DictationProblem::Missing));
+    let mut st = ComposerState::new("");
+    assert_eq!(
+        failed.height(40, &st),
+        5,
+        "a failure opens the pill, on a row of its own"
+    );
+    let mut buf = Buffer::empty(Rect::new(0, 0, 40, 5));
+    failed.render(Rect::new(0, 0, 40, 5), &mut buf, &mut st);
+    assert!(row(&buf, 2).contains("! No microphone was found."), "{}", row(&buf, 2));
+    assert_eq!(failed.handle(&mut st, key(Key::Escape)), ComposerEvent::CancelDictation);
+}
+
+#[test]
+fn what_was_heard_goes_in_at_the_caret_a_space_from_its_words() {
+    let mut st = ComposerState::new("Rerun");
+    assert!(st.insert_transcript("  send-digest "));
+    assert_eq!(st.value(), "Rerun send-digest");
+    let mut st = ComposerState::new("before after");
+    let look = look();
+    let c = Composer::new(&look);
+    for _ in 0..6 {
+        c.handle(&mut st, key(Key::Left));
+    }
+    st.insert_transcript("the middle");
+    assert_eq!(st.value(), "before the middle after");
+    assert_eq!(st.cursor(), "before the middle".len());
+    assert!(!st.insert_transcript("   "));
+}
+
+#[test]
+fn a_video_plays_in_its_dialog_with_the_room_for_the_apps_picture() {
+    let look = look();
+    let c = Composer::new(&look)
+        .attachments([Attachment::new("v", "dock.mp4")
+            .kind(sokkel_tui::AttachmentKind::Video)
+            .detail("MP4, 2 MB")])
+        .focused(true);
+    let mut st = ComposerState::new("");
+    c.handle(&mut st, key(Key::BackTab));
+    assert_eq!(st.focus, ComposerFocus::File(0));
+    assert_eq!(c.tip(&st).as_deref(), Some("Play dock.mp4  MP4, 2 MB"));
+    assert_eq!(c.handle(&mut st, key(Key::Enter)), ComposerEvent::Play("v".into()));
+    let window = Rect::new(0, 0, 120, 40);
+    let mut buf = Buffer::empty(window);
+    c.render(Rect::new(0, 30, 120, 5), &mut buf, &mut st);
+    let picture = c.render_player(window, &mut buf, &mut st).expect("the dialog");
+    assert_eq!(picture.cells.width, 80 - 6);
+    assert_eq!(picture.cells.height, (74.0f64 * 9.0 / 32.0).round() as u16);
+    assert!(snapshot::text(&buf).contains("dock.mp4"));
+    c.handle(&mut st, key(Key::Tab));
+    assert_eq!(c.tip(&st).as_deref(), Some("Close"));
+    assert_eq!(
+        c.handle(&mut st, key(Key::Escape)),
+        ComposerEvent::ClosePlayer("v".into())
+    );
+    assert_eq!(st.playing, None);
+    assert_eq!(c.handle(&mut st, key(Key::Delete)), ComposerEvent::Remove("v".into()));
+}

@@ -853,8 +853,8 @@ their notes.
    always shown, as on a touch screen, since hover is rare in a terminal. **Shift+Enter** reaches a
    terminal program only under the kitty keyboard protocol: the line feed (Ctrl+J, what a terminal
    sends for it) breaks the line, and a pasted newline is kept. Asked for: a renderer note naming
-   that key where Shift with Enter is not reported. Left out for now: dictation, the drop overlay,
-   the video dialog. The mention list is 9.
+   that key where Shift with Enter is not reported. Dictation, the drop and the video dialog are
+   c37. The mention list is 9.
 4. **Message composer.** The same box. The toolbar a row: actions three columns a column apart, a
    group rule the box's `down` glyph with a column either side, the groups that do not fit behind
    More; from 448 px (53 columns) Write and Preview as two extra-small buttons, the chosen one
@@ -1771,6 +1771,28 @@ fields only, which is all the roster asks):
    five), the kinds there are, and the states when a track has one, labeled `affiliation`, `kind`
    and `state` from the roster's words.
 
+Answered in sokkel-design 03578cd (#279), point by point, in two new parts, `filter-chip` and
+`filter-bar` (each with its `cells`), their resolved paints and `glyphs.json` (open questions,
+C31): 1, the bar is this reading with one change: Add and Clear all are one piece for the flow, so
+Clear all never starts a row alone. 2, the chip's paints are resolved as variants,
+`filter-chip.unset.rest.container` (the field's ground and edge) and
+`filter-chip.set.rest.container` (accent, with primary at 40 percent laid over it as its flat edge), the face's hover and open wash
+keyed by look (`filter-chip.<v>.<hover|open>.face`); no renderer draws the edge as `primary`. 3,
+Add and Clear all keep the bar's quiet ink as a paint (`filter-bar.base.<state>.add` and `.clear`,
+`muted-foreground` at rest, the hover ground in `foreground` on hover and while Add's menu is
+open), and `glyphs.json` names `list-filter` (`nf-cod-list_filter`, `▽`, ASCII `Y`): with no filter
+Add is it, a column and Filter (the icon left out in ASCII), with filters `plus` alone. 4, the
+menus as read here, 30 and 38 columns, the editor's operators radio rows where a field offers more
+than one, a text, number or date field's value one row of a text field's control; a list of more
+than eight rows leads with a search row (Space types into it, Enter picks), eight or fewer have
+none. 5 and 6, as read here. sokkel-tui draws all of it now, the pin at 03578cd: the chip's
+colors from the variants' paints, its face washed while its editor is open and under the pointer
+(`FilterBarState::hover`), Add and Clear all in the bar's paints and wrapping together,
+`Glyphs::list_filter`, the search row over the fields and a long set's values
+(`FilterBarState::query`, the cursor in `FilterBarState::cursor_position`), and text, number and
+date fields (`FilterField::text`, `number`, `date`, `FilterKind`, the operators of each). A chip of
+its own (`FilterChip` with options, Any and its menu, or onOpen) remains.
+
 ## (c32) The table's grid view, the bar over cards and the date editor in cells
 
 parts/table's `cells` note reads the stacked card, the Columns button and its menu, and says that
@@ -1930,6 +1952,273 @@ its words are the catalog's `dashboardArrange.*`). sokkel-tui draws them by this
    every tool even then drops them from the start, so the panel's own (expand, then the menu's
    button) give way before the grip, the size and remove. Asked for: the head's rows with an
    arranged grid's tools in the note.
+
+## (c36) The chart's other kinds in cells
+
+parts/chart lists 28 kinds, and its `cells.pieces.plot` note reads only lines and areas ("the
+kinds other than lines and areas have no cells reading yet"). sokkel-tui draws six more and
+sokkel-ui's `BarGauge` by this reading (`ChartPanel` with `ChartKind`, `BarGauge`, in the
+dashboard panel's frame), and asks for it, or a better one, as the chart's cells notes. Every kind
+keeps the time series' pieces (c4, c14): the value labels at the plot's start, `grid-dot` across,
+the axis line in `rule` and the categories under it as many as fit, steps and targets dashed
+across, the legend a row of swatches and names that hide what they name, the tooltip said in the
+status line.
+
+1. **Bars up.** A category a band of the plot's columns; its bars centered in it, a fifth of the
+   band left between categories, at most 28 px (`barMaxWidth`) each. Grouped series stand side by
+   side, a column apart where the band has the room (so they stay apart without color). A bar
+   stands in `spark-levels` up from the zero line (or the axis' foot when it starts above zero),
+   eighths of a cell. Stacked series share the bar, positives up and negatives down, a boundary
+   inside a cell drawn by the lower series' block over the next one's ground, as stacked time
+   series do (c4).
+2. **Bars along.** The categories at the start in `muted-foreground`, right-aligned, at most a
+   third of the width; the category axis' line down after them (the box's `down`); a row a bar,
+   grouped series a row each and a blank row between categories where there is room; stacked ones
+   share a row. The bars in left blocks in eighths (`▏▎▍▌▋▊▉█`); the value figures under the plot
+   at its start, middle and end, `grid-dot` down at the middle and the end, targets dashed down.
+   Asked for: the eight left blocks in glyphs.json (sokkel-tui's own meanwhile, ASCII `@` whole
+   cells).
+3. **A bar that starts inside a cell** (below zero, a waterfall's step, a stacked segment) draws
+   the cell's lower part in the panel's ground as the block's ink over the bar's color as the
+   cell's ground. In sixteen colors the panel's ground is the terminal's default and has no ink of
+   its own, and without color or in ASCII a cell holds one color: there such ends round to whole
+   cells. Asked for: whether the contract wants this rounding said, or a renderer's own.
+4. **Without color.** Stacked bars and a donut's slices would be one block: without color every
+   bar's cells are whole and each series takes a shade by its order, darkest first (`█▓▒░`, ASCII
+   `#+:.`), its legend swatch the same shade, so the legend stays the key. Grouped bars keep their
+   column apart. Asked for: a `cells` rule that a series' fill without color is its shade.
+5. **A waterfall** is bars up from where the last one ended to its running total, the total last
+   under the word Total; rises in `good`, falls in `critical`, the total in the first series color
+   (`colors` names others for the words Rise, Fall and Total), joined by `dashed-across` in
+   `muted-foreground` at each step's end. The legend is Rise, Fall and Total. Said: `10  Change
+   -18, Total 18`.
+6. **A gauge.** A dial does not read in cells: in braille its arc is a few dots wide at a panel's
+   size and no figure fits inside it, and the `half` dial's shape is the stat tile's meter anyway.
+   So the gauge is its figure in the statistic role in its step's color (unit a column after, as
+   the stat tile's), the series' name under it in `muted-foreground`, a blank row, then the stat
+   tile's meter (c4): a track of `rule-heavy` filled to the figure in its tone, the meter's track
+   paint past it, the steps' colors as a band of `rule` under it (the web's thin band outside the
+   arc), the scale's ends under that. Rows drop in that order where the body is short: the blank,
+   the name, the band, the ends. No figure is the missing glyph over an empty track.
+7. **A bar gauge** (sokkel-ui `BarGauge`, no spec yet) is a row a reading: its name in
+   `muted-foreground` cut at 96 px, its track in blocks of the meter's track paint (its rule in
+   sixteen colors, without color and in ASCII, as the meter's), the bar in left eighths in the
+   reading's step color, its figure at the end in that color. The web's `gradient` mode fades the
+   bar into the track; a cell does not mix (principle 20), so both modes draw flat. Asked for: a
+   `bar-gauge` part, or this as its reading.
+8. **A heatmap.** A row a series (its name before it), a band of columns a category, a column
+   apart where the band is three or wider (the web's 1 px card edge); the category axis under it.
+   The web ramps from the card to one token, or through several: a cell cannot mix, so one token
+   draws in four shades of itself (`░▒▓█`, the glyph's coverage standing for the mix), and several
+   tokens one level each, a whole block in each flat color. Without color the levels are the four
+   shades. `showScale` is a row under the axis: the low figure, each level twice, the high figure.
+   A missing cell is the missing glyph. Said per cell: `08, Mon  12`. Asked for: the four shades
+   in glyphs.json (ASCII `.:+#`), and whether a one-token scale may shade this way.
+9. **A donut** is a bar of its slices, two rows where the body has the room, each slice its share
+   of the width in left eighths and in its color, a boundary cell the earlier slice's block over
+   the next one's color; the total over it in the statistic role with the `total` word after it;
+   the legend under it with each slice's figure, wrapping. A ring in braille holds one color a
+   cell, so its slices blur where they meet, and its hole cannot hold the total at a panel's size:
+   the bar reads the shares at a glance and in ASCII too. A hidden slice leaves the whole. Said:
+   `failed  96 (7.1%)`. A pie would draw the same bar, so it is left to the donut.
+10. **A funnel** is a row a stage: its name at the start, a bar of whole blocks centered in the
+   room, as wide as its share of the widest (at least 8 percent, the web's `minSize`), and its
+   figure and share of the first at the end (`4,118 · 98%`). The web fades each stage from the
+   first series color into the card; a cell does not mix, so every stage takes the series' color
+   (or its own from `colors`). Said: `matched  2,210, 53% of first` (`chart.ofFirst`).
+11. **Heights.** A kind whose pieces are rows takes the rows they need (`height`): bars along a row
+   a bar, a gauge its six, a heatmap a row a series, a donut its total, bar and legend, a funnel a
+   row a stage; bars up and a waterfall a plot of eight rows.
+12. **Left out, and why.** Scatter, histogram, boxplot, bullet, range, fan, stream, dual, linked
+   and the candlestick could read in braille or blocks, but each adds pieces of its own (a box's
+   quartiles, a band's edges, a second value axis, a zoom) that want a reading of their own; they
+   are for a later round, as the spec's stages say. Radar, rose, rings and sunburst are polar: at
+   two by four dots a cell their spokes and rings blur and their labels have no room. Treemap and
+   sankey need text inside shapes and curved flows a cell grid cannot hold at a panel's size.
+   Calendar is a heatmap of days and would follow 8 once a month's layout in cells is read.
+   Parallel is lines across many axes, each needing its own labels; it does not fit a panel.
+
+## (c37) The composer's drop, dictation and video dialog in cells
+
+parts/composer's record for sokkel-tui says "Not yet: dictation, the drop overlay and the video
+dialog", and its `cells` note holds the mention list alone. A terminal has no drag over it, no
+microphone and no video of its own, so each is read here for what a terminal can give. sokkel-tui
+draws this reading (`composer`) and asks for it, or a better one, in the note:
+
+1. **The drop is a paste of paths.** Files dragged onto a terminal arrive as a bracketed paste of
+   their paths (shell-escaped, quoted, `file://` or `~/`), as message-composer's `cells` note
+   already says (c21). With `onAttach`, a paste of nothing but paths to files that exist is the
+   drop, wherever focus is in the composer, and is never typed; any word that is not such a path
+   leaves the paste text. `accept` is read by the file's name, since a terminal hands over a path
+   and no type: `.csv` by the name's end, `image/*` and `text/csv` by the type the name's end
+   says (the common types). The files it takes go to `onAttach` and the rest to `onRefuse`, heard
+   together; the app makes the taken ones chips. Asked for: the composer's `cells` note to say so,
+   as message-composer's does.
+2. **No drag over, so no overlay.** A terminal reports no drag over it, only the paste once the
+   files are let go, so the `over` state (the `primary` edge and its ring) and the drop overlay
+   are not drawn. The overlay's words are said in the status line instead, after attach's name
+   while attach has focus (`Attach files  Drop files to attach them`), which is where a reader
+   learns that a drop works at all. Asked for: whether `drop` belongs in attach's tip in a
+   renderer with no drag over, or nowhere.
+3. **Dictation is the app's.** The renderer has no microphone and no recognizer: the app hears,
+   turns speech into text, and says where it stands (`Dictation`: idle, recording with its seconds
+   and either the voice's level as the app samples it or the words heard so far, transcribing, or
+   failed with its problem), and puts what was heard in at the caret, a space kept from the words
+   on either side (sokkel-ui's `insertTranscript`). The composer draws it and takes its keys:
+   - The microphone is a three-column button a column before Send, the ghost of attach with
+     sokkel-tui's own microphone glyph (c16, 8); while it hears, the secondary button with
+     `check`, Finish dictating; while it transcribes, the ghost in its `faded` paint, still a
+     stop, its tip Transcribing. Attach gives way to the dictation's cancel, the ghost `x`,
+     while it hears, with attach offered or not.
+   - The strip stands in the tools' place, one row (its 32 px), from after attach to two columns
+     before the microphone: `status-dot` in `critical` (the 8 px mark is a cell), a column, then
+     the voice's level in `spark-levels`, a cell a sample, the latest at the strip's end, in
+     `foreground`; or the words heard, pinned to the end and cut at their start with the ellipsis
+     so the latest stay in view; or `dictation.recording` while there is neither. The time
+     (`m:ss`) ends the strip in `muted-foreground`; the code face is the terminal's one face.
+     Transcribing: the spinner, a column, `dictation.transcribing` in `muted-foreground`. The mark
+     does not pulse: an opacity has no cell form, and a blink is not asked of the terminal.
+   - A failure is rows of its own between the text and the controls: `circle-alert` (its 14 px is
+     a cell), a column (6 px), the words wrapped at the box's inner width less those two columns,
+     all in `failure`'s `critical-ink` at the help role. Hearing or a failure opens an inline pill,
+     as the spec says.
+   - Escape cancels a dictation that hears or transcribes, or clears its failure, after the
+     mention list has had its Escape; Send waits while one runs. Tab reaches the microphone after
+     the tools, before Send.
+   Asked for: `dictation.refused` names "this site", which a terminal app has none of; a sentence
+   a renderer outside a browser can say (The microphone is not allowed.), or a renderer note that
+   the app words it.
+4. **The video dialog: the dialog the composer's, the video the app's.** A video's picture is the
+   app's (c10, principle 21), so its chip is a file's with `play` (sokkel-tui's own `►`, ASCII
+   `>`, the playback buttons' glyph) before its name in the spinner's place; one still uploading
+   is a file to wait for, as on the web. The web's chip and its corner remove are two buttons; here
+   the chip is one stop as every file is: Enter and Space play it, Delete and Backspace remove it,
+   a press on the chip plays and one on its `x` removes. Its tip is `play` with the name and the
+   detail. Played, it opens parts/dialog at `lg` (80 columns; a sheet below md) titled by the
+   file, its corner close named `close`, Escape closing it and Tab reaching the close; its body is
+   16:9 in cells (`round(w * 9 / 32)` rows, c10, 1) on `terminal`, handed back for the app to draw
+   its video in, with the player's controls, which are the app's with its picture. Asked for: a
+   `play` word, which the spec gives to the media players and sokkel-design has no part for, and
+   `play` in glyphs.json.
+5. **Audio.** A recording's chip stays a file's: its waveform and player are the app's picture
+   and sound, as the video's are. Asked for: whether an audio chip with no player of its own is the
+   reading, or a `spark-levels` waveform in the chip as clip-timeline draws one.
+
+## (c38) The camera wall's asleep wake and facts in cells
+
+parts/camera-wall's `cells` note ends "the asleep state, its wake and the facts are not yet read
+for cells", though the resolved file holds their paints (`wake` at rest, hover and focus and
+`fact`, each with a flat form over `terminal`) and sokkel-ui and sokkel-egui draw both. sokkel-tui
+draws them (`CameraWall::wakes`, `CameraFact`, on the `video` sheet) by the reading below, which
+it asks for as the note's pieces `wake` and `fact`. The picture is the app's, as c10 (0) reads it.
+
+1. **The asleep picture.** An asleep tile's picture (its poster, its last frame) is the app's like
+   any other, handed back with the rest, and so is its dimming to 60 percent: a renderer in cells
+   cannot lay an opacity over cells another draws, and mixes nothing (principle 20). The state
+   chip's dot is `terminal-faint`, as offline's. Asked: that the dimming be the app's in cells, said
+   in the note as the picture is.
+2. **The wake.** With `onWake`, one row in the middle of the tile's picture cells (row
+   `top + height / 2`, never the chips' top row or the name's foot row), centered across: a pad
+   column (12 px), the moon, a column (8 px), `words.wake` cut with an ellipsis, a pad column, at
+   most nine tenths of the tile across (the web's 90 percent); 6 px down is no row. On `wake`'s
+   flat ground in its ink at the body role (text.sm); radius-control has no form in one row and no
+   edge. Its hover (terminal/90) and rest (terminal/75) both flatten to `terminal` over `terminal`,
+   so the pointer over it changes nothing drawn. Asked: whether the wake's hover wants a form a
+   cell can tell from rest, or is left as it resolves.
+3. **Without onWake**, the moon alone in the middle in `terminal-faint`: terminal-foreground at 60
+   percent has no resolved form, and offline's video-off at 50 is already read as `terminal-faint`.
+   Asked: this, or a resolved form for the lone moon.
+4. **The wake's keys.** An asleep tile with `onWake` is a Tab stop whether or not the wall has
+   `onFocusChange` (the web's wake is a button of its own); it is the tile's one stop, in place of
+   the tile's own, which the web leaves out under a wake. Enter wakes it, the status line says its
+   words (`View Fuel pier live`), and its keyboard focus is the ring beside each end in `wake`'s
+   focus ring (T4), reverse video without color, the tile itself unringed. A press on the wake wakes
+   it; elsewhere on an asleep tile with a wake only the enlarge button (a tile with the app's
+   picture and `onFocusChange`) takes a press, and the tile takes no hover wash. Asked: whether
+   that enlarge button is a stop of its own after the wake, as the web's is (sokkel-tui keeps one
+   stop a tile).
+5. **The moon.** glyphs.json has no moon. sokkel-tui draws its own, `☾` (U+263E, one cell, no
+   emoji form), ASCII `z`. Asked: a `moon` icon with a Nerd Font form.
+6. **The facts.** On the foot row after the name, a column after it (6 px): each a chip of a pad
+   column (6 px), the app's icon and a column (4 px reads as one) where it gives one, the value, a
+   pad column, the chips a column apart (4 px), on `fact`'s flat ground in the tile's ink at the
+   help role (text.2xs; a cell's figures are tabular already). `fact` flattens to `terminal`, the
+   name row's own ground, so the chips are read by their spacing. The name keeps its whole width
+   (the web's `shrink-0`) and is cut only where it is wider than the row; the facts take the room
+   it leaves, right-aligned at the row's end a column in (the web's `justify-end`), whole chips only,
+   the last going first (the web wraps them onto a line out of sight). Asked: this as the note's
+   `fact` piece.
+7. **A fact's icon and label.** The icon is the app's (the web's is a node), given as a glyph in
+   the reader's character set and measured, one cell wide; left out where it gives none. The label
+   is no screen reader's here: the pointer over a fact says it in the status line, as the web's
+   title shows it on hover. Asked: whether a fact's icon should be named from glyphs.json
+   (battery, signal, clock) so a renderer in cells need not take a glyph from the app.
+
+## (c39) The kiosk in cells
+
+patterns/kiosk (preview, sokkel-design 03578cd) has no `cells` note. sokkel-tui draws the frame
+(`kiosk`, `Kiosk`) by this reading and asks for it, or a better one, as the pattern's note. The
+shell's full screen (`ShellState::kiosk`) is where it stands on a wall: the whole window less the
+status line, the page flush to the content's edges (`ShellApp::page_flush`), since the frame pads
+itself.
+
+**Decided (open question C39, 2026-12-07)**, written into kiosk's `cells` and `keyboard`: every
+point as read here, with three details. The head wraps in the web's flex-wrap order, the clock
+alone first, then the actions with it. The clock stays one row, the statistic role from md and
+the page role (plain) below it, never drawn larger. PageUp, PageDown, Home and End, where the
+focused stop does not take them, scroll the aside while the focus is in it beside the stage,
+otherwise the frame, and the aside beside the stage while the frame fits; never sideways. sokkel-tui
+follows: `Kiosk::handle` is told the piece the focus is in, and the clock's stacked role is
+`TextRole::Page`.
+
+1. **The breakpoint.** The room's 768 px is md's 90 columns, as `cells.breakpoints` reads md down
+   from 91, measured on the frame's own width, not the window's: from 90 columns the aside stands
+   beside the stage and the frame is padded 2 columns across (16 px); below, everything stacks
+   and the padding is 1 column (12 px). Down, the padding and the room between pieces are a blank
+   row at regular and none at compact, wide or not: 12 and 16 px are both one row by `cells.rules`.
+   Asked for: whether the frame's breakpoint is md's columns.
+2. **The head.** One row: the mark at the width the app gives it in columns (the app draws it, as
+   it draws a picture), a column (12 px), the title in the page-title role cut with the ellipsis
+   and taking the room left, then the actions and the clock, each a column after what stands
+   before it. The actions' 4 px rounds up to a column, the gap a focus ring stands in. Where the
+   mark, the actions and the clock do not fit beside each other with the title given no room (the
+   web's `flex-1` title wraps nothing but the ends), they go onto a second row in the web's
+   flex-wrap order, the clock alone first, then the actions with it, from the row's start a column
+   apart, with no blank row before it (4 px is under 12).
+3. **The clock's size.** One row, its width its text's, never cut; tabular figures are every
+   cell's. A cell has one size (`cells.rules`), so text.statistic is drawn as the statistic role
+   (bold) and the stacked text.page at 500 as the page role (plain), as proposal c11 reads a plain
+   stat's number. Asked for: whether a wall's clock may be drawn large in a terminal (several rows of
+   block figures, a glyph set of its own in glyphs.json) or stays one row, as here.
+4. **Counters per row.** The figures are `Stat` tiles in as many equal columns as fit at 17
+   columns (144 px) with a column (12 px) between, at most as many as there are, one column where
+   the room is narrower; rows of counters a blank row apart at regular. Each row is filled to its
+   ends (a short last row's tiles are wider) and its tiles are as tall as the tallest of the row
+   (`Stat::rows`, the web's grid stretching them). Four stand in a row in an 80-column window,
+   six from 111 columns, ten at 200.
+5. **The aside's width.** 256, 320 and 384 px are 30, 38 and 46 columns, the aside 2 columns
+   (16 px) after the stage and as tall as it. Beside the stage, an aside taller than the stage
+   scrolls by itself as a scroll view does (the scroller in its last column); stacked, it stands
+   under the stage at the rows it asks for at the room's width. A status wall of small tiles is
+   one column of tiles at `md` (38 columns) and two at `lg`, as on the web.
+6. **The stage's least rows.** 288 px is 17 rows by `pxPerRow`, more than an 80 by 24 terminal can
+   give with a head, counters and a strip. sokkel-tui keeps 8 rows (a third of 24), the stage
+   otherwise taking all the rows the rest leaves; under them the frame scrolls down. Full screen at
+   120 by 30, the `10_wall` example's five counters and ticker leave the stage 14 rows; at 80 by
+   24 it stacks and scrolls. Asked for: a least height in rows for the stage in the note, 8 or
+   another.
+7. **Scrolling.** Taller than its room the frame scrolls down as a scroll view does, the scroller
+   in the room's last column, the content a column narrower; never sideways. Nobody points at a
+   wall, so PageUp, PageDown, Home and End move it where the focused stop does not take them (the
+   aside while the focus is in it beside the stage, and the aside beside the stage while the frame
+   fits), besides the wheel. Asked for: these keys in the pattern's `keyboard`, which says only
+   Tab.
+8. **The rest as the pattern says.** The frame on `background` in `foreground`; the actions are
+   the app's buttons, icon buttons as a rule (quiet in `muted-foreground` until hovered), their
+   names said in the status line while they have focus; Tab goes through them, then whatever the
+   stage, the aside and the foot hold, in the order the app names its stops. The foot is the rows
+   the app asks for (an alert ticker is one), never shrinking. The label names the region; a
+   terminal has no reader to say it to.
 
 ## (d) Where it lives
 

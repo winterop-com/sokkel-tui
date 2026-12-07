@@ -57,9 +57,14 @@ the contract say so that it does?
   status line (`say`), marks and targets (proposal c14). An arranged grid's tools in the head
   (`DashboardPanel::arranged`, proposal c35): the grip, the size menu and remove after the panel's
   own tools, `,` and `.` (and the arrows) on the grip moving the panel a place, a drag carrying it
-  over the others live, the size menu's six widths, the head's second row in a narrow panel. Not
-  yet: the chart's other kinds (the contract has no cells reading for them), the stat tile's
-  arranged tools, the arranged grid's widget palette, configure and its edit mode.
+  over the others live, the size menu's six widths, the head's second row in a narrow panel. The
+  chart's other kinds as proposal c36 reads them (`ChartPanel`, `ChartKind`): bars up and along,
+  grouped and stacked, in eighth blocks; a gauge on the meter's track; a heatmap in the scale's
+  flat colors (one shaded in four); a donut as a bar of its slices; a funnel; a waterfall; and
+  `BarGauge`, a row a reading. Not yet: the kinds c36 leaves out (pie, scatter, histogram,
+  boxplot, bullet, radar, rose, rings, dual, treemap, sunburst, sankey, calendar, parallel,
+  stream, range, fan, linked, candlestick), the stat tile's arranged tools, the arranged grid's
+  widget palette, configure and its edit mode.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
   page over the status line, for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.
@@ -274,6 +279,15 @@ the contract say so that it does?
   their end and the ruler and lanes under them, and its ticks on a time zone by name
   (`RunTimeline::time_zone`, the system's own by default); the tour's dim, spotlight and card. On
   the `ops` sheet. Not yet: the pulse.
+- `kiosk`: `Kiosk`, patterns/kiosk's frame for a wall, as its `cells` note says (proposal c39,
+  decided as open question C39): the head (the app's mark, the title, quiet actions, the clock;
+  the clock wrapping first, then the actions), the counters as
+  `Stat` tiles in equal columns of at least 17, the stage taking the rows left (at least 8), the
+  aside beside it from 90 columns of its own room (30, 38 or 46 columns, scrolling by itself) or
+  under it, and the foot; stacked and scrolling down below 90. PageUp, PageDown, Home and End
+  scroll the aside while the focus is in it beside the stage, otherwise the frame. The app draws the mark, the stage,
+  the aside and the foot in the cells it is handed. `ShellApp::page_flush` gives it the content
+  to its edges. On the `kiosk` sheet and in `10_wall`, full screen from the start.
 - `emoji_picker`, `reaction_bar`, `composer`, `message_composer`, `call_bar`, `call_tile`: the chat
   and call parts, as proposal c16 reads them (their specs have no `cells` note yet). The emoji picker
   over the app's own emoji (search by name and keyword, the grid of eight with headings that stay,
@@ -291,8 +305,17 @@ the contract say so that it does?
   putting an `@` in and opening it; the call
   bar (toggles with their device menus, the tray of reactions, more, Leave, the narrow and mid
   rooms, Ctrl+D and Ctrl+E, floating or docked) and the call tile (16:9 in cells, the initials or
-  the app's video, the name chip with its marks). On the `chat` sheet. Not yet: dictation, the drop
-  overlay, a person's avatar in the mention list.
+  the app's video, the name chip with its marks). On the `chat` sheet. The composer's drop,
+  dictation and video dialog, as proposal c37 reads them: a paste of nothing but paths to files
+  that exist is the drop (`ComposerEvent::Files`, taken or refused by `accept` read by name;
+  `Attachment::from_file`), no over state or overlay since no drag over is reported, the overlay's
+  words in attach's tip; the app's dictation (`Composer::dictation`, `Dictation`: the microphone
+  before Send, a check while it hears, shut while it transcribes; attach its cancel; the strip in
+  the tools' place with the critical mark, the level in `spark-levels` or the words heard, and the
+  time; a failure's rows over the controls; Escape cancelling; `ComposerState::insert_transcript`);
+  a video's chip with the play mark opening its `lg` dialog, its 16:9 body handed back for the
+  app's video (`Composer::render_player`). `10_composer` runs it in a terminal. Not yet: a
+  person's avatar in the mention list, an audio chip's player.
 - The map's parts, from their specs at contract e2ecabf, none with a `cells` note yet (proposal
   c17 is sokkel-tui's reading): `map` (`MapView`, the projection over the app's own map, the
   corners, affiliations, kinds and the measures), `map_controls` (compass, coordinates with the
@@ -302,13 +325,18 @@ the contract say so that it does?
   tick on Shift with an arrow where the terminal reports it, its PageUp, PageDown, Home and End
   being its own; `index.json`'s cell rule since sokkel-design a13fe9c). On the `map` sheet. Not yet: motion (a track's coasting and gliding, the ripple, pulse, halo and the
   flow are the app's frames or blends), a toned area's fill.
-- `filter_bar`: sokkel-ui's `FilterBar` and `FilterChip` on set fields, as proposal c31 reads
-  them (sokkel-design has no part for them): a chip a filter (the field's control while nothing is
-  ticked, the facet, operator and value on `accent` once set, a remove), Filter or `plus` and Clear
-  all; the fields menu and each filter's editor (two operator rows, then the values ticked) are
-  dropdown menus drawn over what the bar stands in. The track roster holds one under its bar, on
-  the affiliation, the kinds there are and the states. On the `map` sheet. Not yet: text, number
-  and date fields, and the search over a long menu.
+- `filter_bar`: sokkel-design's `filter-bar` and `filter-chip` (03578cd, its answer to proposal
+  c31): text, set, number and date fields, each filter a chip in
+  `filter-chip.<unset|set>.rest.container`'s flat paint (the facet and operator quiet, the value
+  cut at 192 px, a remove), its face washed in `<hover|open>.face`; Add (`list-filter` and Filter,
+  or `plus` alone) and Clear all ghost buttons in `filter-bar.base.<state>.<add|clear>`, one piece
+  for the flow. The fields menu and each filter's editor are dropdown menus drawn over what the bar
+  stands in: the operators as radio rows, then a set's values ticked, or the value's field (a
+  range's From and To, a number's unit after it, a date typed as YYYY-MM-DD); a list past eight
+  rows leads with a search row. The track roster holds one under its bar, on the affiliation, the
+  kinds there are and the states. On the `filters` sheet, the roster's on `map`. Not yet: a chip
+  of its own (`FilterChip` with options, Any and its own menu, or onOpen), a date picked from a
+  calendar.
 - `line_badge`, `departure_board`, `service_notice`: the transit parts in preview from contract
   0.38.0 (7fd955e), as proposal c19 reads them, which 0.38.5's `cells` notes now say. The line badge in a hue, the
   foreground or the line's own color, a least width by size so a column lines up; the departure
@@ -316,8 +344,8 @@ the contract say so that it does?
   its new time), the status said with its mark, narrow under 80 columns of its own width, empty,
   `lg`; the service notice as an unfoldable with the kind's mark and its times, unfolding into what
   happens, the lines as badges, the stations and the links out as stops. On the `transit` sheet.
-  The camera wall of the same contract is drawn since c10 (below), without its facts and its
-  asleep wake.
+  The camera wall of the same contract is drawn since c10 (below), its facts and asleep wake since
+  c38.
 - The video parts, from sokkel-design bff250b, where proposal c10 was decided and each part got
   its `cells` note (principle 21: a picture is the app's): `detections` (detections and samples,
   spans, the crop and the followed view, and `Picture`, what a part hands back for the app to draw
@@ -328,8 +356,12 @@ the contract say so that it does?
   rest stepped back), `video_follow` (the banner, the region handed back and eased),
   `camera_wall` (16:9 tiles, the focused two by two from 80 columns, chips, the name row, alert and
   focus rings) and `detection_gallery` (square crops, the confidence, name and place rows,
-  selected, alert). On the `video` sheet. Not yet: the overlay's trail (the note leaves it out)
-  and the wall's asleep wake and facts (not read for cells). A track color's stepped-back form,
+  selected, alert). On the `video` sheet. Not yet: the overlay's trail (the note leaves it out).
+  The wall's asleep wake and facts by proposal c38 (the `cells` note leaves them unread): the
+  wake one row in the middle of the picture (moon, words, on `wake`'s flat ground), its stop in
+  place of the tile's, the moon alone in `terminal-faint` without `onWake`, the asleep picture's
+  dimming the app's; the facts as chips after the name on the foot row, whole ones only, their
+  labels said in the status line under the pointer. A track color's stepped-back form,
   selected wash and lost crosshair are `primary`'s, and every timeline span its full-strength form,
   its hover form, as C10 decides (done in sokkel-design e5af65b).
 - `clip_timeline`: parts/clip-timeline, as its `cells` note says (proposal c27, answered in
@@ -442,7 +474,12 @@ the contract say so that it does?
   toggle, the panel's strip below md (`tabs`), the rail narrowed by the panel below xl, and the
   rail as a strip with its labels (`strip`) or without (`icons`, the Navigation setting's Icons),
   its projects put in order by `,` and `.`, and Run log in its foot over the account.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `transit`, `calendar`, `video`), every part in its variants and states, in
+- `crates/core/examples/10_composer.rs`: the composer in a real terminal, files dropped onto it
+  (pasted paths) uploading as chips or refused, the app's dictation faked (a level, the time, a
+  transcript at the caret, every second one refused), a video's dialog.
+- `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
+  the kiosk frame, full screen from the start; `--frame` draws one frame.
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `kiosk`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

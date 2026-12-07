@@ -1472,6 +1472,11 @@ pub struct ChartWords {
     pub count: String,
     pub total: String,
     pub change: String,
+    /// A waterfall's rises and falls, a candle's.
+    pub rise: String,
+    pub fall: String,
+    /// A funnel stage's share of the first (`82% of first`).
+    pub of_first: String,
     pub low: String,
     pub high: String,
     pub target: String,
@@ -1491,6 +1496,9 @@ impl Default for ChartWords {
             count: "Count".into(),
             total: "Total".into(),
             change: "Change".into(),
+            rise: "Rise".into(),
+            fall: "Fall".into(),
+            of_first: "of first".into(),
             low: "Low".into(),
             high: "High".into(),
             target: "Target".into(),
@@ -1512,6 +1520,9 @@ impl ChartWords {
             "chart.count" => &self.count,
             "chart.total" => &self.total,
             "chart.change" => &self.change,
+            "chart.rise" => &self.rise,
+            "chart.fall" => &self.fall,
+            "chart.ofFirst" => &self.of_first,
             "chart.low" => &self.low,
             "chart.high" => &self.high,
             "chart.target" => &self.target,
@@ -1557,6 +1568,9 @@ impl ChartLine {
         self
     }
 }
+
+mod chart;
+pub use chart::{BarGauge, ChartKind, ChartPanel, GaugeBar};
 
 /// The theme's order for series without a color of their own (parts/chart).
 pub const SERIES_ORDER: [&str; 8] = [
@@ -1672,18 +1686,28 @@ impl<'a> TimeSeriesPanel<'a> {
         if self.legend != Legend::List {
             return Vec::new();
         }
-        let ly = g.plot.bottom() + 2;
-        let mut x = g.body.x;
-        let mut out = Vec::new();
-        for (k, s) in self.series.iter().enumerate() {
-            let w = text::width(&s.name) as u16 + 2;
-            if x + w > g.body.right() {
-                break;
-            }
-            out.push((k, Rect::new(x, ly, w, 1)));
-            x += w + 2;
-        }
-        out
+        let entries = self.entries(self.frame.look);
+        // One row, the entries that fit before the first that does not.
+        let places = chart::legend_places(&entries, g.body.x, g.plot.bottom() + 2, g.body.right(), 1);
+        places
+            .iter()
+            .enumerate()
+            .take_while(|(n, (k, _))| n == k)
+            .map(|(_, p)| *p)
+            .collect()
+    }
+
+    /// The legend's entries: each series, its color, whether it is shown.
+    fn entries(&self, look: &Look) -> Vec<chart::Entry> {
+        (0..self.series.len())
+            .map(|k| chart::Entry {
+                name: self.series[k].name.clone(),
+                color: self.color_of(look, k),
+                shown: self.shown(k),
+                figure: None,
+                shade: None,
+            })
+            .collect()
     }
 
     /// The category under a pointer at `at`, in a panel drawn at `area`.
@@ -1801,15 +1825,7 @@ impl<'a> TimeSeriesPanel<'a> {
     }
 
     fn color_of(&self, look: &Look, k: usize) -> Rgba {
-        let token = self.series[k]
-            .color
-            .clone()
-            .unwrap_or_else(|| SERIES_ORDER[k % SERIES_ORDER.len()].to_string());
-        if look.has_color(&token) {
-            look.color(&token)
-        } else {
-            look.color("foreground")
-        }
+        chart::series_color(look, self.series[k].color.as_deref(), k)
     }
 
     /// Each category's stacked total of the series that are not references.
@@ -1885,70 +1901,17 @@ impl Widget for &TimeSeriesPanel<'_> {
         if body.bottom() > buf.area.bottom() || body.right() > buf.area.right() {
             return;
         }
-        let chart = |piece: &str, field: &str| look.paint(&format!("chart.base.rest.{piece}"), field);
-        let quiet = chart("axisLabel", "ink").unwrap_or_else(|| look.color("muted-foreground"));
-        let border = chart("axisLine", "rule").unwrap_or_else(|| look.color("border"));
-        let grid = chart("gridLine", "rule").unwrap_or(border);
-        let ground = self
-            .frame
-            .paint("rest.panel", "ground")
-            .unwrap_or_else(|| look.color("card"));
-        let labels = [hi, (lo + hi) / 2.0, lo].map(|v| self.figure(v));
-        let help = TextRole::Help.style(look).bg(t(ground));
-        let row_of = |v: f64| -> u16 {
-            let f = ((hi - v) / (hi - lo).max(f64::EPSILON)).clamp(0.0, 1.0);
-            plot.y + (f * (plot.height - 1) as f64).round() as u16
-        };
-        // The value labels and the grid lines across at them.
-        for (k, l) in labels.iter().enumerate() {
-            let v = [hi, (lo + hi) / 2.0, lo][k];
-            let y = row_of(v);
-            // The middle label only with a row of its own between the ends.
-            if k == 1 && (y <= row_of(hi) + 1 || y + 1 >= row_of(lo)) {
-                continue;
-            }
-            let lw = text::width(l) as u16;
-            buf.set_string(body.x + label_w - lw, y, l, help.fg(t(quiet)));
-            if k < 2 {
-                for x in plot.x..plot.right() {
-                    buf[(x, y)].set_symbol(glyphs.dot).set_fg(t(grid));
-                }
-            }
-        }
-        // The scale's steps after the first, dashed across in their colors, the figure at the end.
-        for step in self.thresholds.iter().skip(1) {
-            let Some(v) = step.value else { continue };
-            let y = row_of(v);
-            let c = if look.has_color(&step.color) {
-                look.color(&step.color)
-            } else {
-                quiet
-            };
-            for x in (plot.x..plot.right()).step_by(2) {
-                buf[(x, y)].set_symbol(glyphs.rule).set_fg(t(c));
-            }
-            let f = self.figure(v);
-            let fw = text::width(&f) as u16;
-            buf.set_string(plot.right().saturating_sub(fw), y, f, help.fg(t(c)));
-        }
-        // The axis line under the plot, and the category labels under it.
-        let axis_y = plot.bottom();
-        for x in plot.x..plot.right() {
-            buf[(x, axis_y)].set_symbol(glyphs.rule).set_fg(t(border));
-        }
+        let inks = chart::Inks::of(&self.frame);
+        let (quiet, ground) = (inks.quiet, inks.ground);
+        let figure = |v: f64| self.figure(v);
+        // The value labels and the grid lines across at them, the scale's steps dashed across.
+        chart::value_axis(buf, look, &inks, body.x, label_w, plot, (lo, hi), &figure);
+        chart::steps_across(buf, look, &inks, plot, (lo, hi), &self.thresholds, &figure);
+        // The axis line under the plot, and the category labels under it at their points.
         let n = self.x.len().max(1);
-        let widest = self.x.iter().map(|l| text::width(l)).max().unwrap_or(1) as u16 + 2;
-        let fit = (plot.width / widest).max(1) as usize;
-        let every = n.div_ceil(fit).max(1);
-        for (i, l) in self.x.iter().enumerate().step_by(every) {
-            let x = plot.x + ((i as f64 / (n.max(2) - 1) as f64) * (plot.width - 1) as f64).round() as u16;
-            let lw = text::width(l) as u16;
-            let x = x
-                .saturating_sub(lw / 2)
-                .max(plot.x)
-                .min(plot.right().saturating_sub(lw));
-            buf.set_string(x, axis_y + 1, l, help.fg(t(quiet)));
-        }
+        let x_of = |i: f64| plot.x + ((i / (n.max(2) - 1) as f64) * (plot.width - 1) as f64).round() as u16;
+        chart::category_axis(buf, look, &inks, plot, &self.x, &|i| x_of(i as f64));
+        let axis_y = plot.bottom();
 
         // The series: one with an area as block columns; lines in braille (points in ASCII).
         let unicode = glyphs.spark[7] == "█";
@@ -2130,72 +2093,18 @@ impl Widget for &TimeSeriesPanel<'_> {
         }
 
         // Marks and targets over the series: the marks first, so a target's label stays whole.
-        let line_color = |token: &Option<String>, piece: &str| match token {
-            Some(c) if look.has_color(c) => look.color(c),
-            _ => chart(piece, "rule").unwrap_or(quiet),
-        };
-        // The marks, dashed down the plot at their categories, the label at the top.
-        let x_of = |i: f64| plot.x + ((i / (n.max(2) - 1) as f64) * (plot.width - 1) as f64).round() as u16;
-        let down = look.box_glyphs("radius-surface").down;
-        for mark in &self.marks {
-            let x = x_of(mark.at).min(plot.right() - 1);
-            let c = line_color(&mark.color, "markLine");
-            for y in (plot.y..plot.bottom()).step_by(2) {
-                buf[(x, y)].set_symbol(down).set_fg(t(c));
-            }
-            if let Some(l) = &mark.label {
-                let room = plot.right().saturating_sub(x + 2) as usize;
-                if room > 2 {
-                    buf.set_string(x + 2, plot.y, text::truncate(l, room, glyphs.ellipsis), help.fg(t(c)));
-                }
-            }
-        }
-
-        // The targets, dashed across in their colors, the label and the value at the end.
-        for target in &self.targets {
-            let y = row_of(target.at);
-            let c = line_color(&target.color, "stepLine");
-            for x in (plot.x..plot.right()).step_by(2) {
-                buf[(x, y)].set_symbol(glyphs.rule).set_fg(t(c));
-            }
-            let words = match &target.label {
-                Some(l) => format!("{l} {}", self.figure(target.at)),
-                None => self.figure(target.at),
-            };
-            let w = text::width(&words) as u16;
-            buf.set_string(plot.right().saturating_sub(w), y, words, help.fg(t(c)));
-        }
+        chart::marks_down(buf, look, &inks, plot, &self.marks, &x_of);
+        chart::targets_across(buf, look, &inks, plot, (lo, hi), &self.targets, &figure);
         // The legend: a row of swatches and names, or a table of each series' figures.
+        let help = inks.help(look);
         let ly = axis_y + 2;
         let swatch = glyphs.swatch;
         match self.legend {
             Legend::None => {}
             Legend::List => {
-                // Each entry its swatch and name; a hidden one in its faded paint, the one with
-                // keyboard focus between the ring's bars.
-                let item = chart("legendItem", "ink").unwrap_or(quiet);
-                // The contract resolves no faded form for a hidden entry (its paint has an opacity
-                // only): `faint` stands in for it until it does.
-                let faded = look
-                    .faded("chart.base.hidden.legendItem", "ink")
-                    .unwrap_or_else(|| look.color("faint"));
-                let ring = Style::new().fg(t(look.color("ring"))).bg(t(ground));
-                for (k, r) in self.legend_areas(area) {
-                    let s = &self.series[k];
-                    let (sw, ink) = if self.shown(k) {
-                        (self.color_of(look, k), item)
-                    } else {
-                        (faded, faded)
-                    };
-                    buf.set_string(r.x, r.y, swatch, Style::new().fg(t(sw)).bg(t(ground)));
-                    buf.set_string(r.x + 2, r.y, &s.name, help.fg(t(ink)));
-                    if self.legend_focus == Some(k) {
-                        if r.x > body.x {
-                            buf.set_string(r.x - 1, r.y, glyphs.ring_start, ring);
-                        }
-                        buf.set_string(r.right(), r.y, glyphs.ring_end, ring);
-                    }
-                }
+                let entries = self.entries(look);
+                let places = self.legend_areas(area);
+                chart::draw_legend(buf, look, &inks, &entries, &places, self.legend_focus, body.x);
             }
             Legend::Table => {
                 let unit = self.unit.as_deref().map(|u| format!(" {u}")).unwrap_or_default();

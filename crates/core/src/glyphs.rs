@@ -141,6 +141,12 @@ pub struct Glyphs {
     pub stale: &'static str,
     /// A swatch: a block in its color (a legend's series, a select's theme).
     pub swatch: &'static str,
+    /// A bar's eight widths, narrowest first: left blocks in eighths of a cell (a horizontal bar,
+    /// a bar gauge, a donut's slices). sokkel-tui's own until glyphs.json holds them (proposal c36);
+    /// ASCII has no part of a cell, so its bars end on whole cells.
+    pub bar_levels: [&'static str; 8],
+    /// A heatmap's four shades of one color, lightest first (proposal c36), sokkel-tui's own.
+    pub shades: [&'static str; 4],
     /// One character of a masked value (`mask`): a secret field's input while hidden.
     pub mask: &'static str,
     /// The arrows of a change, up and down (`arrow-up`, `arrow-down`).
@@ -159,6 +165,9 @@ pub struct Glyphs {
     /// Add (`plus`): a composer's attach, a message composer's add; also the letter's attachment
     /// mark until glyphs.json has a paperclip.
     pub plus: &'static str,
+    /// The filter bar's Add before its word (`list-filter`), left out in ASCII as an icon beside
+    /// its own word is.
+    pub list_filter: &'static str,
     /// A drag handle's grip (`grip-vertical`).
     pub grip: &'static str,
     /// An arranged dashboard panel's size menu (the web's `stretch-horizontal`): sokkel-tui's own
@@ -247,6 +256,9 @@ pub struct Glyphs {
     pub maximize_2: &'static str,
     pub minimize_2: &'static str,
     pub video_off: &'static str,
+    /// An asleep camera (`moon`): glyphs.json has none yet, sokkel-tui's own (`☾`, ASCII `z`),
+    /// asked for in proposal c38.
+    pub moon: &'static str,
     /// The clip timeline's glyphs (glyphs.json since sokkel-design 68629be, proposal c27): a
     /// track's kind (`film`, `audio-lines`, `type`), its toggles' icons (`volume-2`, `volume-x`,
     /// `lock`, `lock-open`), the playhead's knob (`playhead-knob`) and a dashed box's across and
@@ -287,6 +299,10 @@ impl Glyphs {
         // A glyph glyphs.json does not hold yet: sokkel-tui's own, asked for (proposal c17).
         let icon = |name: &str| pick(&file["icons"][name], name);
         let own = |unicode: &'static str, ascii: &'static str| match charset {
+            Charset::Unicode => unicode,
+            Charset::Ascii => ascii,
+        };
+        let own4 = |unicode: [&'static str; 4], ascii: [&'static str; 4]| match charset {
             Charset::Unicode => unicode,
             Charset::Ascii => ascii,
         };
@@ -374,6 +390,11 @@ impl Glyphs {
             },
             stale: glyph("stale"),
             swatch: glyph("swatch"),
+            bar_levels: match charset {
+                Charset::Unicode => ["▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"],
+                Charset::Ascii => ["@"; 8],
+            },
+            shades: own4(["░", "▒", "▓", "█"], [".", ":", "+", "#"]),
             mask: glyph("mask"),
             arrow_up: icon("arrow-up"),
             arrow_down: icon("arrow-down"),
@@ -384,6 +405,7 @@ impl Glyphs {
             bell: icon("bell"),
             bell_off: icon("bell-off"),
             plus: icon("plus"),
+            list_filter: icon("list-filter"),
             grip: icon("grip-vertical"),
             stretch: own("\u{21D4}", "-"),
             columns: icon("columns-3"),
@@ -471,6 +493,7 @@ impl Glyphs {
             maximize_2: icon("maximize-2"),
             minimize_2: icon("minimize-2"),
             video_off: glyph("video-off"),
+            moon: own("\u{263E}", "z"),
             film: icon("film"),
             audio_lines: icon("audio-lines"),
             title: icon("type"),

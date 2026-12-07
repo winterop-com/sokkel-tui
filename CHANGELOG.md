@@ -12,6 +12,39 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- `TextRole` has a new variant, `TextRole::Page` (`text.page`, plain in a cell; the kiosk's clock
+  below md): a match on `TextRole` without a catch-all no longer compiles.
+
+- The camera wall draws an asleep camera's wake and its facts (proposal c38): `Camera` has a new
+  field, `facts`, `CameraWallState` one, `hovered_fact`, and `Glyphs` one, `moon`, so code that
+  builds them field by field breaks; `CameraWallEvent` has a new variant, `Wake`, which a match
+  without a catch-all must take.
+
+- The composer reads the drop, dictation and the video dialog (proposal c37): `ComposerEvent`
+  has six new variants (`Files`, `Dictate`, `FinishDictating`, `CancelDictation`, `Play`,
+  `ClosePlayer`), `ComposerFocus` and `ComposerHit` one each (`Dictate`): code that matches them
+  without a catch-all breaks. `ComposerWords` has two new fields (`play`, `dictation`, a
+  `DictationWords`): code that builds it field by field breaks. With attach offered, a paste of
+  nothing but paths to files that exist is now the drop (`ComposerEvent::Files`), never typed,
+  wherever focus is in the composer. Attach's tip says the drop's words after its name. Enter and
+  Space on a video's chip play it, where they removed it; Delete and Backspace still remove it.
+
+- `ChartWords` has three new fields, `rise`, `fall` and `of_first` (message ids `chart.rise`,
+  `chart.fall`, `chart.ofFirst`), and `Glyphs` two, `bar_levels` and `shades`: code that builds
+  them field by field breaks.
+
+- The filter bar follows sokkel-design 03578cd's `filter-bar` and `filter-chip` (proposal c31):
+  `FilterField` has four new fields (`kind`, `operators`, `unit`, `icon`), `FilterBarWords`
+  seventeen (`no_field`, `contains`, `between`, `at_least`, `at_most`, `after`, `before`,
+  `operator`, `value`, `from`, `to`, `since`, `until`, `search`, `empty`, `range`, `months`) and
+  `Glyphs` one (`list_filter`): code that builds them field by field breaks. `FilterOperator` has
+  eight new variants (`Is`, `IsNot`, `Contains`, `Between`, `AtLeast`, `AtMost`, `After`,
+  `Before`): a match without a catch-all no longer compiles. `Filter::keeps` compares without
+  case, and `Filter::complete` reads the operator (a range with one end is complete). A whole
+  range is said with an empty operator (`FilterBar::said`). Add with no filter is `list-filter`,
+  a column and Filter, two columns wider; Add and Clear all wrap together, so a bar may take a row
+  more.
+
 - The code editor: `EditorEvent` has a new variant, `Copied`, and `CodeEditorWords` ten new
   fields (`find`, `replace`, `next`, `previous`, `match_case`, `by_word`, `replace_one`,
   `replace_all`, `close`, `replaced`): code that matches the event without a catch-all, or builds
@@ -64,6 +97,67 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   `Column::hideable(false)` leave a column out of it.
 
 ### Added
+
+- `kiosk`: `Kiosk`, patterns/kiosk's frame for a wall, as patterns/kiosk's `cells` note says (proposal c39): a head with the
+  app's mark, the title, quiet actions and the clock; counters as `Stat` tiles in equal columns;
+  the stage taking the rows left (at least 8); the aside beside it from 90 columns of the frame's
+  own room (`AsideWidth`: 30, 38 or 46 columns, scrolling by itself) or under it; the foot. Below
+  90 columns it stacks and scrolls down, never sideways. PageUp, PageDown, Home and End, where the
+  focused stop does not take them, scroll the aside while the focus is in it beside the stage,
+  otherwise the frame, and the aside beside the stage while the frame fits: the app names the
+  piece the focus is in (`Kiosk::handle(state, key, focus)`), and names a stop it drew in the
+  aside where `KioskState::shown_in_aside` puts it, bringing it into view with
+  `KioskState::reveal_in_aside`. The head wraps the clock to a second row first, then the actions;
+  the clock is the statistic role wide and the page role stacked (patterns/kiosk's `cells`, open
+  question C39). The app draws the mark, the stage, the aside and the foot in the cells
+  `Kiosk::render` hands it. On the `kiosk` sheet and in the new `10_wall` example, where Tab
+  reaches the sources in the aside.
+- `ShellApp::page_flush` and `Shell::page_flush`: the page takes the content to its edges, without
+  the page's inset, for a frame with padding of its own such as the kiosk.
+- `Stat::rows`: a tile drawn at least that many rows tall, so a row of tiles is even.
+
+- The camera wall's asleep state and facts, as proposal c38 reads the spec. With
+  `CameraWall::wakes` an asleep tile shows the wake in the middle of its picture (the moon and
+  `View {name} live` on the wake's flat ground), the tile's one Tab stop, Enter or a press waking
+  it (`CameraWallEvent::Wake`); without it, the moon alone in `terminal-faint`. The asleep picture
+  is handed back as any other, its dimming the app's. `CameraFact` (a label, a value, the app's
+  icon) draws as chips after the name on the foot row, whole ones only, the last going first; the
+  pointer over one says its label in the status line (`CameraWall::tip`). The video sheet shows
+  Fuel pier asleep with its battery and signal, and Juniper yard behind live.
+
+- The composer's drop, dictation and video dialog (proposal c37): `Composer::accept` and
+  `composer::accepts`, `Attachment::from_file`; `Composer::dictation` with `Dictation`,
+  `DictationPhase`, `DictationProblem` and `DictationWords` (the microphone, its strip, the
+  failure's rows, Escape), `ComposerState::insert_transcript`; `Composer::render_player`, a
+  video's dialog with the room for the app's picture. The example `10_composer`.
+
+- The chart's kinds beyond the time series, as proposal c36 reads them in cells: `ChartPanel`
+  with `ChartKind` (`Bar` up or along, grouped or stacked, in eighth blocks; `Gauge`, the figure
+  over the meter's track and the steps' band; `Heatmap`, cells in the scale's flat colors, one
+  color in four shades; `Donut`, a bar of its slices with the total and a legend of figures;
+  `Funnel`; `Waterfall`, rises in `good`, falls in `critical`, the total, joined by dashed rules),
+  and `BarGauge` with `GaugeBar`, a row a reading. Each says its tooltip for the status line
+  (`say`, a heatmap's `say_cell`), finds the category under the pointer (`category_at`,
+  `cell_at`), hides what its legend names (`hidden`, `legend_areas`, `legend_focus`) and gives the
+  rows its panel takes (`height`). Without color a bar's cells are whole and each series takes a
+  shade by its order, its legend swatch too. The time series panel now draws its axes, grid,
+  steps, marks, targets and legend through the same pieces. The gallery's `charts` sheet shows
+  them all.
+
+- The filter bar's text, number and date fields (`FilterField::text`, `FilterField::number`
+  with `unit`, `FilterField::date`, `FilterKind`): an editor's operators as radio rows, then the
+  value's field as one row of a text field's control (a range's From and To with an en dash
+  between, Left and Right at an end crossing to the other; a number's unit after it; a date
+  typed as `YYYY-MM-DD`), Enter closing it. `Filter::keeps_number`, `Filter::keeps_date`,
+  `Filter::with` and `Filter::with_operator`; the chip says a number grouped with its unit and a
+  date as `Nov 2`, a range with `range`, an open end with `at least`, `at most`, `from` or
+  `until`.
+- A search row leads the fields menu and a set's editor where they hold more than eight rows
+  (`SEARCH_PAST`): `search` in faint, what is typed or the placeholder (`fields`, `search`);
+  Space types into it, Enter picks or ticks, `no_field` or `empty` when nothing matches
+  (`FilterBarState::query`, the cursor at `FilterBarState::cursor_position`, which the track
+  roster takes while its bar's menu is open).
+- The `filters` sheet: the bar with nothing filtered, set, wrapped, and each menu open.
 
 - The code editor's selection, bracket matching and find bar, as proposal c33 reads them. Shift
   with an arrow, Home, End, PageUp, PageDown, Ctrl+Home or Ctrl+End selects; Ctrl+A selects
@@ -221,6 +315,14 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Changed
 
+- Builds sokkel-design 03578cd (#279), which answers proposal c31 with the parts `filter-chip`
+  and `filter-bar`. A filter chip's colors are `filter-chip.<unset|set>.rest.container`'s flat
+  paints, the set edge primary at 40 percent laid over accent rather than `primary`; its face
+  is washed in `filter-chip.<v>.open.face` while its editor is open and `hover.face` under the
+  pointer (`FilterBarState::hover`, motion over the roster's bar), the remove in
+  `filter-chip.base.hover.remove`. Add and Clear all are drawn in `filter-bar.base.<state>.add`
+  and `.clear` (`muted-foreground` at rest) rather than the ghost button's ink. The fields menu is
+  30 columns wide and an editor 38.
 - Builds sokkel-design 2d7584f (#270), which answers proposal c29: rail's `cells` note now holds
   the strip, its compact account, the link home and the edge as sokkel-tui draws them, the foot's
   items stacked up from the foot row, and `,` and `.` as the cell rule for a move a spec gives Alt
