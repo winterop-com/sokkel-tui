@@ -159,6 +159,9 @@ pub struct Glyphs {
     /// Add (`plus`): a composer's attach, a message composer's add; also the letter's attachment
     /// mark until glyphs.json has a paperclip.
     pub plus: &'static str,
+    /// The filter bar's Add before its word (`list-filter`), left out in ASCII as an icon beside
+    /// its own word is.
+    pub list_filter: &'static str,
     /// A drag handle's grip (`grip-vertical`).
     pub grip: &'static str,
     /// An arranged dashboard panel's size menu (the web's `stretch-horizontal`): sokkel-tui's own
@@ -384,6 +387,7 @@ impl Glyphs {
             bell: icon("bell"),
             bell_off: icon("bell-off"),
             plus: icon("plus"),
+            list_filter: icon("list-filter"),
             grip: icon("grip-vertical"),
             stretch: own("\u{21D4}", "-"),
             columns: icon("columns-3"),

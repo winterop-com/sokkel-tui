@@ -12,6 +12,18 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- The filter bar follows sokkel-design 03578cd's `filter-bar` and `filter-chip` (proposal c31):
+  `FilterField` has four new fields (`kind`, `operators`, `unit`, `icon`), `FilterBarWords`
+  seventeen (`no_field`, `contains`, `between`, `at_least`, `at_most`, `after`, `before`,
+  `operator`, `value`, `from`, `to`, `since`, `until`, `search`, `empty`, `range`, `months`) and
+  `Glyphs` one (`list_filter`): code that builds them field by field breaks. `FilterOperator` has
+  eight new variants (`Is`, `IsNot`, `Contains`, `Between`, `AtLeast`, `AtMost`, `After`,
+  `Before`): a match without a catch-all no longer compiles. `Filter::keeps` compares without
+  case, and `Filter::complete` reads the operator (a range with one end is complete). A whole
+  range is said with an empty operator (`FilterBar::said`). Add with no filter is `list-filter`,
+  a column and Filter, two columns wider; Add and Clear all wrap together, so a bar may take a row
+  more.
+
 - The code editor: `EditorEvent` has a new variant, `Copied`, and `CodeEditorWords` ten new
   fields (`find`, `replace`, `next`, `previous`, `match_case`, `by_word`, `replace_one`,
   `replace_all`, `close`, `replaced`): code that matches the event without a catch-all, or builds
@@ -64,6 +76,21 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   `Column::hideable(false)` leave a column out of it.
 
 ### Added
+
+- The filter bar's text, number and date fields (`FilterField::text`, `FilterField::number`
+  with `unit`, `FilterField::date`, `FilterKind`): an editor's operators as radio rows, then the
+  value's field as one row of a text field's control (a range's From and To with an en dash
+  between, Left and Right at an end crossing to the other; a number's unit after it; a date
+  typed as `YYYY-MM-DD`), Enter closing it. `Filter::keeps_number`, `Filter::keeps_date`,
+  `Filter::with` and `Filter::with_operator`; the chip says a number grouped with its unit and a
+  date as `Nov 2`, a range with `range`, an open end with `at least`, `at most`, `from` or
+  `until`.
+- A search row leads the fields menu and a set's editor where they hold more than eight rows
+  (`SEARCH_PAST`): `search` in faint, what is typed or the placeholder (`fields`, `search`);
+  Space types into it, Enter picks or ticks, `no_field` or `empty` when nothing matches
+  (`FilterBarState::query`, the cursor at `FilterBarState::cursor_position`, which the track
+  roster takes while its bar's menu is open).
+- The `filters` sheet: the bar with nothing filtered, set, wrapped, and each menu open.
 
 - The code editor's selection, bracket matching and find bar, as proposal c33 reads them. Shift
   with an arrow, Home, End, PageUp, PageDown, Ctrl+Home or Ctrl+End selects; Ctrl+A selects
@@ -221,6 +248,14 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Changed
 
+- Builds sokkel-design 03578cd (#279), which answers proposal c31 with the parts `filter-chip`
+  and `filter-bar`. A filter chip's colors are `filter-chip.<unset|set>.rest.container`'s flat
+  paints, the set edge primary at 40 percent laid over accent rather than `primary`; its face
+  is washed in `filter-chip.<v>.open.face` while its editor is open and `hover.face` under the
+  pointer (`FilterBarState::hover`, motion over the roster's bar), the remove in
+  `filter-chip.base.hover.remove`. Add and Clear all are drawn in `filter-bar.base.<state>.add`
+  and `.clear` (`muted-foreground` at rest) rather than the ghost button's ink. The fields menu is
+  30 columns wide and an editor 38.
 - Builds sokkel-design 2d7584f (#270), which answers proposal c29: rail's `cells` note now holds
   the strip, its compact account, the link home and the edge as sokkel-tui draws them, the foot's
   items stacked up from the foot row, and `,` and `.` as the cell rule for a move a spec gives Alt

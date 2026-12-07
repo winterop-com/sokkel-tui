@@ -220,8 +220,8 @@ pub use emoji_picker::{
     Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, EmojiWords, PickerEvent, PickerFocus, PickerHit, PickerState,
 };
 pub use filter_bar::{
-    Filter, FilterBar, FilterBarEvent, FilterBarState, FilterBarWords, FilterField, FilterMenu, FilterOperator,
-    FilterOption, FilterStop,
+    Filter, FilterBar, FilterBarEvent, FilterBarState, FilterBarWords, FilterField, FilterKind, FilterMenu,
+    FilterOperator, FilterOption, FilterStop,
 };
 pub use focus::{Focus, FocusId, InputKind};
 pub use freshness::{Freshness, FreshnessState, FreshnessWords};

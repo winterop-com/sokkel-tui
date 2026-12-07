@@ -1113,6 +1113,13 @@ impl<'a> TrackRoster<'a> {
     pub fn pointer(&self, state: &mut RosterState, p: Pointer) -> RosterEvent {
         // The filter bar's open menu takes the pointer first; a press on a stop of the bar is its.
         let open = state.filter.open.is_some();
+        // Motion over the bar washes the stop under the pointer.
+        if !open && p.kind == PointerKind::Move {
+            return match self.filter_bar().pointer(&mut state.filter, p) {
+                FilterBarEvent::Moved => RosterEvent::Moved,
+                _ => RosterEvent::Ignored,
+            };
+        }
         if open || p.kind == PointerKind::Press {
             let ev = self.filter_bar().pointer(&mut state.filter, p);
             if ev != FilterBarEvent::Ignored {
@@ -1272,8 +1279,11 @@ impl StatefulWidget for &TrackRoster<'_> {
             inner.bottom().saturating_sub(rule_y + 1),
         );
         self.draw_list(body, buf, state);
-        // The filter bar's open menu over the list.
+        // The filter bar's open menu over the list; the cursor in its search or value's field.
         bar.render_menu(area, buf, &mut state.filter);
+        if let Some(at) = state.filter.cursor_position() {
+            state.cursor_at = Some(at);
+        }
     }
 }
 
