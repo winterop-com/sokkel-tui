@@ -1771,6 +1771,50 @@ fields only, which is all the roster asks):
    five), the kinds there are, and the states when a track has one, labeled `affiliation`, `kind`
    and `state` from the roster's words.
 
+## (c35) An arranged grid's tools in cells
+
+parts/dashboard-panel names an arranged grid's grip, size and remove among the head's tools, and
+its `cells` note lists `grip-vertical` among its glyphs, but the note says nothing of where they
+stand, what they draw, which keys they take or how a narrow head holds them, and sokkel-design has
+no part for the arranged grid itself (sokkel-ui's `DashboardArrange` and `PanelToolsProvider`;
+its words are the catalog's `dashboardArrange.*`). sokkel-tui draws them by this reading
+(`DashboardPanel::arranged`):
+
+1. **The tools.** After expand and the menu's button, in sokkel-ui's order: the grip
+   (`grip-vertical`), the size menu's button and remove (`x`), each a tool as the note reads one,
+   three columns with a column between, at rest in the tool's `muted-foreground`. Remove keeps the
+   tool's paint at rest, as the web's destructive icon button tints only under the pointer. None
+   is drawn in the expanded dialog. Asked for: this as the note's reading.
+2. **The size glyph.** The web's `stretch-horizontal` has no glyph in glyphs.json; sokkel-tui
+   draws its own, `⇔` (U+21D4, not an emoji, one cell), ASCII `-`, until glyphs.json holds one.
+   Asked for: `stretch-horizontal` in glyphs.json, with its Nerd Font form.
+3. **The grip's keys.** On the web, with the grip focused, the arrows move the panel a place (Left
+   and Up earlier, Right and Down later) and Space or Enter pick it up for a keyboard drag. A
+   terminal has no drag preview, so every keyboard move is a place: `,` and `.` move the panel
+   earlier and later, as every other move a place in cells does (the C29 rule's keys, though the
+   web gives this move no Alt), and the arrows do the same, as on the web. Enter and Space do
+   nothing on the grip. There is no larger step, as the web has none. The status line says the
+   move (`moved`, `Hosts moved to 2 of 7`) until the next key, focus staying on the grip. Asked
+   for: the arranged grid's `keyboard` list, and whether `,` and `.` belong to a move the web gives
+   as plain arrows.
+4. **The pointer.** A press on the grip holds it, on the tool's `hover` paint (`foreground` on the
+   hover ground), and a drag carries the panel live: passing over another panel, it takes that
+   panel's place, the others moving aside, so no drop line is drawn (as the table's held row in
+   C30's answer). A cell has no 40 percent copy and no dashed outline outside a box a column from
+   its neighbours, so neither is drawn. Asked for: this as the note's reading.
+5. **The size menu.** A dropdown menu (parts/dropdown-menu) of the six widths as radio rows, the
+   panel's own chosen, lined up at its button's end; Enter, Space or Down on the button open it.
+   Asked for: this as the note's reading.
+6. **A narrow head.** The note reads the head as one row whatever its px height, but the web's head
+   wraps when it holds an arranged grid's tools: the title group keeps 128 px, and the stale mark,
+   the actions and the tools take a line of their own. sokkel-tui draws the same in rows: when the
+   head's room, less its pads, is under 128 px (15 columns) plus a column, the stale mark, the
+   actions and the tools, the title and the subtitle keep the first row and the rest take a second
+   (the stale mark at its start, the tools at its end), the rule under both. A panel too narrow for
+   every tool even then drops them from the start, so the panel's own (expand, then the menu's
+   button) give way before the grip, the size and remove. Asked for: the head's rows with an
+   arranged grid's tools in the note.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

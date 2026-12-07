@@ -44,7 +44,7 @@ That is the `07_runs` example: `cargo run --example 07_runs`, then Ctrl+K for th
   - `08_gallery`: every part's sheet, browsed (t theme, s scheme, a ASCII, c no color), the video
     parts over a stand-in picture on the `video` sheet.
   - `09_dashboard`: a dashboard on the runtime: stat tiles, panels in their states, a page that
-    scrolls.
+    scrolls, the panels arranged on `a` (grip, size and remove in each head).
 
 ![Button and TextField in tidevann dark at 120 columns](docs/assets/controls-tidevann-dark-120.png)
 

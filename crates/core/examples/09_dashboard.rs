@@ -4,23 +4,27 @@
 //! nothing for its range, and one not up to date. The readings move while it runs. Narrow the
 //! terminal to see the spans give way.
 //!
-//! Usage: cargo run --example 09_dashboard [-- light] [-- --frame <cols> <rows> <out> [keys...]]
+//! Usage: cargo run --example 09_dashboard [-- light] [-- [arrange] --frame <cols> <rows> <out> [keys...]]
 //! Keys: the runtime's (Ctrl+K, `,`, `?`, Tab); `r` retries the failed panel; `d` drops the connection
 //! and brings it back (a banner, the panels marked stale); `t` opens the token prompt (a masked
 //! field; an empty token is turned down); `x`, or a press on its expand tool, expands Runs per hour
-//! over the page; the wheel, PageUp and
-//! PageDown scroll the page. Ctrl+Q quits.
+//! over the page; `a` arranges the panels under the tiles (a grip, a size menu and remove in each
+//! head, Tab reaching them: `,` and `.` or the arrows on a grip move its panel a place, a press and
+//! a drag on it carry the panel over the others, Enter on the size button opens the widths, Enter
+//! on remove takes the panel away; the palette's Reset the layout brings them back); the wheel,
+//! PageUp and PageDown scroll the page. Ctrl+Q quits.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
 use sokkel_tui::app::{self, Chrome, Cx, Flow, Ran, ShellApp};
-use sokkel_tui::dashboard::grid;
+use sokkel_tui::dashboard::{arranged_drag, arranged_step, grid};
 use sokkel_tui::{
-    BannerTone, Cell, ChartLine, ColorMode, Column, ColumnWidth, Command, CommandGroup, DashboardPanel, Fact, Item,
-    Key, KeyPress, Legend, Look, NoteTone, PageHeader, PanelRead, PanelTool, Pointer, PointerKind, Prompt, PromptEvent,
-    PromptState, Rail, RailEntry, RailFoot, RailGroup, Row, RowTone, Scheme, Series, Span, StatPanel, StatusLine,
-    StatusTone, Table, TableState, Threshold, TimeSeriesPanel, TopBar, snapshot,
+    ArrangeWords, Arranged, BannerTone, Cell, ChartLine, ColorMode, Column, ColumnWidth, Command, CommandGroup,
+    DashboardPanel, Fact, FocusId, Item, Key, KeyPress, Legend, Look, MenuEvent, MenuState, NoteTone, PageHeader,
+    PanelEvent, PanelRead, PanelTool, Pointer, PointerKind, Prompt, PromptEvent, PromptState, Rail, RailEntry,
+    RailFoot, RailGroup, Row, RowTone, Scheme, Series, Span, StatPanel, StatusLine, StatusTone, Table, TableState,
+    Threshold, TimeSeriesPanel, Tip, TopBar, snapshot,
 };
 
 /// The success rate's scale: critical below 95, warning below 99, good from 99.
@@ -30,6 +34,47 @@ fn success_scale() -> Vec<Threshold> {
         Threshold::new(Some(95.0), "warning"),
         Threshold::new(Some(99.0), "good"),
     ]
+}
+
+/// The panels under the tiles, by their ids, in the order and widths they start in.
+const PANELS: [(&str, Span); 7] = [
+    ("hosts", Span::TwoThirds),
+    ("latency", Span::Third),
+    ("runs", Span::Full),
+    ("queue", Span::Third),
+    ("projects", Span::Third),
+    ("cancelled", Span::Third),
+    ("schedules", Span::Third),
+];
+
+/// An arranged panel's tools, in Tab order.
+const TOOLS: [PanelTool; 3] = [PanelTool::Grip, PanelTool::Size, PanelTool::Remove];
+
+/// A panel's title, by its id.
+fn title(id: &str) -> &'static str {
+    match id {
+        "hosts" => "Hosts",
+        "latency" => "p95 latency",
+        "runs" => "Runs per hour",
+        "queue" => "Queue by job",
+        "projects" => "Runs by project",
+        "cancelled" => "Cancelled runs",
+        _ => "Schedules",
+    }
+}
+
+/// A panel's rows, by its id.
+fn rows(id: &str) -> u16 {
+    match id {
+        "hosts" | "latency" => 12,
+        "runs" => 16,
+        _ => 8,
+    }
+}
+
+/// The focus of one of a panel's arranged tools.
+fn tool_id(panel: &str, tool: PanelTool) -> FocusId {
+    FocusId::new(panel).child(TOOLS.iter().position(|t| *t == tool).unwrap_or(0) as u64)
 }
 
 struct Overview {
@@ -52,6 +97,21 @@ struct Overview {
     /// Runs per hour expanded over the page, and where it stands on the page.
     expanded: bool,
     runs_at: Rect,
+    /// The panels under the tiles in the reader's order and widths.
+    layout: Vec<(&'static str, Span)>,
+    /// The panels are being arranged: each head holds its grip, size and remove.
+    arranging: bool,
+    /// The arranged tool with keyboard focus, as last drawn.
+    focused: Option<(&'static str, PanelTool)>,
+    /// A grip held by a press, by its panel.
+    held: Option<&'static str>,
+    /// A panel's size menu while it is open, and where its button stands.
+    sizing: Option<(&'static str, MenuState, Rect)>,
+    /// Where each panel was last drawn, in the layout's order.
+    panel_at: Vec<Rect>,
+    /// What the last move said, until the next key; else the focused tool's name.
+    said: Option<String>,
+    tip: Option<String>,
 }
 
 impl Overview {
@@ -94,16 +154,67 @@ impl Overview {
         let tiles = self.tiles(look);
         let th = tiles.iter().map(StatPanel::height).max().unwrap_or(6);
         let mut spans: Vec<(Span, u16)> = tiles.iter().map(|_| (Span::Sixth, th)).collect();
-        spans.extend([
-            (Span::TwoThirds, 12),
-            (Span::Third, 12),
-            (Span::Full, 16),
-            (Span::Third, 8),
-            (Span::Third, 8),
-            (Span::Third, 8),
-            (Span::Third, 8),
-        ]);
+        spans.extend(self.layout.iter().map(|(id, span)| (*span, rows(id))));
         spans
+    }
+
+    /// A panel's frame as the reader arranges it: while arranging, its grip, size and remove in
+    /// its head, the focused one ringed, a held grip lit.
+    fn dressed<'a>(&self, id: &str, p: DashboardPanel<'a>) -> DashboardPanel<'a> {
+        let Some(span) = self.layout.iter().find(|(k, _)| *k == id).map(|(_, s)| *s) else {
+            return p;
+        };
+        if !self.arranging {
+            return p;
+        }
+        let focus = self.focused.filter(|(k, _)| *k == id).map(|(_, t)| t);
+        p.arranged(Arranged::new(span).held(self.held == Some(id))).focus(focus)
+    }
+
+    /// The bare frame of a panel by its id, for its tools' keys and presses.
+    fn frame_of<'a>(&self, look: &'a Look, id: &str) -> DashboardPanel<'a> {
+        self.dressed(id, DashboardPanel::new(look, title(id)))
+    }
+
+    /// Answer a key on one of the arranged tools.
+    fn arranged_key(&mut self, id: &'static str, tool: PanelTool, key: KeyPress, cx: &mut Cx) -> Flow {
+        let panel = self.frame_of(cx.look, id);
+        let Some(from) = self.layout.iter().position(|(k, _)| *k == id) else {
+            return Flow::Ignored;
+        };
+        match panel.key(tool, key) {
+            PanelEvent::Move { later } => {
+                if let Some(to) = arranged_step(from, later, self.layout.len()) {
+                    sokkel_tui::move_item(&mut self.layout, from, to);
+                    self.said = Some(ArrangeWords::default().moved(title(id), to + 1, self.layout.len()));
+                }
+                Flow::Handled
+            }
+            PanelEvent::Size => {
+                let highlight = Span::ALL.iter().position(|s| *s == self.layout[from].1).unwrap_or(0);
+                let at = self
+                    .panel_at
+                    .get(from)
+                    .and_then(|r| panel.layout(*r).size)
+                    .unwrap_or_default();
+                let state = MenuState {
+                    open: true,
+                    highlight,
+                    sub: None,
+                };
+                self.sizing = Some((id, state, at));
+                Flow::Handled
+            }
+            PanelEvent::Remove => {
+                self.layout.remove(from);
+                // Focus goes on to the grip of the panel now in its place, else the one before.
+                if let Some((next, _)) = self.layout.get(from).or_else(|| self.layout.last()) {
+                    cx.focus.set(tool_id(next, PanelTool::Grip));
+                }
+                Flow::Handled
+            }
+            _ => Flow::Ignored,
+        }
     }
 
     /// Runs per hour: succeeded and failed stacked, yesterday's total a dashed reference over
@@ -117,11 +228,14 @@ impl Overview {
             .map(|h| (self.wave(4.0, 3.0, h as f64).max(0.0)).round())
             .collect();
         TimeSeriesPanel::new(
-            stale_if(
-                DashboardPanel::new(look, "Runs per hour")
-                    .subtitle("today")
-                    .expandable(true),
-                self.disconnected,
+            self.dressed(
+                "runs",
+                stale_if(
+                    DashboardPanel::new(look, "Runs per hour")
+                        .subtitle("today")
+                        .expandable(true),
+                    self.disconnected,
+                ),
             ),
             hours,
         )
@@ -132,6 +246,90 @@ impl Overview {
         ])
         .stacked(true)
         .legend(Legend::Table)
+    }
+
+    /// Hosts, as a table in a flush panel.
+    fn hosts(&mut self, f: &mut Frame, r: Rect, area: Rect, look: &Look) {
+        let mut p = self.dressed(
+            "hosts",
+            DashboardPanel::new(look, "Hosts")
+                .subtitle("last hour")
+                .flush(true)
+                .expandable(true)
+                .menu(true),
+        );
+        if self.disconnected {
+            p = p.stale("since 12:04");
+        }
+        (&p).render(r.intersection(area), f.buffer_mut());
+        let body = p.layout(r).body;
+        let columns = vec![
+            Column::new("Host").width(ColumnWidth::Fill(2)),
+            Column::new("State"),
+            Column::new("Runs"),
+            Column::new("p95"),
+        ];
+        // The hosts' health, in the words an operator expects, toned.
+        let host = |name: &str, state: &str, runs: &str, p95: &str| {
+            let tone = match state {
+                "ok" => StatusTone::Good,
+                "warn" => StatusTone::Warning,
+                _ => StatusTone::Critical,
+            };
+            Row::new([
+                Cell::text(name),
+                Cell::toned(state, tone),
+                Cell::text(runs),
+                Cell::text(p95),
+            ])
+        };
+        let rows = vec![
+            host("api.example.org", "ok", "642", "388 ms"),
+            host("harbor.example.org", "warn", "401", "430 ms"),
+            host("juniper.example.org", "fail", "212", "—").tone(RowTone::Critical),
+            host("larkspur.example.org", "ok", "29", "301 ms"),
+        ];
+        let table = Table::new(look, &columns, &rows).framed(false);
+        f.render_stateful_widget(&table, body.intersection(area), &mut self.hosts);
+    }
+
+    /// Latency over the day, its area under the scale's steps.
+    fn latency<'a>(&self, look: &'a Look) -> TimeSeriesPanel<'a> {
+        let hours: Vec<String> = (0..24).map(|h| format!("{h:02}")).collect();
+        let latency: Vec<f64> = (0..24)
+            .map(|h| self.wave(380.0 + 8.0 * h as f64, 40.0, h as f64 / 2.0))
+            .collect();
+        let frame = DashboardPanel::new(look, "p95 latency").subtitle("today").menu_items([
+            Item::new("Download CSV").into(),
+            Item::new("Remove").destructive().into(),
+        ]);
+        TimeSeriesPanel::new(self.dressed("latency", stale_if(frame, self.disconnected)), hours)
+            .series([Series::new("p95", latency)])
+            .marks([ChartLine::new(9.0).label("release")])
+            .thresholds([
+                Threshold::new(None, "good"),
+                Threshold::new(Some(450.0), "warning"),
+                Threshold::new(Some(550.0), "critical"),
+            ])
+            .unit("ms")
+            .legend(Legend::None)
+    }
+
+    /// The panels in their states: one loading, one failed (empty once retried), one with nothing
+    /// for its range, one not up to date.
+    fn state_panel<'a>(&self, look: &'a Look, id: &str, now: u64) -> DashboardPanel<'a> {
+        let p = DashboardPanel::new(look, title(id));
+        let p = match id {
+            "queue" => p.subtitle("now").read(PanelRead::Loading(now + 300)),
+            "projects" => p.subtitle("today").read(match self.retrying {
+                Some(t) if now.saturating_sub(t) < 2500 => PanelRead::Loading(now.saturating_sub(t)),
+                Some(_) => PanelRead::Empty,
+                None => PanelRead::Failed(Some("harbor.example.org answered 502".into())),
+            }),
+            "cancelled" => p.subtitle("this week").read(PanelRead::Empty),
+            _ => p.subtitle("next 24 hours").stale("since 11:58").foot("5 schedules"),
+        };
+        self.dressed(id, p)
     }
 
     /// How long the token has been checked, while it is.
@@ -198,14 +396,19 @@ impl ShellApp for Overview {
     }
 
     fn layer_open(&self) -> bool {
-        self.prompt.is_some() || self.expanded
+        self.prompt.is_some() || self.expanded || self.sizing.is_some()
     }
 
     fn layer_scrim(&self) -> bool {
-        true
+        self.prompt.is_some() || self.expanded
     }
 
     fn layer(&mut self, f: &mut Frame, cx: &mut Cx) {
+        if let Some((id, state, at)) = &self.sizing {
+            self.frame_of(cx.look, id)
+                .size_menu()
+                .render(cx.window, *at, f.buffer_mut(), state);
+        }
         if self.expanded {
             let r = DashboardPanel::expanded_area(cx.window);
             (&self.runs_panel(cx.look)).render(r, f.buffer_mut());
@@ -260,6 +463,12 @@ impl ShellApp for Overview {
             } else {
                 StatusLine::new(look).note("Live", NoteTone::Live).live(true)
             }
+            .tip(
+                self.said
+                    .clone()
+                    .or_else(|| self.tip.clone())
+                    .map(|words| Tip { words, shortcut: None }),
+            )
             .facts([
                 Fact::labeled("host", "api.example.org").code(),
                 Fact::new("Updated just now"),
@@ -284,106 +493,53 @@ impl ShellApp for Overview {
             tile.render(r.intersection(area), f.buffer_mut());
         }
 
-        // Hosts, as a table in a flush panel.
-        let mut it = rects[tiles.len()..].iter();
-        if let Some(r) = it.next() {
-            let mut p = DashboardPanel::new(look, "Hosts")
-                .subtitle("last hour")
-                .flush(true)
-                .expandable(true)
-                .menu(true);
-            if self.disconnected {
-                p = p.stale("since 12:04");
+        // The tool with keyboard focus, and what the status line says of it.
+        self.focused = None;
+        if self.arranging {
+            for (id, _) in &self.layout {
+                for tool in TOOLS {
+                    if cx.focus.ring(tool_id(id, tool)) {
+                        self.focused = Some((id, tool));
+                    }
+                }
             }
-            (&p).render(r.intersection(area), f.buffer_mut());
-            let body = p.layout(*r).body;
-            let columns = vec![
-                Column::new("Host").width(ColumnWidth::Fill(2)),
-                Column::new("State"),
-                Column::new("Runs"),
-                Column::new("p95"),
-            ];
-            // The hosts' health, in the words an operator expects, toned.
-            let host = |name: &str, state: &str, runs: &str, p95: &str| {
-                let tone = match state {
-                    "ok" => StatusTone::Good,
-                    "warn" => StatusTone::Warning,
-                    _ => StatusTone::Critical,
-                };
-                Row::new([
-                    Cell::text(name),
-                    Cell::toned(state, tone),
-                    Cell::text(runs),
-                    Cell::text(p95),
-                ])
-            };
-            let rows = vec![
-                host("api.example.org", "ok", "642", "388 ms"),
-                host("harbor.example.org", "warn", "401", "430 ms"),
-                host("juniper.example.org", "fail", "212", "—").tone(RowTone::Critical),
-                host("larkspur.example.org", "ok", "29", "301 ms"),
-            ];
-            let table = Table::new(look, &columns, &rows).framed(false);
-            f.render_stateful_widget(&table, body.intersection(area), &mut self.hosts);
         }
-        // Latency over the day, its area under the scale's steps; runs per hour, two series.
-        let hours: Vec<String> = (0..24).map(|h| format!("{h:02}")).collect();
-        let latency: Vec<f64> = (0..24)
-            .map(|h| self.wave(380.0 + 8.0 * h as f64, 40.0, h as f64 / 2.0))
-            .collect();
-        let stale = |p| stale_if(p, self.disconnected);
-        let series = TimeSeriesPanel::new(
-            stale(DashboardPanel::new(look, "p95 latency").subtitle("today").menu_items([
-                Item::new("Download CSV").into(),
-                Item::new("Remove").destructive().into(),
-            ])),
-            hours.clone(),
-        )
-        .series([Series::new("p95", latency)])
-        .marks([ChartLine::new(9.0).label("release")])
-        .thresholds([
-            Threshold::new(None, "good"),
-            Threshold::new(Some(450.0), "warning"),
-            Threshold::new(Some(550.0), "critical"),
-        ])
-        .unit("ms")
-        .legend(Legend::None);
-        if let Some(r) = it.next() {
-            (&series).render(r.intersection(area), f.buffer_mut());
-        }
-        let runs = self.runs_panel(look);
-        if let Some(r) = it.next() {
-            (&runs).render(r.intersection(area), f.buffer_mut());
-            self.runs_at = *r;
-        }
-        let failed = match self.retrying {
-            Some(t) if cx.now.saturating_sub(t) < 2500 => PanelRead::Loading(cx.now.saturating_sub(t)),
-            Some(_) => PanelRead::Empty,
-            None => PanelRead::Failed(Some("harbor.example.org answered 502".into())),
-        };
-        let panels = [
-            DashboardPanel::new(look, "Queue by job")
-                .subtitle("now")
-                .read(PanelRead::Loading(cx.now + 300)),
-            DashboardPanel::new(look, "Runs by project")
-                .subtitle("today")
-                .read(failed),
-            DashboardPanel::new(look, "Cancelled runs")
-                .subtitle("this week")
-                .read(PanelRead::Empty),
-            DashboardPanel::new(look, "Schedules")
-                .subtitle("next 24 hours")
-                .stale("since 11:58")
-                .foot("5 schedules"),
-        ];
-        for (k, (p, r)) in panels.iter().zip(it).enumerate() {
-            p.render(r.intersection(area), f.buffer_mut());
-            if k == 1 {
-                self.failed_at = *r;
+        self.tip = self
+            .focused
+            .and_then(|(id, tool)| self.frame_of(look, id).tip(Some(tool)));
+
+        // The panels under the tiles, in the reader's order.
+        let panels = &rects[tiles.len()..];
+        self.panel_at = panels.to_vec();
+        let layout = self.layout.clone();
+        for ((id, _), r) in layout.iter().zip(panels) {
+            let r = *r;
+            match *id {
+                "hosts" => self.hosts(f, r, area, look),
+                "latency" => (&self.latency(look)).render(r.intersection(area), f.buffer_mut()),
+                "runs" => {
+                    (&self.runs_panel(look)).render(r.intersection(area), f.buffer_mut());
+                    self.runs_at = r;
+                }
+                id => {
+                    let p = self.state_panel(look, id, cx.now);
+                    (&p).render(r.intersection(area), f.buffer_mut());
+                    if id == "projects" {
+                        self.failed_at = r;
+                    }
+                }
+            }
+            // An arranged panel's tools are stops, in the layout's order.
+            if self.arranging {
+                let l = self.frame_of(look, id).layout(r);
+                for (tool, at) in TOOLS.into_iter().zip([l.grip, l.size, l.remove]) {
+                    if let Some(at) = at.filter(|at| area.contains(at.as_position())) {
+                        cx.focus.stop(tool_id(id, tool), at);
+                    }
+                }
             }
         }
     }
-
     fn page_rows(&self, look: &Look, width: u16) -> Option<u16> {
         let hh = self.header(look).height(width);
         let area = Rect::new(0, hh + 1, width, 0);
@@ -393,18 +549,43 @@ impl ShellApp for Overview {
     fn commands(&self) -> Vec<CommandGroup> {
         vec![CommandGroup::new(
             "Overview",
-            [Command::new("retry", "Retry the failed panel").icon("↻")],
+            [
+                Command::new("retry", "Retry the failed panel").icon("↻"),
+                Command::new("arrange", "Arrange the panels"),
+                Command::new("reset", "Reset the layout"),
+            ],
         )]
     }
 
     fn command(&mut self, id: &str) -> Ran {
-        if id == "retry" {
-            self.retrying = Some(self.now);
+        match id {
+            "retry" => self.retrying = Some(self.now),
+            "arrange" => self.arranging = !self.arranging,
+            "reset" => self.layout = PANELS.to_vec(),
+            _ => {}
         }
         Ran::Done
     }
 
     fn key(&mut self, key: KeyPress, cx: &mut Cx) -> Flow {
+        // What the last move said stands until the next key.
+        self.said = None;
+        if let Some((id, mut state, at)) = self.sizing.take() {
+            let menu = self.frame_of(cx.look, id).size_menu();
+            match menu.handle(&mut state, key) {
+                MenuEvent::Action(row, None) => {
+                    if let Some(entry) = self.layout.iter_mut().find(|(k, _)| *k == id) {
+                        entry.1 = Span::ALL[row];
+                    }
+                }
+                MenuEvent::Closed => return Flow::Handled,
+                _ => {}
+            }
+            if state.open {
+                self.sizing = Some((id, state, at));
+            }
+            return Flow::Handled;
+        }
         if self.expanded {
             if key.is(Key::Escape) {
                 self.expanded = false;
@@ -414,6 +595,19 @@ impl ShellApp for Overview {
         if let Some(mut state) = self.prompt.take() {
             let event = token_prompt(cx.look, cx.window, self.busy(), self.failed).handle(&mut state, key);
             self.prompted(event, state);
+            return Flow::Handled;
+        }
+        if let Some((id, tool)) = self.layout.iter().find_map(|(id, _)| {
+            TOOLS
+                .into_iter()
+                .find(|t| self.arranging && cx.focus.is(tool_id(id, *t)))
+                .map(|t| (*id, t))
+        }) && self.arranged_key(id, tool, key, cx) == Flow::Handled
+        {
+            return Flow::Handled;
+        }
+        if key.key == Key::Char('a') {
+            self.command("arrange");
             return Flow::Handled;
         }
         if key.key == Key::Char('x') {
@@ -436,6 +630,59 @@ impl ShellApp for Overview {
     }
 
     fn pointer(&mut self, p: Pointer, cx: &mut Cx) {
+        // The size menu takes presses while it is open.
+        if let Some((id, mut state, at)) = self.sizing.take() {
+            let menu = self.frame_of(cx.look, id).size_menu();
+            if let MenuEvent::Action(row, None) = menu.pointer(&mut state, cx.window, at, p)
+                && let Some(entry) = self.layout.iter_mut().find(|(k, _)| *k == id)
+            {
+                entry.1 = Span::ALL[row];
+            }
+            if state.open {
+                self.sizing = Some((id, state, at));
+            }
+            return;
+        }
+        // A press on a grip holds it; a drag carries its panel over the others, live.
+        if self.arranging && self.prompt.is_none() && !self.expanded {
+            match p.kind {
+                PointerKind::Press => {
+                    let hit = self
+                        .layout
+                        .iter()
+                        .zip(&self.panel_at)
+                        .find_map(|((id, _), r)| self.frame_of(cx.look, id).hit(*r, p.at).map(|t| (*id, t)));
+                    match hit {
+                        Some((id, PanelTool::Grip)) => {
+                            self.held = Some(id);
+                            return;
+                        }
+                        Some((id, tool @ (PanelTool::Size | PanelTool::Remove))) => {
+                            self.arranged_key(id, tool, KeyPress::new(Key::Enter), cx);
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
+                PointerKind::Drag => {
+                    if let Some(id) = self.held {
+                        let from = self.layout.iter().position(|(k, _)| *k == id);
+                        if let Some((from, to)) =
+                            from.and_then(|f| arranged_drag(&self.panel_at, f, p.at).map(|t| (f, t)))
+                        {
+                            sokkel_tui::move_item(&mut self.layout, from, to);
+                            self.said = Some(ArrangeWords::default().moved(title(id), to + 1, self.layout.len()));
+                        }
+                        return;
+                    }
+                }
+                PointerKind::Release if self.held.is_some() => {
+                    self.held = None;
+                    return;
+                }
+                _ => {}
+            }
+        }
         // Expanded, a press outside it or on its expand tool closes it; on the page, the expand
         // tool opens it.
         if p.kind == PointerKind::Press {
@@ -518,6 +765,14 @@ fn overview() -> Overview {
         failed: false,
         expanded: false,
         runs_at: Rect::default(),
+        layout: PANELS.to_vec(),
+        arranging: false,
+        focused: None,
+        held: None,
+        sizing: None,
+        panel_at: Vec::new(),
+        said: None,
+        tip: None,
     }
 }
 
@@ -538,7 +793,12 @@ fn main() -> std::io::Result<()> {
             args[at + 2].parse().expect("rows"),
         );
         let keys: Vec<KeyPress> = args[at + 4..].iter().filter_map(|k| KeyPress::named(k)).collect();
-        let buf = app::shot(overview(), look.clone(), size, |_| {}, &keys);
+        // `arrange` starts with the panels arranged, focus on the first grip.
+        let app = Overview {
+            arranging: args.iter().any(|a| a == "arrange"),
+            ..overview()
+        };
+        let buf = app::shot(app, look.clone(), size, |_| {}, &keys);
         let out = &args[at + 3];
         std::fs::write(format!("{out}.svg"), snapshot::svg_in(&buf, &look))?;
         std::fs::write(format!("{out}.txt"), snapshot::text(&buf))?;

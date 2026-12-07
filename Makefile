@@ -93,6 +93,16 @@ specimens:
 		target/debug/examples/09_dashboard $$1 --frame $$2 $$3 $$out || exit 1; \
 		if command -v rsvg-convert >/dev/null; then rsvg-convert -z 2 $$out.svg -o $$out.png; fi; \
 	done
+	for s in "dark 120 40" "light 120 40" "dark 80 40" "light 80 40"; do \
+		for d in color ansi16; do \
+			for k in "moved ." "size tab enter" "sixth tab enter home enter esc"; do \
+				set -- $$s; m=$$1; c=$$2; r=$$3; set -- $$k; name=$$1; shift; \
+				out=specimens/dashboard-$$m-$$c-$$d-arrange-$$name; \
+				target/debug/examples/09_dashboard $$m $$d arrange --frame $$c $$r $$out "$$@" || exit 1; \
+				if command -v rsvg-convert >/dev/null; then rsvg-convert -z 2 $$out.svg -o $$out.png; fi; \
+			done; \
+		done; \
+	done
 	for s in "dark 120 24" "light 80 24"; do \
 		set -- $$s; out=specimens/dashboard-$$1-$$2-disconnected; \
 		target/debug/examples/09_dashboard $$1 --frame $$2 $$3 $$out d || exit 1; \
