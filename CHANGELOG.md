@@ -12,6 +12,20 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- `TableState::on_columns` is gone, replaced by `TableState::bar_stop` (`Option<BarStop>`: `Sort`,
+  `TableView`, `GridView`, `Columns`), as the bar now has more than one Tab stop. `TableState` has
+  four new public fields (`bar_stop`, `sort_menu`, `view`, `date`), `Column` one (`date`),
+  `TableWords` three (`sort`, `table_view`, `grid_view`) and `Glyphs` one (`arrow_up_down`): code
+  that builds them field by field breaks. `TableEvent` has a new variant, `View`, and `TableHit`
+  four, `Sort`, `SortMenu`, `View` and `Calendar`: a match without a catch-all breaks.
+- Stacked cards stand in the table's frame under its bar, a blank row (regular) under the bar and
+  a column in from the frame, the range on the frame's bottom line, where they filled the box
+  unframed and without the bar; a stacked table is taller for the same rows, and `Table::hit`
+  finds its cards where they are now drawn. Over cards Left and Right move to the card before and
+  after (the spec's grid keys), where they opened and closed a detail or a branch.
+- A content-sized date column (`Column::date`) in a table that edits is two columns wider, room for
+  its editor's pick.
+
 - The track roster's filters are a filter bar's: `RosterState::affiliations` and
   `RosterState::kinds` are gone, replaced by `RosterState::filter` (a `FilterBarState`, its
   `filters` keyed `affiliation`, `kind` and `state` by the affiliations' and kinds' keys and the
@@ -38,6 +52,22 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   `Column::hideable(false)` leave a column out of it.
 
 ### Added
+
+- The table's grid view (`Table::grid`, `Table::card_width`, `TableState::view`, `TableView`): the
+  bar's Table and Grid buttons, each a Tab stop; cards as many a line as are at least 23 columns
+  wide (12rem), Up and Down moving a line of them, Left and Right a card, the wheel a line.
+- The bar over cards, stacked or in the grid: the search, the count and the sort menu's button
+  (the order's arrow and the sorted column's name, else Sort), its menu (As given and the columns
+  that sort as radio rows, then Ascending and Descending) choosing with the menu open; Escape back
+  to the button, Tab on. The bar's controls are Tab stops in their order along it, Shift+Tab from
+  the table reaching the last (`Table::enter`).
+- A date editor (`Column::date`, `Table::today`): the date field's input in the cell with its pick,
+  Enter, F2, a press, Backspace or Delete opening it, Down its calendar under the cell (the arrows
+  move the day, Enter or a press picks and saves); Enter saves and moves down, Tab saves and moves
+  on, Escape drops it; a date that does not read stays open, its issue in `Table::tip`.
+  `TableState::is_editing` says whether a cell is open. 03_table has a Ran on date column (`e`
+  turns editing on) and offers the grid; the table sheet shows the view switch, the grid with its
+  sort menu open, a date cell on its calendar and stacked cards under their bar (proposal c32).
 
 - `filter_bar`: `FilterBar`, sokkel-ui's filter bar on set fields as proposal c31 reads it. A chip
   a filter (the field's control while nothing is ticked; set, the facet and operator quiet and the
