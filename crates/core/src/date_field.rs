@@ -265,6 +265,29 @@ impl DateState {
     pub fn areas(&self) -> &[(DateFocus, Rect)] {
         &self.areas
     }
+
+    /// Where the calendar opens under, for a field drawn by another part (a table's cell editor).
+    pub(crate) fn set_anchor(&mut self, at: Rect) {
+        self.control_at = Some(at);
+    }
+
+    /// Draw what is typed (else `shown`) at `x`, `y` in `room` columns, as the field draws its
+    /// input, for a field drawn by another part; where the cursor stands.
+    pub(crate) fn draw_input(
+        &mut self,
+        buf: &mut Buffer,
+        (x, y): (u16, u16),
+        room: usize,
+        style: Style,
+        shown: String,
+    ) -> Position {
+        let mut input = self.typed.clone().unwrap_or_else(|| LineInput::new(shown));
+        let at = input.draw(buf, x, y, room, style, None);
+        if self.typed.is_some() {
+            self.typed = Some(input);
+        }
+        at
+    }
 }
 
 /// A date field. Build it each frame with the app's value; draw it with its [`DateState`], and its
@@ -525,6 +548,11 @@ impl<'a> DateField<'a> {
         }
     }
 
+    /// What an empty input says: the placeholder, else the format in lower case.
+    pub(crate) fn placeholder_words(&self) -> String {
+        self.placeholder.clone().unwrap_or_else(|| self.format.to_lowercase())
+    }
+
     pub fn shown(&self, state: &DateState) -> String {
         match &state.typed {
             Some(t) => t.value().to_string(),
@@ -640,6 +668,17 @@ impl<'a> DateField<'a> {
                 }
             }
             _ => DateEvent::Ignored,
+        }
+    }
+
+    /// A day pressed in the open calendar, or a month paged, for a field drawn by another part.
+    pub(crate) fn press_calendar(&self, state: &mut DateState, hit: CalendarHit) -> DateEvent {
+        match hit {
+            CalendarHit::Day(d) => self.pick(state, d),
+            CalendarHit::Month(n) => {
+                state.day = state.day.map(|d| self.clamp(d.plus_months(n)));
+                DateEvent::Marked
+            }
         }
     }
 

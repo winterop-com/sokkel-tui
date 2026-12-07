@@ -13,6 +13,11 @@
 //!   levels, and a meter toward a target (a track of rules, the tick at the target, Target and its
 //!   figure under it). Text is one size, so "large" is the statistic role's weight.
 //! - Loading draws the spinner and the word where the content goes: a cell has no half strength.
+//! - An arranged grid's tools (the grip, the size menu's button, remove) follow the panel's own at
+//!   the head's end, three columns each; the grip moves its panel a place on `,` and `.` and the
+//!   arrows, and a drag carries it over the others live; a narrow head gives the stale mark, the
+//!   actions and the tools a second row. The parts say none of it in cells; this is proposal c35's
+//!   reading of sokkel-ui's `DashboardArrange`.
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::cells::{by_density, cols};
@@ -36,6 +41,28 @@ pub enum Span {
 }
 
 impl Span {
+    /// Every width an arranged panel's size menu offers, narrowest first.
+    pub const ALL: [Span; 6] = [
+        Span::Sixth,
+        Span::Quarter,
+        Span::Third,
+        Span::Half,
+        Span::TwoThirds,
+        Span::Full,
+    ];
+
+    /// Its name in the contract and in message ids (`dashboardArrange.spans.two-thirds`).
+    pub fn key(self) -> &'static str {
+        match self {
+            Span::Sixth => "sixth",
+            Span::Quarter => "quarter",
+            Span::Third => "third",
+            Span::Half => "half",
+            Span::TwoThirds => "two-thirds",
+            Span::Full => "full",
+        }
+    }
+
     /// Its columns of twelve in a grid `width` columns wide.
     pub fn columns(self, width: u16) -> u16 {
         let named = match self {
@@ -88,6 +115,159 @@ pub fn grid(look: &Look, area: Rect, panels: &[(Span, u16)]) -> Vec<Rect> {
         col += n;
     }
     out
+}
+
+/// Where a panel at `from` lands when its grip moves it a place, earlier or `later`, among
+/// `len` panels: `None` at an end. Apply it with [`crate::move_item`] and say
+/// [`ArrangeWords::moved`] in the status line.
+pub fn arranged_step(from: usize, later: bool, len: usize) -> Option<usize> {
+    let to = if later {
+        from.checked_add(1)?
+    } else {
+        from.checked_sub(1)?
+    };
+    (from < len && to < len).then_some(to)
+}
+
+/// Where a panel held by its grip at `held` lands as the pointer drags it to `at`, the panels
+/// drawn at `areas` in their order: the place of the other panel under the pointer, which the held
+/// one takes as it passes over it (the grid moving live, so no drop line is drawn). `None` over
+/// the held panel itself or between panels.
+pub fn arranged_drag(areas: &[Rect], held: usize, at: ratatui::layout::Position) -> Option<usize> {
+    let over = areas.iter().position(|r| r.contains(at))?;
+    (over != held && held < areas.len()).then_some(over)
+}
+
+/// The words an arranged dashboard says, with sokkel-ui's English defaults (message ids
+/// `dashboardArrange.*`; [`ArrangeWords::by_id`]). `{panel}`, `{place}` and `{count}` are written
+/// in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArrangeWords {
+    /// A panel's grip.
+    pub r#move: String,
+    /// A panel's size menu.
+    pub size: String,
+    pub remove: String,
+    /// Each width the size menu offers, in [`Span::ALL`]'s order.
+    pub spans: [String; 6],
+    /// Said once a panel is moved, its new place counted from 1.
+    pub moved: String,
+}
+
+impl Default for ArrangeWords {
+    fn default() -> Self {
+        ArrangeWords {
+            r#move: "Move {panel}".into(),
+            size: "Size of {panel}".into(),
+            remove: "Remove {panel}".into(),
+            spans: ["Sixth", "Quarter", "Third", "Half", "Two thirds", "Full width"].map(String::from),
+            moved: "{panel} moved to {place} of {count}".into(),
+        }
+    }
+}
+
+impl ArrangeWords {
+    /// A word by its message id (`dashboardArrange.move`, `dashboardArrange.spans.half`).
+    pub fn by_id(&self, id: &str) -> Option<&str> {
+        let key = id.strip_prefix("dashboardArrange.")?;
+        if let Some(span) = key.strip_prefix("spans.") {
+            let k = Span::ALL.iter().position(|s| s.key() == span)?;
+            return Some(&self.spans[k]);
+        }
+        Some(match key {
+            "move" => &self.r#move,
+            "size" => &self.size,
+            "remove" => &self.remove,
+            "moved" => &self.moved,
+            _ => return None,
+        })
+    }
+
+    /// The grip's name: `Move Hosts`.
+    pub fn move_panel(&self, panel: &str) -> String {
+        self.r#move.replace("{panel}", panel)
+    }
+
+    /// The size menu's name: `Size of Hosts`.
+    pub fn size_of(&self, panel: &str) -> String {
+        self.size.replace("{panel}", panel)
+    }
+
+    /// Remove's name: `Remove Hosts`.
+    pub fn remove_panel(&self, panel: &str) -> String {
+        self.remove.replace("{panel}", panel)
+    }
+
+    /// A width as the size menu says it.
+    pub fn span(&self, span: Span) -> &str {
+        let k = Span::ALL.iter().position(|s| *s == span).unwrap_or(2);
+        &self.spans[k]
+    }
+
+    /// After a move: `Hosts moved to 2 of 7`.
+    pub fn moved(&self, panel: &str, place: usize, of: usize) -> String {
+        self.moved
+            .replace("{panel}", panel)
+            .replace("{place}", &crate::table::count(place))
+            .replace("{count}", &crate::table::count(of))
+    }
+}
+
+/// An arranged grid's tools in a panel's head ([`DashboardPanel::arranged`]), as sokkel-ui's
+/// `DashboardArrange` hands them to each panel while arranging: the grip, the size menu's button
+/// and remove, after the panel's own tools.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Arranged {
+    /// The panel's width now: the size menu's chosen row.
+    pub span: Span,
+    /// Whether the size menu is offered (the web's `spans`, `false` for none).
+    pub sizes: bool,
+    /// Whether remove is offered (`removable`).
+    pub removable: bool,
+    /// A press holds the grip: drawn on the hover ground in `foreground` while the drag lasts.
+    pub held: bool,
+    /// What the tools are called, for the status line.
+    pub label: Option<String>,
+    pub words: ArrangeWords,
+}
+
+impl Arranged {
+    pub fn new(span: Span) -> Arranged {
+        Arranged {
+            span,
+            sizes: true,
+            removable: true,
+            held: false,
+            label: None,
+            words: ArrangeWords::default(),
+        }
+    }
+
+    pub fn sizes(mut self, on: bool) -> Self {
+        self.sizes = on;
+        self
+    }
+
+    pub fn removable(mut self, on: bool) -> Self {
+        self.removable = on;
+        self
+    }
+
+    pub fn held(mut self, on: bool) -> Self {
+        self.held = on;
+        self
+    }
+
+    /// What the grip and the tools call the panel (sokkel-ui's `label`), in place of its title.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    pub fn words(mut self, words: ArrangeWords) -> Self {
+        self.words = words;
+        self
+    }
 }
 
 /// One step of a threshold scale: from `value` up, a reading takes `color` (a color token); the
@@ -220,6 +400,15 @@ pub enum PanelEvent {
     Retry,
     /// One of the app's actions in the head, by its place.
     Action(usize),
+    /// The grip moved the panel a place, earlier or `later`: the app moves it in its layout
+    /// ([`arranged_step`]).
+    Move {
+        later: bool,
+    },
+    /// Open the size menu ([`DashboardPanel::size_menu`]) at its button.
+    Size,
+    /// Take the panel out of the layout.
+    Remove,
 }
 
 /// What a panel shows in its content's place: the content, or one of the states that keep apart
@@ -242,6 +431,10 @@ pub struct PanelLayout {
     pub expand: Option<Rect>,
     pub menu: Option<Rect>,
     pub retry: Option<Rect>,
+    /// An arranged grid's tools ([`DashboardPanel::arranged`]).
+    pub grip: Option<Rect>,
+    pub size: Option<Rect>,
+    pub remove: Option<Rect>,
 }
 
 /// The frame every dashboard panel shares. Build it each frame; draw it, then the content into
@@ -263,6 +456,7 @@ pub struct DashboardPanel<'a> {
     menu_rows: Vec<crate::popup::PopupRow>,
     technical: Option<String>,
     expanded: bool,
+    arranged: Option<Arranged>,
 }
 
 /// A panel's own tools, for keyboard focus.
@@ -273,6 +467,10 @@ pub enum PanelTool {
     Retry,
     /// One of the app's actions in the head, by its place.
     Action(usize),
+    /// An arranged grid's grip, size menu's button and remove.
+    Grip,
+    Size,
+    Remove,
 }
 
 impl<'a> DashboardPanel<'a> {
@@ -293,7 +491,74 @@ impl<'a> DashboardPanel<'a> {
             menu_rows: Vec::new(),
             technical: None,
             expanded: false,
+            arranged: None,
         }
+    }
+
+    /// In an arranged grid while it is arranged: the grip, the size menu's button and remove at
+    /// the head's end, after expand and the menu's button. Not drawn in the expanded dialog.
+    pub fn arranged(mut self, tools: Arranged) -> Self {
+        self.arranged = Some(tools);
+        self
+    }
+
+    /// The arranged grid's tools as drawn: none in the expanded dialog.
+    fn arranging(&self) -> Option<&Arranged> {
+        self.arranged.as_ref().filter(|_| !self.expanded)
+    }
+
+    /// What an arranged grid's tools call the panel: its label, else its title.
+    fn arranged_label(&self) -> &str {
+        self.arranged
+            .as_ref()
+            .and_then(|a| a.label.as_deref())
+            .unwrap_or(&self.title)
+    }
+
+    /// The size menu: each width as a radio row, the panel's own chosen, lined up at its button's
+    /// end; draw and drive it at [`PanelLayout::size`]. Its row `k` chooses [`Span::ALL`]`[k]`.
+    pub fn size_menu(&self) -> crate::menu::DropdownMenu<'a> {
+        let (span, words) = self
+            .arranged
+            .as_ref()
+            .map_or((Span::default(), ArrangeWords::default()), |a| {
+                (a.span, a.words.clone())
+            });
+        let rows = Span::ALL.map(|s| crate::popup::Item::new(words.span(s)).radio(s == span).into());
+        crate::menu::DropdownMenu::new(self.look, rows).align(crate::popup::MenuAlign::End)
+    }
+
+    /// Whether the head takes two rows: with an arranged grid's tools, when the title would keep
+    /// less than 128 px beside the stale mark, the actions and the tools, these take a row of
+    /// their own under it, as the web's head wraps.
+    pub fn head_wraps(&self, area: Rect) -> bool {
+        if self.arranging().is_none() {
+            return false;
+        }
+        let pad = by_density(self.look, 1, 1);
+        let tools = self.tool_count() * 4;
+        let actions: u16 = (0..self.actions.len()).map(|k| self.action_button(k).width() + 1).sum();
+        let stale = match (&self.stale, matches!(self.read, PanelRead::Failed(_))) {
+            (Some(since), false) => text::width(since) as u16 + 3,
+            _ => 0,
+        };
+        let room = area.width.saturating_sub(2 + 2 * pad);
+        room < cols(128.0) + 1 + stale + actions + tools
+    }
+
+    /// How many tools stand at the head's end.
+    fn tool_count(&self) -> u16 {
+        let a = self.arranging();
+        [
+            self.expandable && !self.expanded,
+            self.menu,
+            a.is_some(),
+            a.is_some_and(|a| a.sizes),
+            a.is_some_and(|a| a.removable),
+        ]
+        .iter()
+        .filter(|on| **on)
+        .count() as u16
     }
 
     /// The app's own controls in the head after the stale mark, by their labels: one-row ghost
@@ -344,7 +609,8 @@ impl<'a> DashboardPanel<'a> {
     pub fn action_areas(&self, area: Rect) -> Vec<(usize, Rect)> {
         let l = self.layout(area);
         let inner_right = area.right().saturating_sub(1);
-        let mut end = [l.expand, l.menu]
+        let y = area.y + 1 + u16::from(self.head_wraps(area));
+        let mut end = [l.expand, l.menu, l.grip, l.size, l.remove]
             .iter()
             .flatten()
             .map(|r| r.x.saturating_sub(1))
@@ -354,7 +620,7 @@ impl<'a> DashboardPanel<'a> {
         for k in (0..self.actions.len()).rev() {
             let w = self.action_button(k).width();
             end = end.saturating_sub(w);
-            out.push((k, Rect::new(end, area.y + 1, w, 1)));
+            out.push((k, Rect::new(end, y, w, 1)));
             end = end.saturating_sub(1);
         }
         out.reverse();
@@ -362,7 +628,10 @@ impl<'a> DashboardPanel<'a> {
     }
 
     /// A key on the tool with focus: Enter or Space on expand opens the expanded dialog; Enter,
-    /// Space or Down on the menu's button opens the menu; Enter or Space on Retry retries.
+    /// Space or Down on the menu's button opens the menu; Enter or Space on Retry retries. On an
+    /// arranged grid's grip `,` and `.` move the panel a place earlier and later, as the arrows do
+    /// (Left and Up earlier, Right and Down later; proposal c35); Enter, Space or Down on the size
+    /// button opens its menu; Enter or Space on remove removes the panel.
     pub fn key(&self, tool: PanelTool, key: crate::keys::KeyPress) -> PanelEvent {
         use crate::keys::Key;
         let down = key.is(Key::Down);
@@ -371,11 +640,24 @@ impl<'a> DashboardPanel<'a> {
             PanelTool::Menu if key.is_press() || down => PanelEvent::Menu,
             PanelTool::Retry if key.is_press() => PanelEvent::Retry,
             PanelTool::Action(k) if key.is_press() => PanelEvent::Action(k),
+            PanelTool::Grip if self.arranging().is_some() && !key.shift => {
+                let later = key.place_move().or(match key.key {
+                    Key::Left | Key::Up if !key.ctrl && !key.alt => Some(false),
+                    Key::Right | Key::Down if !key.ctrl && !key.alt => Some(true),
+                    _ => None,
+                });
+                later.map_or(PanelEvent::Ignored, |later| PanelEvent::Move { later })
+            }
+            PanelTool::Size if self.arranging().is_some_and(|a| a.sizes) && (key.is_press() || down) => {
+                PanelEvent::Size
+            }
+            PanelTool::Remove if self.arranging().is_some_and(|a| a.removable) && key.is_press() => PanelEvent::Remove,
             _ => PanelEvent::Ignored,
         }
     }
 
-    /// The panel's stops in Tab order: its actions, its tools, then Retry.
+    /// The panel's stops in Tab order: its actions, its tools (an arranged grid's last), then
+    /// Retry.
     pub fn stops(&self) -> Vec<PanelTool> {
         let mut out: Vec<PanelTool> = (0..self.actions.len()).map(PanelTool::Action).collect();
         if self.expandable && !self.expanded {
@@ -383,6 +665,15 @@ impl<'a> DashboardPanel<'a> {
         }
         if self.menu {
             out.push(PanelTool::Menu);
+        }
+        if let Some(a) = self.arranging() {
+            out.push(PanelTool::Grip);
+            if a.sizes {
+                out.push(PanelTool::Size);
+            }
+            if a.removable {
+                out.push(PanelTool::Remove);
+            }
         }
         if matches!(self.read, PanelRead::Failed(_)) {
             out.push(PanelTool::Retry);
@@ -398,6 +689,15 @@ impl<'a> DashboardPanel<'a> {
             Some(PanelTool::Menu) => Some(self.words.menu.clone()),
             Some(PanelTool::Retry) => self.technical.clone(),
             Some(PanelTool::Action(_)) => None,
+            Some(PanelTool::Grip) => self
+                .arranged
+                .as_ref()
+                .map(|a| a.words.move_panel(self.arranged_label())),
+            Some(PanelTool::Size) => self.arranged.as_ref().map(|a| a.words.size_of(self.arranged_label())),
+            Some(PanelTool::Remove) => self
+                .arranged
+                .as_ref()
+                .map(|a| a.words.remove_panel(self.arranged_label())),
             None => self
                 .stale
                 .clone()
@@ -479,27 +779,36 @@ impl<'a> DashboardPanel<'a> {
             area.height.saturating_sub(2),
         );
         let foot = if self.foot.is_some() { 2 } else { 0 };
+        let wraps = u16::from(self.head_wraps(area));
         let (px, py) = if self.flush {
             (0, 0)
         } else {
             (by_density(self.look, 2, 1), by_density(self.look, 1, 0))
         };
-        let body_y = inner.y + 2 + py;
+        let body_y = inner.y + 2 + wraps + py;
         let body = Rect::new(
             inner.x + px,
             body_y,
             inner.width.saturating_sub(2 * px),
             inner.bottom().saturating_sub(body_y + py + foot),
         );
-        let mut x = inner.right().saturating_sub(by_density(self.look, 1, 1));
+        let pad = by_density(self.look, 1, 1);
+        let mut x = inner.right().saturating_sub(pad);
+        // From the end: a tool with no room left in the head is not drawn, so in a panel too
+        // narrow for them all the panel's own tools give way before the arranged grid's.
         let mut tool = |on: bool| {
-            on.then(|| {
-                x = x.saturating_sub(3);
-                let r = Rect::new(x, inner.y, 3, 1);
-                x = x.saturating_sub(1);
-                r
-            })
+            if !on || x < inner.x + pad + 3 {
+                return None;
+            }
+            x -= 3;
+            let r = Rect::new(x, inner.y + wraps, 3, 1);
+            x = x.saturating_sub(1);
+            Some(r)
         };
+        let a = self.arranging();
+        let remove = tool(a.is_some_and(|a| a.removable));
+        let size = tool(a.is_some_and(|a| a.sizes));
+        let grip = tool(a.is_some());
         let menu = tool(self.menu);
         let expand = tool(self.expandable && !self.expanded);
         let retry = matches!(self.read, PanelRead::Failed(_)).then(|| {
@@ -513,6 +822,9 @@ impl<'a> DashboardPanel<'a> {
             expand,
             menu,
             retry,
+            grip,
+            size,
+            remove,
         }
     }
 
@@ -541,6 +853,12 @@ impl<'a> DashboardPanel<'a> {
             Some(PanelTool::Menu)
         } else if on(l.retry) {
             Some(PanelTool::Retry)
+        } else if on(l.grip) {
+            Some(PanelTool::Grip)
+        } else if on(l.size) {
+            Some(PanelTool::Size)
+        } else if on(l.remove) {
+            Some(PanelTool::Remove)
         } else {
             self.action_areas(area)
                 .into_iter()
@@ -577,38 +895,70 @@ impl Widget for &DashboardPanel<'_> {
         buf.set_style(inner, Style::new().bg(t(ground)).fg(t(ink)));
         let l = self.layout(area);
 
-        // The head: the title, the subtitle a column after it, the stale mark; the tools at its end.
+        // The head: the title, the subtitle a column after it, the stale mark; the tools at its
+        // end. Wrapped, the stale mark, the actions and the tools take the second row.
         let pad = by_density(look, 1, 1);
+        let wraps = self.head_wraps(area);
         let actions = self.action_areas(area);
-        let tools_x = [l.expand, l.menu]
+        let tools_x = [l.expand, l.menu, l.grip, l.size, l.remove]
             .iter()
             .flatten()
             .map(|r| r.x)
             .chain(actions.iter().map(|(_, r)| r.x))
             .min()
             .unwrap_or(inner.right());
-        let room = tools_x.saturating_sub(inner.x + pad + 1) as usize;
-        let mut x = inner.x + pad;
-        let mut put = |buf: &mut Buffer, words: &str, style: Style| {
-            let used = x.saturating_sub(inner.x + pad) as usize;
-            if used >= room {
+        // Words from `x` on row `y`, cut before `end`; the next a column after them.
+        let put = |buf: &mut Buffer, x: &mut u16, y: u16, end: u16, words: &str, style: Style| {
+            if *x + 1 > end {
                 return;
             }
-            let s = text::truncate(words, room - used, glyphs.ellipsis);
-            buf.set_string(x, inner.y, &s, style);
-            x += text::width(&s) as u16 + 1;
+            let s = text::truncate(words, (end - 1 - *x) as usize, glyphs.ellipsis);
+            if s.is_empty() {
+                return;
+            }
+            buf.set_string(*x, y, &s, style);
+            *x += text::width(&s) as u16 + 1;
         };
-        put(buf, &self.title, TextRole::Label.style(look).fg(t(ink)));
+        let title_end = if wraps {
+            inner.right().saturating_sub(pad.saturating_sub(1))
+        } else {
+            tools_x
+        };
+        let mut x = inner.x + pad;
+        put(
+            buf,
+            &mut x,
+            inner.y,
+            title_end,
+            &self.title,
+            TextRole::Label.style(look).fg(t(ink)),
+        );
         if let Some(sub) = &self.subtitle {
             let ink = self.paint("rest.subtitle", "ink").unwrap_or(quiet);
-            put(buf, sub, TextRole::Help.style(look).fg(t(ink)));
+            put(
+                buf,
+                &mut x,
+                inner.y,
+                title_end,
+                sub,
+                TextRole::Help.style(look).fg(t(ink)),
+            );
         }
         if let (Some(since), false) = (&self.stale, matches!(self.read, PanelRead::Failed(_))) {
             let ink = self
                 .paint("rest.stale", "ink")
                 .unwrap_or_else(|| look.color("warning-ink"));
+            let y = if wraps {
+                x = inner.x + pad;
+                inner.y + 1
+            } else {
+                inner.y
+            };
             put(
                 buf,
+                &mut x,
+                y,
+                tools_x,
                 &format!("{} {since}", glyphs.stale),
                 TextRole::Help.style(look).fg(t(ink)),
             );
@@ -618,12 +968,26 @@ impl Widget for &DashboardPanel<'_> {
         for (k, r) in &actions {
             self.action_button(*k).render(*r, buf);
         }
+        let held = self.arranging().is_some_and(|a| a.held);
         for (r, glyph, tool) in [
             (l.expand, glyphs.maximize, PanelTool::Expand),
             (l.menu, glyphs.more, PanelTool::Menu),
+            (l.grip, glyphs.grip, PanelTool::Grip),
+            (l.size, glyphs.stretch, PanelTool::Size),
+            (l.remove, glyphs.close, PanelTool::Remove),
         ] {
             let Some(r) = r else { continue };
-            buf.set_string(r.x + 1, r.y, glyph, Style::new().fg(t(tool_ink)));
+            if tool == PanelTool::Grip && held {
+                // A press holds the grip: the tool's hover paint while the drag lasts.
+                let ground = self.paint("hover.tool", "ground").unwrap_or(ground);
+                let ink = self
+                    .paint("hover.tool", "ink")
+                    .unwrap_or_else(|| look.color("foreground"));
+                buf.set_style(r, Style::new().bg(t(ground)));
+                buf.set_string(r.x + 1, r.y, glyph, Style::new().fg(t(ink)));
+            } else {
+                buf.set_string(r.x + 1, r.y, glyph, Style::new().fg(t(tool_ink)));
+            }
             if self.focus == Some(tool) {
                 buf.set_string(r.x, r.y, glyphs.ring_start, Style::new().fg(t(ring)));
                 buf.set_string(r.x + 2, r.y, glyphs.ring_end, Style::new().fg(t(ring)));
@@ -643,7 +1007,7 @@ impl Widget for &DashboardPanel<'_> {
                 .set_symbol(bx.tee_end)
                 .set_style(Style::new().fg(t(edge)).bg(t(page)));
         };
-        tees(buf, inner.y + 1, rule);
+        tees(buf, inner.y + 1 + u16::from(wraps), rule);
 
         // The content's place, in its state.
         let body = l.body;

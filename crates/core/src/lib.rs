@@ -200,8 +200,8 @@ pub use composer::{
 };
 pub use computed_field::{ComputedField, ComputedWords};
 pub use dashboard::{
-    ChartLine, ChartWords, ColorMode, DashboardPanel, Fill, Legend, PanelEvent, PanelLayout, PanelRead, PanelTool,
-    PanelWords, Series, Span, StatPanel, Threshold, TimeSeriesPanel,
+    ArrangeWords, Arranged, ChartLine, ChartWords, ColorMode, DashboardPanel, Fill, Legend, PanelEvent, PanelLayout,
+    PanelRead, PanelTool, PanelWords, Series, Span, StatPanel, Threshold, TimeSeriesPanel,
 };
 pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, DateState, DateWords, Day};
 pub use departure_board::{BoardSize, Departure, DepartureBoard, DepartureBoardWords, DepartureStatus};
@@ -319,8 +319,8 @@ pub use status::Status;
 pub use status_line::{Fact, NoteTone, StatusLine};
 pub use status_wall::{StatusTile, StatusWall, TileSize, WallEvent, WallState, WallStatus, WallWords};
 pub use table::{
-    Align, Cell, CellValue, Column, ColumnWidth, Row, RowTone, SortDir, StatusTone, Table, TableBar, TableEvent,
-    TableHit, TableState, TableVariant, TableWords,
+    Align, BarStop, Cell, CellValue, Column, ColumnWidth, Row, RowTone, SortDir, StatusTone, Table, TableBar,
+    TableEvent, TableHit, TableState, TableVariant, TableView, TableWords,
 };
 pub use tags_field::{Refusal, SuggestionList, TagsEvent, TagsField, TagsState, TagsWords};
 pub use task_card::{TaskAction, TaskCard, TaskCardWords, TaskEvent, TaskState};

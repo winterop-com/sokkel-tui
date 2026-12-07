@@ -63,8 +63,7 @@ specimens:
 		target/debug/examples/06_shell $$t $$m $$c $$r $$out "$$@" || exit 1; \
 		if command -v rsvg-convert >/dev/null; then rsvg-convert -z 2 $$out.svg -o $$out.png; fi; \
 	done
-	for s in "controls 48 70" "page 131 182" "table 184 184" "overlays 68 104" "palette 98 168" "values 58 102" "simple 135 189" "fields 190 302" "content 103 174" "ops 96 129" "chat 201 249" "map 92 136" "transit 89 98" "calendar 74 126" "video 181 165"; do \
-		set -- $$s; sheet=$$1; tall=$$2; narrow=$$3; \
+	target/debug/examples/08_gallery sheets | while read -r sheet tall narrow; do \
 		for v in "tidevann dark 120 $$tall" "tidevann dark 80 $$narrow" "tidevann light 120 $$tall" "tidevann light 80 $$narrow" "terminal dark 120 $$tall"; do \
 			set -- $$v; \
 			target/debug/examples/08_gallery $$sheet $$1 $$2 $$3 $$4 specimens/$$sheet-$$1-$$2-$$3 || exit 1; \
@@ -92,6 +91,16 @@ specimens:
 		set -- $$s; out=specimens/dashboard-$$1-$$2; \
 		target/debug/examples/09_dashboard $$1 --frame $$2 $$3 $$out || exit 1; \
 		if command -v rsvg-convert >/dev/null; then rsvg-convert -z 2 $$out.svg -o $$out.png; fi; \
+	done
+	for s in "dark 120 40" "light 120 40" "dark 80 40" "light 80 40"; do \
+		for d in color ansi16; do \
+			for k in "moved ." "size tab enter" "sixth tab enter home enter esc"; do \
+				set -- $$s; m=$$1; c=$$2; r=$$3; set -- $$k; name=$$1; shift; \
+				out=specimens/dashboard-$$m-$$c-$$d-arrange-$$name; \
+				target/debug/examples/09_dashboard $$m $$d arrange --frame $$c $$r $$out "$$@" || exit 1; \
+				if command -v rsvg-convert >/dev/null; then rsvg-convert -z 2 $$out.svg -o $$out.png; fi; \
+			done; \
+		done; \
 	done
 	for s in "dark 120 24" "light 80 24"; do \
 		set -- $$s; out=specimens/dashboard-$$1-$$2-disconnected; \

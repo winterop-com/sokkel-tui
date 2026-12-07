@@ -146,6 +146,8 @@ pub struct Glyphs {
     /// The arrows of a change, up and down (`arrow-up`, `arrow-down`).
     pub arrow_up: &'static str,
     pub arrow_down: &'static str,
+    /// Both ways (`arrow-up-down`): the table's sort menu's button while nothing sorts.
+    pub arrow_up_down: &'static str,
     /// A banner's mark in the info tone (`info`).
     pub info: &'static str,
     /// A rating's star given (`star`) and not given (`star-empty`).
@@ -159,6 +161,9 @@ pub struct Glyphs {
     pub plus: &'static str,
     /// A drag handle's grip (`grip-vertical`).
     pub grip: &'static str,
+    /// An arranged dashboard panel's size menu (the web's `stretch-horizontal`): sokkel-tui's own
+    /// until glyphs.json holds it (proposal c35).
+    pub stretch: &'static str,
     /// The table's Columns button, an icon alone (`columns-3`).
     pub columns: &'static str,
     /// A done mark in a circle (`circle-check`): a callout's tip, a banner's mark in the good tone.
@@ -372,6 +377,7 @@ impl Glyphs {
             mask: glyph("mask"),
             arrow_up: icon("arrow-up"),
             arrow_down: icon("arrow-down"),
+            arrow_up_down: icon("arrow-up-down"),
             info: icon("info"),
             star: icon("star"),
             star_empty: glyph("star-empty"),
@@ -379,6 +385,7 @@ impl Glyphs {
             bell_off: icon("bell-off"),
             plus: icon("plus"),
             grip: icon("grip-vertical"),
+            stretch: own("\u{21D4}", "-"),
             columns: icon("columns-3"),
             circle_check: icon("circle-check"),
             maximize: icon("maximize"),

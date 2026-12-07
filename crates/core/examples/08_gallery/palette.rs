@@ -239,7 +239,10 @@ pub fn draw(f: &mut Frame, look: &Look) {
     heading(f, look, x0, y, "SettingsDialog");
     y += 1;
     let dialog = settings(look).window(window);
-    let room = Rect::new(area.x, y, area.width, area.bottom().saturating_sub(y));
+    // The window it opens in: rows of its own, not the rest of the sheet, so the sheet ends where
+    // the dialog does however tall the buffer is.
+    let rows = if window == Width::Narrow { 28 } else { 26 };
+    let room = Rect::new(area.x, y, area.width, rows.min(area.bottom().saturating_sub(y)));
     let mut state = SettingsState::default();
     state.focus = SettingsFocus::Entry(0, 1);
     if window == Width::Narrow {
