@@ -12,6 +12,10 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- The camera wall draws an asleep camera's wake and its facts (proposal c38): `Camera` has a new
+  field, `facts`, `CameraWallState` one, `hovered_fact`, and `Glyphs` one, `moon`, so code that
+  builds them field by field breaks; `CameraWallEvent` has a new variant, `Wake`, which a match
+  without a catch-all must take.
 - The track roster's filters are a filter bar's: `RosterState::affiliations` and
   `RosterState::kinds` are gone, replaced by `RosterState::filter` (a `FilterBarState`, its
   `filters` keyed `affiliation`, `kind` and `state` by the affiliations' and kinds' keys and the
@@ -39,6 +43,14 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- The camera wall's asleep state and facts, as proposal c38 reads the spec. With
+  `CameraWall::wakes` an asleep tile shows the wake in the middle of its picture (the moon and
+  `View {name} live` on the wake's flat ground), the tile's one Tab stop, Enter or a press waking
+  it (`CameraWallEvent::Wake`); without it, the moon alone in `terminal-faint`. The asleep picture
+  is handed back as any other, its dimming the app's. `CameraFact` (a label, a value, the app's
+  icon) draws as chips after the name on the foot row, whole ones only, the last going first; the
+  pointer over one says its label in the status line (`CameraWall::tip`). The video sheet shows
+  Fuel pier asleep with its battery and signal, and Juniper yard behind live.
 - `filter_bar`: `FilterBar`, sokkel-ui's filter bar on set fields as proposal c31 reads it. A chip
   a filter (the field's control while nothing is ticked; set, the facet and operator quiet and the
   value on `accent` with a remove), Filter (or `plus`, Add filter) and Clear all; the fields menu

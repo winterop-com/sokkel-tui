@@ -8,10 +8,11 @@ use ratatui::style::{Color, Modifier};
 use ratatui::widgets::StatefulWidget;
 use sokkel_tui::cells::{PX_PER_ROW, contract_px_per_row, picture_rows};
 use sokkel_tui::detections::{self, Share, crop_around, follow_region, time_words};
+use sokkel_tui::text;
 use sokkel_tui::{
-    Affiliation, Camera, CameraControl, CameraControlState, CameraControlWords, CameraEvent, CameraFocus, CameraHeld,
-    CameraPreset, CameraState, CameraWall, CameraWallEvent, CameraWallState, CameraWallWords, Charset, Depth,
-    Detection, DetectionGallery, DetectionGalleryWords, DetectionOverlay, DetectionOverlayWords, DetectionSpan,
+    Affiliation, Camera, CameraControl, CameraControlState, CameraControlWords, CameraEvent, CameraFact, CameraFocus,
+    CameraHeld, CameraPreset, CameraState, CameraWall, CameraWallEvent, CameraWallState, CameraWallWords, Charset,
+    Depth, Detection, DetectionGallery, DetectionGalleryWords, DetectionOverlay, DetectionOverlayWords, DetectionSpan,
     DetectionTimeline, DetectionTimelineEvent, DetectionTimelineState, DetectionTimelineWords, GalleryEvent,
     GalleryState, Key, KeyPress, Look, MarkLook, OverlayEvent, OverlayState, Pointer, PointerKind, Rgba, Sample,
     Scheme, Sighting, VideoFollow, VideoFollowEvent, VideoFollowState, VideoFollowWords, WallMin, snapshot,
@@ -779,6 +780,159 @@ fn a_hovered_tile_is_reverse_video_in_sixteen_colors() {
             "{scheme:?}: chip"
         );
     }
+}
+
+fn asleep() -> Vec<Camera> {
+    vec![
+        Camera::new("gate", "Harbor gate", CameraState::Live),
+        Camera::new("pier", "Pier", CameraState::Asleep).facts([
+            CameraFact::new("battery", "Battery", "84%"),
+            CameraFact::new("signal", "Signal", "-62 dBm").icon("@"),
+        ]),
+    ]
+}
+
+#[test]
+fn an_asleep_camera_shows_its_wake_in_the_middle() {
+    let look = look();
+    let cams = asleep();
+    let g = look.glyphs();
+    assert_eq!(text::width(g.moon), 1, "the moon is one cell");
+    let wall = CameraWall::new(&look, &cams).min(WallMin::Xs).wakes(true);
+    let area = Rect::new(0, 0, 49, 7);
+    let mut st = CameraWallState::default();
+    let mut buf = Buffer::empty(area);
+    wall.render(area, &mut buf, &mut st);
+    assert_eq!(
+        wall.pictures(area, &st).len(),
+        2,
+        "the asleep picture is the app's, as any other"
+    );
+    // A pad column, the moon, a column, the words, a pad column: 18 columns in the 24's middle.
+    assert!(
+        row(&buf, 3).contains(&format!(" {} View Pier live ", g.moon)),
+        "{}",
+        row(&buf, 3)
+    );
+    assert_eq!(buf[(29, 3)].symbol(), g.moon);
+    let ground = look.terminal(look.paint("camera-wall.base.rest.wake", "ground").unwrap());
+    assert_eq!(buf[(28, 3)].bg, ground, "on the wake's flat ground");
+    assert_eq!(buf[(27, 0)].fg, look.token("terminal-faint"), "the state's dot faint");
+    // Its stop is the wake: the only one on a wall without onFocusChange.
+    assert_eq!(wall.handle(&mut st, key(Key::Tab)), CameraWallEvent::Moved);
+    assert_eq!(st.focus, Some(1));
+    assert_eq!(wall.tip(&st).as_deref(), Some("View Pier live"));
+    assert_eq!(
+        wall.handle(&mut st, key(Key::Enter)),
+        CameraWallEvent::Wake("pier".into())
+    );
+    assert_eq!(wall.handle(&mut st, key(Key::Tab)), CameraWallEvent::Ignored);
+    // Focus: the ring beside each end, the tile unringed.
+    let mut st = CameraWallState::default().focused(1);
+    let mut buf = Buffer::empty(area);
+    wall.render(area, &mut buf, &mut st);
+    let ring = look.terminal(look.ring("camera-wall.base.focus.wake", "ring").unwrap());
+    assert_eq!(buf[(27, 3)].symbol(), g.ring_start);
+    assert_eq!(buf[(27, 3)].fg, ring);
+    assert_eq!(buf[(46, 3)].symbol(), g.ring_end);
+    assert_ne!(buf[(25, 0)].symbol(), look.box_glyphs("radius-surface").top_start);
+    // Presses: the wake wakes; the tile under it is no button, nor the other without onFocusChange.
+    assert_eq!(
+        wall.pointer(&mut st, at(PointerKind::Press, 35, 3)),
+        CameraWallEvent::Wake("pier".into())
+    );
+    assert_eq!(
+        wall.pointer(&mut st, at(PointerKind::Press, 35, 1)),
+        CameraWallEvent::Ignored
+    );
+    assert_eq!(
+        wall.pointer(&mut st, at(PointerKind::Press, 5, 3)),
+        CameraWallEvent::Ignored
+    );
+    // With onFocusChange too, the asleep tile's stop is still its wake, and its tile takes no hover.
+    let both = CameraWall::new(&look, &cams)
+        .min(WallMin::Xs)
+        .wakes(true)
+        .focus_change(true);
+    let mut st = CameraWallState::default();
+    let mut buf = Buffer::empty(area);
+    both.render(area, &mut buf, &mut st);
+    assert_eq!(
+        both.pointer(&mut st, at(PointerKind::Move, 35, 1)),
+        CameraWallEvent::Ignored
+    );
+    assert_eq!(st.hovered, None);
+    assert_eq!(
+        both.pointer(&mut st, at(PointerKind::Press, 5, 3)),
+        CameraWallEvent::Focus(Some("gate".into()))
+    );
+    st.focus = Some(1);
+    assert_eq!(
+        both.handle(&mut st, key(Key::Enter)),
+        CameraWallEvent::Wake("pier".into())
+    );
+}
+
+#[test]
+fn an_asleep_camera_without_a_wake_shows_the_moon_alone() {
+    let look = look();
+    let cams = asleep();
+    let wall = CameraWall::new(&look, &cams).min(WallMin::Xs);
+    let area = Rect::new(0, 0, 49, 7);
+    let mut buf = Buffer::empty(area);
+    wall.render(area, &mut buf, &mut CameraWallState::default());
+    let g = look.glyphs();
+    assert_eq!(buf[(37, 3)].symbol(), g.moon);
+    assert_eq!(buf[(37, 3)].fg, look.token("terminal-faint"));
+    assert!(!row(&buf, 3).contains("View"));
+}
+
+#[test]
+fn a_focused_wake_is_reverse_video_without_color() {
+    let look = Look::new("tidevann", Scheme::Dark)
+        .unwrap()
+        .with_depth(Depth::None)
+        .with_charset(Charset::Ascii);
+    let cams = asleep();
+    let wall = CameraWall::new(&look, &cams).min(WallMin::Xs).wakes(true);
+    let area = Rect::new(0, 0, 49, 7);
+    let mut buf = Buffer::empty(area);
+    wall.render(area, &mut buf, &mut CameraWallState::default().focused(1));
+    assert!(row(&buf, 3).contains(" z View Pier live "), "{}", row(&buf, 3));
+    assert!((28..46).all(|x| buf[(x, 3)].modifier.contains(Modifier::REVERSED)));
+}
+
+#[test]
+fn the_facts_take_the_room_the_name_leaves() {
+    let look = look();
+    let cams = asleep();
+    let wall = CameraWall::new(&look, &cams).min(WallMin::Xs);
+    let area = Rect::new(0, 0, 49, 7);
+    let mut st = CameraWallState::default();
+    let mut buf = Buffer::empty(area);
+    wall.render(area, &mut buf, &mut st);
+    // The name a column in, then the chips at the row's end, a column in, a column apart.
+    assert_eq!(&row(&buf, 6)[25..], " Pier  84%   @ -62 dBm  ", "{}", row(&buf, 6));
+    let ground = look.terminal(look.paint("camera-wall.base.rest.fact", "ground").unwrap());
+    assert_eq!(buf[(32, 6)].bg, ground);
+    // The pointer over a fact says its label, without onFocusChange too.
+    assert_eq!(
+        wall.pointer(&mut st, at(PointerKind::Move, 33, 6)),
+        CameraWallEvent::Moved
+    );
+    assert_eq!(st.hovered_fact, Some((1, 0)));
+    assert_eq!(wall.tip(&st).as_deref(), Some("Battery"));
+    assert_eq!(
+        wall.pointer(&mut st, at(PointerKind::Move, 40, 6)),
+        CameraWallEvent::Moved
+    );
+    assert_eq!(wall.tip(&st).as_deref(), Some("Signal"));
+    // A longer name keeps its width: the last fact goes, whole.
+    let long = [Camera::new("pier", "Fuel pier north", CameraState::Asleep).facts(cams[1].facts.clone())];
+    let wall = CameraWall::new(&look, &long).min(WallMin::Xs);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 24, 7));
+    wall.render(buf.area, &mut buf, &mut CameraWallState::default());
+    assert_eq!(row(&buf, 6), " Fuel pier north   84%  ", "{}", row(&buf, 6));
 }
 
 #[test]

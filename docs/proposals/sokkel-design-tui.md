@@ -1771,6 +1771,56 @@ fields only, which is all the roster asks):
    five), the kinds there are, and the states when a track has one, labeled `affiliation`, `kind`
    and `state` from the roster's words.
 
+## (c38) The camera wall's asleep wake and facts in cells
+
+parts/camera-wall's `cells` note ends "the asleep state, its wake and the facts are not yet read
+for cells", though the resolved file holds their paints (`wake` at rest, hover and focus and
+`fact`, each with a flat form over `terminal`) and sokkel-ui and sokkel-egui draw both. sokkel-tui
+draws them (`CameraWall::wakes`, `CameraFact`, on the `video` sheet) by the reading below, which
+it asks for as the note's pieces `wake` and `fact`. The picture is the app's, as c10 (0) reads it.
+
+1. **The asleep picture.** An asleep tile's picture (its poster, its last frame) is the app's like
+   any other, handed back with the rest, and so is its dimming to 60 percent: a renderer in cells
+   cannot lay an opacity over cells another draws, and mixes nothing (principle 20). The state
+   chip's dot is `terminal-faint`, as offline's. Asked: that the dimming be the app's in cells, said
+   in the note as the picture is.
+2. **The wake.** With `onWake`, one row in the middle of the tile's picture cells (row
+   `top + height / 2`, never the chips' top row or the name's foot row), centered across: a pad
+   column (12 px), the moon, a column (8 px), `words.wake` cut with an ellipsis, a pad column, at
+   most nine tenths of the tile across (the web's 90 percent); 6 px down is no row. On `wake`'s
+   flat ground in its ink at the body role (text.sm); radius-control has no form in one row and no
+   edge. Its hover (terminal/90) and rest (terminal/75) both flatten to `terminal` over `terminal`,
+   so the pointer over it changes nothing drawn. Asked: whether the wake's hover wants a form a
+   cell can tell from rest, or is left as it resolves.
+3. **Without onWake**, the moon alone in the middle in `terminal-faint`: terminal-foreground at 60
+   percent has no resolved form, and offline's video-off at 50 is already read as `terminal-faint`.
+   Asked: this, or a resolved form for the lone moon.
+4. **The wake's keys.** An asleep tile with `onWake` is a Tab stop whether or not the wall has
+   `onFocusChange` (the web's wake is a button of its own); it is the tile's one stop, in place of
+   the tile's own, which the web leaves out under a wake. Enter wakes it, the status line says its
+   words (`View Fuel pier live`), and its keyboard focus is the ring beside each end in `wake`'s
+   focus ring (T4), reverse video without color, the tile itself unringed. A press on the wake wakes
+   it; elsewhere on an asleep tile with a wake only the enlarge button (a tile with the app's
+   picture and `onFocusChange`) takes a press, and the tile takes no hover wash. Asked: whether
+   that enlarge button is a stop of its own after the wake, as the web's is (sokkel-tui keeps one
+   stop a tile).
+5. **The moon.** glyphs.json has no moon. sokkel-tui draws its own, `☾` (U+263E, one cell, no
+   emoji form), ASCII `z`. Asked: a `moon` icon with a Nerd Font form.
+6. **The facts.** On the foot row after the name, a column after it (6 px): each a chip of a pad
+   column (6 px), the app's icon and a column (4 px reads as one) where it gives one, the value, a
+   pad column, the chips a column apart (4 px), on `fact`'s flat ground in the tile's ink at the
+   help role (text.2xs; a cell's figures are tabular already). `fact` flattens to `terminal`, the
+   name row's own ground, so the chips are read by their spacing. The name keeps its whole width
+   (the web's `shrink-0`) and is cut only where it is wider than the row; the facts take the room
+   it leaves, right-aligned at the row's end a column in (the web's `justify-end`), whole chips only,
+   the last going first (the web wraps them onto a line out of sight). Asked: this as the note's
+   `fact` piece.
+7. **A fact's icon and label.** The icon is the app's (the web's is a node), given as a glyph in
+   the reader's character set and measured, one cell wide; left out where it gives none. The label
+   is no screen reader's here: the pointer over a fact says it in the status line, as the web's
+   title shows it on hover. Asked: whether a fact's icon should be named from glyphs.json
+   (battery, signal, clock) so a renderer in cells need not take a glyph from the app.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

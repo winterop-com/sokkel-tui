@@ -300,8 +300,8 @@ the contract say so that it does?
   its new time), the status said with its mark, narrow under 80 columns of its own width, empty,
   `lg`; the service notice as an unfoldable with the kind's mark and its times, unfolding into what
   happens, the lines as badges, the stations and the links out as stops. On the `transit` sheet.
-  The camera wall of the same contract is drawn since c10 (below), without its facts and its
-  asleep wake.
+  The camera wall of the same contract is drawn since c10 (below), its facts and asleep wake since
+  c38.
 - The video parts, from sokkel-design bff250b, where proposal c10 was decided and each part got
   its `cells` note (principle 21: a picture is the app's): `detections` (detections and samples,
   spans, the crop and the followed view, and `Picture`, what a part hands back for the app to draw
@@ -312,8 +312,12 @@ the contract say so that it does?
   rest stepped back), `video_follow` (the banner, the region handed back and eased),
   `camera_wall` (16:9 tiles, the focused two by two from 80 columns, chips, the name row, alert and
   focus rings) and `detection_gallery` (square crops, the confidence, name and place rows,
-  selected, alert). On the `video` sheet. Not yet: the overlay's trail (the note leaves it out)
-  and the wall's asleep wake and facts (not read for cells). A track color's stepped-back form,
+  selected, alert). On the `video` sheet. Not yet: the overlay's trail (the note leaves it out).
+  The wall's asleep wake and facts by proposal c38 (the `cells` note leaves them unread): the
+  wake one row in the middle of the picture (moon, words, on `wake`'s flat ground), its stop in
+  place of the tile's, the moon alone in `terminal-faint` without `onWake`, the asleep picture's
+  dimming the app's; the facts as chips after the name on the foot row, whole ones only, their
+  labels said in the status line under the pointer. A track color's stepped-back form,
   selected wash and lost crosshair are `primary`'s, and every timeline span its full-strength form,
   its hover form, as C10 decides (done in sokkel-design e5af65b).
 - `clip_timeline`: parts/clip-timeline, as its `cells` note says (proposal c27, answered in

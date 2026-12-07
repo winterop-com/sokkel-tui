@@ -11,7 +11,7 @@ use ratatui::{
 };
 use sokkel_tui::detections::{self, Share};
 use sokkel_tui::{
-    Affiliation, Arrival, ArrivalPlace, Camera, CameraControl, CameraControlState, CameraFocus, CameraHeld,
+    Affiliation, Arrival, ArrivalPlace, Camera, CameraControl, CameraControlState, CameraFact, CameraFocus, CameraHeld,
     CameraPreset, CameraState, CameraWall, CameraWallState, Clip, ClipColor, ClipFocus, ClipTimeline,
     ClipTimelineState, ClipTrack, ClipTrackKind, Detection, DetectionGallery, DetectionOverlay, DetectionSpan,
     DetectionTimeline, DetectionTimelineState, GalleryState, Grip, Look, MarkLook, OverlayState, Picture, PictureZone,
@@ -38,9 +38,15 @@ fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
 /// faint dot every few shares, all placed by the picture's shares so a followed view comes in on
 /// it.
 fn stand_in(f: &mut Frame, look: &Look, p: Picture) {
+    picture(f, look, p, false);
+}
+
+/// The stand-in, dimmed as an app draws an asleep camera's last picture: the sky on `terminal`
+/// too, only the quay's dots left.
+fn picture(f: &mut Frame, look: &Look, p: Picture, dim: bool) {
     let r = p.cells.intersection(f.area());
     let buf = f.buffer_mut();
-    let sky = Style::new().bg(look.token("terminal-bar"));
+    let sky = Style::new().bg(look.token(if dim { "terminal" } else { "terminal-bar" }));
     let quay = Style::new().bg(look.token("terminal"));
     let dot = look.glyphs().dot;
     let faint = look.token("terminal-faint");
@@ -293,28 +299,34 @@ fn wall(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
         look,
         x,
         y + 1,
-        "Harbor gate large (from 80 columns), Juniper yard alert, Ferry ramp focused, the pointer over Quay north",
+        "Harbor gate large (from 80 columns), Juniper yard alert, Ferry ramp focused, pointer on Quay north, Fuel pier asleep",
     );
     let cams = [
         Camera::new("gate", "Harbor gate", CameraState::Live).detections(3),
         Camera::new("yard", "Juniper yard", CameraState::Recording)
             .detections(1)
-            .alert(true),
+            .alert(true)
+            .facts([CameraFact::new("lag", "Behind live", "1.2 s").icon(look.glyphs().clock)]),
         Camera::new("dock", "Larkspur dock", CameraState::Offline),
         Camera::new("quay", "Quay north", CameraState::Connecting).picture(false),
         Camera::new("ramp", "Ferry ramp", CameraState::Live),
-        Camera::new("pier", "Fuel pier", CameraState::Asleep),
+        Camera::new("pier", "Fuel pier", CameraState::Asleep).facts([
+            CameraFact::new("battery", "Battery", "84%"),
+            CameraFact::new("signal", "Signal", "-62 dBm"),
+        ]),
     ];
     let part = CameraWall::new(look, &cams)
         .focused("gate")
         .focus_change(true)
+        .wakes(true)
         .min(WallMin::Xs)
         .elapsed_ms(300);
     let mut st = CameraWallState::default().focused(4).hovered(3);
     let h = part.height(w);
     let area = Rect::new(x, y + 3, w, h);
-    for (_, pic) in part.pictures(area, &st) {
-        stand_in(f, look, pic);
+    for (id, pic) in part.pictures(area, &st) {
+        let asleep = cams.iter().any(|c| c.id == id && c.state == CameraState::Asleep);
+        picture(f, look, pic, asleep);
     }
     part.render(area, f.buffer_mut(), &mut st);
     if let Some(tip) = part.tip(&st) {
