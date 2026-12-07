@@ -1771,6 +1771,72 @@ fields only, which is all the roster asks):
    five), the kinds there are, and the states when a track has one, labeled `affiliation`, `kind`
    and `state` from the roster's words.
 
+## (c39) The kiosk in cells
+
+patterns/kiosk (preview, sokkel-design 03578cd) has no `cells` note. sokkel-tui draws the frame
+(`kiosk`, `Kiosk`) by this reading and asks for it, or a better one, as the pattern's note. The
+shell's full screen (`ShellState::kiosk`) is where it stands on a wall: the whole window less the
+status line, the page flush to the content's edges (`ShellApp::page_flush`), since the frame pads
+itself.
+
+**Decided (open question C39, 2026-12-07)**, written into kiosk's `cells` and `keyboard`: every
+point as read here, with three details. The head wraps in the web's flex-wrap order, the clock
+alone first, then the actions with it. The clock stays one row, the statistic role from md and
+the page role (plain) below it, never drawn larger. PageUp, PageDown, Home and End, where the
+focused stop does not take them, scroll the aside while the focus is in it beside the stage,
+otherwise the frame, and the aside beside the stage while the frame fits; never sideways. sokkel-tui
+follows: `Kiosk::handle` is told the piece the focus is in, and the clock's stacked role is
+`TextRole::Page`.
+
+1. **The breakpoint.** The room's 768 px is md's 90 columns, as `cells.breakpoints` reads md down
+   from 91, measured on the frame's own width, not the window's: from 90 columns the aside stands
+   beside the stage and the frame is padded 2 columns across (16 px); below, everything stacks
+   and the padding is 1 column (12 px). Down, the padding and the room between pieces are a blank
+   row at regular and none at compact, wide or not: 12 and 16 px are both one row by `cells.rules`.
+   Asked for: whether the frame's breakpoint is md's columns.
+2. **The head.** One row: the mark at the width the app gives it in columns (the app draws it, as
+   it draws a picture), a column (12 px), the title in the page-title role cut with the ellipsis
+   and taking the room left, then the actions and the clock, each a column after what stands
+   before it. The actions' 4 px rounds up to a column, the gap a focus ring stands in. Where the
+   mark, the actions and the clock do not fit beside each other with the title given no room (the
+   web's `flex-1` title wraps nothing but the ends), they go onto a second row in the web's
+   flex-wrap order, the clock alone first, then the actions with it, from the row's start a column
+   apart, with no blank row before it (4 px is under 12).
+3. **The clock's size.** One row, its width its text's, never cut; tabular figures are every
+   cell's. A cell has one size (`cells.rules`), so text.statistic is drawn as the statistic role
+   (bold) and the stacked text.page at 500 as the page role (plain), as proposal c11 reads a plain
+   stat's number. Asked for: whether a wall's clock may be drawn large in a terminal (several rows of
+   block figures, a glyph set of its own in glyphs.json) or stays one row, as here.
+4. **Counters per row.** The figures are `Stat` tiles in as many equal columns as fit at 17
+   columns (144 px) with a column (12 px) between, at most as many as there are, one column where
+   the room is narrower; rows of counters a blank row apart at regular. Each row is filled to its
+   ends (a short last row's tiles are wider) and its tiles are as tall as the tallest of the row
+   (`Stat::rows`, the web's grid stretching them). Four stand in a row in an 80-column window,
+   six from 111 columns, ten at 200.
+5. **The aside's width.** 256, 320 and 384 px are 30, 38 and 46 columns, the aside 2 columns
+   (16 px) after the stage and as tall as it. Beside the stage, an aside taller than the stage
+   scrolls by itself as a scroll view does (the scroller in its last column); stacked, it stands
+   under the stage at the rows it asks for at the room's width. A status wall of small tiles is
+   one column of tiles at `md` (38 columns) and two at `lg`, as on the web.
+6. **The stage's least rows.** 288 px is 17 rows by `pxPerRow`, more than an 80 by 24 terminal can
+   give with a head, counters and a strip. sokkel-tui keeps 8 rows (a third of 24), the stage
+   otherwise taking all the rows the rest leaves; under them the frame scrolls down. Full screen at
+   120 by 30, the `10_wall` example's five counters and ticker leave the stage 14 rows; at 80 by
+   24 it stacks and scrolls. Asked for: a least height in rows for the stage in the note, 8 or
+   another.
+7. **Scrolling.** Taller than its room the frame scrolls down as a scroll view does, the scroller
+   in the room's last column, the content a column narrower; never sideways. Nobody points at a
+   wall, so PageUp, PageDown, Home and End move it where the focused stop does not take them (the
+   aside while the focus is in it beside the stage, and the aside beside the stage while the frame
+   fits), besides the wheel. Asked for: these keys in the pattern's `keyboard`, which says only
+   Tab.
+8. **The rest as the pattern says.** The frame on `background` in `foreground`; the actions are
+   the app's buttons, icon buttons as a rule (quiet in `muted-foreground` until hovered), their
+   names said in the status line while they have focus; Tab goes through them, then whatever the
+   stage, the aside and the foot hold, in the order the app names its stops. The foot is the rows
+   the app asks for (an alert ticker is one), never shrinking. The label names the region; a
+   terminal has no reader to say it to.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

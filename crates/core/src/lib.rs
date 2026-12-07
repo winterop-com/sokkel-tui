@@ -46,7 +46,7 @@
 //!   ([`BoardItemPanel`]).
 //! - The ops parts: [`alert_ticker`] ([`AlertTicker`]), [`status_wall`] ([`StatusWall`]),
 //!   [`server_menu`] ([`ServerMenu`]), [`run_timeline`] ([`RunTimeline`]), [`freshness`]
-//!   ([`Freshness`]) and [`tour`] ([`Tour`]).
+//!   ([`Freshness`]) and [`tour`] ([`Tour`]); [`kiosk`] ([`Kiosk`]), the wall's frame they stand in.
 //! - Chat and call: [`emoji_picker`] ([`EmojiPicker`]), [`reaction_bar`] ([`ReactionBar`],
 //!   [`ReactionChips`]), [`composer`] ([`Composer`]), [`message_composer`] ([`MessageComposer`]),
 //!   the [`mention_list`] both composers share ([`Mentions`]), [`call_bar`] ([`CallBar`]),
@@ -105,6 +105,7 @@ pub mod issue_count;
 pub mod item_card;
 pub mod json_tree;
 pub mod keys;
+pub mod kiosk;
 pub mod letter;
 pub mod line_badge;
 pub mod look;
@@ -230,6 +231,7 @@ pub use issue_count::{IssueCount, IssueCountEvent, IssueCountState, IssueCountWo
 pub use item_card::{CardEvent, CardFocus, CardLayout, CardStatus, ItemCard, ItemCardWords};
 pub use json_tree::{JsonPath, JsonTree, JsonTreeEvent, JsonTreeState, JsonTreeWords};
 pub use keys::{Key, KeyPress, Pointer, PointerKind};
+pub use kiosk::{AsideWidth, Kiosk, KioskEvent, KioskLayout, KioskPiece, KioskState};
 pub use letter::{Letter, LetterLayout, LetterWords};
 pub use line_badge::{LineBadge, LineSize, TransitLine};
 pub use look::{Depth, Look, Rgba};
