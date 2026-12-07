@@ -54,8 +54,13 @@ the contract say so that it does?
   inside a cell by the block's ink over its ground) and stepped lines. The panel's actions in its
   head, its menu's own items (`menu_items`, `dropdown`), the expanded dialog (`render_expanded`),
   its tool keys, stops and tips; the chart's legend hiding series, the tooltip's figures for the
-  status line (`say`), marks and targets (proposal c14). Not yet: the chart's other kinds (the
-  contract has no cells reading for them), an arranged grid's tools.
+  status line (`say`), marks and targets (proposal c14). The chart's other kinds as proposal c36
+  reads them (`ChartPanel`, `ChartKind`): bars up and along, grouped and stacked, in eighth blocks;
+  a gauge on the meter's track; a heatmap in the scale's flat colors (one shaded in four); a donut
+  as a bar of its slices; a funnel; a waterfall; and `BarGauge`, a row a reading. Not yet: the
+  kinds c36 leaves out (pie, scatter, histogram, boxplot, bullet, radar, rose, rings, dual,
+  treemap, sunburst, sankey, calendar, parallel, stream, range, fan, linked, candlestick), an
+  arranged grid's tools.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
   page over the status line, for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.

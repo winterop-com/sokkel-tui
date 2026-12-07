@@ -28,7 +28,8 @@
 //! - [`banner`]: [`Banner`], a state that holds, across the top of the content.
 //! - [`side_panel`]: [`SidePanel`], the side panel's head (its tabs or its title) and its sizes, and
 //!   [`PanelStrip`], its tabs at the window's foot below md.
-//! - [`dashboard`]: the dashboard grid, [`DashboardPanel`] and [`StatPanel`].
+//! - [`dashboard`]: the dashboard grid, [`DashboardPanel`], [`StatPanel`], [`TimeSeriesPanel`],
+//!   [`ChartPanel`] (the chart's other kinds in cells, proposal c36) and [`BarGauge`].
 //! - [`prompt`]: [`Prompt`], a dialog asking for one value.
 //! - [`palette`]: the command palette; [`settings`]: the settings dialog.
 //! - [`badge`] ([`Badge`]), [`chip`] ([`Chip`]), [`stat`] ([`Stat`]), [`group_label`]
@@ -199,8 +200,8 @@ pub use composer::{
 };
 pub use computed_field::{ComputedField, ComputedWords};
 pub use dashboard::{
-    ChartLine, ChartWords, ColorMode, DashboardPanel, Fill, Legend, PanelEvent, PanelLayout, PanelRead, PanelTool,
-    PanelWords, Series, Span, StatPanel, Threshold, TimeSeriesPanel,
+    BarGauge, ChartKind, ChartLine, ChartPanel, ChartWords, ColorMode, DashboardPanel, Fill, GaugeBar, Legend,
+    PanelEvent, PanelLayout, PanelRead, PanelTool, PanelWords, Series, Span, StatPanel, Threshold, TimeSeriesPanel,
 };
 pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, DateState, DateWords, Day};
 pub use departure_board::{BoardSize, Departure, DepartureBoard, DepartureBoardWords, DepartureStatus};

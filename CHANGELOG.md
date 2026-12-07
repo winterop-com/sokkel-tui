@@ -12,6 +12,9 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- `ChartWords` has three new fields, `rise`, `fall` and `of_first` (message ids `chart.rise`,
+  `chart.fall`, `chart.ofFirst`), and `Glyphs` two, `bar_levels` and `shades`: code that builds
+  them field by field breaks.
 - The track roster's filters are a filter bar's: `RosterState::affiliations` and
   `RosterState::kinds` are gone, replaced by `RosterState::filter` (a `FilterBarState`, its
   `filters` keyed `affiliation`, `kind` and `state` by the affiliations' and kinds' keys and the
@@ -39,6 +42,18 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- The chart's kinds beyond the time series, as proposal c36 reads them in cells: `ChartPanel`
+  with `ChartKind` (`Bar` up or along, grouped or stacked, in eighth blocks; `Gauge`, the figure
+  over the meter's track and the steps' band; `Heatmap`, cells in the scale's flat colors, one
+  color in four shades; `Donut`, a bar of its slices with the total and a legend of figures;
+  `Funnel`; `Waterfall`, rises in `good`, falls in `critical`, the total, joined by dashed rules),
+  and `BarGauge` with `GaugeBar`, a row a reading. Each says its tooltip for the status line
+  (`say`, a heatmap's `say_cell`), finds the category under the pointer (`category_at`,
+  `cell_at`), hides what its legend names (`hidden`, `legend_areas`, `legend_focus`) and gives the
+  rows its panel takes (`height`). Without color a bar's cells are whole and each series takes a
+  shade by its order, its legend swatch too. The time series panel now draws its axes, grid,
+  steps, marks, targets and legend through the same pieces. The gallery's `charts` sheet shows
+  them all.
 - `filter_bar`: `FilterBar`, sokkel-ui's filter bar on set fields as proposal c31 reads it. A chip
   a filter (the field's control while nothing is ticked; set, the facet and operator quiet and the
   value on `accent` with a remove), Filter (or `plus`, Add filter) and Clear all; the fields menu
