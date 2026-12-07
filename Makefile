@@ -63,8 +63,7 @@ specimens:
 		target/debug/examples/06_shell $$t $$m $$c $$r $$out "$$@" || exit 1; \
 		if command -v rsvg-convert >/dev/null; then rsvg-convert -z 2 $$out.svg -o $$out.png; fi; \
 	done
-	for s in "controls 48 70" "page 131 182" "table 260 260" "overlays 68 104" "palette 98 168" "values 58 102" "simple 135 189" "fields 164 276" "content 103 174" "ops 96 129" "chat 201 249" "map 92 136" "transit 89 98" "calendar 74 126" "video 181 165"; do \
-		set -- $$s; sheet=$$1; tall=$$2; narrow=$$3; \
+	target/debug/examples/08_gallery sheets | while read -r sheet tall narrow; do \
 		for v in "tidevann dark 120 $$tall" "tidevann dark 80 $$narrow" "tidevann light 120 $$tall" "tidevann light 80 $$narrow" "terminal dark 120 $$tall"; do \
 			set -- $$v; \
 			target/debug/examples/08_gallery $$sheet $$1 $$2 $$3 $$4 specimens/$$sheet-$$1-$$2-$$3 || exit 1; \

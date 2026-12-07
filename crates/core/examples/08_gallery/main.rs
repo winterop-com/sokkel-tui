@@ -6,6 +6,9 @@
 //! wheel scroll; `m` turns mouse capture off and on (off: the terminal selects text as usual);
 //! `q` or Esc quits.
 //!
+//! `cargo run --example 08_gallery -- sheets` says each sheet with the rows it takes at 120 and at
+//! 80 columns, for `make specimens`.
+//!
 //! With arguments it writes one sheet out as SVG and text, cell for cell, for `make specimens`:
 //! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|transit|calendar|video> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
 //!
@@ -29,6 +32,7 @@
 use ratatui::{
     Frame, Terminal,
     backend::TestBackend,
+    buffer::{Buffer, Cell},
     layout::Rect,
     style::Style,
     text::{Line, Span},
@@ -69,8 +73,10 @@ fn state_button<'a>(look: &'a Look, variant: ButtonVariant, state: &str) -> Butt
 }
 
 fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
-    let style = TextRole::SectionTitle.style(look).fg(look.token("foreground"));
-    f.buffer_mut().set_string(x, y, words, style);
+    if y < f.area().bottom() {
+        let style = TextRole::SectionTitle.style(look).fg(look.token("foreground"));
+        f.buffer_mut().set_string(x, y, words, style);
+    }
 }
 
 fn quiet(look: &Look) -> Style {
@@ -323,24 +329,42 @@ fn draw_controls(f: &mut Frame, look: &Look) {
     }
 }
 
-/// The sheets, and the rows each takes at a wide and at a narrow width.
+/// The sheets, and the rows each takes at 120 and at 80 columns: the one list of them, which
+/// `make specimens` reads from `08_gallery sheets`.
 const SHEETS: [(&str, u16, u16); 15] = [
     ("controls", 48, 70),
     ("page", 131, 182),
-    ("table", 184, 184),
+    ("table", 260, 260),
     ("overlays", 68, 104),
     ("palette", 98, 168),
     ("values", 58, 102),
     ("simple", 135, 189),
-    ("fields", 140, 251),
-    ("content", 103, 162),
+    ("fields", 164, 276),
+    ("content", 103, 174),
     ("ops", 96, 129),
-    ("chat", 167, 196),
+    ("chat", 201, 249),
     ("map", 92, 136),
     ("transit", 89, 98),
     ("calendar", 74, 126),
     ("video", 181, 165),
 ];
+
+/// The sheet drawn off screen, `cols` by `rows`.
+fn render(sheet: &str, look: &Look, cols: u16, rows: u16) -> Buffer {
+    let mut off = Terminal::new(TestBackend::new(cols, rows)).expect("a buffer");
+    off.draw(|g| draw_sheet(g, sheet, look)).expect("a sheet");
+    off.backend().buffer().clone()
+}
+
+/// The rows a sheet draws on at `cols` columns, measured in a buffer with room to spare. Its
+/// last row is left out: a sheet may say there what the status line would (`controls` does).
+fn measure(sheet: &str, look: &Look, cols: u16, room: u16) -> u16 {
+    let buf = render(sheet, look, cols, room);
+    let mut ground = Cell::default();
+    ground.set_style(Style::new().bg(look.token("background")).fg(look.token("foreground")));
+    let blank = |y: u16| (0..cols).all(|x| buf[(x, y)] == ground);
+    (0..room - 1).rev().find(|&y| !blank(y)).map_or(0, |y| y + 1)
+}
 
 fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {
     match sheet {
@@ -402,11 +426,11 @@ impl sokkel_tui::app::Program for Gallery {
         use sokkel_tui::{Fact, NoteTone, StatusLine};
         let area = f.area();
         let (name, tall, narrow) = SHEETS[self.sheet];
+        // The sheet, drawn whole off screen at the terminal's width: as tall as the list says, or
+        // as it measures at a width between the two the list knows.
         let rows = if area.width >= 100 { tall } else { narrow };
-        // The sheet, drawn whole off screen at the terminal's width.
-        let mut off = Terminal::new(TestBackend::new(area.width, rows)).expect("a buffer");
-        off.draw(|g| draw_sheet(g, name, &self.look)).expect("a sheet");
-        let src = off.backend().buffer();
+        let rows = rows.max(measure(name, &self.look, area.width, 2 * tall.max(narrow)));
+        let src = &render(name, &self.look, area.width, rows);
         let view = area.height.saturating_sub(1);
         self.max_scroll = rows.saturating_sub(view);
         self.page = area.height.saturating_sub(2).max(1);
@@ -503,6 +527,12 @@ fn view() -> std::io::Result<()> {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.len() == 2 && args[1] == "sheets" {
+        for (name, tall, narrow) in SHEETS {
+            println!("{name} {tall} {narrow}");
+        }
+        return;
+    }
     if args.len() == 1 {
         if let Err(e) = view() {
             eprintln!("parts: {e}");
@@ -543,4 +573,49 @@ fn main() {
     let plain = Look::new(&args[2], scheme).unwrap();
     std::fs::write(format!("{}.svg", args[6]), snapshot::svg_in(buffer, &plain)).unwrap();
     std::fs::write(format!("{}.txt", args[6]), snapshot::text(buffer)).unwrap();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every sheet, in every theme, scheme and charset, draws at 120 and at 80 columns without
+    /// panicking at the rows the list gives it, and draws nothing past them given more. A thread
+    /// a sheet: a debug build draws slowly.
+    #[test]
+    fn every_sheet_fits_its_rows() {
+        let short: Vec<String> = std::thread::scope(|s| {
+            let sheets: Vec<_> = SHEETS
+                .iter()
+                .map(|&(name, tall, narrow)| {
+                    s.spawn(move || {
+                        let mut short = Vec::new();
+                        for (cols, rows) in [(120, tall), (80, narrow)] {
+                            let mut most = 0;
+                            for theme in sokkel_tui::tokens::themes() {
+                                for scheme in [Scheme::Dark, Scheme::Light] {
+                                    for charset in [Charset::Unicode, Charset::Ascii] {
+                                        let look = Look::new(theme, scheme).unwrap().with_charset(charset);
+                                        render(name, &look, cols, rows);
+                                        most = most.max(measure(name, &look, cols, 2 * rows));
+                                    }
+                                }
+                            }
+                            if most > rows {
+                                short.push(format!(
+                                    "{name} at {cols} columns draws {most} rows, the list gives it {rows}"
+                                ));
+                            }
+                        }
+                        short
+                    })
+                })
+                .collect();
+            sheets
+                .into_iter()
+                .flat_map(|t| t.join().expect("a sheet draws"))
+                .collect()
+        });
+        assert!(short.is_empty(), "{}", short.join("\n"));
+    }
 }
