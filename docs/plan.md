@@ -296,8 +296,17 @@ the contract say so that it does?
   putting an `@` in and opening it; the call
   bar (toggles with their device menus, the tray of reactions, more, Leave, the narrow and mid
   rooms, Ctrl+D and Ctrl+E, floating or docked) and the call tile (16:9 in cells, the initials or
-  the app's video, the name chip with its marks). On the `chat` sheet. Not yet: dictation, the drop
-  overlay, a person's avatar in the mention list.
+  the app's video, the name chip with its marks). On the `chat` sheet. The composer's drop,
+  dictation and video dialog, as proposal c37 reads them: a paste of nothing but paths to files
+  that exist is the drop (`ComposerEvent::Files`, taken or refused by `accept` read by name;
+  `Attachment::from_file`), no over state or overlay since no drag over is reported, the overlay's
+  words in attach's tip; the app's dictation (`Composer::dictation`, `Dictation`: the microphone
+  before Send, a check while it hears, shut while it transcribes; attach its cancel; the strip in
+  the tools' place with the critical mark, the level in `spark-levels` or the words heard, and the
+  time; a failure's rows over the controls; Escape cancelling; `ComposerState::insert_transcript`);
+  a video's chip with the play mark opening its `lg` dialog, its 16:9 body handed back for the
+  app's video (`Composer::render_player`). `10_composer` runs it in a terminal. Not yet: a
+  person's avatar in the mention list, an audio chip's player.
 - The map's parts, from their specs at contract e2ecabf, none with a `cells` note yet (proposal
   c17 is sokkel-tui's reading): `map` (`MapView`, the projection over the app's own map, the
   corners, affiliations, kinds and the measures), `map_controls` (compass, coordinates with the
@@ -452,6 +461,9 @@ the contract say so that it does?
   toggle, the panel's strip below md (`tabs`), the rail narrowed by the panel below xl, and the
   rail as a strip with its labels (`strip`) or without (`icons`, the Navigation setting's Icons),
   its projects put in order by `,` and `.`, and Run log in its foot over the account.
+- `crates/core/examples/10_composer.rs`: the composer in a real terminal, files dropped onto it
+  (pasted paths) uploading as chips or refused, the app's dictation faked (a level, the time, a
+  transcript at the caret, every second one refused), a video's dialog.
 - `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `transit`, `calendar`, `video`), every part in its variants and states, in
   color, in ASCII and without color.
 

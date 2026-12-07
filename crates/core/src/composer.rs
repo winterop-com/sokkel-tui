@@ -35,22 +35,47 @@
 //! otherwise. A terminal does not report Shift with Enter (only the kitty keyboard protocol does),
 //! so the line feed breaks the line: Ctrl+J, the key a terminal sends it by, or a pasted newline.
 //! The arrows, Home and End move the caret, Up and Down by drawn lines. Tab and Shift+Tab move
-//! through the files, the text, attach, the tools and Send, and hand on past the last
-//! ([`ComposerEvent::Ignored`]); Enter, Space, Delete or Backspace on a file removes it (or cancels
-//! its upload). The focused control's name is said in the status line ([`Composer::tip`]).
+//! through the files, the text, attach, the tools, the microphone and Send, and hand on past the
+//! last ([`ComposerEvent::Ignored`]); Enter, Space, Delete or Backspace on a file removes it (or
+//! cancels its upload), Enter and Space on a video play it. The focused control's name is said in
+//! the status line ([`Composer::tip`]).
 //!
 //! With [`Composer::mentions`], the people suggested at the caret as an `@` is typed: the
 //! [`crate::mention_list`] both composers share, drawn over everything by
 //! [`Composer::render_layer`]. While it is open it takes Down, Up, Home, End, Enter, Tab and
 //! Escape; Enter picks and never sends.
 //!
-//! Left out for now: dictation (the microphone, its strip and failures), the drop overlay and the
-//! video dialog.
+//! As proposal c37 reads the rest of the spec in cells:
+//! - **The drop.** Files dragged onto a terminal arrive as a paste of their paths. With attach
+//!   offered, a paste of nothing but paths to files that exist (one per line or apart by spaces,
+//!   shell-escaped, quoted, `file://` or `~/`) is the drop: the files `accept` takes and the rest
+//!   it refuses, heard together as [`ComposerEvent::Files`] (`onAttach`, `onRefuse`), never typed.
+//!   A terminal reports no drag over it, so the `over` state and the drop overlay are not drawn;
+//!   the overlay's words are said in the status line with attach's name instead, where a reader
+//!   learns that a drop works.
+//! - **Dictation** is the app's ([`Composer::dictation`]): the renderer has no microphone, so the
+//!   app hears and says where it stands ([`Dictation`]). The microphone a three-column ghost button
+//!   before Send, a secondary check while it hears, shut while it transcribes; attach gives way to
+//!   the dictation's cancel; the strip in the tools' place one row (32 px): the `critical` mark,
+//!   the voice's level in `spark-levels` (the latest at the end) or the words heard (cut at their
+//!   start so the latest stay in view), the time at the end in `muted-foreground`; transcribing, the
+//!   spinner and its word. A failure is the circled alert and its words in `critical-ink` at the
+//!   help role on rows of their own over the controls, wrapping. Escape cancels a dictation that
+//!   hears or transcribes, or clears its failure; Send waits while one runs. The mark does not
+//!   pulse: an opacity has no cell form.
+//! - **The video dialog.** A video's picture is the app's (c10): its chip is a file's with the play
+//!   mark before its name; pressed (Enter, Space or the pointer) it opens a `lg` dialog titled by
+//!   its name, closed by `close` and Escape, its body a 16:9 room handed back for the app's video
+//!   ([`Composer::render_player`]).
 
+use crate::cells::Width;
 use crate::chat::{self, Draft, Face, Ring, legible};
+use crate::detections::{Picture, Share};
+use crate::dialog::{Dialog, DialogEvent, DialogFocus, DialogWidth, DialogWords};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Look, Rgba};
 use crate::mention_list::{MentionState, Mentions, Took};
+use crate::message_composer::MessageFile;
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
@@ -114,6 +139,165 @@ impl Attachment {
         self.progress = progress;
         self
     }
+
+    /// A file a drop brought ([`ComposerEvent::Files`]): its path its id, its kind by its name's
+    /// type, its type and size its detail (`PNG, 24 KB`).
+    pub fn from_file(file: &MessageFile) -> Attachment {
+        let kind = match media_type(&file.name).and_then(|t| t.split('/').next()) {
+            Some("image") => AttachmentKind::Image,
+            Some("audio") => AttachmentKind::Audio,
+            Some("video") => AttachmentKind::Video,
+            _ => AttachmentKind::File,
+        };
+        Attachment::new(
+            file.path.clone().unwrap_or_else(|| file.name.clone()),
+            file.name.clone(),
+        )
+        .kind(kind)
+        .detail(file.detail())
+    }
+}
+
+/// The media type a file's name says, for an `accept` list's `type/*` and `type/subtype`: a
+/// terminal hands over a path, not a type, so the common types by their names' ends.
+fn media_type(name: &str) -> Option<&'static str> {
+    let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
+    Some(match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "svg" => "image/svg+xml",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" | "oga" => "audio/ogg",
+        "m4a" => "audio/mp4",
+        "flac" => "audio/flac",
+        "opus" => "audio/opus",
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "mov" => "video/quicktime",
+        "mkv" => "video/x-matroska",
+        "txt" | "log" => "text/plain",
+        "csv" => "text/csv",
+        "md" => "text/markdown",
+        "html" | "htm" => "text/html",
+        "json" => "application/json",
+        "pdf" => "application/pdf",
+        "zip" => "application/zip",
+        _ => return None,
+    })
+}
+
+/// Whether a file by `name` is one an `accept` list takes, as the web's accept attribute reads it:
+/// `.csv` by its name's end, `image/*` and `text/csv` by the type its name says. An empty list
+/// takes every file.
+pub fn accepts(name: &str, accept: &str) -> bool {
+    let list: Vec<String> = accept
+        .split(',')
+        .map(|p| p.trim().to_ascii_lowercase())
+        .filter(|p| !p.is_empty())
+        .collect();
+    if list.is_empty() {
+        return true;
+    }
+    let lower = name.to_ascii_lowercase();
+    let ty = media_type(name);
+    list.iter().any(|p| {
+        if p.starts_with('.') {
+            lower.ends_with(p.as_str())
+        } else if let Some(family) = p.strip_suffix("/*") {
+            ty.is_some_and(|t| t.split('/').next() == Some(family))
+        } else {
+            ty == Some(p.as_str())
+        }
+    })
+}
+
+/// Why a dictation failed (`dictation.refused`, `missing`, `failed`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DictationProblem {
+    /// The microphone was not allowed.
+    Refused,
+    /// There is no microphone.
+    Missing,
+    /// What was said could not be turned into text.
+    Failed,
+}
+
+/// Where the app's dictation stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DictationPhase {
+    #[default]
+    Idle,
+    /// Hearing: the strip in the tools' place, the microphone a check that finishes.
+    Recording,
+    /// Turning what it heard into text: the spinner, the microphone shut.
+    Transcribing,
+    /// Failed: why, on a line over the controls, until the next press or Escape.
+    Failed(DictationProblem),
+}
+
+/// The app's dictation as the composer draws it (`dictation`): the renderer has no microphone, so
+/// the app hears and turns speech into text, and says here where it stands. It puts what it
+/// heard in with [`ComposerState::insert_transcript`].
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Dictation {
+    pub phase: DictationPhase,
+    /// How long it has heard, in seconds.
+    pub seconds: u64,
+    /// The words heard so far, where the app's recognition gives them as it hears.
+    pub heard: Option<String>,
+    /// The voice's level, 0 to 1, oldest first: the latest drawn at the strip's end.
+    pub levels: Vec<f64>,
+}
+
+impl Dictation {
+    /// Offered, waiting for the microphone to be pressed.
+    pub fn idle() -> Dictation {
+        Dictation::default()
+    }
+
+    /// Hearing, for `seconds` so far.
+    pub fn recording(seconds: u64) -> Dictation {
+        Dictation {
+            phase: DictationPhase::Recording,
+            seconds,
+            ..Dictation::default()
+        }
+    }
+
+    pub fn transcribing() -> Dictation {
+        Dictation {
+            phase: DictationPhase::Transcribing,
+            ..Dictation::default()
+        }
+    }
+
+    pub fn failed(problem: DictationProblem) -> Dictation {
+        Dictation {
+            phase: DictationPhase::Failed(problem),
+            ..Dictation::default()
+        }
+    }
+
+    /// The words heard so far, in the level's place.
+    pub fn heard(mut self, words: impl Into<String>) -> Self {
+        self.heard = Some(words.into());
+        self
+    }
+
+    /// The voice's level, 0 to 1, oldest first.
+    pub fn levels(mut self, levels: impl IntoIterator<Item = f64>) -> Self {
+        self.levels = levels.into_iter().collect();
+        self
+    }
+
+    /// Hearing or transcribing: Send waits, attach is the cancel.
+    fn hearing(&self) -> bool {
+        matches!(self.phase, DictationPhase::Recording | DictationPhase::Transcribing)
+    }
 }
 
 /// How the composer lays itself out (`layout`).
@@ -137,6 +321,41 @@ pub struct ComposerWords {
     pub uploading: String,
     pub waiting: String,
     pub close: String,
+    /// A video's chip pressed: the media player's `play` word (sokkel-ui's `VideoPlayer`), with
+    /// the file's name.
+    pub play: String,
+    /// The `dictation.*` words.
+    pub dictation: DictationWords,
+}
+
+/// The dictation's words (`dictation.*`), with the spec's English defaults.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DictationWords {
+    pub dictate: String,
+    pub finish: String,
+    pub cancel: String,
+    pub recording: String,
+    pub transcribing: String,
+    pub level: String,
+    pub refused: String,
+    pub missing: String,
+    pub failed: String,
+}
+
+impl Default for DictationWords {
+    fn default() -> DictationWords {
+        DictationWords {
+            dictate: "Dictate".into(),
+            finish: "Finish dictating".into(),
+            cancel: "Cancel dictation".into(),
+            recording: "Listening".into(),
+            transcribing: "Transcribing".into(),
+            level: "Voice level".into(),
+            refused: "The microphone is not allowed. Allow it for this site to dictate.".into(),
+            missing: "No microphone was found.".into(),
+            failed: "What was said could not be turned into text. Try again.".into(),
+        }
+    }
 }
 
 impl Default for ComposerWords {
@@ -152,6 +371,8 @@ impl Default for ComposerWords {
             uploading: "Uploading".into(),
             waiting: "Waiting for files to upload".into(),
             close: "Close".into(),
+            play: "Play".into(),
+            dictation: DictationWords::default(),
         }
     }
 }
@@ -166,6 +387,8 @@ pub enum ComposerFocus {
     Attach,
     /// The app's tools: their keys are the app's.
     Tools,
+    /// The microphone (`dictate`).
+    Dictate,
     Send,
 }
 
@@ -176,6 +399,7 @@ pub enum ComposerHit {
     File(usize),
     Remove(usize),
     Attach,
+    Dictate,
     Send,
 }
 
@@ -198,6 +422,24 @@ pub enum ComposerEvent {
     Remove(String),
     /// An uploading file's cancel pressed (`onCancel`), by its id.
     Cancel(String),
+    /// A paste of nothing but paths to files that exist, the terminal's drop: the files `accept`
+    /// takes (`onAttach`; [`Attachment::from_file`] makes each a chip) and the rest (`onRefuse`).
+    Files {
+        taken: Vec<MessageFile>,
+        refused: Vec<MessageFile>,
+    },
+    /// The microphone pressed: the app starts hearing.
+    Dictate,
+    /// The check pressed while hearing: the app stops and turns what it heard into text.
+    FinishDictating,
+    /// The dictation's cancel pressed, or Escape while it hears, transcribes or has failed: the
+    /// app drops what it heard, or the failure.
+    CancelDictation,
+    /// A video's chip pressed, by its id: its dialog opened ([`Composer::render_player`]), the app
+    /// plays it there.
+    Play(String),
+    /// The video's dialog closed, by the video's id: the app stops it.
+    ClosePlayer(String),
 }
 
 /// What lives between frames: the text, the caret, focus, and where things were drawn.
@@ -215,6 +457,12 @@ pub struct ComposerState {
     tools: Option<Rect>,
     /// The mention list's query, choice and place.
     pub mentions: MentionState,
+    /// The video playing in its dialog, by its id.
+    pub playing: Option<String>,
+    /// The dialog's close has focus.
+    player_close: bool,
+    /// The window the dialog stood in and its box, from the last frame.
+    player_at: Option<(Rect, Rect)>,
 }
 
 impl ComposerState {
@@ -252,6 +500,30 @@ impl ComposerState {
     pub fn tools_area(&self) -> Option<Rect> {
         self.tools
     }
+
+    /// What a dictation heard, put in at the caret with a space kept between it and a word on
+    /// either side, the caret after it: trimmed, and nothing where it is empty. Whether it changed.
+    pub fn insert_transcript(&mut self, words: &str) -> bool {
+        let spoken = words.trim();
+        if spoken.is_empty() {
+            return false;
+        }
+        let at = self.draft.cursor.min(self.draft.value.len());
+        let (before, after) = self.draft.value.split_at(at);
+        let lead = if before.is_empty() || before.ends_with(char::is_whitespace) {
+            ""
+        } else {
+            " "
+        };
+        let tail = if after.is_empty() || after.starts_with(char::is_whitespace) {
+            ""
+        } else {
+            " "
+        };
+        let changed = self.draft.insert(&format!("{lead}{spoken}{tail}"));
+        self.draft.cursor -= tail.len();
+        changed
+    }
 }
 
 /// Where everything stands in a composer drawn at an area.
@@ -262,6 +534,10 @@ struct Placed {
     text: Rect,
     attach: Option<Rect>,
     tools: Option<Rect>,
+    /// The dictation's strip, in the tools' place while it hears.
+    strip: Option<Rect>,
+    failure: Option<Rect>,
+    dictate: Option<Rect>,
     send: Rect,
 }
 
@@ -281,6 +557,8 @@ pub struct Composer<'a> {
     spinner_ms: u64,
     words: ComposerWords,
     mentions: Option<Mentions>,
+    accept: String,
+    dictation: Option<Dictation>,
 }
 
 impl<'a> Composer<'a> {
@@ -299,7 +577,48 @@ impl<'a> Composer<'a> {
             spinner_ms: 0,
             words: ComposerWords::default(),
             mentions: None,
+            accept: String::new(),
+            dictation: None,
         }
+    }
+
+    /// The file types a drop takes (`accept`), as an accept attribute: `.csv`, `image/*`,
+    /// `text/plain`, apart by commas. Empty takes every file.
+    pub fn accept(mut self, accept: impl Into<String>) -> Self {
+        self.accept = accept.into();
+        self
+    }
+
+    /// Offers the microphone (`dictation`), the app's dictation where it stands.
+    pub fn dictation(mut self, dictation: Dictation) -> Self {
+        self.dictation = Some(dictation);
+        self
+    }
+
+    fn hearing(&self) -> bool {
+        self.dictation.as_ref().is_some_and(Dictation::hearing)
+    }
+
+    /// Why the dictation failed, while it shows.
+    fn failure(&self) -> Option<&str> {
+        let w = &self.words.dictation;
+        match self.dictation.as_ref()?.phase {
+            DictationPhase::Failed(DictationProblem::Refused) => Some(&w.refused),
+            DictationPhase::Failed(DictationProblem::Missing) => Some(&w.missing),
+            DictationPhase::Failed(DictationProblem::Failed) => Some(&w.failed),
+            _ => None,
+        }
+    }
+
+    /// The failure's rows at the box's inner width: its words wrapped after the mark.
+    fn failure_rows(&self, inner_w: u16) -> u16 {
+        self.failure()
+            .map_or(0, |f| text::wrap(f, inner_w.saturating_sub(2) as usize).len() as u16)
+    }
+
+    /// A video that plays in its dialog: one not uploading.
+    fn playable(a: &Attachment) -> bool {
+        a.kind == AttachmentKind::Video && !a.uploading
     }
 
     /// Suggests people at the caret as an `@` is typed (`mentions`), drawn by
@@ -376,9 +695,14 @@ impl<'a> Composer<'a> {
         self.attachments.iter().any(|a| a.uploading)
     }
 
-    /// Ready to send: something written or a file, none uploading, not busy, not disabled.
+    /// Ready to send: something written or a file, none uploading, no dictation running, not
+    /// busy, not disabled.
     pub fn ready(&self, state: &ComposerState) -> bool {
-        (!state.draft.is_blank() || !self.attachments.is_empty()) && !self.uploading() && !self.busy && !self.disabled
+        (!state.draft.is_blank() || !self.attachments.is_empty())
+            && !self.uploading()
+            && !self.hearing()
+            && !self.busy
+            && !self.disabled
     }
 
     fn shows_stop(&self) -> bool {
@@ -423,7 +747,7 @@ impl<'a> Composer<'a> {
     /// row), the spinner and the remove.
     fn chip_width(&self, a: &Attachment) -> u16 {
         let mut w = 2 + text::width(&a.name).min(crate::cells::cols(CHIP_MAX_PX) as usize);
-        if a.uploading {
+        if a.uploading || Self::playable(a) {
             w += 2;
         }
         if let Some(d) = self.detail(a) {
@@ -456,12 +780,18 @@ impl<'a> Composer<'a> {
     fn pill_room(&self, width: u16) -> u16 {
         let tools = if self.tools > 0 { self.tools + 1 } else { 0 };
         let attach = if self.attach { BUTTON_COLS + 1 } else { 0 };
-        width.saturating_sub(4 + attach + tools + 1 + BUTTON_COLS)
+        let dictate = if self.dictation.is_some() { BUTTON_COLS + 1 } else { 0 };
+        width.saturating_sub(4 + attach + tools + dictate + 1 + BUTTON_COLS)
     }
 
     /// Whether an inline composer stands as a pill at `width`.
     fn pill(&self, state: &ComposerState, width: u16) -> bool {
-        if self.layout != ComposerLayout::Inline || !self.attachments.is_empty() || state.draft.value.contains('\n') {
+        if self.layout != ComposerLayout::Inline
+            || !self.attachments.is_empty()
+            || self.hearing()
+            || self.failure().is_some()
+            || state.draft.value.contains('\n')
+        {
             return false;
         }
         let shown = if state.draft.value.is_empty() {
@@ -494,6 +824,9 @@ impl<'a> Composer<'a> {
                 p.tools = Some(Rect::new(x, y, self.tools, 1));
             }
             p.send = Rect::new(area.right().saturating_sub(2 + BUTTON_COLS), y, BUTTON_COLS, 1);
+            if self.dictation.is_some() {
+                p.dictate = Some(Rect::new(p.send.x.saturating_sub(BUTTON_COLS + 1), y, BUTTON_COLS, 1));
+            }
             return p;
         }
         let mut y = area.y + 1;
@@ -505,15 +838,29 @@ impl<'a> Composer<'a> {
         let rows = state.draft.rows(inner_w, 1, TEXT_MAX_ROWS);
         p.text = Rect::new(inner_x, y, inner_w, rows);
         y += rows;
+        let failure = self.failure_rows(inner_w);
+        if failure > 0 {
+            p.failure = Some(Rect::new(inner_x, y, inner_w, failure));
+            y += failure;
+        }
         let mut x = area.x + 2;
-        if self.attach {
+        // While a dictation hears, its cancel stands in attach's place.
+        if self.attach || self.hearing() {
             p.attach = Some(Rect::new(x, y, BUTTON_COLS, 1));
             x += BUTTON_COLS + 1;
         }
-        if self.tools > 0 {
+        p.send = Rect::new(area.right().saturating_sub(2 + BUTTON_COLS), y, BUTTON_COLS, 1);
+        let mut end = p.send.x;
+        if self.dictation.is_some() {
+            let d = Rect::new(p.send.x.saturating_sub(BUTTON_COLS + 1), y, BUTTON_COLS, 1);
+            end = d.x;
+            p.dictate = Some(d);
+        }
+        if self.hearing() {
+            p.strip = Some(Rect::new(x, y, end.saturating_sub(x + 2), 1));
+        } else if self.tools > 0 {
             p.tools = Some(Rect::new(x, y, self.tools.min(inner_w), 1));
         }
-        p.send = Rect::new(area.right().saturating_sub(2 + BUTTON_COLS), y, BUTTON_COLS, 1);
         p
     }
 
@@ -525,7 +872,7 @@ impl<'a> Composer<'a> {
         }
         let inner_w = width.saturating_sub(4);
         let files = self.place_files(inner_w).last().map_or(0, |&(r, _, _)| r + 1);
-        2 + files + state.draft.rows(inner_w, 1, TEXT_MAX_ROWS) + 1
+        2 + files + state.draft.rows(inner_w, 1, TEXT_MAX_ROWS) + self.failure_rows(inner_w) + 1
     }
 
     /// The stops in Tab's order.
@@ -535,14 +882,81 @@ impl<'a> Composer<'a> {
             .map(ComposerFocus::File)
             .collect();
         s.push(ComposerFocus::Text);
-        if self.attach {
+        if self.attach || self.hearing() {
             s.push(ComposerFocus::Attach);
         }
-        if self.tools > 0 {
+        if self.tools > 0 && !self.hearing() {
             s.push(ComposerFocus::Tools);
+        }
+        if self.dictation.is_some() {
+            s.push(ComposerFocus::Dictate);
         }
         s.push(ComposerFocus::Send);
         s
+    }
+
+    /// The microphone pressed: start, finish while it hears, nothing while it transcribes.
+    fn dictate(&self) -> ComposerEvent {
+        match self.dictation.as_ref().map(|d| d.phase) {
+            Some(DictationPhase::Recording) => ComposerEvent::FinishDictating,
+            Some(DictationPhase::Transcribing) | None => ComposerEvent::Ignored,
+            Some(_) if self.disabled => ComposerEvent::Ignored,
+            Some(_) => ComposerEvent::Dictate,
+        }
+    }
+
+    /// Attach pressed: the dictation's cancel while it hears.
+    fn attach_pressed(&self) -> ComposerEvent {
+        if self.hearing() {
+            ComposerEvent::CancelDictation
+        } else if self.attach {
+            ComposerEvent::Attach
+        } else {
+            ComposerEvent::Ignored
+        }
+    }
+
+    /// A video's chip pressed: its dialog opened.
+    fn play(&self, state: &mut ComposerState, k: usize) -> ComposerEvent {
+        match self.attachments.get(k) {
+            Some(a) if Self::playable(a) => {
+                state.playing = Some(a.id.clone());
+                state.player_close = false;
+                ComposerEvent::Play(a.id.clone())
+            }
+            _ => ComposerEvent::Ignored,
+        }
+    }
+
+    fn close_player(state: &mut ComposerState) -> ComposerEvent {
+        state.player_close = false;
+        state.player_at = None;
+        match state.playing.take() {
+            Some(id) => ComposerEvent::ClosePlayer(id),
+            None => ComposerEvent::Ignored,
+        }
+    }
+
+    /// The video's dialog: titled by the file, `lg`, a sheet below md, its corner close.
+    fn player(&self, state: &ComposerState, window: Rect) -> Option<Dialog<'a>> {
+        let id = state.playing.as_ref()?;
+        let a = self.attachments.iter().find(|a| &a.id == id)?;
+        let words = DialogWords {
+            close: self.words.close.clone(),
+            ..DialogWords::default()
+        };
+        let focus = if state.player_close {
+            DialogFocus::Close
+        } else {
+            DialogFocus::None
+        };
+        Some(
+            Dialog::new(self.look, a.name.clone())
+                .width(DialogWidth::Lg)
+                .window(Width::of(window))
+                .words(words)
+                .focus(focus),
+        )
     }
 
     fn remove(&self, k: usize) -> ComposerEvent {
@@ -569,6 +983,17 @@ impl<'a> Composer<'a> {
             return ComposerEvent::Ignored;
         }
         state.keyboard = true;
+        if state.playing.is_some() {
+            if let Key::Tab | Key::BackTab = key.key {
+                state.player_close = !state.player_close;
+                return ComposerEvent::Moved;
+            }
+            let dialog = self.player(state, Rect::default());
+            return match dialog.map(|d| d.handle(key)) {
+                Some(DialogEvent::Close) | None => Self::close_player(state),
+                _ => ComposerEvent::Ignored,
+            };
+        }
         if state.focus == ComposerFocus::Text
             && let Some(m) = &self.mentions
         {
@@ -577,6 +1002,9 @@ impl<'a> Composer<'a> {
                 Took::Edited => return ComposerEvent::Edited,
                 _ => return ComposerEvent::Moved,
             }
+        }
+        if key.is(Key::Escape) && self.dictation.as_ref().is_some_and(|d| d.phase != DictationPhase::Idle) {
+            return ComposerEvent::CancelDictation;
         }
         if let Key::Tab | Key::BackTab = key.key
             && !key.ctrl
@@ -597,13 +1025,19 @@ impl<'a> Composer<'a> {
             };
         }
         match state.focus {
+            ComposerFocus::File(k) if key.is_press() && self.attachments.get(k).is_some_and(Self::playable) => {
+                self.play(state, k)
+            }
             ComposerFocus::File(k) => match key.key {
                 Key::Enter | Key::Char(' ') | Key::Delete | Key::Backspace if !key.ctrl => self.remove(k),
                 _ => ComposerEvent::Ignored,
             },
-            ComposerFocus::Attach if key.is_press() => ComposerEvent::Attach,
+            ComposerFocus::Attach if key.is_press() => self.attach_pressed(),
+            ComposerFocus::Dictate if key.is_press() => self.dictate(),
             ComposerFocus::Send if key.is_press() => self.send(state),
-            ComposerFocus::Attach | ComposerFocus::Send | ComposerFocus::Tools => ComposerEvent::Ignored,
+            ComposerFocus::Attach | ComposerFocus::Dictate | ComposerFocus::Send | ComposerFocus::Tools => {
+                ComposerEvent::Ignored
+            }
             ComposerFocus::Text => {
                 let ev = self.edit(state, key);
                 self.follow(state);
@@ -671,9 +1105,20 @@ impl<'a> Composer<'a> {
         }
     }
 
-    /// Text pasted at the caret, its newlines kept.
+    /// Text pasted at the caret, its newlines kept. With attach offered, a paste of nothing but
+    /// paths to files that exist is the terminal's drop: the files, taken or refused by `accept`,
+    /// wherever focus is in the composer.
     pub fn paste(&self, state: &mut ComposerState, words: &str) -> ComposerEvent {
-        if self.disabled || state.focus != ComposerFocus::Text {
+        if self.disabled || state.playing.is_some() {
+            return ComposerEvent::Ignored;
+        }
+        if self.attach
+            && let Some(files) = MessageFile::from_paste(words)
+        {
+            let (taken, refused) = files.into_iter().partition(|f| accepts(&f.name, &self.accept));
+            return ComposerEvent::Files { taken, refused };
+        }
+        if state.focus != ComposerFocus::Text {
             return ComposerEvent::Ignored;
         }
         if state.draft.insert(words) {
@@ -688,6 +1133,21 @@ impl<'a> Composer<'a> {
     pub fn pointer(&self, state: &mut ComposerState, p: Pointer) -> ComposerEvent {
         if self.disabled {
             return ComposerEvent::Ignored;
+        }
+        if state.playing.is_some() {
+            if p.kind != PointerKind::Press {
+                return ComposerEvent::Ignored;
+            }
+            let Some((window, at)) = state.player_at else {
+                return ComposerEvent::Ignored;
+            };
+            let Some(d) = self.player(state, window) else {
+                return Self::close_player(state);
+            };
+            return match d.press(at, p.at) {
+                DialogEvent::Close => Self::close_player(state),
+                _ => ComposerEvent::Ignored,
+            };
         }
         if let Some(m) = &self.mentions {
             match m.pointer(&mut state.mentions, &mut state.draft, p) {
@@ -712,6 +1172,10 @@ impl<'a> Composer<'a> {
             PointerKind::Press => {
                 state.keyboard = false;
                 match hit {
+                    Some(ComposerHit::File(k)) if self.attachments.get(k).is_some_and(Self::playable) => {
+                        state.focus = ComposerFocus::File(k);
+                        self.play(state, k)
+                    }
                     Some(ComposerHit::Text) | Some(ComposerHit::File(_)) => {
                         state.focus = ComposerFocus::Text;
                         ComposerEvent::Moved
@@ -719,7 +1183,11 @@ impl<'a> Composer<'a> {
                     Some(ComposerHit::Remove(k)) => self.remove(k),
                     Some(ComposerHit::Attach) => {
                         state.focus = ComposerFocus::Attach;
-                        ComposerEvent::Attach
+                        self.attach_pressed()
+                    }
+                    Some(ComposerHit::Dictate) => {
+                        state.focus = ComposerFocus::Dictate;
+                        self.dictate()
                     }
                     Some(ComposerHit::Send) => {
                         state.focus = ComposerFocus::Send;
@@ -734,14 +1202,22 @@ impl<'a> Composer<'a> {
 
     /// What the status line says for the control with focus: its name; a file's remove or cancel
     /// and its name.
+    /// Attach's says the drop overlay's words after its name, since a terminal draws no overlay.
+    /// A video's chip says play.
     pub fn tip(&self, state: &ComposerState) -> Option<String> {
         if !self.focused {
             return None;
         }
+        if state.playing.is_some() {
+            return state.player_close.then(|| self.words.close.clone());
+        }
+        let said = &self.words.dictation;
         match state.focus {
             ComposerFocus::File(k) => self.attachments.get(k).map(|a| {
                 let verb = if a.uploading {
                     &self.words.cancel
+                } else if Composer::playable(a) {
+                    &self.words.play
                 } else {
                     &self.words.remove
                 };
@@ -750,7 +1226,13 @@ impl<'a> Composer<'a> {
                     None => format!("{verb} {}", a.name),
                 }
             }),
-            ComposerFocus::Attach => Some(self.words.attach.clone()),
+            ComposerFocus::Attach if self.hearing() => Some(said.cancel.clone()),
+            ComposerFocus::Attach => Some(format!("{}  {}", self.words.attach, self.words.drop)),
+            ComposerFocus::Dictate => self.dictation.as_ref().map(|d| match d.phase {
+                DictationPhase::Recording => said.finish.clone(),
+                DictationPhase::Transcribing => said.transcribing.clone(),
+                _ => said.dictate.clone(),
+            }),
             ComposerFocus::Send => Some(self.send_words().to_string()),
             ComposerFocus::Text => self.mentions.as_ref().and_then(|m| m.tip(&state.mentions)),
             _ => None,
@@ -762,6 +1244,84 @@ impl<'a> Composer<'a> {
     pub fn render_layer(&self, window: Rect, buf: &mut Buffer, state: &mut ComposerState) {
         if let Some(m) = &self.mentions {
             m.render(self.look, window, buf, &mut state.mentions, &state.draft);
+        }
+    }
+
+    /// Draw a video's dialog while one plays, over everything in `window` under the scrim: titled
+    /// by its name, `lg` (a sheet below md), its corner close. Gives back the 16:9 room in its body
+    /// where the app draws the video (principle 21), on the `terminal` ground until it does. Keys
+    /// and presses go to it through [`Composer::handle`] and [`Composer::pointer`] while it is open.
+    pub fn render_player(&self, window: Rect, buf: &mut Buffer, state: &mut ComposerState) -> Option<Picture> {
+        let window = window.intersection(buf.area);
+        let Some(dialog) = self.player(state, window) else {
+            state.player_at = None;
+            return None;
+        };
+        let probe = dialog.layout(dialog.area(window, 1)).body;
+        let rows = ((f64::from(probe.width) * 9.0 / 32.0).round() as u16).max(1);
+        let area = dialog.area(window, rows);
+        self.look.scrim(buf, window);
+        (&dialog).render(area, buf);
+        let body = dialog.layout(area).body;
+        let body = Rect {
+            height: body.height.min(rows),
+            ..body
+        };
+        buf.set_style(body, Style::new().bg(self.look.terminal(self.look.color("terminal"))));
+        state.player_at = Some((window, area));
+        Some(Picture {
+            cells: body,
+            view: Share::WHOLE,
+        })
+    }
+
+    /// The dictation's strip in the tools' place: the critical mark, the level or the words heard,
+    /// the time at the end; transcribing, the spinner and its word.
+    fn render_strip(&self, buf: &mut Buffer, r: Rect, d: &Dictation, field: Rgba) {
+        let look = self.look;
+        let glyphs = look.glyphs();
+        let quiet = legible(look, Some(field), look.color("muted-foreground"));
+        let said = &self.words.dictation;
+        if r.width < 3 {
+            return;
+        }
+        if d.phase == DictationPhase::Transcribing {
+            chat::put(buf, r.x, r.y, look.spinner_frame(self.spinner_ms), 1, quiet);
+            chat::put(buf, r.x + 2, r.y, &said.transcribing, r.width.saturating_sub(2), quiet);
+            return;
+        }
+        let mark = legible(look, Some(field), look.color("critical"));
+        chat::put(buf, r.x, r.y, glyphs.status_dot, 1, mark);
+        let time = format!("{}:{:02}", d.seconds / 60, d.seconds % 60);
+        let tw = text::width(&time) as u16;
+        let x = r.x + 2;
+        let time_x = r.right().saturating_sub(tw);
+        if time_x >= x {
+            chat::put(buf, time_x, r.y, &time, tw, quiet);
+        }
+        let room = time_x.saturating_sub(x + 1);
+        if room == 0 {
+            return;
+        }
+        match d.heard.as_deref().filter(|h| !h.trim().is_empty()) {
+            Some(heard) => {
+                let words = keep_end(heard.trim(), room as usize, glyphs.ellipsis);
+                let w = text::width(&words) as u16;
+                // Pinned to the end, so the latest words stay in view.
+                chat::put(buf, x + room - w.min(room), r.y, &words, room, quiet);
+            }
+            None if !d.levels.is_empty() => {
+                let ink = legible(look, Some(field), look.color("foreground"));
+                let shown = d.levels.len().min(room as usize);
+                let from = x + room - shown as u16;
+                for (k, l) in d.levels[d.levels.len() - shown..].iter().enumerate() {
+                    let step = (l.clamp(0.0, 1.0) * 7.0).round() as usize;
+                    chat::put(buf, from + k as u16, r.y, glyphs.spark[step], 1, ink);
+                }
+            }
+            None => {
+                chat::put(buf, x, r.y, &said.recording, room, quiet);
+            }
         }
     }
 
@@ -788,6 +1348,30 @@ impl<'a> Composer<'a> {
                 }
                 Face {
                     ground: if pill || hovered {
+                        look.paint(&key, "ground")
+                    } else {
+                        None
+                    },
+                    ink: look.paint(&key, "ink").unwrap_or(fg),
+                    edge: None,
+                }
+            }
+            ComposerHit::Dictate => {
+                let phase = self.dictation.as_ref().map(|d| d.phase).unwrap_or_default();
+                let recording = phase == DictationPhase::Recording;
+                let shut = phase == DictationPhase::Transcribing || (self.disabled && !self.hearing());
+                let variant = if recording { "secondary" } else { "ghost" };
+                let at = if hovered && !shut { "hover" } else { "rest" };
+                let key = format!("button.{variant}.{at}.container");
+                if shut {
+                    return Face {
+                        ground: look.faded(&key, "ground").filter(|_| recording),
+                        ink: look.faded(&key, "ink").unwrap_or(fg),
+                        edge: None,
+                    };
+                }
+                Face {
+                    ground: if recording || hovered {
                         look.paint(&key, "ground")
                     } else {
                         None
@@ -901,6 +1485,12 @@ impl StatefulWidget for &Composer<'_> {
                     .set_symbol(look.spinner_frame(self.spinner_ms))
                     .set_style(legible(look, Some(card), quiet));
                 x += 2;
+            } else if Composer::playable(a) {
+                // The play mark the web lays over the video's first frame.
+                buf[(x, r.y)]
+                    .set_symbol(glyphs.play)
+                    .set_style(legible(look, Some(card), ink));
+                x += 2;
             }
             let detail = self.detail(a);
             let detail_w = detail.as_ref().map_or(0, |d| text::width(d) as u16 + 1);
@@ -949,6 +1539,21 @@ impl StatefulWidget for &Composer<'_> {
         state.mentions.place(area, p.text, text_focus);
         state.hits.push((ComposerHit::Text, p.text));
 
+        // The dictation's failure, on rows of its own over the controls.
+        if let (Some(r), Some(why)) = (p.failure, self.failure()) {
+            let fink = look
+                .paint("composer.base.rest.failure", "ink")
+                .unwrap_or_else(|| look.color("critical-ink"));
+            let st = TextRole::Help.style(look).patch(legible(look, Some(field), fink));
+            chat::put(buf, r.x, r.y, glyphs.issue_critical, 1, st);
+            for (k, line) in text::wrap(why, r.width.saturating_sub(2) as usize).iter().enumerate() {
+                chat::put(buf, r.x + 2, r.y + k as u16, line, r.width.saturating_sub(2), st);
+            }
+        }
+        if let (Some(r), Some(d)) = (p.strip, &self.dictation) {
+            self.render_strip(buf, r, d, field);
+        }
+
         // The controls.
         let ring = |on: bool| {
             on.then(|| {
@@ -960,13 +1565,24 @@ impl StatefulWidget for &Composer<'_> {
         };
         let kb = state.keyboard && self.focused;
         if let Some(r) = p.attach {
-            let glyph = glyphs.plus;
+            let glyph = if self.hearing() { glyphs.close } else { glyphs.plus };
             let face = self.button_face(ComposerHit::Attach, state, p.pill);
             let focus = ring(kb && state.focus == ComposerFocus::Attach);
             chat::control(look, buf, r.x, r.y, r.width, glyph, Style::new(), face, focus);
             state.hits.push((ComposerHit::Attach, r));
         }
         state.tools = p.tools;
+        if let Some(r) = p.dictate {
+            let recording = self
+                .dictation
+                .as_ref()
+                .is_some_and(|d| d.phase == DictationPhase::Recording);
+            let glyph = if recording { glyphs.check } else { glyphs.microphone };
+            let face = self.button_face(ComposerHit::Dictate, state, p.pill);
+            let focus = ring(kb && state.focus == ComposerFocus::Dictate);
+            chat::control(look, buf, r.x, r.y, r.width, glyph, Style::new(), face, focus);
+            state.hits.push((ComposerHit::Dictate, r));
+        }
         let glyph = if self.shows_stop() {
             glyphs.stop
         } else {
@@ -987,4 +1603,24 @@ impl StatefulWidget for &Composer<'_> {
         );
         state.hits.push((ComposerHit::Send, p.send));
     }
+}
+
+/// `s` cut at its start to `max` cells, the `ellipsis` where it was cut: its end kept.
+fn keep_end(s: &str, max: usize, ellipsis: &str) -> String {
+    if text::width(s) <= max {
+        return s.to_string();
+    }
+    let room = max.saturating_sub(text::width(ellipsis));
+    let mut kept: Vec<char> = Vec::new();
+    let mut used = 0;
+    for c in s.chars().rev() {
+        let w = text::char_width(c);
+        if used + w > room {
+            break;
+        }
+        kept.push(c);
+        used += w;
+    }
+    let tail: String = kept.into_iter().rev().collect();
+    format!("{ellipsis}{}", tail.trim_start())
 }

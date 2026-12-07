@@ -12,6 +12,15 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- The composer reads the drop, dictation and the video dialog (proposal c37): `ComposerEvent`
+  has six new variants (`Files`, `Dictate`, `FinishDictating`, `CancelDictation`, `Play`,
+  `ClosePlayer`), `ComposerFocus` and `ComposerHit` one each (`Dictate`): code that matches them
+  without a catch-all breaks. `ComposerWords` has two new fields (`play`, `dictation`, a
+  `DictationWords`): code that builds it field by field breaks. With attach offered, a paste of
+  nothing but paths to files that exist is now the drop (`ComposerEvent::Files`), never typed,
+  wherever focus is in the composer. Attach's tip says the drop's words after its name. Enter and
+  Space on a video's chip play it, where they removed it; Delete and Backspace still remove it.
+
 - `ChartWords` has three new fields, `rise`, `fall` and `of_first` (message ids `chart.rise`,
   `chart.fall`, `chart.ofFirst`), and `Glyphs` two, `bar_levels` and `shades`: code that builds
   them field by field breaks.
@@ -80,6 +89,12 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   `Column::hideable(false)` leave a column out of it.
 
 ### Added
+
+- The composer's drop, dictation and video dialog (proposal c37): `Composer::accept` and
+  `composer::accepts`, `Attachment::from_file`; `Composer::dictation` with `Dictation`,
+  `DictationPhase`, `DictationProblem` and `DictationWords` (the microphone, its strip, the
+  failure's rows, Escape), `ComposerState::insert_transcript`; `Composer::render_player`, a
+  video's dialog with the room for the app's picture. The example `10_composer`.
 
 - The chart's kinds beyond the time series, as proposal c36 reads them in cells: `ChartPanel`
   with `ChartKind` (`Bar` up or along, grouped or stacked, in eighth blocks; `Gauge`, the figure
