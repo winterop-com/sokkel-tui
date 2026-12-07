@@ -92,6 +92,16 @@
             "ascii": ["_", ".", "-", "=", "+", "*", "#", "@"],
             "means": "A sparkline's eight levels, lowest first: each value one cell, at the level its share of the line's range gives it, in the reading's color (stat-panel's spark, a stat's trend)."
         },
+        "bar-levels": {
+            "unicode": ["▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"],
+            "ascii": [" ", " ", " ", "#", "#", "#", "#", "#"],
+            "means": "A bar along's eight widths, narrowest first: left blocks in eighths of a cell, the last cell of a bar that runs along a row (a chart's bars along, a donut's slices, a bar gauge), in its color over the ground after it (parts/chart, C36). ASCII has no part of a cell, so a bar ends on a whole cell, a half and more rounding up."
+        },
+        "shades": {
+            "unicode": ["░", "▒", "▓", "█"],
+            "ascii": [".", ":", "+", "#"],
+            "means": "Four shades of one color, lightest first, each glyph's coverage standing for a mix into the ground: a heatmap's levels on one token, and without color a series' fill by its order from the darkest (parts/chart, C36)."
+        },
         "stale": {
             "unicode": "◷",
             "ascii": "!",
@@ -101,6 +111,11 @@
             "unicode": "■",
             "ascii": "#",
             "means": "A series' or a value's color in a legend (a chart's legend, a threshold legend), in that color."
+        },
+        "swatch-hollow": {
+            "unicode": "□",
+            "ascii": "o",
+            "means": "A hidden series' swatch in a chart's legend, hollow as the web's, in the entry's faded ink (parts/chart, C36)."
         },
         "rule-start": {
             "unicode": "▎",
@@ -142,6 +157,11 @@
             "unicode": "⊘",
             "ascii": "x",
             "means": "A camera offline, in the middle of its tile (sokkel-ui's video-off icon); no codicon draws a camera struck through."
+        },
+        "moon": {
+            "unicode": "☾",
+            "ascii": "z",
+            "means": "An asleep camera, in its tile's wake before the words or alone in the middle of the tile (sokkel-ui's moon icon); no codicon draws a moon, so it has no Nerd Font form, as video-off. ☾ is one cell and has no emoji form; z is the sleeper's letter (parts/camera-wall, C38)."
         },
         "playhead-knob": {
             "unicode": "▼",
@@ -244,6 +264,27 @@
             "unicode": "▥",
             "ascii": "|",
             "note": "The table's Columns button, an icon alone (its name, columns, in the status line on focus); no codicon draws three columns, the box split side by side stands for them."
+        },
+        "table": {
+            "nerdFont": "U+EBB7",
+            "nerdFontName": "nf-cod-table",
+            "unicode": "▤",
+            "ascii": "=",
+            "note": "The table's view switch, its table view: an icon alone (tableView in the status line on focus); the box filled with rows (parts/table, C32)."
+        },
+        "layout-grid": {
+            "nerdFont": "U+EAE6",
+            "nerdFontName": "nf-cod-extensions",
+            "unicode": "⊞",
+            "ascii": "#",
+            "note": "The table's view switch, its grid view: an icon alone (gridView in the status line on focus); no codicon draws a grid of squares, the four squares of extensions stand for it (parts/table, C32)."
+        },
+        "stretch-horizontal": {
+            "nerdFont": "U+EA99",
+            "nerdFontName": "nf-cod-arrow_both",
+            "unicode": "⇔",
+            "ascii": "=",
+            "note": "An arranged dashboard panel's size tool, an icon alone (dashboardArrange.size in the status line on focus); no codicon draws stretched bars, the arrow both ways stands for a width. Not ↔, which an emoji font may draw (parts/dashboard-panel, C35)."
         },
         "rotate-cw": {"nerdFont": "U+EB37", "nerdFontName": "nf-cod-refresh", "unicode": "↻", "ascii": "@"},
         "circle-alert": {"nerdFont": "U+EA87", "nerdFontName": "nf-cod-error", "unicode": "!", "ascii": "!"},
@@ -355,6 +396,20 @@
             "unicode": "□",
             "ascii": "l",
             "note": "A track's Lock toggle while unlocked (clip-timeline)."
+        },
+        "mic": {
+            "nerdFont": "U+EC12",
+            "nerdFontName": "nf-cod-mic",
+            "unicode": "⌽",
+            "ascii": "m",
+            "note": "The composer's microphone, an icon alone (dictation.dictate in the status line on focus); the circle on its stile is sokkel-tui's own form (proposal c16, item 8) (parts/composer, C37)."
+        },
+        "play": {
+            "nerdFont": "U+EB2C",
+            "nerdFontName": "nf-cod-play",
+            "unicode": "►",
+            "ascii": ">",
+            "note": "A video's chip in the composer, before its name in the spinner's place (player.play and the name in the status line on focus), and a Play button's glyph wherever a part draws one in cells. Not ▶, which an emoji font may draw (parts/composer, C37)."
         }
     }
 }
