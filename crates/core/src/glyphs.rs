@@ -175,6 +175,8 @@ pub struct Glyphs {
     pub grip: &'static str,
     /// An arranged dashboard panel's size tool (`stretch-horizontal`).
     pub stretch: &'static str,
+    /// An arranged dashboard panel's configure tool (`settings`).
+    pub settings: &'static str,
     /// The table's view switch: its table view (`table`) and its grid view (`layout-grid`), each an
     /// icon alone.
     pub table: &'static str,
@@ -419,6 +421,7 @@ impl Glyphs {
             list_filter: icon("list-filter"),
             grip: icon("grip-vertical"),
             stretch: icon("stretch-horizontal"),
+            settings: icon("settings"),
             table: icon("table"),
             layout_grid: icon("layout-grid"),
             columns: icon("columns-3"),

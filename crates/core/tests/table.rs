@@ -938,7 +938,12 @@ fn the_grid_view_lays_cards_in_lines_under_the_bar_with_its_sort_and_switch() {
     let mut s = TableState::default();
     // The table view: the switch's Table and Grid before the Columns button, all three stops.
     let (_, lines) = draw(&table, 120, 30, &mut s);
-    assert!(lines[1].contains("Table") && lines[1].contains("Grid"), "{lines:?}");
+    let glyphs = look.glyphs();
+    assert!(
+        lines[1].contains(&format!(" {}   {} ", glyphs.table, glyphs.layout_grid)),
+        "the two icons alone, a column apart: {lines:?}"
+    );
+    assert!(!lines[1].contains("Grid"), "no words on the switch");
     assert!(lines[1].contains(look.glyphs().columns));
     assert!(!lines[1].contains("Sort"));
     table.enter(&mut s, true);
@@ -1140,4 +1145,179 @@ fn a_date_cell_opens_its_date_editor_and_calendar() {
     assert!(lines[4].contains("yyyy-mm-dd"), "{lines:?}");
     assert_eq!(s.handle(&table, key(Key::Escape)), TableEvent::Moved);
     assert!(s.date.is_none());
+}
+
+#[test]
+fn the_view_switch_is_two_icons_named_in_the_status_line() {
+    use sokkel_tui::{Depth, KeyPress, TableView};
+    let look = look();
+    let (c, r) = (columns(), many());
+    let table = Table::new(&look, &c, &r)
+        .bar("", "Search runs", false)
+        .grid(true)
+        .focused(true);
+    let mut s = TableState::default();
+    let (buf, lines) = draw(&table, 120, 30, &mut s);
+    let glyphs = look.glyphs();
+    let at = |g: &str| {
+        let line = &lines[1];
+        let b = line.find(g).unwrap();
+        line[..b].chars().count() as u16
+    };
+    let (tx, gx) = (at(glyphs.table), at(glyphs.layout_grid));
+    assert_eq!(gx, tx + 4, "three columns each, a column apart");
+    // The view shown on secondary, the other in muted-foreground on no ground of its own.
+    let secondary = look
+        .paint("button.secondary.rest.container", "ground")
+        .map(|g| look.terminal(g));
+    assert_eq!(Some(buf[(tx, 1)].bg), secondary);
+    assert_eq!(buf[(gx, 1)].fg, look.token("muted-foreground"));
+    // Each says its name in the status line on focus.
+    table.enter(&mut s, true);
+    assert_eq!(s.bar_stop, Some(BarStop::TableView));
+    assert_eq!(table.tip(&s).as_deref(), Some("Table"));
+    s.handle(&table, KeyPress::new(Key::Tab));
+    assert_eq!(table.tip(&s).as_deref(), Some("Grid"));
+    // Under the pointer the other view's glyph takes the hover's ink.
+    let hovered = Table::new(&look, &c, &r)
+        .bar("", "Search runs", false)
+        .grid(true)
+        .view_hovered(Some(TableView::Grid));
+    let (buf, _) = draw(&hovered, 120, 30, &mut TableState::default());
+    assert_ne!(buf[(gx, 1)].fg, look.token("muted-foreground"));
+    // In sixteen colors the view shown is reverse video, the other not.
+    let look16 = Look::new("tidevann", sokkel_tui::Scheme::Dark)
+        .unwrap()
+        .with_depth(Depth::Ansi16);
+    let table16 = Table::new(&look16, &c, &r).bar("", "Search runs", false).grid(true);
+    let (buf, _) = draw(&table16, 120, 30, &mut TableState::default());
+    let reversed = |x| buf[(x, 1)].modifier.contains(ratatui::style::Modifier::REVERSED);
+    assert!(reversed(tx - 1) && reversed(tx) && reversed(tx + 1), "the whole button");
+    assert!(!reversed(gx));
+}
+
+#[test]
+fn a_table_without_heads_sorts_from_the_bar() {
+    use sokkel_tui::KeyPress;
+    let look = look();
+    let (c, r) = (columns(), many());
+    let table = Table::new(&look, &c, &r)
+        .bar("", "Search runs", false)
+        .column_heads(false)
+        .focused(true);
+    let mut s = TableState::default();
+    let (_, lines) = draw(&table, 120, 14, &mut s);
+    assert!(lines[1].contains("Sort"), "{lines:?}");
+    assert!(!lines.iter().any(|l| l.contains("Job")), "no head row: {lines:?}");
+    assert!(lines[2].starts_with('├'), "the rule under the bar: {lines:?}");
+    assert!(lines[3].contains("nightly-export"), "{lines:?}");
+    // The sort button is the bar's first stop; Down opens its menu.
+    table.enter(&mut s, true);
+    assert_eq!(s.bar_stop, Some(BarStop::Sort));
+    s.handle(&table, KeyPress::new(Key::Down));
+    assert!(s.sort_menu.is_some());
+    // Up from the first row goes into no head row.
+    let mut s = TableState::default();
+    s.handle(&table, KeyPress::new(Key::Up));
+    assert!(s.head.is_none());
+    // Without a bar the rows start at the frame's top.
+    let bare = Table::new(&look, &c, &r).column_heads(false);
+    let (_, lines) = draw(&bare, 120, 10, &mut TableState::default());
+    assert!(lines[1].contains("nightly-export"), "{lines:?}");
+}
+
+#[test]
+fn the_grid_marks_the_active_card_and_heads_its_groups() {
+    use sokkel_tui::{KeyPress, TableView};
+    let look = look();
+    let (c, r) = (columns(), many());
+    let table = Table::new(&look, &c, &r)
+        .bar("", "Search runs", false)
+        .grid(true)
+        .focused(true);
+    let mut s = TableState::default().grouped_by(1);
+    s.view = TableView::Grid;
+    let (buf, lines) = draw(&table, 120, 40, &mut s);
+    // The groups' heads across the grid, each before its cards, with their counts.
+    let head = lines.iter().position(|l| l.contains("ada") && l.contains('2')).unwrap();
+    assert!(lines[head + 1].contains('╭'), "the cards under the head: {lines:?}");
+    assert!(lines.iter().any(|l| l.contains("grace")), "{lines:?}");
+    // The active card: focus-mark in ring at its title line's start.
+    let title = lines.iter().position(|l| l.contains("nightly-export")).unwrap();
+    let mark = look.glyphs().focus_mark;
+    let x = lines[title]
+        .find(mark)
+        .map(|b| lines[title][..b].chars().count() as u16);
+    let x = x.unwrap_or_else(|| panic!("no focus mark: {lines:?}"));
+    assert_eq!(buf[(x, title as u16)].fg, look.token("ring"));
+    // Down moves to the next line of cards, which is the next group's.
+    let before = s.active;
+    s.handle(&table, KeyPress::new(Key::Down));
+    assert_ne!(s.active, before);
+    let order = s.order(&r);
+    assert_ne!(r[order[s.active]].cells[1].words(), "ada");
+}
+
+#[test]
+fn the_grid_draws_placeholder_cards_while_loading() {
+    use sokkel_tui::TableView;
+    let look = look();
+    let (c, r) = (columns(), Vec::<Row>::new());
+    let table = Table::new(&look, &c, &r)
+        .bar("", "Search runs", false)
+        .grid(true)
+        .loading(true);
+    let mut s = TableState::default();
+    s.view = TableView::Grid;
+    let (buf, lines) = draw(&table, 120, 30, &mut s);
+    let tops = lines.iter().filter(|l| l.matches('╭').count() == 4).count();
+    assert!(tops >= 2, "lines of placeholder cards fill the view: {lines:?}");
+    let bar = look
+        .paint("table.base.rest.placeholder", "ground")
+        .map(|g| look.terminal(g))
+        .unwrap();
+    let y = lines.iter().position(|l| l.matches('╭').count() == 4).unwrap() as u16 + 2;
+    assert!((0..120).any(|x| buf[(x, y)].bg == bar), "a placeholder bar a line");
+}
+
+#[test]
+fn the_date_calendar_is_a_popup_that_leaves_the_frame_and_flips_above() {
+    use sokkel_tui::KeyPress;
+    let look = look();
+    let c = vec![
+        Column::new("Job").width(ColumnWidth::Fill(1)),
+        Column::new("Ran on").date(),
+    ];
+    let r = vec![
+        Row::new([Cell::text("nightly-export"), Cell::text("2026-11-30")]),
+        Row::new([Cell::text("sync-inventory"), Cell::text("2026-11-28")]),
+    ];
+    let table = Table::new(&look, &c, &r)
+        .editing(true)
+        .focused(true)
+        .today("2026-12-06");
+    let mut s = TableState::default();
+    s.cell = 1;
+    s.handle(&table, KeyPress::new(Key::Enter));
+    s.handle(&table, KeyPress::new(Key::Down));
+    // The table six rows tall in a window of thirty: the calendar runs past its frame, under
+    // the cell.
+    let mut buf = Buffer::empty(Rect::new(0, 0, 80, 30));
+    table.render(Rect::new(0, 0, 80, 6), &mut buf, &mut s);
+    let lines: Vec<String> = snapshot::text(&buf).lines().map(str::to_string).collect();
+    let month = lines.iter().position(|l| l.contains("November 2026")).unwrap();
+    assert_eq!(month, 5, "under the cell: {lines:?}");
+    assert!(lines[10].contains("16 17"), "past the frame's foot: {lines:?}");
+    // At the window's foot it flips above the cell.
+    let mut buf = Buffer::empty(Rect::new(0, 0, 80, 30));
+    table.render(Rect::new(0, 22, 80, 6), &mut buf, &mut s);
+    let lines: Vec<String> = snapshot::text(&buf).lines().map(str::to_string).collect();
+    let month = lines.iter().position(|l| l.contains("November 2026")).unwrap();
+    assert!(month < 22, "above the cell: {lines:?}");
+    // A press on it is the calendar's, past the frame too.
+    let y = lines.iter().position(|l| l.contains(" 3 ")).unwrap() as u16;
+    let x = lines[y as usize].find(" 3 ").unwrap();
+    let x = lines[y as usize][..x].chars().count() as u16 + 1;
+    let hit = table.hit(Rect::new(0, 22, 80, 6), ratatui::layout::Position::new(x, y), &s);
+    assert!(matches!(hit, Some(sokkel_tui::TableHit::Calendar(Some(_)))), "{hit:?}");
 }

@@ -1153,3 +1153,78 @@ fn a_video_plays_in_its_dialog_with_the_room_for_the_apps_picture() {
     assert_eq!(st.playing, None);
     assert_eq!(c.handle(&mut st, key(Key::Delete)), ComposerEvent::Remove("v".into()));
 }
+
+#[test]
+fn the_level_is_in_primary_and_the_words_heard_in_muted_foreground() {
+    use sokkel_tui::Dictation;
+    let look = look();
+    let mut st = ComposerState::new("");
+    let hearing = Composer::new(&look).dictation(Dictation::recording(7).levels([1.0]));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 40, 4));
+    hearing.render(Rect::new(0, 0, 40, 4), &mut buf, &mut st);
+    let spark = look.glyphs().spark[7];
+    let at = (0..40).find(|&x| buf[(x, 2)].symbol() == spark).expect("the level");
+    assert_eq!(buf[(at, 2)].fg, look.terminal(look.color("primary")));
+
+    let heard = Composer::new(&look).dictation(Dictation::recording(7).heard("send-digest"));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 40, 4));
+    heard.render(Rect::new(0, 0, 40, 4), &mut buf, &mut st);
+    let line = row(&buf, 2);
+    let at = line.find("send-digest").expect("the words heard");
+    let x = line[..at].chars().count() as u16;
+    assert_eq!(buf[(x, 2)].fg, look.terminal(look.color("muted-foreground")));
+}
+
+#[test]
+fn a_refused_microphone_says_the_catalogs_words() {
+    assert_eq!(
+        sokkel_tui::DictationWords::default().refused,
+        "The microphone is not allowed. Allow it to dictate."
+    );
+}
+
+#[test]
+fn a_recording_is_a_files_row_with_its_duration_and_no_waveform() {
+    use sokkel_tui::AttachmentKind;
+    let look = look();
+    let c = Composer::new(&look)
+        .attachments([
+            Attachment::new("a", "standup-note.m4a")
+                .kind(AttachmentKind::Audio)
+                .duration(84),
+            Attachment::new("b", "harbor.m4a")
+                .kind(AttachmentKind::Audio)
+                .duration(84)
+                .detail("M4A, 1 MB"),
+        ])
+        .focused(true);
+    let mut st = ComposerState::new("");
+    st.focus = ComposerFocus::File(0);
+    assert_eq!(c.tip(&st).as_deref(), Some("Remove standup-note.m4a  1:24"));
+    st.focus = ComposerFocus::File(1);
+    assert_eq!(
+        c.tip(&st).as_deref(),
+        Some("Remove harbor.m4a  M4A, 1 MB"),
+        "its own detail first"
+    );
+    let mut buf = Buffer::empty(Rect::new(0, 0, 60, 5));
+    c.render(Rect::new(0, 0, 60, 5), &mut buf, &mut st);
+    let files = row(&buf, 1);
+    assert!(files.contains("standup-note.m4a 1:24"), "{files}");
+    assert!(!files.contains(look.glyphs().play), "no player: {files}");
+}
+
+#[test]
+fn a_videos_chip_is_named_play_and_its_file() {
+    use sokkel_tui::AttachmentKind;
+    let look = look();
+    let c = Composer::new(&look)
+        .attachments([Attachment::new("v", "harbor-dock.mp4").kind(AttachmentKind::Video)])
+        .focused(true);
+    let mut st = ComposerState::new("");
+    st.focus = ComposerFocus::File(0);
+    assert_eq!(c.tip(&st).as_deref(), Some("Play harbor-dock.mp4"));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 60, 5));
+    c.render(Rect::new(0, 0, 60, 5), &mut buf, &mut st);
+    assert!(row(&buf, 1).contains(&format!("{} harbor-dock.mp4", look.glyphs().play)));
+}

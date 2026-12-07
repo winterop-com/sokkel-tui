@@ -341,6 +341,18 @@ fn composers(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     f.render_stateful_widget(&hearing, Rect::new(x0, y, w, h), &mut st);
     y += h + 1;
 
+    // The words heard so far, where the app's recognition gives them, in the level's place.
+    let words = Composer::new(look)
+        .attach(true)
+        .layout(ComposerLayout::Inline)
+        .dictation(Dictation::recording(65).heard("rerun send-digest after rebuild-index finishes"));
+    let mut st = ComposerState::new("");
+    note(f, look, x0, y, "inline, dictating: the words heard so far");
+    y += 1;
+    let h = words.height(w, &st);
+    f.render_stateful_widget(&words, Rect::new(x0, y, w, h), &mut st);
+    y += h + 1;
+
     // The microphone refused: why, over the controls, the pill opened.
     let failed = Composer::new(look)
         .attach(true)
@@ -359,6 +371,9 @@ fn composers(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
             .kind(AttachmentKind::Video)
             .detail("MP4, 2.4 MB"),
         Attachment::new("f1", "rebuild-index.log").detail("LOG, 18 KB"),
+        Attachment::new("a1", "standup-note.m4a")
+            .kind(AttachmentKind::Audio)
+            .duration(84),
     ];
     let dropped = Composer::new(look).attachments(files).attach(true).focused(true);
     let mut st = ComposerState::new("What happened at the dock?");

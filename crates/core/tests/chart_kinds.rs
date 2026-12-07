@@ -1,7 +1,8 @@
-//! The chart's kinds beyond the time series, as proposal c36 reads them in cells.
+//! The chart's kinds beyond the time series, as chart's cells read them (C36).
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
+use ratatui::style::Modifier;
 use ratatui::widgets::Widget;
 use sokkel_tui::{
     BarGauge, Charset, ChartKind, ChartPanel, ChartWords, DashboardPanel, Depth, GaugeBar, Look, Scheme, Series,
@@ -167,4 +168,150 @@ fn a_donut_is_a_bar_of_its_slices_and_a_funnel_a_row_a_stage() {
     assert!(text.contains("200 · 100%"), "{text}");
     assert!(text.contains("50 · 25%"), "{text}");
     assert_eq!(f.say(1).as_deref(), Some("out  50, 25% of first"));
+}
+
+fn buffer(w: u16, h: u16, widget: impl Widget) -> Buffer {
+    let mut buf = Buffer::empty(Rect::new(0, 0, w, h));
+    widget.render(buf.area, &mut buf);
+    buf
+}
+
+#[test]
+fn a_hidden_legend_entry_is_hollow_and_struck_in_its_faded_ink() {
+    let look = look();
+    let p = bars(&look).hidden(["failed"]);
+    let buf = buffer(40, 18, &p);
+    let faded = look.terminal(
+        look.faded_as("chart.base.hidden.legendItem", "ink", "hidden")
+            .expect("the hidden entry's faded form"),
+    );
+    let swatch = buf
+        .content()
+        .iter()
+        .find(|c| c.symbol() == look.glyphs().swatch_hollow)
+        .expect("the hollow swatch");
+    assert_eq!(swatch.fg, faded);
+    let struck = buf
+        .content()
+        .iter()
+        .any(|c| c.symbol() == "f" && c.fg == faded && c.modifier.contains(Modifier::CROSSED_OUT));
+    assert!(struck, "the name struck in the faded ink");
+    // In ASCII without color the hollow swatch still carries the state.
+    let plain = look.clone().with_depth(Depth::None).with_charset(Charset::Ascii);
+    let text = draw(40, 18, &bars(&plain).hidden(["failed"]));
+    assert!(text.contains("o failed"), "{text}");
+}
+
+#[test]
+fn ascii_bars_are_whole_cells_of_hash_rounded_at_their_ends() {
+    let ascii = look().with_charset(Charset::Ascii);
+    for p in [bars(&ascii), bars(&ascii).horizontal(true), bars(&ascii).stacked(true)] {
+        let text = draw(40, 18, &p);
+        assert!(text.contains('#'), "{text}");
+        assert!(!text.contains('@'), "no @ in a bar:\n{text}");
+    }
+}
+
+#[test]
+fn in_sixteen_colors_a_bar_starting_inside_a_cell_is_reverse_video_in_its_index() {
+    let look = look().with_depth(Depth::Ansi16);
+    let p = ChartPanel::new(
+        DashboardPanel::new(&look, "Queue"),
+        ChartKind::Waterfall,
+        ["08", "09", "10"],
+    )
+    .series([Series::new("queue", [10.0, 3.0, -5.0])]);
+    let buf = buffer(40, 18, &p);
+    let rise = look.terminal(look.color("good"));
+    let reversed = buf
+        .content()
+        .iter()
+        .any(|c| c.fg == rise && c.modifier.contains(Modifier::REVERSED) && c.symbol() != "█");
+    assert!(
+        reversed,
+        "the step's first cell in reverse video:\n{}",
+        snapshot::text(&buf)
+    );
+}
+
+#[test]
+fn without_color_the_first_series_keeps_its_eighths_at_a_free_end() {
+    let none = look().with_depth(Depth::None);
+    let p = ChartPanel::new(DashboardPanel::new(&none, "Duration"), ChartKind::Bar, ["a"])
+        .series([Series::new("today", [10.3]), Series::new("yesterday", [7.3])])
+        .range(Some(0.0), Some(12.0))
+        .horizontal(true);
+    let text = draw(40, p.height(40), &p);
+    let rows: Vec<&str> = text.lines().filter(|l| l.contains('█') || l.contains('▓')).collect();
+    let first = rows
+        .iter()
+        .find(|l| l.contains('█') && !l.contains("today"))
+        .expect("the first bar");
+    assert!(
+        ["▏", "▎", "▍", "▌", "▋", "▊", "▉"].iter().any(|g| first.contains(g)),
+        "the first series ends in an eighth:\n{text}"
+    );
+    let second = rows
+        .iter()
+        .find(|l| l.contains('▓') && !l.contains("yesterday"))
+        .expect("the second bar");
+    assert!(
+        !["▏", "▎", "▍", "▌", "▋", "▊", "▉"].iter().any(|g| second.contains(g)),
+        "the second series on whole cells:\n{text}"
+    );
+}
+
+#[test]
+fn a_waterfall_bar_is_at_most_five_columns_and_its_total_in_chart_2() {
+    let look = look();
+    let p = ChartPanel::new(DashboardPanel::new(&look, "Queue"), ChartKind::Waterfall, ["08"])
+        .series([Series::new("queue", [10.0])]);
+    let buf = buffer(80, 18, &p);
+    let total = look.terminal(look.color("chart-2"));
+    let widest = (0..buf.area.height)
+        .map(|y| {
+            (0..buf.area.width)
+                .filter(|&x| buf[(x, y)].fg == total && buf[(x, y)].symbol() == "█")
+                .count()
+        })
+        .max()
+        .unwrap_or(0);
+    assert!(
+        (1..=5).contains(&widest),
+        "the total in chart-2, at most 5 columns: {widest}"
+    );
+}
+
+#[test]
+fn a_heatmap_of_several_tokens_starts_with_the_first_tokens_two_shades() {
+    let look = look();
+    let p = ChartPanel::new(
+        DashboardPanel::new(&look, "Rate"),
+        ChartKind::Heatmap,
+        ["a", "b", "c", "d", "e"],
+    )
+    .series([Series::new("harbor", [0.0, 1.0, 2.0, 3.0, 4.0])])
+    .scale(["good", "warning", "critical"]);
+    let buf = buffer(50, p.height(50), &p);
+    let good = look.terminal(look.color("good"));
+    for shade in ["░", "▒", "█"] {
+        assert!(
+            buf.content().iter().any(|c| c.fg == good && c.symbol() == shade),
+            "good's {shade}:\n{}",
+            snapshot::text(&buf)
+        );
+    }
+}
+
+#[test]
+fn a_pie_is_the_donuts_bar_without_the_total() {
+    let look = look();
+    let p = ChartPanel::new(DashboardPanel::new(&look, "State"), ChartKind::Pie, ["ok", "failed"])
+        .series([Series::new("runs", [3.0, 1.0])])
+        .total("runs");
+    let text = draw(40, p.height(40), &p);
+    assert!(!text.contains("4 runs"), "no total:\n{text}");
+    assert!(text.contains('█'), "the bar of slices:\n{text}");
+    assert!(text.contains("■ ok 3  ■ failed 1"), "{text}");
+    assert_eq!(p.say(1).as_deref(), Some("failed  1 (25.0%)"));
 }

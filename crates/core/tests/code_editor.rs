@@ -182,6 +182,29 @@ fn the_bracket_at_the_caret_and_its_partner_are_marked_while_focused() {
         !buf[(quoted, 1)].modifier.contains(Modifier::UNDERLINED),
         "a bracket in a string is no bracket"
     );
+    // On matchingBracket's ground, underlined in its ring's flat color.
+    let ground = look.terminal(look.paint("code-editor.base.focus.matchingBracket", "ground").unwrap());
+    let ring = look.terminal(look.ring("code-editor.base.focus.matchingBracket", "ring").unwrap());
+    assert_eq!(buf[(open, 1)].bg, ground);
+    assert_eq!(buf[(open, 1)].underline_color, ring);
+    // Sixteen colors: reverse video and underlined.
+    let sixteen = look.clone().with_depth(Depth::Ansi16);
+    let e16 = CodeEditor::new(&sixteen)
+        .language(Language::Json)
+        .line_numbers(false)
+        .active_line(sokkel_tui::ActiveLine::Off);
+    let mut term = Terminal::new(TestBackend::new(30, 3)).unwrap();
+    term.draw(|f| {
+        f.render_stateful_widget(&e16, Rect::new(0, 0, 30, 3), &mut st);
+        sixteen.finish(f.buffer_mut());
+    })
+    .unwrap();
+    let b16 = term.backend().buffer().clone();
+    assert!(
+        b16[(open, 1)]
+            .modifier
+            .contains(Modifier::REVERSED | Modifier::UNDERLINED)
+    );
     // Not without focus.
     st.focused = false;
     let buf = draw(&e, &mut st, 30, 3);
@@ -292,11 +315,101 @@ fn the_find_bar_stands_over_the_text_with_a_rule_under_it() {
         // The caret in the query field.
         let c = st.cursor_position().unwrap();
         assert_eq!(c.y, 0);
-        // A match is underlined.
+        // A match on searchMatch's ground, not underlined where a ground shows.
         let y = rows + 1;
         let x = at(&buf, y, "ada");
-        assert!(buf[(x, y)].modifier.contains(Modifier::UNDERLINED));
+        let ground = look.terminal(look.paint("code-editor.base.rest.searchMatch", "ground").unwrap());
+        assert_eq!(buf[(x, y)].bg, ground);
+        assert!(!buf[(x, y)].modifier.contains(Modifier::UNDERLINED));
     }
+}
+
+#[test]
+fn the_current_match_takes_its_selected_ground_and_sixteen_colors_underline() {
+    let look = look();
+    let e = CodeEditor::new(&look).search(true).line_numbers(false);
+    let mut st = EditorState::new("ada grace ada").focused(true);
+    st.open_find("ada");
+    e.handle(&mut st, key(Key::Enter));
+    e.handle(&mut st, key(Key::Enter));
+    assert_eq!(st.selection(), Some(((1, 11), (1, 14))));
+    let buf = draw(&e, &mut st, 130, 6);
+    let y = 2;
+    let first = at(&buf, y, "ada");
+    let second = at_last(&buf, y, "ada");
+    let rest = look.terminal(look.paint("code-editor.base.rest.searchMatch", "ground").unwrap());
+    let current = look.terminal(look.paint("code-editor.base.selected.searchMatch", "ground").unwrap());
+    assert_eq!(buf[(first, y)].bg, rest);
+    assert_eq!(
+        buf[(second, y)].bg,
+        current,
+        "the current one, not the selection's ground"
+    );
+    // Sixteen colors: a match plain and underlined in warning's index; the current one reversed
+    // and underlined.
+    let sixteen = look.clone().with_depth(Depth::Ansi16);
+    let e = CodeEditor::new(&sixteen)
+        .search(true)
+        .line_numbers(false)
+        .active_line(sokkel_tui::ActiveLine::Off);
+    let mut term = Terminal::new(TestBackend::new(130, 6)).unwrap();
+    term.draw(|f| {
+        f.render_stateful_widget(&e, Rect::new(0, 0, 130, 6), &mut st);
+        sixteen.finish(f.buffer_mut());
+    })
+    .unwrap();
+    let buf = term.backend().buffer().clone();
+    let a = &buf[(first, y)];
+    assert!(a.modifier.contains(Modifier::UNDERLINED) && !a.modifier.contains(Modifier::REVERSED));
+    assert_eq!(a.underline_color, sixteen.token("warning"));
+    let b = &buf[(second, y)];
+    assert!(b.modifier.contains(Modifier::UNDERLINED) && b.modifier.contains(Modifier::REVERSED));
+}
+
+#[test]
+fn tab_leaves_the_bar_for_the_text_and_shift_tab_leaves_the_editor() {
+    let look = look();
+    let e = CodeEditor::new(&look).search(true).read_only(true);
+    let mut st = EditorState::new("ada ada").focused(true);
+    st.open_find("ada");
+    e.handle(&mut st, key(Key::Enter));
+    e.handle(&mut st, key(Key::Enter));
+    assert_eq!(st.selection(), Some(((1, 5), (1, 8))));
+    e.handle(&mut st, shift(Key::Enter));
+    assert_eq!(st.selection(), Some(((1, 1), (1, 4))), "Shift+Enter, the previous");
+    for _ in 0..5 {
+        e.handle(&mut st, key(Key::Tab));
+    }
+    assert_eq!(st.find_focus(), Some(FindFocus::Close));
+    assert_eq!(e.tip(&st).as_deref(), Some("close"));
+    assert_eq!(e.handle(&mut st, key(Key::Tab)), EditorEvent::Moved);
+    assert_eq!(st.find_focus(), None, "into the text");
+    assert!(st.find_open(), "the bar stays");
+    // Shift+Tab from the query field leaves the editor backward.
+    e.handle(&mut st, ctrl('f'));
+    assert_eq!(st.find_focus(), Some(FindFocus::Query));
+    assert_eq!(e.handle(&mut st, shift(Key::BackTab)), EditorEvent::Ignored);
+    assert_eq!(st.find_focus(), None);
+}
+
+#[test]
+fn the_bar_draws_its_fields_and_buttons_in_their_own_paints() {
+    let look = look();
+    let e = CodeEditor::new(&look).search(true);
+    let mut st = EditorState::new("ada").focused(true);
+    st.open_find("");
+    let buf = draw(&e, &mut st, 130, 5);
+    let field = look.terminal(look.paint("code-editor.base.focus.searchField", "ground").unwrap());
+    let edge = look.terminal(look.paint("code-editor.base.focus.searchField", "edge").unwrap());
+    let find = at(&buf, 0, "Find");
+    assert_eq!(buf[(find, 0)].bg, field);
+    assert_eq!(buf[(find - 2, 0)].fg, edge, "the focused field's edge");
+    let button = look.terminal(look.paint("code-editor.base.rest.searchButton", "ground").unwrap());
+    let next = at(&buf, 0, "next");
+    assert_eq!(buf[(next, 0)].bg, button);
+    // The close, x, at the first row's end in muted-foreground.
+    let close = at_last(&buf, 0, look.glyphs().close);
+    assert_eq!(buf[(close, 0)].fg, look.token("muted-foreground"));
 }
 
 #[test]

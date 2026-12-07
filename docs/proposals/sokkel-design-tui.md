@@ -1849,6 +1849,33 @@ reading:
    saves and moves on, Escape drops it; a date that does not read keeps the editor open and the
    status line says the field's issue. Asked: this as the note's reading of a date cell's editor.
 
+Answered in sokkel-design 47b3025 (#280), point by point, in table's `cells` (its `note` and the
+pieces `card`, `gridCard`, `sortButton`, `sortMenu`, `viewSwitch` and `dateEditor`) and
+`glyphs.json` (open questions, C32): 1, 2, 3 and 5 as read here, with three things said of the
+grid beyond the proposal: where groups are given a group head is a row across the grid before its
+cards, groups a blank row apart at regular; while loading, placeholder cards (a card's box, a
+placeholder bar a line) fill a line, or the view where nothing is drawn yet; the active card takes
+`focus-mark` in `ring` at its title line's start, as a row does. 3 also stands in the table view
+where the rows are drawn without heads (`columnHeads` false), as the web's sort menu does. 4, the
+two glyphs: `table` (`nf-cod-table`, `▤`, ASCII `=`) and `layout-grid` (`nf-cod-extensions`, `⊞`,
+ASCII `#`), each an icon alone, three columns, a column apart, `tableView` and `gridView` in the
+status line on focus; the view shown on `secondary`, the other in `muted-foreground` (the hover
+ground in `foreground` under the pointer); reverse video for the view shown in sixteen colors and
+without color, no new rule. 6 as read here with one change: the calendar is the date field's popup,
+under the cell lined up with its start, over the rows and past the frame where it must, above the
+cell where the window has no room below. sokkel-tui draws all of it now, the pin at a2f7425:
+`Glyphs::table` and `Glyphs::layout_grid` on the switch, the view not shown in `muted-foreground`
+and in `foreground` under the pointer (`Table::view_hovered`), its name as `Table::tip`; the
+calendar placed in the window the table was drawn in rather than its box, `Table::hit` answering
+a press on it past the table's box (an app routes a press outside the table to the table while a
+date cell is open); a grouped grid's heads and lines of cards by group, Up and Down moving to the
+same column of the line before or after; placeholder cards while loading; the active card's
+`focus-mark`, its edge in `ring` as before; and rows without their heads (`Table::column_heads`),
+the sort menu's button then in the bar with its rule under it, Up from the first row reaching no
+head row. Noted, not asked: in sixteen colors the placeholder's ground (`table.base.rest.placeholder`)
+takes the plain ground under `faintWash`, so placeholder cards show as empty boxes there, as the
+table's placeholder rows already show as blank rows.
+
 ## (c33) The code editor's selection, bracket matching and find bar in cells
 
 parts/code-editor has no `cells` note (c12 point 4 asked for one). sokkel-tui now draws the
@@ -1909,6 +1936,31 @@ the note:
    CodeMirror's `cm-focused` does. Escape closes the bar into the text, keeping its words for the
    next Ctrl+F. Tab goes round the bar's stops. The line variant has no bar.
 
+Answered in sokkel-design 47b3025 (#280), point by point, in code-editor's `cells` (the pieces
+`selection`, `matchingBracket`, `searchPanel`, `searchField`, `searchButton` and `searchMatch`),
+its `keyboard`, its paints and `index.json`'s `colorDepth.ansi16.faintWash` (open questions, C33):
+1, this reading, the toggle on a reversed line now a sixteen-color rule. 2, this reading on a piece
+of its own: `matchingBracket` has a `focus` paint (`primary/22`, a 1px `primary/50` ring), and the
+selection's `focus` paint is gone. 3, this reading, the selection, Ctrl+L and the clipboard keys in
+`keyboard`. 4, this reading with three changes: the bar's fields and buttons have their own paints
+(`searchField`, `searchButton`, as sokkel-ui's `.cm-textfield` and `.cm-button`) rather than the
+field's and the outline button's; the close is the `x` icon; `regexp` stays in the bar's order, a
+renderer without a pattern engine leaving it out as drift. `all` is left out where one selection
+range is held, as sokkel-ui's editor also holds one. 5, resolved: `searchMatch` is a piece, its
+`rest` and `selected` flat grounds the match's and the current match's, the underline in warning's
+index for sixteen colors only. 6, the phrases are `appText.phrases`, keyed by their English, not
+words with ids. 7, this reading with one change: Tab goes through the bar's controls and from the
+close into the text, Shift+Tab from the query field leaving the editor backward. sokkel-tui draws
+all of it now, the pin at a2f7425: the pair on `code-editor.base.focus.matchingBracket`'s flat
+ground, underlined in its flat ring (in sixteen colors reverse video and underlined), the matches
+on `searchMatch`'s grounds and the current one on its `selected` ground over the selection, the
+warning underline in sixteen colors and without color only, the fields in `searchField`'s rest and
+focus paints and the buttons in `searchButton`'s, the close `Glyphs::close` in
+`muted-foreground`, Enter and Shift+Enter in the query moving on and back, and Tab leaving the bar
+for the text (`EditorEvent::Ignored` with the bar left open on Shift+Tab from the query). Not
+drawn, as before: the regexp switch (no pattern engine), and a find bar button's hover (`accent`
+under the pointer): the editor tracks no pointer yet, so its buttons are always at rest.
+
 ## (c35) An arranged grid's tools in cells
 
 parts/dashboard-panel names an arranged grid's grip, size and remove among the head's tools, and
@@ -1952,6 +2004,25 @@ its words are the catalog's `dashboardArrange.*`). sokkel-tui draws them by this
    every tool even then drops them from the start, so the panel's own (expand, then the menu's
    button) give way before the grip, the size and remove. Asked for: the head's rows with an
    arranged grid's tools in the note.
+
+Answered in sokkel-design 47b3025 (#280), point by point, in dashboard-panel's `cells` (the pieces
+`tool`, `grip`, `sizeMenu` and `head`) and `keyboard`, `glyphs.json`, `index.json`'s cell rules and
+principle 17 (open questions, C35): 1, this reading with one addition, the configure tool
+(`settings`, `dashboardArrange.configure`) after the grip where the app gives `onConfigure`, and
+remove on button's `destructive-hover` paint under the pointer (`critical-ink` on the critical
+wash's flat form), the tool's own at rest. 2, `glyphs.json` names `stretch-horizontal`
+(`nf-cod-arrow_both`, `⇔`, ASCII `=` rather than `-`). 3, this reading: the arrows stay the grip's
+keys, `,` and `.` move it too, now a cell rule; Enter and Space do nothing on the grip. 4 and 6, as
+read here. 5, the widths the grid offers (`dashboardArrange.spans.*`) rather than six. sokkel-tui
+draws all of it now, the pin at a2f7425: `Arranged::configurable` with `PanelTool::Configure`,
+`PanelEvent::Configure` and `PanelLayout::configure` (`Glyphs::settings`, `ArrangeWords::configure`),
+`DashboardPanel::hover` putting remove on `button.destructive-hover.hover.container` (its ground on
+the card) and any other tool on the tool's hover paint, `Arranged::spans` with
+`DashboardPanel::size_at` and `size_row` for the size menu's rows, and `Glyphs::stretch` from
+`glyphs.json`. The spec's `keyboard` list still gives Enter or Space on the grip as a pick-up while
+its cells note says they do nothing in cells; sokkel-tui follows the cells note. The arranged grid's
+widget palette, its end drop zone and the arranging outline remain, as the contract leaves them to a
+renderer that draws them.
 
 ## (c36) The chart's other kinds in cells
 
@@ -2038,6 +2109,29 @@ status line.
    Calendar is a heatmap of days and would follow 8 once a month's layout in cells is read.
    Parallel is lines across many axes, each needing its own labels; it does not fit a panel.
 
+Answered in sokkel-design 47b3025 (#280), point by point, in chart's `cells` (its `plot`,
+`series`, `tooltip` and legend notes and `cells.note`), its `hidden` state, `glyphs.json` and
+`index.json`'s `colorDepth.none` (open questions, C36): 1, 2, 6, 10 and 11 as read here, `bar-levels`
+now glyphs.json's (ASCII rounding to a whole cell, a blank under half and `#` from half, not `@`);
+3, said by the contract and kept in eighths further: in sixteen colors the cell a bar starts
+inside is reverse video with the bar's index as its ink, so its block shows in the terminal's own
+ground, and only ASCII (and without color where a cell would hold two shades) rounds; 4, the rule
+asked for, in `colorDepth.none`, with one change: the first series (`█`) keeps its eighths at a
+free end; 5, with sokkel-ui's numbers: a waterfall's bar at most 5 columns (the web's `min(40,
+62%)`), the total in `chart-2`; 7, the bar gauge's reading in chart's `cells.note` (the name cut
+at 11 columns, the figure 5 at least), no `bar-gauge` part until the chart family's stage 2; 8, a
+scale of several tokens draws the first token's two mixes as `░` and `▒` and then each token a
+whole block, `shades` now glyphs.json's; 9, the pie read too, as the donut's bar without the
+total; 12, the reasons kept, the pie taken in. And the hidden legend entry:
+`chart.base.hidden.legendItem` now has a `faded.hidden` form, and the swatch is `swatch-hollow`. sokkel-tui draws all
+of it now, the pin at a2f7425: `Glyphs::bar_levels`, `shades` and `swatch_hollow` from
+glyphs.json; a hidden entry's swatch hollow and its name struck (where the terminal draws struck
+text), both in the faded form; the sixteen-color part-cell in reverse video (`bar_run`'s `put`
+takes a reversed flag); without color the first series' eighths at a free end, by reverse video
+where it starts inside a cell; `ChartKind::Pie`; the waterfall's bar and total; the heatmap's
+several-token levels. Still left out: the kinds point 12 names for a later round, and the funnel's
+and the gradient bar gauge's fades, which have no resolved paint.
+
 ## (c37) The composer's drop, dictation and video dialog in cells
 
 parts/composer's record for sokkel-tui says "Not yet: dictation, the drop overlay and the video
@@ -2104,6 +2198,23 @@ draws this reading (`composer`) and asks for it, or a better one, in the note:
    and sound, as the video's are. Asked for: whether an audio chip with no player of its own is the
    reading, or a `spark-levels` waveform in the chip as clip-timeline draws one.
 
+Answered in sokkel-design 47b3025 (#280), point by point, in composer's `cells` (its note and the
+pieces `attach`, `dictate`, `dictationStrip`, `failure`, `fileChip`, `videoChip` and `audioChip`),
+its words and `glyphs.json` (open questions, C37): 1 and 2, as read here, `drop` said in attach's
+tip. 3, as read here with one change: the level is in `primary`, the web's bars while listening,
+not `foreground`, and the words heard in `muted-foreground`; `dictation.refused` stays the
+catalog's, which sokkel-ui then worded for any renderer in a2f7425 (#281): "The microphone is not
+allowed. Allow it to dictate.", or the app's own word, with no phrase of a renderer's. 4, as read
+here: composer's words gain `player.play` (Play, keyed by the video player's `videoPlayer.play`),
+and `glyphs.json` names `play` (`nf-cod-play`, `►`, ASCII `>`) and `mic` (`nf-cod-mic`,
+sokkel-tui's `⌽`, ASCII `m`). 5, a recording's row is a file's, its duration (m:ss) its detail
+where it has none, and no waveform: the web's is the player's scrubber, which a renderer in cells
+has nothing to fill or seek with. sokkel-tui draws all of it now, the pin at a2f7425: the level in
+`primary`, `Glyphs::microphone` and `Glyphs::play` read from `glyphs.json`, `DictationWords`'s
+`refused` the catalog's sentence, and `Attachment::duration` said as m:ss in a recording's
+detail's place. The struck microphone and the other call glyphs of c16 item 8 remain open, as the
+answer leaves them.
+
 ## (c38) The camera wall's asleep wake and facts in cells
 
 parts/camera-wall's `cells` note ends "the asleep state, its wake and the facts are not yet read
@@ -2153,6 +2264,21 @@ it asks for as the note's pieces `wake` and `fact`. The picture is the app's, as
    is no screen reader's here: the pointer over a fact says it in the status line, as the web's
    title shows it on hover. Asked: whether a fact's icon should be named from glyphs.json
    (battery, signal, clock) so a renderer in cells need not take a glyph from the app.
+
+Answered in sokkel-design 47b3025 (#280), point by point, in camera-wall's `cells` (its pieces
+`wake`, `fact`, `enlarge` and `picture`), its `keyboard` list and `glyphs.json` (open questions,
+C38), with no paint changes: 1, 3, 6 and 7, this reading; the fact's icon stays the app's, since
+the facts are open-ended. 2, the place and look as read, but not left as it resolves: under the
+pointer the wake takes the tile's own hover flat ground (`camera-wall.base.hover.tile`), reverse
+video in sixteen colors and without color, the one lift toward the ink a cell can show. 4, yes:
+on a tile drawing the app's picture (in a wall with `onFocusChange`) enlarge is a Tab stop of its
+own after the wake, its focus the ring beside its three columns in the button's flat ring, reverse
+video without color, its words in the status line; a tile without the app's picture keeps the
+wake as its one stop. 5, `moon` is in glyphs.json among the glyphs (`☾`, ASCII `z`), with no Nerd
+Font form, as no codicon draws a moon. sokkel-tui draws all of it now, the pin at a2f7425:
+`CameraWallState::hovered_wake` lays the tile's hover ground on the wake under the pointer,
+`CameraWallState::on_enlarge` (and `focused_enlarge`) is the stop after the wake, Enter there
+taking the tile large, and `Glyphs::moon` reads glyphs.json. Nothing of c38 remains.
 
 ## (c39) The kiosk in cells
 

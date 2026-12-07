@@ -1,6 +1,7 @@
 //! The table sheet: the one table selecting, sorting by keys, reordering its rows, its columns
-//! menu, its view switch and grid with the sort menu, a date cell open on its calendar, loading,
-//! empty, failed, and stacked as cards under its bar below its stack width.
+//! menu, its view switch and grid with the sort menu, the grid grouped and loading, rows without
+//! heads sorted from the bar, a date cell open on its calendar, loading, empty, failed, and
+//! stacked as cards under its bar below its stack width.
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
@@ -256,9 +257,10 @@ pub fn draw(f: &mut Frame, look: &Look) {
         .focused(true);
     let mut state = TableState::default();
     state.bar_stop = Some(BarStop::GridView);
+    let tip = table.tip(&state).unwrap_or_default();
     place(
         f,
-        "the view switch, Table shown and Grid's stop chosen",
+        &format!("the view switch, Table shown and Grid's stop chosen (status line: {tip})"),
         7,
         &table,
         &mut state,
@@ -285,7 +287,62 @@ pub fn draw(f: &mut Frame, look: &Look) {
         &mut y,
     );
 
-    // A date cell open in its editor, Down having opened the calendar under it.
+    // The grid grouped by state: a head across the grid before each group's cards, the active
+    // card marked at its title line's start.
+    // Four runs running and two failed, so each group fills more than a card.
+    let grouped: Vec<Row> = rows
+        .iter()
+        .enumerate()
+        .map(|(k, r)| {
+            let mut r = r.clone();
+            r.cells[1] = rows[usize::from(k % 3 == 1)].cells[1].clone();
+            r
+        })
+        .collect();
+    let table = Table::new(look, &columns, &grouped)
+        .bar("", "Search runs", false)
+        .grid(true)
+        .focused(true);
+    let mut state = TableState::default().grouped_by(1);
+    state.view = TableView::Grid;
+    state.active = 1;
+    place(
+        f,
+        "the grid grouped by state, the second card active",
+        26,
+        &table,
+        &mut state,
+        &mut y,
+    );
+
+    // The grid while its first rows load: placeholder cards fill the view.
+    let empty: Vec<Row> = Vec::new();
+    let table = Table::new(look, &columns, &empty)
+        .bar("", "Search runs", false)
+        .grid(true)
+        .loading(true);
+    let mut state = TableState::default();
+    state.view = TableView::Grid;
+    place(f, "the grid loading", 12, &table, &mut state, &mut y);
+
+    // Rows without their heads: the sort menu's button in the bar, chosen by the keys.
+    let table = Table::new(look, &columns, &rows[..3])
+        .bar("", "Search runs", false)
+        .column_heads(false)
+        .focused(true);
+    let mut state = TableState::default().sorted_by(3, SortDir::Ascending);
+    state.bar_stop = Some(BarStop::Sort);
+    place(
+        f,
+        "rows without heads, sorted from the bar's sort button",
+        7,
+        &table,
+        &mut state,
+        &mut y,
+    );
+
+    // A date cell open in its editor, Down having opened the calendar under it: a popup that runs
+    // past the table's frame.
     let dated = [
         Column::new("Job").width(ColumnWidth::Fill(1)),
         Column::new("State"),
@@ -308,12 +365,13 @@ pub fn draw(f: &mut Frame, look: &Look) {
     let tip = table.tip(&state).unwrap_or_default();
     place(
         f,
-        &format!("a date cell open on its calendar (the status line: {tip})"),
-        15,
+        &format!("a date cell open on its calendar, past the frame (the status line: {tip})"),
+        7,
         &table,
         &mut state,
         &mut y,
     );
+    y += 7;
 
     // A pager at the foot: the second page of three, the range counted from it.
     let table = Table::new(look, &columns, &rows)
@@ -329,7 +387,6 @@ pub fn draw(f: &mut Frame, look: &Look) {
         &mut y,
     );
 
-    let empty: Vec<Row> = Vec::new();
     let table = Table::new(look, &columns, &empty).loading(true);
     place(f, "loading", 6, &table, &mut TableState::default(), &mut y);
     let table = Table::new(look, &columns, &empty);

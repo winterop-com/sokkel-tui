@@ -1,7 +1,8 @@
-//! The charts sheet: the chart's kinds beyond the time series as proposal c36 reads them in cells.
+//! The charts sheet: the chart's kinds beyond the time series as chart's cells read them (C36).
 //! Bars up and along, grouped and stacked (a legend entry hidden, one with focus), a waterfall,
 //! gauges (filled, empty, with no data), a bar gauge, heatmaps on one color and on several, a
-//! donut as a bar of its slices, a funnel; then what the status line says for each.
+//! donut as a bar of its slices, a pie (the donut's bar without the total, a slice hidden), a
+//! funnel; then what the status line says for each.
 
 use ratatui::{Frame, layout::Rect, widgets::Widget};
 use sokkel_tui::{
@@ -214,6 +215,19 @@ fn charts(look: &Look) -> Vec<(Piece<'_>, u16, usize)> {
         .colors(states())
         .total("runs")
         .legend_focus(Some(0)),
+        0,
+        1,
+    );
+    add(
+        &mut out,
+        ChartPanel::new(
+            panel(look, "Runs by state", "pie"),
+            ChartKind::Pie,
+            states().map(|(n, _)| n),
+        )
+        .series([Series::new("runs", [1204.0, 96.0, 41.0, 12.0])])
+        .colors(states())
+        .hidden(["cancelled"]),
         0,
         1,
     );

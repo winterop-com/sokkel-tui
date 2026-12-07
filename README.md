@@ -47,6 +47,10 @@ That is the `07_runs` example: `cargo run --example 07_runs`, then Ctrl+K for th
     scrolls, the panels arranged on `a` (grip, size and remove in each head).
   - `10_editor`: the code editor on the runtime: a job's JSON with the selection, the clipboard
     and the find and replace bar.
+  - `10_composer`: the composer on the runtime: files dropped onto the terminal (or their paths
+    pasted), the app's dictation and a video's dialog.
+  - `10_wall`: a wall in the kiosk frame, full screen from the start: the run timeline, the sources
+    as a status wall and the alert ticker; narrow the terminal to see it stack.
 
 ![Button and TextField in tidevann dark at 120 columns](docs/assets/controls-tidevann-dark-120.png)
 
@@ -66,15 +70,16 @@ make specimens    # the spike and the parts sheet: specimens/*.svg, *.png (with 
 make tokens       # fetch sokkel-design's resolved tokens at the pinned commit (REF=<commit> moves it)
 ```
 
-The examples run in a terminal: `cargo run --example 01_basic` up to `10_editor`. They draw the
-exact colors only when `COLORTERM` is `truecolor` (or `24bit`); otherwise each color is the nearest
-of 256, where close grounds (hover, a selected row) can blur together. A terminal known to have
-only sixteen (`TERM` of `linux`, `vt100`, `ansi`) gets the contract's sixteen-color reading: each
-color by its role (critical red, warning yellow, good green), the terminal's own theme deciding the
-shade, hover and selection in reverse video. With `NO_COLOR` set they draw no color at all.
-`SOKKEL_COLORS` (`truecolor`, `256`, `16`, `none`) says it outright. Check `echo $COLORTERM` and
-`echo $TERM` before judging the look; macOS Terminal.app does not set `COLORTERM`, and inside tmux
-it depends on the setup. The specimens are drawn in full color, and some in sixteen.
+The examples run in a terminal: `cargo run --example 01_basic` up to `10_editor`, `10_composer` and
+`10_wall`. They draw the exact colors only when `COLORTERM` is `truecolor` (or `24bit`); otherwise
+each color is the nearest of 256, where close grounds (hover, a selected row) can blur together. A
+terminal known to have only sixteen (`TERM` of `linux`, `vt100`, `ansi`) gets the contract's
+sixteen-color reading: each color by its role (critical red, warning yellow, good green), the
+terminal's own theme deciding the shade, hover and selection in reverse video. With `NO_COLOR` set
+they draw no color at all. `SOKKEL_COLORS` (`truecolor`, `256`, `16`, `none`) says it outright.
+Check `echo $COLORTERM` and `echo $TERM` before judging the look; macOS Terminal.app does not set
+`COLORTERM`, and inside tmux it depends on the setup. The specimens are drawn in full color, and
+some in sixteen.
 
 `docs/plan.md` has the order the parts come in. `docs/proposals/sokkel-design-tui.md` is what the
 terminal asks of the contract.

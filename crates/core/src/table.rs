@@ -34,17 +34,21 @@
 //! the hidden columns are the table's state ([`TableState::columns`], [`TableState::hidden`]); the
 //! first column stays first and shown. Cards have no columns menu.
 //!
-//! The grid view ([`Table::grid`], `card`): the bar's Table and Grid buttons switch the view
-//! ([`TableState::view`]); in the grid each row is a card as a stacked row is drawn, as many a line
-//! as are [`Table::card_width`] wide, Up and Down moving a line of them and Left and Right a card.
-//! Cards, stacked or in the grid, stand in the frame under the bar, which holds in place of the
-//! heads the sort menu's button (the order's arrow and the sorted column's name, else Sort) and its
-//! menu: As given and the columns that sort, then the two orders. The bar's controls are Tab stops
-//! of their own before the table's ([`TableState::bar_stop`]), in their order along it (proposal
-//! c32).
+//! The grid view ([`Table::grid`], `card`): the bar's view switch, the `table` and `layout-grid`
+//! icons alone with their names in the status line, the view shown on `secondary` and the other in
+//! `muted-foreground`, switches the view ([`TableState::view`]); in the grid each row is a card as
+//! a stacked row is drawn, as many a line as are [`Table::card_width`] wide, Up and Down moving a
+//! line of them and Left and Right a card, the active one marked with `focus-mark` at its title
+//! line's start. Grouped, a group's head is a row across the grid before its cards; loading,
+//! placeholder cards fill the view. Cards, stacked or in the grid, and rows drawn without their
+//! heads ([`Table::column_heads`]) stand under the bar, which holds the sort menu's button (the
+//! order's arrow and the sorted column's name, else Sort) and its menu: As given and the columns
+//! that sort, then the two orders. The bar's controls are Tab stops of their own before the
+//! table's ([`TableState::bar_stop`]), in their order along it (open questions, C32).
 //!
-//! The date editor ([`Column::date`]): the date field's input in the cell and its pick at the end,
-//! its calendar under the cell (Down), as proposal c32 reads it.
+//! The date editor ([`Column::date`]): the date field's input in the cell and its pick at the end;
+//! Down opens its calendar as the date field's popup, under the cell lined up with its start, past
+//! the table's frame where it must and above the cell where the window has no room below (C32).
 
 use crate::button::{Button, ButtonVariant};
 use crate::cells::{PX_PER_COL, by_density, cols};
@@ -520,6 +524,14 @@ pub enum TableEvent {
     View,
 }
 
+/// One line of cards: a group's head across the grid (its name and count), or the cards on it by
+/// their places.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum CardLine {
+    Head(String, usize),
+    Cards(Vec<usize>),
+}
+
 /// One line of the table's body: a group's head (its name and count), or a row by its place.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum BodyLine {
@@ -639,6 +651,9 @@ pub struct TableState {
     pub date: Option<crate::date_field::DateState>,
     /// Cards a line in the last frame: one stacked, more in the grid.
     per_line: usize,
+    /// The window the last frame drew in (the buffer's area): the date editor's calendar, a
+    /// popup, may stand anywhere in it, past the table's frame.
+    window: Rect,
     /// The row a press on its grip took, by its place, while it is dragged.
     pub lifted: Option<usize>,
     /// What the last move said, for the status line until the next key ([`Table::tip`]).
@@ -649,6 +664,63 @@ impl TableState {
     pub fn sorted_by(mut self, column: usize, dir: SortDir) -> Self {
         self.sort = Some((column, dir));
         self
+    }
+
+    /// The lines of cards over the places shown, `per` a line: while grouped, a group's head
+    /// before its cards, each group starting a line of its own.
+    fn card_lines(&self, rows: &[Row], per: usize) -> Vec<CardLine> {
+        let per = per.max(1);
+        let vis = self.visible(rows);
+        let Some(g) = self.group else {
+            return vis.chunks(per).map(|c| CardLine::Cards(c.to_vec())).collect();
+        };
+        let order = self.order(rows);
+        let key = |p: usize| group_key(rows, order[p], g);
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < vis.len() {
+            let k = key(vis[i]);
+            let j = i + vis[i..].iter().take_while(|&&p| key(p) == k).count();
+            let n = order.iter().filter(|&&r| group_key(rows, r, g) == k).count();
+            out.push(CardLine::Head(k, n));
+            out.extend(vis[i..j].chunks(per).map(|c| CardLine::Cards(c.to_vec())));
+            i = j;
+        }
+        out
+    }
+
+    /// The place `by` lines of cards from the active card, in its column where that line has
+    /// one (else the line's last): past the last line the last card, before the first the first.
+    fn card_step(&self, rows: &[Row], by: isize) -> usize {
+        let lines: Vec<Vec<usize>> = self
+            .card_lines(rows, self.per_line)
+            .into_iter()
+            .filter_map(|l| match l {
+                CardLine::Cards(c) => Some(c),
+                CardLine::Head(..) => None,
+            })
+            .collect();
+        let Some((li, col)) = lines
+            .iter()
+            .enumerate()
+            .find_map(|(li, l)| l.iter().position(|&p| p == self.active).map(|c| (li, c)))
+        else {
+            return self.active;
+        };
+        let to = li as isize + by;
+        if to < 0 {
+            return lines[0][0];
+        }
+        match lines.get(to as usize) {
+            Some(l) => l[col.min(l.len() - 1)],
+            None => *lines.last().and_then(|l| l.last()).unwrap_or(&self.active),
+        }
+    }
+
+    /// Where the date editor's calendar may stand: the window the last frame drew in, else the
+    /// table's own box.
+    fn calendar_window(&self, area: Rect) -> Rect {
+        if self.window.area() > 0 { self.window } else { area }
     }
 
     /// Rows grouped by `column`'s value, each group under a head naming it with its count.
@@ -1114,11 +1186,12 @@ impl TableState {
         if self.sort_menu.is_some() {
             return self.sort_menu_key(table, key);
         }
+        // Without heads there is no head row to sort from: the bar's sort menu sorts.
         let sortable: Vec<usize> = table
             .shown
             .iter()
             .copied()
-            .filter(|&c| table.columns[c].sortable)
+            .filter(|&c| table.column_heads && table.columns[c].sortable)
             .collect();
         if self.head.is_some_and(|h| !sortable.contains(&h)) {
             self.head = sortable.first().copied();
@@ -1213,13 +1286,16 @@ impl TableState {
         let at = vis.iter().position(|&p| p == self.active).unwrap_or(0);
         let page = self.in_view.max(1);
         // Over cards Up and Down move a line of them, Left and Right a card.
-        let step = if carded { self.per_line.max(1) } else { 1 };
         let moved = |s: &mut TableState, to: usize| {
             s.active = vis.get(to.min(last)).copied().unwrap_or(0);
             TableEvent::Moved
         };
         match key.key {
-            Key::Down => moved(self, at + step),
+            Key::Down | Key::Up if carded => {
+                self.active = self.card_step(table.rows, if key.key == Key::Down { 1 } else { -1 });
+                TableEvent::Moved
+            }
+            Key::Down => moved(self, at + 1),
             Key::Right if carded => moved(self, at + 1),
             Key::Left if carded => moved(self, at.saturating_sub(1)),
             Key::Up if at == 0 && !carded && !sortable.is_empty() => {
@@ -1230,7 +1306,7 @@ impl TableState {
                 });
                 TableEvent::Moved
             }
-            Key::Up => moved(self, at.saturating_sub(step)),
+            Key::Up => moved(self, at.saturating_sub(1)),
             Key::PageDown => moved(self, at + page),
             Key::PageUp => moved(self, at.saturating_sub(page)),
             Key::Home => moved(self, 0),
@@ -1319,6 +1395,8 @@ struct Geom {
     bar_y: Option<u16>,
     head_y: u16,
     rule_y: u16,
+    /// Whether the rule under the heads (or the bar) is drawn.
+    ruled: bool,
     body: Rect,
 }
 
@@ -1366,6 +1444,10 @@ pub struct Table<'a> {
     card_width: u16,
     /// The day the date editor's calendar marks as today, `YYYY-MM-DD`; the clock's when none.
     today: Option<String>,
+    /// The view switch's button under the pointer.
+    view_hover: Option<TableView>,
+    /// The rows are drawn under their column heads (`columnHeads`, true by default).
+    column_heads: bool,
 }
 
 /// A grid card's least width by default (`cardWidth`, 12rem, 192 px).
@@ -1398,21 +1480,40 @@ struct CardGeom {
     card_h: u16,
     gap_x: u16,
     gap_y: u16,
-    /// Lines of cards in view.
-    lines: usize,
 }
 
 impl CardGeom {
-    /// The card at a place among those shown, on the line `line` of the view.
-    fn rect(&self, line: usize, col: usize) -> Rect {
+    /// The card in column `col` of a line of cards whose top is at `y`.
+    fn rect(&self, y: u16, col: usize) -> Rect {
         let n = self.per_line as u16;
         let room = self.body.width.saturating_sub(self.gap_x * n.saturating_sub(1));
         let (base, more) = (room / n.max(1), room % n.max(1));
         let c = col as u16;
         let x = self.body.x + c * (base + self.gap_x) + c.min(more);
         let w = base + u16::from(c < more);
-        let y = self.body.y + line as u16 * (self.card_h + self.gap_y);
         Rect::new(x, y, w, self.card_h)
+    }
+
+    /// The lines from `offset` that fit in the view, each with its top: a head one row, a line
+    /// of cards `card_h`; a gap between lines, none between a head and its cards.
+    fn placed(&self, lines: &[CardLine], offset: usize) -> Vec<(usize, u16)> {
+        let mut out = Vec::new();
+        let mut y = self.body.y;
+        for i in offset..lines.len() {
+            if i > offset && !matches!(lines[i - 1], CardLine::Head(..)) {
+                y += self.gap_y;
+            }
+            let h = match lines[i] {
+                CardLine::Head(..) => 1,
+                CardLine::Cards(_) => self.card_h,
+            };
+            if y + h > self.body.bottom() {
+                break;
+            }
+            out.push((i, y));
+            y += h;
+        }
+        out
     }
 }
 
@@ -1451,6 +1552,8 @@ impl<'a> Table<'a> {
             grid: false,
             card_width: cols(CARD_WIDTH_PX),
             today: None,
+            view_hover: None,
+            column_heads: true,
         }
     }
 
@@ -1468,6 +1571,20 @@ impl<'a> Table<'a> {
     /// The narrowest a grid card goes, in columns (`cardWidth`, 12rem: 23 columns).
     pub fn card_width(mut self, cols: u16) -> Self {
         self.card_width = cols.max(8);
+        self
+    }
+
+    /// The view switch's button under the pointer: the one not shown takes the hover ground in
+    /// `foreground`.
+    pub fn view_hovered(mut self, view: Option<TableView>) -> Self {
+        self.view_hover = view;
+        self
+    }
+
+    /// Draws the rows without their column heads (`columnHeads` false). With a bar and a column
+    /// that sorts, the bar holds the sort menu's button in their place, as over cards.
+    pub fn column_heads(mut self, on: bool) -> Self {
+        self.column_heads = on;
         self
     }
 
@@ -1497,10 +1614,13 @@ impl<'a> Table<'a> {
         state.stacked || self.grid && state.view == TableView::Grid
     }
 
-    /// Whether the bar holds the sort menu: over cards, which have no heads to sort from, with a
-    /// column that sorts.
+    /// Whether the bar holds the sort menu: over cards, or rows drawn without their heads, which
+    /// have no heads to sort from, with a column that sorts.
     fn has_sort_menu(&self, state: &TableState) -> bool {
-        self.bar.is_some() && state.selected.is_empty() && self.carded(state) && self.columns.iter().any(|c| c.sortable)
+        self.bar.is_some()
+            && state.selected.is_empty()
+            && (self.carded(state) || !self.column_heads)
+            && self.columns.iter().any(|c| c.sortable)
     }
 
     /// Whether the bar holds the view switch: the grid offered, and the rows not stacked by width.
@@ -1548,20 +1668,22 @@ impl<'a> Table<'a> {
             .opens_menu(state.sort_menu.is_some())
     }
 
-    /// One of the view switch's buttons: extra-small, the view shown on `secondary`, the other
-    /// ghost (the web's pressed button on the background in a muted group).
+    /// One of the view switch's buttons: its icon alone (`table`, `layout-grid`), three columns,
+    /// its name (`tableView`, `gridView`) in the status line on focus; the view shown on
+    /// `secondary`, the other a ghost whose glyph [`draw_bar`] draws in `muted-foreground`.
     fn view_button(&self, view: TableView, state: &TableState, focused: bool) -> Button<'_> {
-        let words = match view {
-            TableView::Table => self.words.table_view.clone(),
-            TableView::Grid => self.words.grid_view.clone(),
+        let glyphs = self.look.glyphs();
+        let (glyph, words) = match view {
+            TableView::Table => (glyphs.table, self.words.table_view.clone()),
+            TableView::Grid => (glyphs.layout_grid, self.words.grid_view.clone()),
         };
-        Button::new(self.look, words)
-            .size(crate::button::ButtonSize::Xs)
+        Button::icon(self.look, glyph, words)
             .variant(if state.view == view {
                 ButtonVariant::Secondary
             } else {
                 ButtonVariant::Ghost
             })
+            .hovered(state.view != view && self.view_hover == Some(view))
             .focused(focused)
     }
 
@@ -1699,31 +1821,38 @@ impl<'a> Table<'a> {
             ((body.width + gap_x) / (self.card_width + gap_x)).max(1) as usize
         };
         let card_h = 2 + 2 * pad_y + self.shown.len().max(1) as u16;
-        let lines = ((body.height + gap_y) / (card_h + gap_y)).max(1) as usize;
         CardGeom {
             body,
             per_line,
             card_h,
             gap_x,
             gap_y,
-            lines,
         }
     }
 
     /// The cards in view and where each stands: its place, and its box.
     fn cards_in_view(&self, area: Rect, state: &TableState) -> Vec<(usize, Rect)> {
         let cg = self.card_geom(area, state);
-        let vis = state.visible(self.rows);
-        let first = state.offset * cg.per_line;
-        vis.iter()
-            .enumerate()
-            .skip(first)
-            .take(cg.lines * cg.per_line)
-            .map(|(k, &p)| {
-                let k = k - first;
-                (p, cg.rect(k / cg.per_line, k % cg.per_line))
+        let lines = state.card_lines(self.rows, cg.per_line);
+        cg.placed(&lines, state.offset)
+            .into_iter()
+            .flat_map(|(i, y)| match &lines[i] {
+                CardLine::Cards(c) => c.iter().enumerate().map(|(k, &p)| (p, cg.rect(y, k))).collect(),
+                CardLine::Head(..) => Vec::new(),
             })
-            .filter(|(_, r)| r.bottom() <= cg.body.bottom())
+            .collect()
+    }
+
+    /// The group heads in view over cards, each with its row.
+    fn card_heads_in_view(&self, area: Rect, state: &TableState) -> Vec<(String, usize, Rect)> {
+        let cg = self.card_geom(area, state);
+        let lines = state.card_lines(self.rows, cg.per_line);
+        cg.placed(&lines, state.offset)
+            .into_iter()
+            .filter_map(|(i, y)| match &lines[i] {
+                CardLine::Head(name, n) => Some((name.clone(), *n, Rect::new(cg.body.x, y, cg.body.width, 1))),
+                CardLine::Cards(_) => None,
+            })
             .collect()
     }
 
@@ -2042,14 +2171,17 @@ impl<'a> Table<'a> {
         };
         let bar_y = self.bar.as_ref().map(|_| inner.y);
         let head_y = inner.y + u16::from(bar_y.is_some());
-        let head_rows = head_rows.max(1);
-        let body_y = head_y + head_rows + 1;
+        // Without heads no head row; the rule stays under a bar, as it parts the bar from the rows.
+        let head_rows = if self.column_heads { head_rows.max(1) } else { 0 };
+        let ruled = self.column_heads || bar_y.is_some();
+        let body_y = head_y + head_rows + u16::from(ruled);
         Geom {
             inner,
             pad: self.pad(),
             bar_y,
             head_y,
             rule_y: head_y + head_rows,
+            ruled,
             body: Rect {
                 y: body_y,
                 height: inner.bottom().saturating_sub(body_y),
@@ -2368,10 +2500,20 @@ impl Table<'_> {
     /// What a pointer at `at` hits in the table drawn in `area` with `state`.
     pub fn hit(&self, area: Rect, at: Position, state: &TableState) -> Option<TableHit> {
         let table = &self.arranged(state);
+        // The open calendar, a popup, lies over the rest and may stand past the table's box.
+        if let Some((ds, row)) = state.date.as_ref().zip(state.active_row(self.rows)) {
+            let field = table.date_editor(row, state.cell);
+            let window = state.calendar_window(area);
+            if let Some(cal) = field.calendar(ds)
+                && cal.area(window).contains(at)
+            {
+                return Some(TableHit::Calendar(cal.hit(window, at)));
+            }
+        }
         if !area.contains(at) {
             return None;
         }
-        // The open menus and the calendar lie over the rest.
+        // The open menus lie over the rest.
         if let Some(hit) = table.menu_hit(area, at, state) {
             return Some(hit);
         }
@@ -2383,15 +2525,6 @@ impl Table<'_> {
             let on_row =
                 at.y > r.y && at.y + 1 < r.bottom() && matches!(rows.get(k), Some(crate::popup::PopupRow::Item(_)));
             return Some(TableHit::SortMenu(on_row.then_some(k)));
-        }
-        if let Some((ds, row)) = state.date.as_ref().zip(state.active_row(self.rows)) {
-            let field = table.date_editor(row, state.cell);
-            let window = table.geom(area, 1).inner;
-            if let Some(cal) = field.calendar(ds)
-                && cal.area(window).contains(at)
-            {
-                return Some(TableHit::Calendar(cal.hit(window, at)));
-            }
         }
         if let Some(bar) = table.bar_layout(area, state)
             && state.selected.is_empty()
@@ -2652,11 +2785,25 @@ impl Table<'_> {
         let y = at.y;
         if self.carded(state) {
             let cg = self.card_geom(area, state);
-            let line = (y.saturating_sub(cg.body.y) / (cg.card_h + cg.gap_y)) as usize;
+            let lines = state.card_lines(self.rows, cg.per_line);
             let col = (0..cg.per_line).rev().find(|&c| at.x >= cg.rect(0, c).x).unwrap_or(0);
-            let vis = state.visible(self.rows);
-            let k = ((state.offset + line) * cg.per_line + col).min(vis.len().saturating_sub(1));
-            return vis.get(k).copied();
+            // The line of cards at `y`: the last whose top is above it, else the first in view.
+            let placed: Vec<&Vec<usize>> = cg
+                .placed(&lines, state.offset)
+                .into_iter()
+                .filter(|&(_, top)| top <= y)
+                .filter_map(|(i, _)| match &lines[i] {
+                    CardLine::Cards(c) => Some(c),
+                    CardLine::Head(..) => None,
+                })
+                .collect();
+            let line = placed.last().copied().or_else(|| {
+                lines.get(state.offset..)?.iter().find_map(|l| match l {
+                    CardLine::Cards(c) => Some(c),
+                    CardLine::Head(..) => None,
+                })
+            })?;
+            return line.get(col.min(line.len().saturating_sub(1))).copied();
         }
         let g = self.geom(area, state.head_rows);
         let lines = state.lines(self.rows);
@@ -2737,6 +2884,14 @@ impl Table<'_> {
             && self.has_columns_button(state)
         {
             return Some(self.words.columns.clone());
+        }
+        // The view switch's buttons, icons alone, say their names.
+        if self.focused && state.menu.is_none() && self.has_view_switch(state) {
+            match state.bar_stop {
+                Some(BarStop::TableView) => return Some(self.words.table_view.clone()),
+                Some(BarStop::GridView) => return Some(self.words.grid_view.clone()),
+                _ => {}
+            }
         }
         // An open date cell: the calendar's day, or what the field finds wrong with what is typed.
         if let Some(ds) = &state.date
@@ -2953,14 +3108,13 @@ impl Table<'_> {
         if self.rows.is_empty() {
             return TableEvent::Ignored;
         }
+        // Over cards a line of them at a time.
+        if self.carded(state) {
+            state.active = state.card_step(self.rows, by);
+            return TableEvent::Moved;
+        }
         let vis = state.visible(self.rows);
         let at = vis.iter().position(|&p| p == state.active).unwrap_or(0) as isize;
-        // Over cards a line of them at a time.
-        let by = if self.carded(state) {
-            by * state.per_line.max(1) as isize
-        } else {
-            by
-        };
         let to = (at + by).clamp(0, vis.len() as isize - 1) as usize;
         state.active = vis.get(to).copied().unwrap_or(0);
         TableEvent::Moved
@@ -2976,6 +3130,7 @@ impl ratatui::widgets::StatefulWidget for &Table<'_> {
             return;
         }
         let table = &self.arranged(state);
+        state.window = buf.area;
         state.stacked = table.stacked(area.width);
         state.room = table.geom(area, 1).inner.width;
         // A bar stop or a menu the bar no longer draws gives its focus back to the table.
@@ -3021,7 +3176,11 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
     // The head's rows: two where a head wraps between its words (`headLines`), else one.
     let inner = table.geom(area, 1).inner;
     let widths = table.widths_sized(inner.width, &state.sizes);
-    state.head_rows = table.head_rows(&widths);
+    state.head_rows = if table.column_heads {
+        table.head_rows(&widths)
+    } else {
+        0
+    };
     let geo = table.geom(area, state.head_rows);
     if table.framed {
         frame(table, area, buf);
@@ -3036,97 +3195,16 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
         .paint("table.base.rest.frame", "ground")
         .unwrap_or_else(|| look.color("card"));
 
-    // The head row, and the rule under it as a row of tees.
-    let head_ground = look.paint("table.base.rest.head", "ground").unwrap_or(card);
+    // The bar, the head row (unless the rows go without heads), and the rule under them as a row
+    // of tees.
     if let Some(y) = geo.bar_y {
         draw_bar(table, area, Rect::new(inner.x, y, inner.width, 1), buf, state);
     }
-    let head_row = Rect::new(inner.x, geo.head_y, inner.width, state.head_rows.max(1));
-    buf.set_style(head_row, Style::new().bg(t(head_ground)));
-    if table.selectable {
-        // The head's box: none, some or every row selected.
-        let n = state.selected.len();
-        let g = if n == 0 {
-            glyphs.checkbox_off
-        } else if n >= table.rows.len() {
-            glyphs.checkbox_on
-        } else {
-            glyphs.checkbox_mixed
-        };
-        let ink = look
-            .paint("table.base.rest.head", "ink")
-            .unwrap_or_else(|| look.color("table-head-ink"));
-        buf.set_string(
-            inner.x + geo.pad,
-            geo.head_y,
-            g,
-            Style::new().fg(t(ink)).bg(t(head_ground)),
-        );
-    }
-    let mut x = inner.x + geo.pad + table.select_w();
-    for &i in &table.shown {
-        let c = &table.columns[i];
-        let w = widths[i];
-        let sorted = state.sort.filter(|(s, _)| *s == i).map(|(_, d)| d);
-        let key = if sorted.is_some() { "sorted" } else { "rest" };
-        let ink = look
-            .paint(&format!("table.base.{key}.head"), "ink")
-            .unwrap_or_else(|| look.color("table-head-ink"));
-        let style = TextRole::ColumnHead.style(look).fg(t(ink)).bg(t(head_ground));
-        let name = TextRole::ColumnHead.transform(look, &c.header);
-        let glyph = match sorted {
-            Some(SortDir::Ascending) => Some(glyphs.sort_ascending),
-            Some(SortDir::Descending) => Some(glyphs.sort_descending),
-            None if state.head == Some(i) => Some(glyphs.sortable),
-            None => None,
-        };
-        // Wrapped between its words onto at most two lines; the glyph after the last.
-        let lines = table.head_lines(&name, w, c.sortable);
-        let last = lines.len().saturating_sub(1);
-        let mut name_w = 0;
-        let mut nx = x;
-        for (k, line) in lines.iter().enumerate() {
-            let lw = text::width(line) as u16;
-            let lx = if c.align == Align::End {
-                x + w.saturating_sub(lw + if glyph.is_some() && k == last { 2 } else { 0 })
-            } else {
-                x
-            };
-            buf.set_stringn(lx, geo.head_y + k as u16, line, w as usize, style);
-            if k == 0 {
-                (nx, name_w) = (lx, lw);
-            }
-            if k == last
-                && let Some(g) = glyph
-            {
-                buf.set_string(lx + lw + 1, geo.head_y + k as u16, g, style);
-            }
-        }
-        let glyph = glyph.filter(|_| last == 0);
-        // The head the keys chose: a ring beside its name, as a focused button.
-        if table.focused && state.head == Some(i) {
-            let ring = look.color("ring");
-            let end = nx + name_w + if glyph.is_some() { 2 } else { 0 };
-            if nx > inner.x {
-                buf[(nx - 1, geo.head_y)].set_symbol(glyphs.ring_start).set_fg(t(ring));
-            }
-            if end < inner.right() {
-                buf[(end, geo.head_y)].set_symbol(glyphs.ring_end).set_fg(t(ring));
-            }
-        }
-        // A resizable head's edge shows its line while it is dragged or its head chosen by keys.
-        let chosen = table.focused && state.head == Some(i);
-        if c.resizable && (state.resizing == Some(i) || chosen) && x + w + 1 < inner.right() {
-            let line = look.color("primary");
-            buf[(x + w + 1, geo.head_y)]
-                .set_symbol(glyphs.scroll_thumb)
-                .set_fg(t(line))
-                .set_bg(t(head_ground));
-        }
-        x += w + 2;
+    if table.column_heads {
+        draw_heads(table, &geo, &widths, buf, state);
     }
     let rule_y = geo.rule_y;
-    if rule_y < inner.bottom() {
+    if geo.ruled && rule_y < inner.bottom() {
         let bx = look.box_glyphs("radius-surface");
         let line = look.paint("table.base.rest.head", "rule").unwrap_or(card);
         let page = look.color("background");
@@ -3475,6 +3553,152 @@ fn draw_foot(table: &Table, area: Rect, buf: &mut Buffer) {
     }
 }
 
+/// The column heads' row (or two where a head wraps): the select box's state, each head's name
+/// with its sort glyph, the ring on the head the keys chose, a resized column's edge.
+fn draw_heads(table: &Table, geo: &Geom, widths: &[u16], buf: &mut Buffer, state: &TableState) {
+    let look = table.look;
+    let glyphs = look.glyphs();
+    let t = |c: Rgba| look.terminal(c);
+    let inner = geo.inner;
+    let card = look
+        .paint("table.base.rest.frame", "ground")
+        .unwrap_or_else(|| look.color("card"));
+    let head_ground = look.paint("table.base.rest.head", "ground").unwrap_or(card);
+    let head_row = Rect::new(inner.x, geo.head_y, inner.width, state.head_rows.max(1));
+    buf.set_style(head_row, Style::new().bg(t(head_ground)));
+    if table.selectable {
+        // The head's box: none, some or every row selected.
+        let n = state.selected.len();
+        let g = if n == 0 {
+            glyphs.checkbox_off
+        } else if n >= table.rows.len() {
+            glyphs.checkbox_on
+        } else {
+            glyphs.checkbox_mixed
+        };
+        let ink = look
+            .paint("table.base.rest.head", "ink")
+            .unwrap_or_else(|| look.color("table-head-ink"));
+        buf.set_string(
+            inner.x + geo.pad,
+            geo.head_y,
+            g,
+            Style::new().fg(t(ink)).bg(t(head_ground)),
+        );
+    }
+    let mut x = inner.x + geo.pad + table.select_w();
+    for &i in &table.shown {
+        let c = &table.columns[i];
+        let w = widths[i];
+        let sorted = state.sort.filter(|(s, _)| *s == i).map(|(_, d)| d);
+        let key = if sorted.is_some() { "sorted" } else { "rest" };
+        let ink = look
+            .paint(&format!("table.base.{key}.head"), "ink")
+            .unwrap_or_else(|| look.color("table-head-ink"));
+        let style = TextRole::ColumnHead.style(look).fg(t(ink)).bg(t(head_ground));
+        let name = TextRole::ColumnHead.transform(look, &c.header);
+        let glyph = match sorted {
+            Some(SortDir::Ascending) => Some(glyphs.sort_ascending),
+            Some(SortDir::Descending) => Some(glyphs.sort_descending),
+            None if state.head == Some(i) => Some(glyphs.sortable),
+            None => None,
+        };
+        // Wrapped between its words onto at most two lines; the glyph after the last.
+        let lines = table.head_lines(&name, w, c.sortable);
+        let last = lines.len().saturating_sub(1);
+        let mut name_w = 0;
+        let mut nx = x;
+        for (k, line) in lines.iter().enumerate() {
+            let lw = text::width(line) as u16;
+            let lx = if c.align == Align::End {
+                x + w.saturating_sub(lw + if glyph.is_some() && k == last { 2 } else { 0 })
+            } else {
+                x
+            };
+            buf.set_stringn(lx, geo.head_y + k as u16, line, w as usize, style);
+            if k == 0 {
+                (nx, name_w) = (lx, lw);
+            }
+            if k == last
+                && let Some(g) = glyph
+            {
+                buf.set_string(lx + lw + 1, geo.head_y + k as u16, g, style);
+            }
+        }
+        let glyph = glyph.filter(|_| last == 0);
+        // The head the keys chose: a ring beside its name, as a focused button.
+        if table.focused && state.head == Some(i) {
+            let ring = look.color("ring");
+            let end = nx + name_w + if glyph.is_some() { 2 } else { 0 };
+            if nx > inner.x {
+                buf[(nx - 1, geo.head_y)].set_symbol(glyphs.ring_start).set_fg(t(ring));
+            }
+            if end < inner.right() {
+                buf[(end, geo.head_y)].set_symbol(glyphs.ring_end).set_fg(t(ring));
+            }
+        }
+        // A resizable head's edge shows its line while it is dragged or its head chosen by keys.
+        let chosen = table.focused && state.head == Some(i);
+        if c.resizable && (state.resizing == Some(i) || chosen) && x + w + 1 < inner.right() {
+            let line = look.color("primary");
+            buf[(x + w + 1, geo.head_y)]
+                .set_symbol(glyphs.scroll_thumb)
+                .set_fg(t(line))
+                .set_bg(t(head_ground));
+        }
+        x += w + 2;
+    }
+}
+
+/// Placeholder cards while the first rows load, as the web's grid draws them: a card's box with
+/// a placeholder bar a line, filling the view; the bar over them as the table's.
+fn draw_card_placeholders(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableState) {
+    let look = table.look;
+    let t = |c: Rgba| look.terminal(c);
+    let page = look.color("background");
+    let g = table.geom(area, 1);
+    if table.framed {
+        frame(table, area, buf);
+    }
+    if let Some(y) = g.bar_y {
+        draw_bar(table, area, Rect::new(g.inner.x, y, g.inner.width, 1), buf, state);
+    }
+    let cg = table.card_geom(area, state);
+    state.per_line = cg.per_line;
+    let ground = look
+        .paint("table.base.rest.card", "ground")
+        .unwrap_or_else(|| look.color("card"));
+    let edge = look.paint("table.base.rest.card", "edge").unwrap_or(ground);
+    let under = if table.framed {
+        look.paint("table.base.rest.frame", "ground").unwrap_or(page)
+    } else {
+        page
+    };
+    let bar = look.paint("table.base.rest.placeholder", "ground").unwrap_or(edge);
+    let pad_y = by_density(look, 1, 0);
+    let mut y = cg.body.y;
+    while y + cg.card_h <= cg.body.bottom() {
+        for col in 0..cg.per_line {
+            let rect = cg.rect(y, col);
+            let block = Block::new()
+                .borders(Borders::ALL)
+                .border_set(look.border_set("radius-surface"))
+                .border_style(Style::new().fg(t(edge)).bg(t(under)));
+            let inner = block.inner(rect);
+            block.render(rect, buf);
+            buf.set_style(inner, Style::new().bg(t(ground)));
+            let w = inner.width.saturating_sub(2);
+            for (k, ly) in (inner.y + pad_y..inner.bottom().saturating_sub(pad_y)).enumerate() {
+                // The title's bar the widest, each field's a little shorter.
+                let len = if k == 0 { w * 6 / 10 } else { w * 4 / 10 }.max(1);
+                buf.set_style(Rect::new(inner.x + 1, ly, len, 1), Style::new().bg(t(bar)));
+            }
+        }
+        y += cg.card_h + cg.gap_y;
+    }
+    state.in_view = cg.per_line;
+}
+
 /// The bar over the heads: the search at its start and the count at its end; while rows are
 /// selected, "{count} selected" and Clear.
 fn draw_bar(table: &Table, area: Rect, row: Rect, buf: &mut Buffer, state: &TableState) {
@@ -3510,17 +3734,22 @@ fn draw_bar(table: &Table, area: Rect, row: Rect, buf: &mut Buffer, state: &Tabl
             .render(b, buf);
     }
     if let Some((tr, gr)) = layout.views {
-        table
-            .view_button(TableView::Table, state, chosen(BarStop::TableView))
-            .render(tr, buf);
-        table
-            .view_button(TableView::Grid, state, chosen(BarStop::GridView))
-            .render(gr, buf);
+        for (view, r, stop) in [
+            (TableView::Table, tr, BarStop::TableView),
+            (TableView::Grid, gr, BarStop::GridView),
+        ] {
+            table.view_button(view, state, chosen(stop)).render(r, buf);
+            // The view not shown: its glyph in the web's quiet ink, `foreground` on the hover
+            // ground under the pointer.
+            if state.view != view && table.view_hover != Some(view) && r.width >= 3 {
+                buf[(r.x + 1, r.y)].set_fg(look.token("muted-foreground"));
+            }
+        }
         // In sixteen colors and without color `secondary` is no ground of its own: the view
-        // shown is reverse video, as a selected row is.
+        // shown is reverse video, as colorDepth's reverse rule gives a pressed ground.
         if matches!(look.depth(), crate::look::Depth::Ansi16 | crate::look::Depth::None) {
             let on = if state.view == TableView::Table { tr } else { gr };
-            for x in on.x + 1..on.right().saturating_sub(1) {
+            for x in on.x..on.right() {
                 buf[(x, on.y)].modifier.insert(ratatui::style::Modifier::REVERSED);
             }
         }
@@ -3587,15 +3816,16 @@ fn draw_sort_menu(table: &Table, area: Rect, buf: &mut Buffer, state: &TableStat
     (&popup.offset(offset)).render(r, buf);
 }
 
-/// An open date cell's calendar, under its cell.
+/// An open date cell's calendar: the date field's popup, under the cell lined up with its start,
+/// over the rows and past the frame where it must, above the cell where the window has no room
+/// below.
 fn draw_calendar(table: &Table, area: Rect, buf: &mut Buffer, state: &TableState) {
     let (Some(ds), Some(row)) = (&state.date, state.active_row(table.rows)) else {
         return;
     };
     let field = table.date_editor(row, state.cell);
-    // Inside the frame, under the cell (over it where there is no room under).
     if let Some(cal) = field.calendar(ds) {
-        cal.render(table.geom(area, 1).inner, buf);
+        cal.render(state.calendar_window(area), buf);
     }
 }
 
@@ -3608,7 +3838,11 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
     let t = |c: Rgba| look.terminal(c);
     let page = look.color("background");
     let pad_y = by_density(look, 1, 0);
-    if table.rows.is_empty() || table.loading || table.failed.is_some() {
+    if table.loading && table.failed.is_none() {
+        draw_card_placeholders(table, area, buf, state);
+        return;
+    }
+    if table.rows.is_empty() || table.failed.is_some() {
         // The states draw as the table draws them, in a frame.
         draw_table(table, area, buf, state);
         return;
@@ -3622,21 +3856,58 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
     }
     let cg = table.card_geom(area, state);
     state.per_line = cg.per_line;
-    state.in_view = cg.lines * cg.per_line;
     let vis = state.visible(table.rows);
     let order = state.order(table.rows);
     if !vis.contains(&state.active) {
         state.active = vis.first().copied().unwrap_or(0);
     }
-    // The active card's line kept in view.
-    let line = vis.iter().position(|&p| p == state.active).unwrap_or(0) / cg.per_line;
-    if line < state.offset {
-        state.offset = line;
-    } else if line >= state.offset + cg.lines {
-        state.offset = line + 1 - cg.lines;
+    // The active card's line kept in view, with its group's head where it leads the group; the
+    // view filled to the last line.
+    let lines = state.card_lines(table.rows, cg.per_line);
+    let line = lines
+        .iter()
+        .position(|l| matches!(l, CardLine::Cards(c) if c.contains(&state.active)))
+        .unwrap_or(0);
+    let lead = usize::from(line > 0 && matches!(lines[line - 1], CardLine::Head(..)));
+    if line.saturating_sub(lead) < state.offset {
+        state.offset = line.saturating_sub(lead);
     }
-    let all_lines = vis.len().div_ceil(cg.per_line);
-    state.offset = state.offset.min(all_lines.saturating_sub(cg.lines));
+    while state.offset < line && !cg.placed(&lines, state.offset).iter().any(|&(i, _)| i == line) {
+        state.offset += 1;
+    }
+    while state.offset > 0 && cg.placed(&lines, state.offset - 1).len() == lines.len() - (state.offset - 1) {
+        state.offset -= 1;
+    }
+    state.in_view = cg
+        .placed(&lines, state.offset)
+        .iter()
+        .map(|&(i, _)| match &lines[i] {
+            CardLine::Cards(c) => c.len(),
+            CardLine::Head(..) => 0,
+        })
+        .sum::<usize>()
+        .max(1);
+    // A group's head: a row across the grid before its cards, set as the table's group head.
+    let card = look
+        .paint("table.base.rest.frame", "ground")
+        .unwrap_or_else(|| look.color("card"));
+    for (name, n, r) in table.card_heads_in_view(area, state) {
+        let hg = look.paint("table.base.rest.head", "ground").unwrap_or(card);
+        let hi = look
+            .paint("table.base.rest.head", "ink")
+            .unwrap_or_else(|| look.color("foreground"));
+        buf.set_style(r, Style::new().bg(t(hg)));
+        let room = r.width.saturating_sub(2) as usize;
+        let name = text::truncate(&name, room.saturating_sub(6), glyphs.ellipsis);
+        buf.set_string(
+            r.x + 1,
+            r.y,
+            &name,
+            TextRole::ColumnHead.style(look).fg(t(hi)).bg(t(hg)),
+        );
+        let quiet = TextRole::Help.style(look).fg(look.token("muted-foreground")).bg(t(hg));
+        buf.set_string(r.x + 1 + text::width(&name) as u16 + 1, r.y, count(n), quiet);
+    }
     let name_w = table
         .shown
         .iter()
@@ -3691,6 +3962,12 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
         let w = inner.width.saturating_sub(2);
         let mut ly = inner.y + pad_y;
         let mut tx = x;
+        // The active card: focus-mark in `ring` at its title line's start, as a row's (T4).
+        if marked && k == state.active && inner.width > 0 {
+            buf[(inner.x, ly)]
+                .set_symbol(glyphs.focus_mark)
+                .set_style(Style::new().fg(look.token("ring")).bg(t(ground)));
+        }
         // The title line leads with the grip, then the box.
         if table.gripped {
             let g = if table.grip_lit(k, state) { ink } else { quiet };

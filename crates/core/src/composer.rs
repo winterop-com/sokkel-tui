@@ -28,7 +28,9 @@
 //!   spinner while it uploads, its name in the badge role, its detail or Uploading and its share in
 //!   `muted-foreground`, then the remove `x` in the remove's ink, a pad, on the card's ground with its
 //!   `border` edge in the pad cells. An image's or a video's picture is the app's (c10): its chip is
-//!   a file's. The remove shows always, as on a touch screen: a terminal reports hover rarely.
+//!   a file's. A recording's is a file's too, its duration (m:ss) its detail where it has none
+//!   ([`Attachment::duration`]); no waveform, which on the web is the player's scrubber and here
+//!   would be a control that does nothing. The remove shows always, as on a touch screen: a terminal reports hover rarely.
 //!   Files wrap a column apart (8 px), with no blank row between rows.
 //!
 //! Keys (the spec's `keyboard`): Enter sends while the composer is ready, and does nothing
@@ -57,14 +59,15 @@
 //!   app hears and says where it stands ([`Dictation`]). The microphone a three-column ghost button
 //!   before Send, a secondary check while it hears, shut while it transcribes; attach gives way to
 //!   the dictation's cancel; the strip in the tools' place one row (32 px): the `critical` mark,
-//!   the voice's level in `spark-levels` (the latest at the end) or the words heard (cut at their
-//!   start so the latest stay in view), the time at the end in `muted-foreground`; transcribing, the
-//!   spinner and its word. A failure is the circled alert and its words in `critical-ink` at the
-//!   help role on rows of their own over the controls, wrapping. Escape cancels a dictation that
+//!   the voice's level in `spark-levels` in `primary` (the latest at the end) or the words heard in
+//!   `muted-foreground` (cut at their start so the latest stay in view), the time at the end in
+//!   `muted-foreground`; transcribing, the spinner and its word. A failure is the circled alert and
+//!   its words in `critical-ink` at the help role on rows of their own over the controls, wrapping;
+//!   the words are the catalog's (`composerDictation.refused`, `missing`, `failed`) or the app's. Escape cancels a dictation that
 //!   hears or transcribes, or clears its failure; Send waits while one runs. The mark does not
 //!   pulse: an opacity has no cell form.
-//! - **The video dialog.** A video's picture is the app's (c10): its chip is a file's with the play
-//!   mark before its name; pressed (Enter, Space or the pointer) it opens a `lg` dialog titled by
+//! - **The video dialog.** A video's picture is the app's (c10): its chip is a file's with `play`
+//!   before its name, `player.play` and the name said on focus; pressed (Enter, Space or the pointer) it opens a `lg` dialog titled by
 //!   its name, closed by `close` and Escape, its body a 16:9 room handed back for the app's video
 //!   ([`Composer::render_player`]).
 
@@ -106,6 +109,8 @@ pub struct Attachment {
     pub name: String,
     pub kind: AttachmentKind,
     pub detail: Option<String>,
+    /// A recording's length in seconds: said as m:ss in its detail's place where it has none.
+    pub duration: Option<u64>,
     pub uploading: bool,
     /// Its upload's share, 0 to 1.
     pub progress: Option<f64>,
@@ -118,6 +123,7 @@ impl Attachment {
             name: name.into(),
             kind: AttachmentKind::File,
             detail: None,
+            duration: None,
             uploading: false,
             progress: None,
         }
@@ -130,6 +136,12 @@ impl Attachment {
 
     pub fn detail(mut self, detail: impl Into<String>) -> Self {
         self.detail = Some(detail.into());
+        self
+    }
+
+    /// A recording's length in seconds, its detail (m:ss) where it has none.
+    pub fn duration(mut self, seconds: u64) -> Self {
+        self.duration = Some(seconds);
         self
     }
 
@@ -321,8 +333,8 @@ pub struct ComposerWords {
     pub uploading: String,
     pub waiting: String,
     pub close: String,
-    /// A video's chip pressed: the media player's `play` word (sokkel-ui's `VideoPlayer`), with
-    /// the file's name.
+    /// A video's chip, said with the file's name on focus: `player.play`, keyed by the video
+    /// player's own message (`videoPlayer.play`).
     pub play: String,
     /// The `dictation.*` words.
     pub dictation: DictationWords,
@@ -351,7 +363,7 @@ impl Default for DictationWords {
             recording: "Listening".into(),
             transcribing: "Transcribing".into(),
             level: "Voice level".into(),
-            refused: "The microphone is not allowed. Allow it for this site to dictate.".into(),
+            refused: "The microphone is not allowed. Allow it to dictate.".into(),
             missing: "No microphone was found.".into(),
             failed: "What was said could not be turned into text. Try again.".into(),
         }
@@ -735,7 +747,9 @@ impl<'a> Composer<'a> {
                 None => self.words.uploading.clone(),
             });
         }
-        a.detail.clone()
+        a.detail
+            .clone()
+            .or_else(|| a.duration.map(|s| format!("{}:{:02}", s / 60, s % 60)))
     }
 
     /// Whether a file shows its remove: always, unless it uploads with no cancel.
@@ -1311,7 +1325,8 @@ impl<'a> Composer<'a> {
                 chat::put(buf, x + room - w.min(room), r.y, &words, room, quiet);
             }
             None if !d.levels.is_empty() => {
-                let ink = legible(look, Some(field), look.color("foreground"));
+                // In primary, the web's bars while listening.
+                let ink = legible(look, Some(field), look.color("primary"));
                 let shown = d.levels.len().min(room as usize);
                 let from = x + room - shown as u16;
                 for (k, l) in d.levels[d.levels.len() - shown..].iter().enumerate() {

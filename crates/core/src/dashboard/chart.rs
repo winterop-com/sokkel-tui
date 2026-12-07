@@ -2,39 +2,44 @@
 //! panel's frame, and the pieces every chart in cells shares (the time series' too): the value
 //! and category axes, the grid, steps and targets across, the legend, the series' colors.
 //!
-//! The spec lists its kinds without a cells reading for any but lines and areas; this is
-//! sokkel-tui's (proposal c36):
+//! The kinds as chart's `cells` read them (open questions, C36, sokkel-tui's proposal c36):
 //! - Bars stand in eighth blocks: a vertical bar in `spark-levels` up from the zero line, a
-//!   horizontal one in left blocks along it (sokkel-tui's own glyphs until glyphs.json holds
-//!   them). Grouped series stand side by side in their category's band, a column apart where it
-//!   has the room; stacked ones share a bar, a boundary inside a cell drawn by the lower (or
-//!   earlier) series' block over the next one's ground, as stacked time series do. A bar that
-//!   starts inside a cell (below zero, a waterfall's step) draws the cell's empty part in the
-//!   panel's ground over the bar's color. Without color or in ASCII a cell cannot hold two
-//!   colors: a bar's ends round to whole cells.
+//!   horizontal one in `bar-levels`' left blocks along it. Grouped series stand side by side in
+//!   their category's band, a column apart where it has the room; stacked ones share a bar, a
+//!   boundary inside a cell drawn by the lower (or earlier) series' block over the next one's
+//!   ground, as stacked time series do. A bar that starts inside a cell (below zero, a waterfall's
+//!   step) draws the cell's empty part in the panel's ground over the bar's color; in sixteen
+//!   colors, whose panel ground is the terminal's own, that cell is reverse video with the bar's
+//!   index as its ink. In ASCII a bar's ends round to whole cells (`#` from half). Without color
+//!   each series takes a shade by its order from the darkest (`shades`), ending on whole cells,
+//!   the first (`█`) keeping its eighths at a free end.
 //! - A gauge is its figure in the statistic role in its step's color, the series' name under it,
 //!   then the stat tile's meter: a track of `rule-heavy` filled to the figure, the steps' colors as
 //!   a band of rules under it, the scale's ends under that. A dial in braille would not read: its
 //!   arc is a few dots wide at a panel's size, and no figure fits inside it.
 //! - A bar gauge is a row a reading: its name, a track of blocks in the meter's track paint
-//!   (`muted`; its rule in sixteen colors, without color or in ASCII, as the meter's) filled in left eighths in the reading's step
-//!   color, its figure at the end in that color.
+//!   (`muted`; its rule in sixteen colors, without color or in ASCII, as the meter's) filled in
+//!   left eighths in the reading's step color, its figure at the end in that color.
 //! - A heatmap is a row a series and a band of columns a category, a column apart where there is
-//!   room (the web's card edge); each cell a block in the scale's flat colors: one token gives four
-//!   shades of it (`░▒▓█`, a cell cannot mix it into the card), several give one level each.
+//!   room (the web's card edge); each cell a block in the scale's flat colors: one token gives
+//!   `shades`' four glyphs in it (a cell cannot mix it into the card), several give the first
+//!   token's two light shades and then each token a whole block, as the web's scale steps.
 //!   Without color the levels are the shades.
 //! - A donut is a bar of its slices (two rows where the body has the room), each its share of
 //!   the width in left eighths, with its total over it and its legend under it. A ring in braille
 //!   holds one color a cell, so its slices blur where they meet, and its hole cannot hold the
-//!   total at a panel's size: the bar reads the shares at a glance and in ASCII too.
+//!   total at a panel's size: the bar reads the shares at a glance and in ASCII too. A pie is the
+//!   same bar without the total.
 //! - A funnel is a row a stage, a centered bar as wide as its share of the widest (at least 8
 //!   percent), its name before it and its figure and share of the first after it. The web fades
 //!   each stage into the card; a cell does not mix, so every stage takes the series' color.
 //! - A waterfall is a vertical bar a category, from where the last one ended to its running
-//!   total, rises in `good`, falls in `critical`, the total in the first series color, joined by
-//!   a dashed rule at each step's end.
+//!   total, 62 percent of its band and at most 5 columns, rises in `good`, falls in `critical`,
+//!   the total in `chart-2`, joined by a dashed rule at each step's end.
 //! - The tooltip is said in the status line ([`ChartPanel::say`]); the legend is a row of entries
-//!   that hide their series (or slices, or stages), as the time series' does.
+//!   that hide their series (or slices, or stages), as the time series' does: a hidden one's
+//!   swatch `swatch-hollow` and its name struck, both in `chart.base.hidden.legendItem`'s faded
+//!   ink.
 
 use super::{
     ChartLine, ChartWords, DashboardPanel, Legend, PanelRead, SERIES_ORDER, Series, Threshold, format_value,
@@ -46,7 +51,7 @@ use crate::look::{Depth, Look, Rgba};
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
 
 // The pieces every chart shares.
@@ -313,11 +318,10 @@ pub(super) fn draw_legend(
     let glyphs = look.glyphs();
     let help = inks.help(look);
     let item = chart_paint(look, "legendItem", "ink").unwrap_or(inks.quiet);
-    // The contract resolves no faded form for a hidden entry (its paint has an opacity only):
-    // `faint` stands in for it until it does.
+    // A hidden entry: its swatch hollow and its name struck, both in the entry's faded form.
     let faded = look
-        .faded("chart.base.hidden.legendItem", "ink")
-        .unwrap_or_else(|| look.color("faint"));
+        .faded_as("chart.base.hidden.legendItem", "ink", "hidden")
+        .unwrap_or(inks.quiet);
     let ring = Style::new().fg(t(look.color("ring"))).bg(t(inks.ground));
     for &(k, r) in places {
         let e = &entries[k];
@@ -327,11 +331,17 @@ pub(super) fn draw_legend(
             (faded, faded, faded)
         };
         let swatch = match e.shade {
+            _ if !e.shown => glyphs.swatch_hollow,
             Some(k) if look.depth() == Depth::None => shade_of(look, k),
             _ => glyphs.swatch,
         };
         buf.set_string(r.x, r.y, swatch, Style::new().fg(t(sw)).bg(t(inks.ground)));
-        buf.set_string(r.x + 2, r.y, &e.name, help.fg(t(ink)));
+        let name = if e.shown {
+            help.fg(t(ink))
+        } else {
+            help.fg(t(ink)).add_modifier(Modifier::CROSSED_OUT)
+        };
+        buf.set_string(r.x + 2, r.y, &e.name, name);
         if let Some(f) = &e.figure {
             let fx = r.x + 3 + text::width(&e.name) as u16;
             buf.set_string(fx, r.y, f, help.fg(t(fig)));
@@ -361,27 +371,47 @@ pub(super) fn shade_of(look: &Look, k: usize) -> &'static str {
     look.glyphs().shades[3 - k % 4]
 }
 
+/// How a bar's cell is drawn: the cell's place in its run, its glyph, ink and ground, and whether
+/// it is drawn in reverse video.
+pub(super) type Put<'p> = dyn FnMut(u16, &str, Rgba, Rgba, bool) + 'p;
+
+/// Draws one cell of a bar: its glyph, ink and ground, reversed or not.
+pub(super) fn put_cell(
+    cell: &mut ratatui::buffer::Cell,
+    glyph: &str,
+    fg: ratatui::style::Color,
+    bg: ratatui::style::Color,
+    reversed: bool,
+) {
+    cell.set_symbol(glyph).set_fg(fg).set_bg(bg);
+    if reversed {
+        cell.modifier.insert(Modifier::REVERSED);
+    } else {
+        cell.modifier.remove(Modifier::REVERSED);
+    }
+}
+
 /// One run of cells of a bar chart, up a column or along a row: `segments` in order.
-/// `put(cell, glyph, ink, ground)` draws a cell. A cell where one segment ends and the next starts
-/// takes the first's block over the next's ground; a cell a segment starts inside takes the
-/// ground's block over its color. In ASCII a bar's end is its level up a column and a whole cell
-/// along a row. Without color the cells are whole, each segment's in its series' shade.
+/// `put(cell, glyph, ink, ground, reversed)` draws a cell. A cell where one segment ends and the
+/// next starts takes the first's block over the next's ground; a cell a segment starts inside
+/// takes the ground's block over its color, and in sixteen colors, where the panel's ground is the
+/// terminal's own and no ink, that cell in reverse video with the bar's color as its ink, so the
+/// eighths stay (parts/chart's cells, `series`). In ASCII a bar's ends round to whole cells (`#`
+/// from half). Without color each segment is whole cells in its series' shade, the first series
+/// (`█`) keeping its eighths at a free end.
 pub(super) fn bar_run(
     look: &Look,
-    levels: &[&str; 8],
+    levels: &[&'static str; 8],
     cells: u16,
     segments: &[Seg],
     ground: Rgba,
-    put: &mut dyn FnMut(u16, &str, Rgba, Rgba),
+    put: &mut Put,
 ) {
+    let unicode = look.charset() == Charset::Unicode;
+    // ASCII has no part of a cell: a bar's levels are whole cells, rounded.
+    let levels = if unicode { levels } else { &look.glyphs().bar_levels };
     if look.depth() == Depth::None {
-        for &(from, to, color, k) in segments {
-            let a = (from as f64 / 8.0).round() as i32;
-            let b = ((to as f64 / 8.0).round() as i32).max(if to > from { a + 1 } else { a });
-            for c in a.max(0)..b.min(cells as i32) {
-                put(c as u16, shade_of(look, k), color, ground);
-            }
-        }
+        shaded_run(look, levels, cells, segments, ground, put);
         return;
     }
     let split = splits(look);
@@ -393,7 +423,12 @@ pub(super) fn bar_run(
             ratatui::style::Color::Reset => false,
             _ => true,
         };
-    let unicode = look.charset() == Charset::Unicode;
+    let mut put = |c: u16, glyph: &str, fg: Rgba, bg: Rgba, reversed: bool| {
+        // A blank (ASCII's level under half) leaves the cell as it was.
+        if !glyph.trim().is_empty() {
+            put(c, glyph, fg, bg, reversed);
+        }
+    };
     for c in 0..cells {
         let base = c as i32 * 8;
         let at = |e: i32| {
@@ -412,17 +447,14 @@ pub(super) fn bar_run(
             let c1 = eighths[0].unwrap_or(ground);
             let k = eighths.iter().position(|e| *e != eighths[0]).unwrap_or(8);
             if k == 8 {
-                put(c, full, c1, ground);
+                put(c, full, c1, ground, false);
                 continue;
             }
             match eighths[7] {
-                Some(c2) if split => put(c, levels[k - 1], c1, c2),
-                Some(c2) => put(c, full, if k >= 4 { c1 } else { c2 }, ground),
-                // The bar's end inside the cell: its level (a whole cell in ASCII along a row,
-                // whose levels are whole).
-                None if unicode || levels[0] != levels[7] => put(c, levels[last], c1, ground),
-                None if last >= 3 || c == 0 => put(c, full, c1, ground),
-                None => {}
+                Some(c2) if split => put(c, levels[k - 1], c1, c2, false),
+                Some(c2) => put(c, full, if k >= 4 { c1 } else { c2 }, ground, false),
+                // The bar's end inside the cell: its level (in ASCII a whole cell from half).
+                None => put(c, levels[last], c1, ground, false),
             }
         } else {
             // The run starts inside the cell: the ground's block below (or before) it.
@@ -430,13 +462,49 @@ pub(super) fn bar_run(
             if eighths[7].is_none() && first <= 7 - last {
                 // A short run in the cell's middle: drawn from the cell's start.
                 if split || last >= 3 {
-                    put(c, if split { levels[last] } else { full }, c2, ground);
+                    put(c, if split { levels[last] } else { full }, c2, ground, false);
                 }
             } else if ground_ink {
-                put(c, levels[first - 1], ground, c2);
+                put(c, levels[first - 1], ground, c2, false);
+            } else if split {
+                // Sixteen colors: the ground's block in the terminal's own ground, by reverse video.
+                put(c, levels[first - 1], c2, ground, true);
             } else if first <= 4 {
-                put(c, full, c2, ground);
+                put(c, full, c2, ground, false);
             }
+        }
+    }
+}
+
+/// A run without color: each segment whole cells in its series' shade, its ends rounded (a half
+/// and more taking the cell), the first series' (`█`, every fourth after it too) keeping its
+/// eighths at an end no other segment shares, by reverse video where the bar starts inside the
+/// cell.
+fn shaded_run(look: &Look, levels: &[&'static str; 8], cells: u16, segments: &[Seg], ground: Rgba, put: &mut Put) {
+    let unicode = look.charset() == Charset::Unicode;
+    let cells = cells as i32;
+    for (n, &(from, to, color, k)) in segments.iter().enumerate() {
+        let a = (from as f64 / 8.0).round() as i32;
+        let b = ((to as f64 / 8.0).round() as i32).max(if to > from { a + 1 } else { a });
+        let shade = shade_of(look, k);
+        for c in a.max(0)..b.min(cells) {
+            put(c as u16, shade, color, ground, false);
+        }
+        if !(unicode && k % 4 == 0 && to > from) {
+            continue;
+        }
+        let alone = |c: i32| {
+            !segments
+                .iter()
+                .enumerate()
+                .any(|(m, s)| m != n && s.0 < (c + 1) * 8 && s.1 > c * 8)
+        };
+        let (start, end) = (from.div_euclid(8), to.div_euclid(8));
+        if to % 8 != 0 && end > start && end < cells && alone(end) {
+            put(end as u16, levels[(to % 8 - 1) as usize], color, ground, false);
+        }
+        if from % 8 != 0 && end > start && start >= 0 && start < cells && alone(start) {
+            put(start as u16, levels[(from % 8 - 1) as usize], color, ground, true);
         }
     }
 }
@@ -449,7 +517,7 @@ fn frame_rows(frame: &DashboardPanel, width: u16) -> u16 {
 // The kinds.
 
 /// Which of the chart's kinds a [`ChartPanel`] draws (`kind`). The others have no cells reading
-/// yet (proposal c36 says why).
+/// yet (chart's `cells.note` says why, C36).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChartKind {
     /// Bars per category: a bar per series side by side, or stacked ([`ChartPanel::stacked`]);
@@ -461,16 +529,19 @@ pub enum ChartKind {
     Gauge,
     /// A cell per category (along) and series (down), each in the scale's level for its figure.
     Heatmap,
-    /// Slices of a whole, one per category of the first series, as a bar of their shares.
+    /// Slices of a whole, one per category of the first series, as a bar of their shares, with
+    /// the total over it ([`ChartPanel::total`]).
     Donut,
+    /// The donut's bar without the total, as the web leaves the total to the ring.
+    Pie,
     /// Stages narrowing by their figure, one per category of the first series.
     Funnel,
     /// A running total across the categories of the first series, then the total.
     Waterfall,
 }
 
-/// A chart of one of [`ChartKind`]'s kinds in the dashboard panel's frame, as proposal c36 reads
-/// it in cells. Build it each frame, draw it, and say [`ChartPanel::say`] in the status line for
+/// A chart of one of [`ChartKind`]'s kinds in the dashboard panel's frame, as chart's cells read
+/// it. Build it each frame, draw it, and say [`ChartPanel::say`] in the status line for
 /// the category the pointer or the keys are on.
 #[derive(Debug, Clone)]
 pub struct ChartPanel<'a> {
@@ -617,10 +688,15 @@ impl<'a> ChartPanel<'a> {
         self
     }
 
-    /// A donut's total over its bar, with this word after it (`total`).
+    /// A donut's total over its bar, with this word after it (`total`). A pie has none.
     pub fn total(mut self, word: impl Into<String>) -> Self {
         self.total = Some(word.into());
         self
+    }
+
+    /// The total's word where it is drawn: a donut's, never a pie's.
+    fn total_word(&self) -> Option<&str> {
+        self.total.as_deref().filter(|_| self.kind == ChartKind::Donut)
     }
 
     pub fn chart_words(mut self, words: ChartWords) -> Self {
@@ -657,7 +733,7 @@ impl<'a> ChartPanel<'a> {
                 4 + u16::from(name) + u16::from(!self.thresholds.is_empty())
             }
             ChartKind::Heatmap => self.series.len() as u16 + 2 + u16::from(self.show_scale),
-            ChartKind::Donut => 2 * u16::from(self.total.is_some()) + 2 + 1 + legend,
+            ChartKind::Donut | ChartKind::Pie => 2 * u16::from(self.total_word().is_some()) + 2 + 1 + legend,
             ChartKind::Funnel => self.funnel_rows().len() as u16 + if legend > 0 { legend + 1 } else { 0 },
         };
         frame + body
@@ -710,7 +786,7 @@ impl<'a> ChartPanel<'a> {
     }
 
     /// A waterfall's rise, fall and total tokens: `colors` for the words, else good, critical and
-    /// the first series color.
+    /// `chart-2` (sokkel-ui's `legend-waterfall.ts` tones).
     fn tones(&self) -> [(String, String); 3] {
         let w = &self.words;
         [
@@ -721,7 +797,7 @@ impl<'a> ChartPanel<'a> {
             ),
             (
                 w.total.clone(),
-                self.color_named(&w.total).unwrap_or(self.first_token()).to_string(),
+                self.color_named(&w.total).unwrap_or("chart-2").to_string(),
             ),
         ]
     }
@@ -758,7 +834,7 @@ impl<'a> ChartPanel<'a> {
                 .enumerate()
                 .map(|(k, s)| entry(&s.name, series_color(look, s.color.as_deref(), k), None, Some(k)))
                 .collect(),
-            ChartKind::Donut => {
+            ChartKind::Donut | ChartKind::Pie => {
                 let v = self.firsts();
                 (0..self.x.len())
                     .map(|i| entry(&self.x[i], self.slice_color(look, i), Some(self.figure(v[i])), Some(i)))
@@ -784,7 +860,7 @@ impl<'a> ChartPanel<'a> {
                 let e = self.entries(look);
                 if e.is_empty() {
                     0
-                } else if self.kind == ChartKind::Donut {
+                } else if matches!(self.kind, ChartKind::Donut | ChartKind::Pie) {
                     legend_rows_in(&e, room).min(3)
                 } else {
                     1
@@ -936,8 +1012,8 @@ impl<'a> ChartPanel<'a> {
                         legend: legend_at(h + 1),
                     }
                 }
-                ChartKind::Donut => {
-                    let total_rows = if self.total.is_some() { 2 } else { 0 };
+                ChartKind::Donut | ChartKind::Pie => {
+                    let total_rows = if self.total_word().is_some() { 2 } else { 0 };
                     let room = body
                         .height
                         .saturating_sub(legend_h + u16::from(legend_h > 0) + total_rows);
@@ -992,6 +1068,13 @@ impl<'a> ChartPanel<'a> {
         let used = per * k + gap * (k - 1);
         let off = width.saturating_sub(used) / 2;
         (0..k).map(|j| (off + j * (per + gap), per)).collect()
+    }
+
+    /// A waterfall's bar in a band `width` cells wide: its offset and width, centered, 62 percent
+    /// of the band and at most 5 columns (the web's `min(40, 62%)` px).
+    fn step_in(width: u16) -> (u16, u16) {
+        let bw = ((width as f64 * 0.62).round() as u16).clamp(1, 5).min(width.max(1));
+        (width.saturating_sub(bw) / 2, bw)
     }
 
     /// The categories drawn by bars: a waterfall's and its total.
@@ -1051,7 +1134,7 @@ impl<'a> ChartPanel<'a> {
                 }
                 self.funnel_rows().get((at.y - p.y) as usize).copied()
             }
-            ChartKind::Donut => {
+            ChartKind::Donut | ChartKind::Pie => {
                 if !p.contains(at) {
                     return None;
                 }
@@ -1121,7 +1204,7 @@ impl<'a> ChartPanel<'a> {
                     self.with_unit(to)
                 ))
             }
-            ChartKind::Donut => {
+            ChartKind::Donut | ChartKind::Pie => {
                 let x = self.x.get(category)?;
                 let v = self.series.first()?.values.get(category).copied().flatten()?;
                 let whole: f64 = self
@@ -1191,7 +1274,13 @@ impl<'a> ChartPanel<'a> {
             let c = color(tokens[tokens.len() - 1]);
             return shades.iter().map(|g| (*g, c)).collect();
         }
-        tokens.iter().map(|t| (shades[3], color(t))).collect()
+        // Several: the first token's two mixes into the card as its light shades, then each token
+        // (the first too) a whole block (sokkel-ui's `scaleColors`).
+        let first = color(tokens[0]);
+        [(shades[0], first), (shades[1], first)]
+            .into_iter()
+            .chain(tokens.iter().map(|t| (shades[3], color(t))))
+            .collect()
     }
 
     // A funnel.
@@ -1332,7 +1421,7 @@ impl Widget for &ChartPanel<'_> {
             ChartKind::Bar | ChartKind::Waterfall => self.draw_up(buf, look, &inks, g),
             ChartKind::Gauge => self.draw_gauge(buf, look, &inks, g),
             ChartKind::Heatmap => self.draw_heatmap(buf, look, &inks, g),
-            ChartKind::Donut => self.draw_donut(buf, look, &inks, g),
+            ChartKind::Donut | ChartKind::Pie => self.draw_donut(buf, look, &inks, g),
             ChartKind::Funnel => self.draw_funnel(buf, look, &inks, g),
         }
         if self.legend == Legend::List && g.legend.height > 0 {
@@ -1355,10 +1444,17 @@ impl ChartPanel<'_> {
         let bands = self.bands(p.x, p.width, names.len());
         let levels = &look.glyphs().spark;
         let mut column = |x: u16, segs: &[Seg]| {
-            bar_run(look, levels, p.height, segs, inks.ground, &mut |c, glyph, fg, bg| {
-                let y = p.bottom() - 1 - c;
-                buf[(x, y)].set_symbol(glyph).set_fg(t(fg)).set_bg(t(bg));
-            });
+            bar_run(
+                look,
+                levels,
+                p.height,
+                segs,
+                inks.ground,
+                &mut |c, glyph, fg, bg, rev| {
+                    let y = p.bottom() - 1 - c;
+                    put_cell(&mut buf[(x, y)], glyph, t(fg), t(bg), rev);
+                },
+            );
         };
         let e = |v: f64| {
             (((v - g.lo) / (g.hi - g.lo).max(f64::EPSILON)).clamp(0.0, 1.0) * p.height as f64 * 8.0).round() as i32
@@ -1373,7 +1469,7 @@ impl ChartPanel<'_> {
                     Some(&(from, to)) => (from, to, if to >= from { 0 } else { 1 }),
                     None => (0.0, total, 2),
                 };
-                let (off, bw) = Self::bars_in(*w, 1)[0];
+                let (off, bw) = Self::step_in(*w);
                 if self.shown(&tones[k].0) {
                     let (lo8, hi8) = (e(from.min(to)), e(from.max(to)).max(e(from.min(to)) + 1));
                     for x in a + off..a + off + bw {
@@ -1452,8 +1548,8 @@ impl ChartPanel<'_> {
                     p.width,
                     segs,
                     inks.ground,
-                    &mut |c, glyph, fg, bg| {
-                        buf[(p.x + c, y)].set_symbol(glyph).set_fg(t(fg)).set_bg(t(bg));
+                    &mut |c, glyph, fg, bg, rev| {
+                        put_cell(&mut buf[(p.x + c, y)], glyph, t(fg), t(bg), rev);
                     },
                 );
             }
@@ -1635,7 +1731,7 @@ impl ChartPanel<'_> {
     fn draw_donut(&self, buf: &mut Buffer, look: &Look, inks: &Inks, g: Geo) {
         let t = |c: Rgba| look.terminal(c);
         let p = g.plot;
-        if let Some(word) = &self.total {
+        if let Some(word) = self.total_word() {
             let v = self.firsts();
             let whole: f64 = (0..self.x.len())
                 .filter(|i| self.shown(&self.x[*i]))
@@ -1657,9 +1753,16 @@ impl ChartPanel<'_> {
             .collect();
         let levels = &look.glyphs().bar_levels;
         for y in p.y..p.bottom() {
-            bar_run(look, levels, p.width, &segs, inks.ground, &mut |c, glyph, fg, bg| {
-                buf[(p.x + c, y)].set_symbol(glyph).set_fg(t(fg)).set_bg(t(bg));
-            });
+            bar_run(
+                look,
+                levels,
+                p.width,
+                &segs,
+                inks.ground,
+                &mut |c, glyph, fg, bg, rev| {
+                    put_cell(&mut buf[(p.x + c, y)], glyph, t(fg), t(bg), rev);
+                },
+            );
         }
     }
 
@@ -1869,8 +1972,8 @@ impl Widget for &BarGauge<'_> {
                     track_w,
                     &[(0, end, tone, 0)],
                     under,
-                    &mut |c, glyph, fg, bg| {
-                        buf[(track_x + c, y)].set_symbol(glyph).set_fg(t(fg)).set_bg(t(bg));
+                    &mut |c, glyph, fg, bg, rev| {
+                        put_cell(&mut buf[(track_x + c, y)], glyph, t(fg), t(bg), rev);
                     },
                 );
             }
