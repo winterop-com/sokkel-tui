@@ -190,7 +190,8 @@ pub use clip_timeline::{
     ClipTimelineEvent, ClipTimelineState, ClipTimelineWords, ClipTrack, ClipTrackKind, Grip, TrackToggle,
 };
 pub use code_editor::{
-    ActiveLine, CodeEditor, CodeEditorWords, EditorEvent, EditorState, EditorVariant, Language, Mark, MarkTone,
+    ActiveLine, CodeEditor, CodeEditorWords, EditorEvent, EditorState, EditorVariant, FindFocus, Language, Mark,
+    MarkTone,
 };
 pub use color_field::{ColorEvent, ColorField, ColorFocus, ColorPicker, ColorState, ColorWords};
 pub use composer::{

@@ -65,6 +65,11 @@ pub trait Program {
     }
     /// Its time with the terminal given back: run the child process here and return when it ends.
     fn outside(&mut self) {}
+    /// Whether Ctrl+C copies now (a code editor with focus holds a selection), so it goes to
+    /// [`Program::key`] rather than quitting.
+    fn copies(&self) -> bool {
+        false
+    }
 }
 
 /// The look a program starts in: `theme`, dark unless `light` is among the arguments, the
@@ -77,7 +82,8 @@ pub fn look_from_args(theme: &str) -> Look {
         .with_charset(Charset::detect())
 }
 
-/// Ctrl+Q and Ctrl+C quit every program.
+/// Ctrl+Q and Ctrl+C quit every program; Ctrl+C not while the program copies with it
+/// ([`Program::copies`]).
 pub fn quits(key: KeyPress) -> bool {
     key.ctrl && matches!(key.key, Key::Char('q') | Key::Char('c'))
 }
@@ -110,7 +116,7 @@ pub fn run(program: &mut impl Program) -> std::io::Result<()> {
                 match event::read()? {
                     Event::Key(k) => {
                         if let Some(key) = KeyPress::from_crossterm(&k)
-                            && (quits(key) || program.key(key))
+                            && ((quits(key) && !(key.key == Key::Char('c') && program.copies())) || program.key(key))
                         {
                             return Ok(());
                         }

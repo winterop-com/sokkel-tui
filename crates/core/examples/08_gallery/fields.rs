@@ -528,7 +528,7 @@ fn tree(f: &mut Frame, look: &Look, c: &mut Column) {
     }
 }
 
-const DOC: &str = "{\n  \"job\": \"nightly-export\",\n  \"retries\": 3,\n  \"notify\": true,\n  \"hosts\": [\"db.harbor.example.org\", null]\n}";
+const DOC: &str = "{\n  \"job\": \"nightly-export\",\n  \"retries\": 3,\n  \"notify\": true,\n  \"hosts\": [\"db.harbor.example.org\", \"cache.harbor.example.org\"]\n}";
 
 fn editor(f: &mut Frame, look: &Look, c: &mut Column) {
     c.heading(f, look, "Code editor");
@@ -539,6 +539,31 @@ fn editor(f: &mut Frame, look: &Look, c: &mut Column) {
     let mut st = EditorState::new(DOC).focused(true);
     st.set_caret(3, 5);
     if let Some(r) = c.take(f, 6) {
+        f.render_stateful_widget(&e, r, &mut st);
+    }
+    c.note(
+        f,
+        look,
+        "a selection over two lines; the caret by a bracket, its partner marked",
+    );
+    let e = CodeEditor::new(look).language(Language::Json);
+    let mut st = EditorState::new(DOC).focused(true);
+    st.select((2, 11), (3, 12));
+    if let Some(r) = c.take(f, 6) {
+        f.render_stateful_widget(&e, r, &mut st);
+    }
+    let mut st = EditorState::new(DOC).focused(true);
+    st.set_caret(1, 2);
+    if let Some(r) = c.take(f, 6) {
+        f.render_stateful_widget(&e, r, &mut st);
+    }
+    c.note(f, look, "find and replace, the current match selected, Next focused");
+    let e = CodeEditor::new(look).language(Language::Json).search(true);
+    let mut st = EditorState::new(DOC).focused(true);
+    st.open_find("harbor");
+    e.handle(&mut st, KeyPress::new(Key::Enter));
+    e.handle(&mut st, KeyPress::new(Key::Tab));
+    if let Some(r) = c.take(f, 8) {
         f.render_stateful_widget(&e, r, &mut st);
     }
     c.note(f, look, "YAML in a pane, a line marked");

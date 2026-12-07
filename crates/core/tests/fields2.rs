@@ -1055,6 +1055,7 @@ fn an_editable_editor_says_how_to_leave_it_unless_a_mark_speaks() {
     // The words are the app's.
     let w = CodeEditorWords {
         leave: "Escape, then Tab".into(),
+        ..CodeEditorWords::default()
     };
     assert_eq!(
         CodeEditor::new(&look).words(w).tip(&st).as_deref(),

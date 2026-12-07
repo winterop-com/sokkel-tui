@@ -1771,6 +1771,66 @@ fields only, which is all the roster asks):
    five), the kinds there are, and the states when a track has one, labeled `affiliation`, `kind`
    and `state` from the roster's words.
 
+## (c33) The code editor's selection, bracket matching and find bar in cells
+
+parts/code-editor has no `cells` note (c12 point 4 asked for one). sokkel-tui now draws the
+selection, the matching bracket and the find and replace bar by this reading, and asks for it as
+the note:
+
+1. **The selection.** Its cells on `selection`'s flat ground (`primary/28`), each character keeping
+   its syntax ink; a selected line break is the one cell after its line's last character, as a
+   terminal editor shows it (the web washes to the line's end). In sixteen colors reverse video
+   (`colorDepth.ansi16.faintWash` already lists it); without color, reverse video. The focused
+   active line (`foreground/5` in the acted state `focus`) and a line mark are reverse video in
+   sixteen colors too, so a selected cell on such a line is drawn plain, the reversal turned back,
+   or the selection would not show there. Asked for: this as the note's reading, and the toggle on
+   a reversed line in `colorDepth.ansi16`.
+2. **The matching bracket.** The web's `primary/22` ground with a 1px `primary/50` outline cannot
+   be an outline in a cell. Both brackets, the one beside the caret (the one before it first, as
+   CodeMirror looks) and its partner, take `focus.selection`'s flat ground and are underlined in
+   its ring's flat color, while the text has focus; in sixteen colors reverse video and underlined,
+   so a bracket pair is told from a one-character selection by its underline. A bracket inside a
+   string or a comment is no bracket; one with no partner is not marked (no `nonmatchingBracket`
+   paint exists). Asked for: the underline as the outline's reading.
+3. **Keys.** The selection is Shift with an arrow, Home, End, PageUp, PageDown, Ctrl+Home or
+   Ctrl+End, where the terminal reports Shift with the key. Where it does not (Shift+Home and
+   Shift+End are the ones most often lost), CodeMirror's own keys reach it: Ctrl+A selects
+   everything and Ctrl+L the caret's line, again the next (`selectLine`, Ctrl-l on a Mac, Alt-l
+   elsewhere; Ctrl here as Alt is never a key). Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste
+   within the editor (and the runtime lets Ctrl+C copy rather than quit while a selection is held);
+   the terminal's own paste arrives as bracketed paste. Asked for: Ctrl+L beside the spec's
+   selection keys in `keyboard`, and the clipboard keys named there.
+4. **The find bar.** Its stops, in Tab order: the query field, next, previous, match case, by
+   word, then where the text is editable the replace field, replace and replace all, and the close.
+   It takes the top rows inside the box, across the gutters (the web's top panel spans the
+   editor), on `searchPanel`'s flat ground in its ink, its pieces a column in and a column apart
+   and wrapping as the web's flex does (sokkel-ui hides the panel's line break). A field is a
+   one-row control: `field` ground, its `input` edge as `edge-start` and `edge-end`, in `ring` with
+   focus, 24 columns (the browser's 20 characters and the padding) down to a third of the bar and
+   at least 12; its placeholder the phrase (`Find`, `Replace`) in `muted-foreground`. The buttons
+   are outline `sm` buttons; the switches `checkbox-off` or `checkbox-on` and their words; the
+   close the `close` glyph in `muted-foreground` at the first row's end, inside the web's 32 px end
+   padding, its name said in the status line on focus. Under the last row a rule of `rule` in
+   `searchPanel`'s rule, which also tells the bar from the text in sixteen colors, where `muted`
+   and `field` both take the terminal's ground. Not drawn: the regexp switch (sokkel-tui has no
+   pattern engine) and `all` (a selection here is one range, so selecting every match, and
+   Mod+Shift+L, have nothing to make). Asked for: this as the note's reading, and whether a
+   renderer without multiple selections leaves `all` out.
+5. **Matches.** `searchMatch` (`warning/24`) and `searchMatch-selected` (`warning/48`) are only in
+   the anatomy's note, with no paint in the resolved file, and a renderer may not mix them
+   (principle 20). A match is underlined in `warning` (an opaque token; its index in sixteen
+   colors); the current match is the selection, which it is (CodeMirror's find selects it), so it
+   draws on `selection`'s ground. Asked for: `code-editor.base.*.searchMatch` paints with their
+   flat forms, and whether the current match should differ from a selection.
+6. **The phrases.** The find bar's words are CodeMirror's English phrases (`phrases`), carried as
+   `CodeEditorWords` fields with those defaults, the close's name and `replaced $ matches` (said
+   in the status line after replace all) among them. Asked for: the phrases the find bar uses as
+   the spec's `words`, so every renderer names them alike.
+7. **Focus.** With focus in the bar the box keeps its focus edge (`focus-within`), while the
+   active line, its number in `foreground` and the matching bracket wait for the text's focus, as
+   CodeMirror's `cm-focused` does. Escape closes the bar into the text, keeping its words for the
+   next Ctrl+F. Tab goes round the bar's stops. The line variant has no bar.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
