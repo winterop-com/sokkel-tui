@@ -256,6 +256,9 @@ pub struct Glyphs {
     pub maximize_2: &'static str,
     pub minimize_2: &'static str,
     pub video_off: &'static str,
+    /// An asleep camera (`moon`): glyphs.json has none yet, sokkel-tui's own (`☾`, ASCII `z`),
+    /// asked for in proposal c38.
+    pub moon: &'static str,
     /// The clip timeline's glyphs (glyphs.json since sokkel-design 68629be, proposal c27): a
     /// track's kind (`film`, `audio-lines`, `type`), its toggles' icons (`volume-2`, `volume-x`,
     /// `lock`, `lock-open`), the playhead's knob (`playhead-knob`) and a dashed box's across and
@@ -490,6 +493,7 @@ impl Glyphs {
             maximize_2: icon("maximize-2"),
             minimize_2: icon("minimize-2"),
             video_off: glyph("video-off"),
+            moon: own("\u{263E}", "z"),
             film: icon("film"),
             audio_lines: icon("audio-lines"),
             title: icon("type"),

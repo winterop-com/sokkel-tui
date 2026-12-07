@@ -12,6 +12,11 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- The camera wall draws an asleep camera's wake and its facts (proposal c38): `Camera` has a new
+  field, `facts`, `CameraWallState` one, `hovered_fact`, and `Glyphs` one, `moon`, so code that
+  builds them field by field breaks; `CameraWallEvent` has a new variant, `Wake`, which a match
+  without a catch-all must take.
+
 - The composer reads the drop, dictation and the video dialog (proposal c37): `ComposerEvent`
   has six new variants (`Files`, `Dictate`, `FinishDictating`, `CancelDictation`, `Play`,
   `ClosePlayer`), `ComposerFocus` and `ComposerHit` one each (`Dictate`): code that matches them
@@ -89,6 +94,15 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   `Column::hideable(false)` leave a column out of it.
 
 ### Added
+
+- The camera wall's asleep state and facts, as proposal c38 reads the spec. With
+  `CameraWall::wakes` an asleep tile shows the wake in the middle of its picture (the moon and
+  `View {name} live` on the wake's flat ground), the tile's one Tab stop, Enter or a press waking
+  it (`CameraWallEvent::Wake`); without it, the moon alone in `terminal-faint`. The asleep picture
+  is handed back as any other, its dimming the app's. `CameraFact` (a label, a value, the app's
+  icon) draws as chips after the name on the foot row, whole ones only, the last going first; the
+  pointer over one says its label in the status line (`CameraWall::tip`). The video sheet shows
+  Fuel pier asleep with its battery and signal, and Juniper yard behind live.
 
 - The composer's drop, dictation and video dialog (proposal c37): `Composer::accept` and
   `composer::accepts`, `Attachment::from_file`; `Composer::dictation` with `Dictation`,

@@ -183,7 +183,9 @@ pub use call_tile::{CallTile, CallTileWords};
 pub use camera_control::{
     CameraControl, CameraControlState, CameraControlWords, CameraEvent, CameraFocus, CameraHeld, CameraPreset,
 };
-pub use camera_wall::{Camera, CameraState, CameraWall, CameraWallEvent, CameraWallState, CameraWallWords, WallMin};
+pub use camera_wall::{
+    Camera, CameraFact, CameraState, CameraWall, CameraWallEvent, CameraWallState, CameraWallWords, WallMin,
+};
 pub use chip::{Chip, ChipEvent, ChipFace, ChipHue, ChipPart, ChipSize, ChipTone, ChipWords, Kind};
 pub use choice_list::{ChoiceList, ChoiceOption};
 pub use clip_timeline::{
