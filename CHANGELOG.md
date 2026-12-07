@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.17.0 (2026-12-07)
+
 ### Breaking
 
 - `Glyphs` has four new fields, `swatch_hollow`, `table`, `layout_grid` and `settings`, and
