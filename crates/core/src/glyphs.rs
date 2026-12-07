@@ -161,6 +161,9 @@ pub struct Glyphs {
     pub plus: &'static str,
     /// A drag handle's grip (`grip-vertical`).
     pub grip: &'static str,
+    /// An arranged dashboard panel's size menu (the web's `stretch-horizontal`): sokkel-tui's own
+    /// until glyphs.json holds it (proposal c35).
+    pub stretch: &'static str,
     /// The table's Columns button, an icon alone (`columns-3`).
     pub columns: &'static str,
     /// A done mark in a circle (`circle-check`): a callout's tip, a banner's mark in the good tone.
@@ -382,6 +385,7 @@ impl Glyphs {
             bell_off: icon("bell-off"),
             plus: icon("plus"),
             grip: icon("grip-vertical"),
+            stretch: own("\u{21D4}", "-"),
             columns: icon("columns-3"),
             circle_check: icon("circle-check"),
             maximize: icon("maximize"),

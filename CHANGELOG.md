@@ -12,6 +12,11 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- The dashboard panel draws an arranged grid's tools: `PanelTool` has three new variants (`Grip`,
+  `Size`, `Remove`) and `PanelEvent` three (`Move { later }`, `Size`, `Remove`), so a match on
+  either without a catch-all no longer compiles. `PanelLayout` has three new fields (`grip`,
+  `size`, `remove`) and `Glyphs` one (`stretch`): code that builds them field by field breaks.
+
 - `TableState::on_columns` is gone, replaced by `TableState::bar_stop` (`Option<BarStop>`: `Sort`,
   `TableView`, `GridView`, `Columns`), as the bar now has more than one Tab stop. `TableState` has
   four new public fields (`bar_stop`, `sort_menu`, `view`, `date`), `Column` one (`date`),
@@ -52,6 +57,20 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   `Column::hideable(false)` leave a column out of it.
 
 ### Added
+
+- The dashboard panel's arranged grid tools, as proposal c35 reads sokkel-ui's `DashboardArrange`
+  (`DashboardPanel::arranged`, `Arranged`, `ArrangeWords` by message id `dashboardArrange.*`): the
+  grip (`grip-vertical`), the size menu's button and remove (`x`) after expand and the menu's
+  button, three columns each. `,` and `.` on the grip move the panel a place earlier and later,
+  as the arrows do (`PanelEvent::Move`, `dashboard::arranged_step`, applied with `move_item` and
+  said in the status line, `ArrangeWords::moved`); a press and a drag carry it over the others,
+  live (`dashboard::arranged_drag`), the held grip on the tool's hover paint. The size button
+  opens a dropdown of the six widths, the panel's own chosen (`DashboardPanel::size_menu`,
+  `Span::ALL`); remove takes the panel out. In a narrow panel the stale mark, the actions and the
+  tools take a second head row (`DashboardPanel::head_wraps`), and a tool with no room is not
+  drawn, the panel's own giving way first. 09_dashboard arranges its panels on `a` (or `arrange`
+  with `--frame`), and `make specimens` draws them moved, with the size menu open and a sixth, at
+  80 and 120 columns, light and dark, in color and in sixteen colors.
 
 - The table's grid view (`Table::grid`, `Table::card_width`, `TableState::view`, `TableView`): the
   bar's Table and Grid buttons, each a Tab stop; cards as many a line as are at least 23 columns

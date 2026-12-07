@@ -54,8 +54,12 @@ the contract say so that it does?
   inside a cell by the block's ink over its ground) and stepped lines. The panel's actions in its
   head, its menu's own items (`menu_items`, `dropdown`), the expanded dialog (`render_expanded`),
   its tool keys, stops and tips; the chart's legend hiding series, the tooltip's figures for the
-  status line (`say`), marks and targets (proposal c14). Not yet: the chart's other kinds (the
-  contract has no cells reading for them), an arranged grid's tools.
+  status line (`say`), marks and targets (proposal c14). An arranged grid's tools in the head
+  (`DashboardPanel::arranged`, proposal c35): the grip, the size menu and remove after the panel's
+  own tools, `,` and `.` (and the arrows) on the grip moving the panel a place, a drag carrying it
+  over the others live, the size menu's six widths, the head's second row in a narrow panel. Not
+  yet: the chart's other kinds (the contract has no cells reading for them), the stat tile's
+  arranged tools, the arranged grid's widget palette, configure and its edit mode.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
   page over the status line, for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.
