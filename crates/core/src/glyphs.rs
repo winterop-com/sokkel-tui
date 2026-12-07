@@ -146,6 +146,8 @@ pub struct Glyphs {
     /// The arrows of a change, up and down (`arrow-up`, `arrow-down`).
     pub arrow_up: &'static str,
     pub arrow_down: &'static str,
+    /// Both ways (`arrow-up-down`): the table's sort menu's button while nothing sorts.
+    pub arrow_up_down: &'static str,
     /// A banner's mark in the info tone (`info`).
     pub info: &'static str,
     /// A rating's star given (`star`) and not given (`star-empty`).
@@ -372,6 +374,7 @@ impl Glyphs {
             mask: glyph("mask"),
             arrow_up: icon("arrow-up"),
             arrow_down: icon("arrow-down"),
+            arrow_up_down: icon("arrow-up-down"),
             info: icon("info"),
             star: icon("star"),
             star_empty: glyph("star-empty"),

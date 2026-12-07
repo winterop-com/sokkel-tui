@@ -1,9 +1,11 @@
 //! The table sheet: the one table selecting, sorting by keys, reordering its rows, its columns
-//! menu, loading, empty, failed, and stacked as cards below its stack width.
+//! menu, its view switch and grid with the sort menu, a date cell open on its calendar, loading,
+//! empty, failed, and stacked as cards under its bar below its stack width.
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
-    Align, Cell, Column, ColumnWidth, Look, Outcome, PageState, Row, RowTone, SortDir, Table, TableState, TextRole,
+    Align, BarStop, Cell, Column, ColumnWidth, Key, KeyPress, Look, Outcome, PageState, Row, RowTone, SortDir, Table,
+    TableState, TableView, TextRole,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -247,6 +249,72 @@ pub fn draw(f: &mut Frame, look: &Look) {
         &mut y,
     );
 
+    // The view switch in the bar, Grid chosen by the keys, before the Columns button.
+    let table = Table::new(look, &columns, &rows[..2])
+        .bar("", "Search runs", false)
+        .grid(true)
+        .focused(true);
+    let mut state = TableState::default();
+    state.bar_stop = Some(BarStop::GridView);
+    place(
+        f,
+        "the view switch, Table shown and Grid's stop chosen",
+        7,
+        &table,
+        &mut state,
+        &mut y,
+    );
+
+    // The grid view: cards as many a line as are 23 columns wide, the sort menu open over them.
+    let table = Table::new(look, &columns, &rows)
+        .bar("", "Search runs", false)
+        .grid(true)
+        .selectable(true)
+        .focused(true);
+    let mut state = TableState::default();
+    state.view = TableView::Grid;
+    state.sort = Some((3, SortDir::Descending));
+    state.sort_menu = Some(5);
+    state.active = 1;
+    place(
+        f,
+        "the grid view, sorted by Took descending, its sort menu open",
+        21,
+        &table,
+        &mut state,
+        &mut y,
+    );
+
+    // A date cell open in its editor, Down having opened the calendar under it.
+    let dated = [
+        Column::new("Job").width(ColumnWidth::Fill(1)),
+        Column::new("State"),
+        Column::new("Ran on").date(),
+    ];
+    let ran: Vec<Row> = rows[..3]
+        .iter()
+        .zip(["2026-11-30", "2026-11-28", "2026-11-27"])
+        .map(|(r, d)| Row::new([r.cells[0].clone(), r.cells[1].clone(), Cell::text(d)]))
+        .collect();
+    let table = Table::new(look, &dated, &ran)
+        .editing(true)
+        .focused(true)
+        .today("2026-12-06");
+    let mut state = TableState::default();
+    state.cell = 2;
+    for k in [Key::Enter, Key::Down, Key::Right] {
+        state.handle(&table, KeyPress::new(k));
+    }
+    let tip = table.tip(&state).unwrap_or_default();
+    place(
+        f,
+        &format!("a date cell open on its calendar (the status line: {tip})"),
+        15,
+        &table,
+        &mut state,
+        &mut y,
+    );
+
     // A pager at the foot: the second page of three, the range counted from it.
     let table = Table::new(look, &columns, &rows)
         .paging(2, 3)
@@ -272,12 +340,20 @@ pub fn draw(f: &mut Frame, look: &Look) {
     let table = Table::new(look, &columns, &empty).failed(failed);
     place(f, "failed", 10, &table, &mut TableState::default(), &mut y);
 
-    // Below its stack width (69 columns of its own box): cards.
+    // Below its stack width (69 columns of its own box): cards under the bar, its sort menu's
+    // button in place of the heads.
     let narrow = 48.min(w);
-    note(f, look, x0, y, "stacked: its own box 48 columns wide");
-    let table = Table::new(look, &columns, &rows).selectable(true).focused(true);
+    note(f, look, x0, y, "stacked: its own box 48 columns wide, under its bar");
+    let table = Table::new(look, &columns, &rows)
+        .bar("", "Search runs", false)
+        .grid(true)
+        .selectable(true)
+        .focused(true);
     let mut state = TableState::default();
-    state.selected.insert(1);
-    let h = area.bottom().saturating_sub(y + 1);
+    state.sort = Some((0, SortDir::Ascending));
+    state.active = 1;
+    // Its own rows, the six cards in the frame under the bar: framed, it would stretch to whatever
+    // rows the buffer has left.
+    let h = area.bottom().saturating_sub(y + 1).min(58);
     f.render_stateful_widget(&table, Rect::new(x0, y + 1, narrow, h).intersection(area), &mut state);
 }

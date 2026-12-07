@@ -32,9 +32,19 @@
 //! move the highlighted one a place up and down (its `moveUp` and `moveDown` buttons, the up and
 //! down chevrons at its row's end, take a press), Escape closes it onto the button. The order and
 //! the hidden columns are the table's state ([`TableState::columns`], [`TableState::hidden`]); the
-//! first column stays first and shown. Stacked cards have no columns menu (the web's grid view).
+//! first column stays first and shown. Cards have no columns menu.
 //!
-//! Not yet: the date editor and the grid view.
+//! The grid view ([`Table::grid`], `card`): the bar's Table and Grid buttons switch the view
+//! ([`TableState::view`]); in the grid each row is a card as a stacked row is drawn, as many a line
+//! as are [`Table::card_width`] wide, Up and Down moving a line of them and Left and Right a card.
+//! Cards, stacked or in the grid, stand in the frame under the bar, which holds in place of the
+//! heads the sort menu's button (the order's arrow and the sorted column's name, else Sort) and its
+//! menu: As given and the columns that sort, then the two orders. The bar's controls are Tab stops
+//! of their own before the table's ([`TableState::bar_stop`]), in their order along it (proposal
+//! c32).
+//!
+//! The date editor ([`Column::date`]): the date field's input in the cell and its pick at the end,
+//! its calendar under the cell (Down), as proposal c32 reads it.
 
 use crate::button::{Button, ButtonVariant};
 use crate::cells::{PX_PER_COL, by_density, cols};
@@ -86,6 +96,9 @@ pub struct Column {
     /// The columns menu hides and shows it (`hideable`, true by default). The first column never
     /// hides.
     pub hideable: bool,
+    /// Its cells edit as a date (`edit` with the `date` editor): `YYYY-MM-DD`, typed or picked
+    /// from the date field's calendar.
+    pub date: bool,
 }
 
 impl Column {
@@ -100,7 +113,20 @@ impl Column {
             cut: crate::text::Cut::End,
             choices: Vec::new(),
             hideable: true,
+            date: false,
         }
+    }
+
+    /// Its cells edit as a date (a date editor), in a table with [`Table::editing`]: its cells'
+    /// words are `YYYY-MM-DD`. Enter, F2 or a press on the active cell opens it as the date field
+    /// draws its input, Backspace or Delete opens it empty (a typed character does not, as on the
+    /// web); Down opens the calendar under the cell, where the arrows move the day and Enter picks
+    /// it. Enter saves what is typed and moves down, Tab saves and moves on, Escape drops it; a
+    /// date that does not read keeps the editor open, its issue in the status line.
+    pub fn date(mut self) -> Self {
+        self.date = true;
+        self.editable = true;
+        self
     }
 
     /// Whether the columns menu hides and shows it (`hideable`, true by default).
@@ -365,6 +391,11 @@ pub struct TableWords {
     pub move_row: String,
     /// After a row moved: `{row}`, `{place}` and `{count}` written in.
     pub row_moved: String,
+    /// The sort menu's button while nothing sorts, and its title.
+    pub sort: String,
+    /// The view switch's two buttons.
+    pub table_view: String,
+    pub grid_view: String,
 }
 
 impl Default for TableWords {
@@ -388,6 +419,9 @@ impl Default for TableWords {
             move_down: "Move {column} down".into(),
             move_row: "Move {row}".into(),
             row_moved: "{row} moved to {place} of {count}".into(),
+            sort: "Sort".into(),
+            table_view: "Table".into(),
+            grid_view: "Grid".into(),
         }
     }
 }
@@ -415,6 +449,9 @@ impl TableWords {
             "dataTable.moveDown" => &self.move_down,
             "dataTable.moveRow" => &self.move_row,
             "dataTable.rowMoved" => &self.row_moved,
+            "dataTable.sort" => &self.sort,
+            "dataTable.tableView" => &self.table_view,
+            "dataTable.gridView" => &self.grid_view,
             _ => return None,
         })
     }
@@ -478,6 +515,9 @@ pub enum TableEvent {
     /// The columns menu opened or closed, showed or hid a column, or moved one
     /// ([`TableState::columns`], [`TableState::hidden`]): the app may keep them.
     Columns,
+    /// The bar's view switch chose the table or the grid ([`TableState::view`]): the app may keep
+    /// it.
+    View,
 }
 
 /// One line of the table's body: a group's head (its name and count), or a row by its place.
@@ -520,6 +560,28 @@ fn group_key(rows: &[Row], row: usize, column: usize) -> String {
         .map_or(String::new(), |c| c.words().to_string())
 }
 
+/// The table's two views (`view`): rows under heads, or cards in a grid ([`Table::grid`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TableView {
+    #[default]
+    Table,
+    Grid,
+}
+
+/// The bar's controls that are Tab stops of their own, before the table's one stop, in their
+/// order along the bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BarStop {
+    /// The sort menu's button, over cards.
+    Sort,
+    /// The view switch's Table button.
+    TableView,
+    /// The view switch's Grid button.
+    GridView,
+    /// The Columns button, in the table view.
+    Columns,
+}
+
 /// What lives between frames: the active row, the scroll, the order, the selection.
 #[derive(Debug, Clone, Default)]
 pub struct TableState {
@@ -552,7 +614,7 @@ pub struct TableState {
     /// the order they first come, sorted within.
     pub group: Option<usize>,
     /// How many rows the last frame showed: a view's worth for PageUp and PageDown.
-    view: usize,
+    in_view: usize,
     /// Whether the last frame stacked the rows as cards.
     stacked: bool,
     /// The last frame's room for the columns.
@@ -566,9 +628,17 @@ pub struct TableState {
     pub hidden: BTreeSet<usize>,
     /// The columns menu, while it is open: its highlighted row.
     pub menu: Option<usize>,
-    /// The bar's Columns button has keyboard focus: a Tab stop of its own before the table's
-    /// ([`Table::enter`]).
-    pub on_columns: bool,
+    /// The bar's control with keyboard focus, a Tab stop of its own before the table's
+    /// ([`Table::enter`]); none while the focus is on the table's own stop.
+    pub bar_stop: Option<BarStop>,
+    /// The sort menu, while it is open over cards: its highlighted row.
+    pub sort_menu: Option<usize>,
+    /// The view shown, where the table offers the grid ([`Table::grid`]).
+    pub view: TableView,
+    /// The date editor, while a date cell is open in it ([`Column::date`]).
+    pub date: Option<crate::date_field::DateState>,
+    /// Cards a line in the last frame: one stacked, more in the grid.
+    per_line: usize,
     /// The row a press on its grip took, by its place, while it is dragged.
     pub lifted: Option<usize>,
     /// What the last move said, for the status line until the next key ([`Table::tip`]).
@@ -677,6 +747,9 @@ impl TableState {
             self.cell = shown.first().copied().unwrap_or(0);
         }
         let pos = shown.iter().position(|&c| c == self.cell).unwrap_or(0);
+        if let Some(ds) = self.date.take() {
+            return self.date_key(table, key, ds, pos);
+        }
         if let Some(mut field) = self.edit.take() {
             let row = self.active_row(table.rows)?;
             let column = self.cell;
@@ -748,9 +821,24 @@ impl TableState {
             }
             // At the first or the last cell the arrows stay the table's.
             Key::Left | Key::Right => Some(TableEvent::Moved),
+            // A date opens as the date field's input: Enter or F2 holding its value, Backspace or
+            // Delete empty; a typed character does not open it (as on the web).
+            Key::Enter | Key::F(2) | Key::Backspace | Key::Delete
+                if table.columns.get(self.cell).is_some_and(|c| c.date) =>
+            {
+                self.active_row(table.rows)?;
+                let mut ds = crate::date_field::DateState::new().focused(crate::date_field::DateFocus::Input);
+                if matches!(key.key, Key::Backspace | Key::Delete) {
+                    ds.set_typed("");
+                }
+                self.date = Some(ds);
+                Some(TableEvent::Moved)
+            }
             // Enter, F2 or a typed character opens it (`,` and `.` are the move's while the rows
             // reorder, taken before this).
-            Key::Enter | Key::F(2) | Key::Char(_) if table.columns.get(self.cell).is_some_and(|c| c.editable) => {
+            Key::Enter | Key::F(2) | Key::Char(_)
+                if table.columns.get(self.cell).is_some_and(|c| c.editable && !c.date) =>
+            {
                 let row = self.active_row(table.rows)?;
                 let held = table.rows[row]
                     .cells
@@ -780,6 +868,81 @@ impl TableState {
         }
     }
 
+    /// A key while a date cell is open: in the calendar its keys (the arrows move the day, Enter
+    /// picks it and saves, Escape back to the input); in the input Enter saves what is typed and
+    /// moves down, Tab saves and moves on, Escape drops it, Down opens the calendar, the rest
+    /// types. A date that does not read keeps it open.
+    fn date_key(
+        &mut self,
+        table: &Table,
+        key: KeyPress,
+        mut ds: crate::date_field::DateState,
+        pos: usize,
+    ) -> Option<TableEvent> {
+        use crate::date_field::{DateEvent, DateFocus};
+        let row = self.active_row(table.rows)?;
+        let column = self.cell;
+        let field = table.date_editor(row, column);
+        let save = |s: &mut TableState, v: Option<String>| {
+            s.saved = Some(v.unwrap_or_default());
+            TableEvent::Edited { row, column }
+        };
+        if ds.open {
+            return Some(match field.handle(&mut ds, key) {
+                DateEvent::Changed(v) => save(self, v),
+                DateEvent::Closed => {
+                    ds.focus = DateFocus::Input;
+                    self.date = Some(ds);
+                    TableEvent::Moved
+                }
+                _ => {
+                    self.date = Some(ds);
+                    TableEvent::Moved
+                }
+            });
+        }
+        Some(match key.key {
+            Key::Escape => TableEvent::Moved,
+            Key::Enter | Key::Tab => match field.leave(&mut ds) {
+                DateEvent::Unreadable => {
+                    self.date = Some(ds);
+                    TableEvent::Moved
+                }
+                done => {
+                    let event = match done {
+                        DateEvent::Changed(v) => save(self, v),
+                        _ => TableEvent::Moved,
+                    };
+                    if key.key == Key::Enter {
+                        self.step_down(table);
+                    } else {
+                        self.step_on(table, pos);
+                    }
+                    event
+                }
+            },
+            _ => {
+                field.handle(&mut ds, key);
+                self.date = Some(ds);
+                TableEvent::Moved
+            }
+        })
+    }
+
+    /// Down a row after a save, as a sheet moves.
+    fn step_down(&mut self, table: &Table) {
+        let vis = self.visible(table.rows);
+        let at = vis.iter().position(|&p| p == self.active).unwrap_or(0);
+        self.active = vis.get(at + 1).copied().unwrap_or(self.active);
+    }
+
+    /// On to the next editable column drawn after a save, from the column at `pos` among them.
+    fn step_on(&mut self, table: &Table, pos: usize) {
+        if let Some(&c) = table.shown[pos + 1..].iter().find(|&&c| table.columns[c].editable) {
+            self.cell = c;
+        }
+    }
+
     /// A key while the columns menu is open: Up, Down, Home and End move its highlight, Space or
     /// Enter shows or hides the highlighted column, `,` and `.` move it a place up and down,
     /// Escape closes it back onto its button, Tab closes it and passes on.
@@ -795,20 +958,19 @@ impl TableState {
         match key.key {
             Key::Escape => {
                 self.menu = None;
-                self.on_columns = true;
+                self.bar_stop = Some(BarStop::Columns);
                 TableEvent::Columns
             }
             // Tab closes it and moves on from the button, to the table's stop; Shift+Tab closes it
-            // and passes on before the button.
+            // and goes to the stop before the button, or passes on before it.
             Key::Tab => {
                 self.menu = None;
-                self.on_columns = false;
+                self.bar_stop = None;
                 TableEvent::Columns
             }
             Key::BackTab => {
                 self.menu = None;
-                self.on_columns = true;
-                TableEvent::Ignored
+                self.back_from(table, BarStop::Columns)
             }
             _ => match crate::popup::handle(&rows, &mut at, key, false) {
                 crate::popup::PopupEvent::Chosen(k) => {
@@ -827,9 +989,100 @@ impl TableState {
         }
     }
 
+    /// Shift+Tab from a bar stop (or its menu): the stop before it, else the focus passes on before
+    /// the table, the stop kept for when it comes back.
+    fn back_from(&mut self, table: &Table, stop: BarStop) -> TableEvent {
+        let stops = table.bar_stops(self);
+        let at = stops.iter().position(|&s| s == stop).unwrap_or(0);
+        if at > 0 {
+            self.bar_stop = Some(stops[at - 1]);
+            TableEvent::Moved
+        } else {
+            self.bar_stop = Some(stop);
+            TableEvent::Ignored
+        }
+    }
+
+    /// A key on one of the bar's stops: Enter or Space presses it (Down too opens the sort
+    /// menu), Tab and Shift+Tab move along them.
+    fn bar_key(&mut self, table: &Table, stops: &[BarStop], stop: BarStop, key: KeyPress) -> TableEvent {
+        let at = stops.iter().position(|&s| s == stop).unwrap_or(0);
+        match key.key {
+            Key::Tab => {
+                self.bar_stop = stops.get(at + 1).copied();
+                TableEvent::Moved
+            }
+            Key::BackTab => self.back_from(table, stop),
+            Key::Enter | Key::Char(' ') | Key::Down if stop == BarStop::Sort => {
+                let (_, of) = table.sort_rows(self);
+                let on = match self.sort {
+                    Some((c, _)) => SortChoice::By(c),
+                    None => SortChoice::Unsorted,
+                };
+                self.sort_menu = Some(of.iter().position(|&x| x == Some(on)).unwrap_or(1));
+                TableEvent::Moved
+            }
+            Key::Enter | Key::Char(' ') => match stop {
+                BarStop::Columns => {
+                    self.menu = Some(1);
+                    TableEvent::Columns
+                }
+                BarStop::TableView => table.switch_view(self, TableView::Table),
+                BarStop::GridView => table.switch_view(self, TableView::Grid),
+                BarStop::Sort => TableEvent::Ignored,
+            },
+            _ => TableEvent::Ignored,
+        }
+    }
+
+    /// A key while the sort menu is open: Up, Down, Home and End move its highlight, Space or
+    /// Enter chooses the highlighted row (a column, As given, an order) with the menu open,
+    /// Escape closes it onto its button, Tab closes it and moves on.
+    fn sort_menu_key(&mut self, table: &Table, key: KeyPress) -> TableEvent {
+        let (rows, of) = table.sort_rows(self);
+        let mut at = self.sort_menu.unwrap_or(1);
+        match key.key {
+            Key::Escape => {
+                self.sort_menu = None;
+                self.bar_stop = Some(BarStop::Sort);
+                TableEvent::Moved
+            }
+            Key::Tab => {
+                self.sort_menu = None;
+                let stops = table.bar_stops(self);
+                let k = stops.iter().position(|&s| s == BarStop::Sort).unwrap_or(0);
+                self.bar_stop = stops.get(k + 1).copied();
+                TableEvent::Moved
+            }
+            Key::BackTab => {
+                self.sort_menu = None;
+                self.back_from(table, BarStop::Sort)
+            }
+            _ => match crate::popup::handle(&rows, &mut at, key, false) {
+                crate::popup::PopupEvent::Chosen(k) => {
+                    self.sort_menu = Some(k);
+                    match of.get(k).copied().flatten() {
+                        Some(choice) => table.choose_sort(self, choice),
+                        None => TableEvent::Ignored,
+                    }
+                }
+                _ => {
+                    self.sort_menu = Some(at);
+                    TableEvent::Moved
+                }
+            },
+        }
+    }
+
     /// Where the terminal's cursor goes: in the cell being edited.
     pub fn cursor_position(&self) -> Option<ratatui::layout::Position> {
-        self.edit.as_ref().and(self.edit_cursor)
+        let typing = self.edit.is_some() || self.date.as_ref().is_some_and(|d| !d.open);
+        self.edit_cursor.filter(|_| typing)
+    }
+
+    /// Whether a cell is open in its editor: keys typed are the editor's.
+    pub fn is_editing(&self) -> bool {
+        self.edit.is_some() || self.date.is_some()
     }
 
     /// The places drawn, in order: every row but those under a closed parent.
@@ -858,6 +1111,9 @@ impl TableState {
         if self.menu.is_some() {
             return self.menu_key(table, key);
         }
+        if self.sort_menu.is_some() {
+            return self.sort_menu_key(table, key);
+        }
         let sortable: Vec<usize> = table
             .shown
             .iter()
@@ -867,26 +1123,20 @@ impl TableState {
         if self.head.is_some_and(|h| !sortable.contains(&h)) {
             self.head = sortable.first().copied();
         }
-        // The Columns button, a stop of its own: Enter or Space opens its menu, Tab goes on to the
-        // table's stop, Shift+Tab passes on before it.
-        if self.on_columns && table.has_columns_button(self) {
-            return match key.key {
-                Key::Enter | Key::Char(' ') => {
-                    self.menu = Some(1);
-                    TableEvent::Columns
-                }
-                Key::Tab => {
-                    self.on_columns = false;
-                    TableEvent::Moved
-                }
-                _ => TableEvent::Ignored,
-            };
+        // The bar's controls, stops of their own before the table's: Enter or Space presses one,
+        // Tab goes on to the next (the last to the table's stop), Shift+Tab back.
+        let stops = table.bar_stops(self);
+        if let Some(stop) = self.bar_stop.filter(|s| stops.contains(s)) {
+            return self.bar_key(table, &stops, stop, key);
         }
-        self.on_columns = false;
-        // Shift+Tab from the table's stop goes back to the Columns button, where the bar holds it.
-        if key.key == Key::BackTab && self.edit.is_none() && table.has_columns_button(self) {
+        self.bar_stop = None;
+        // Shift+Tab from the table's stop goes back to the bar's last stop, where it has one.
+        if key.key == Key::BackTab
+            && !self.is_editing()
+            && let Some(&last) = stops.last()
+        {
             self.head = None;
-            self.on_columns = true;
+            self.bar_stop = Some(last);
             return TableEvent::Moved;
         }
         if n == 0 && self.head.is_none() {
@@ -937,7 +1187,7 @@ impl TableState {
         // `,` and `.` move the active row a place while the rows reorder (Alt with ArrowUp and
         // ArrowDown in the spec), before an editor's typed character.
         if table.gripped
-            && self.edit.is_none()
+            && !self.is_editing()
             && let Some(later) = key.place_move()
         {
             let from = self.active.min(n - 1);
@@ -949,7 +1199,10 @@ impl TableState {
                 TableEvent::Moved
             };
         }
+        // Cards edit nowhere: the grid's keys are the rows'.
+        let carded = table.carded(self);
         if table.editing
+            && !carded
             && let Some(event) = self.edit_key(table, key)
         {
             return event;
@@ -958,14 +1211,18 @@ impl TableState {
         let vis = self.visible(table.rows);
         let last = vis.len().saturating_sub(1);
         let at = vis.iter().position(|&p| p == self.active).unwrap_or(0);
-        let page = self.view.max(1);
+        let page = self.in_view.max(1);
+        // Over cards Up and Down move a line of them, Left and Right a card.
+        let step = if carded { self.per_line.max(1) } else { 1 };
         let moved = |s: &mut TableState, to: usize| {
             s.active = vis.get(to.min(last)).copied().unwrap_or(0);
             TableEvent::Moved
         };
         match key.key {
-            Key::Down => moved(self, at + 1),
-            Key::Up if at == 0 && !self.stacked && !sortable.is_empty() => {
+            Key::Down => moved(self, at + step),
+            Key::Right if carded => moved(self, at + 1),
+            Key::Left if carded => moved(self, at.saturating_sub(1)),
+            Key::Up if at == 0 && !carded && !sortable.is_empty() => {
                 // Into the head row, on the sorted head, else the first sortable one.
                 self.head = Some(match self.sort {
                     Some((c, _)) if sortable.contains(&c) => c,
@@ -973,7 +1230,7 @@ impl TableState {
                 });
                 TableEvent::Moved
             }
-            Key::Up => moved(self, at.saturating_sub(1)),
+            Key::Up => moved(self, at.saturating_sub(step)),
             Key::PageDown => moved(self, at + page),
             Key::PageUp => moved(self, at.saturating_sub(page)),
             Key::Home => moved(self, 0),
@@ -1103,6 +1360,60 @@ pub struct Table<'a> {
     gripped: bool,
     /// The row whose grip the pointer is on, by its place.
     grip_hover: Option<usize>,
+    /// The bar offers the grid view (`card`): its switch between Table and Grid.
+    grid: bool,
+    /// The narrowest a grid card goes, in columns (`cardWidth`, 12rem).
+    card_width: u16,
+    /// The day the date editor's calendar marks as today, `YYYY-MM-DD`; the clock's when none.
+    today: Option<String>,
+}
+
+/// A grid card's least width by default (`cardWidth`, 12rem, 192 px).
+const CARD_WIDTH_PX: f64 = 192.0;
+
+/// What a row of the sort menu chooses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SortChoice {
+    Unsorted,
+    By(usize),
+    Dir(SortDir),
+}
+
+/// Where the bar's pieces stand in a frame.
+#[derive(Debug, Clone, Copy, Default)]
+struct BarLayout {
+    search: Option<Rect>,
+    /// The count ends a column before this.
+    count_end: u16,
+    sort: Option<Rect>,
+    views: Option<(Rect, Rect)>,
+    columns: Option<Rect>,
+}
+
+/// Where cards stand: the room under the bar, cards a line, their size and gaps.
+#[derive(Debug, Clone, Copy)]
+struct CardGeom {
+    body: Rect,
+    per_line: usize,
+    card_h: u16,
+    gap_x: u16,
+    gap_y: u16,
+    /// Lines of cards in view.
+    lines: usize,
+}
+
+impl CardGeom {
+    /// The card at a place among those shown, on the line `line` of the view.
+    fn rect(&self, line: usize, col: usize) -> Rect {
+        let n = self.per_line as u16;
+        let room = self.body.width.saturating_sub(self.gap_x * n.saturating_sub(1));
+        let (base, more) = (room / n.max(1), room % n.max(1));
+        let c = col as u16;
+        let x = self.body.x + c * (base + self.gap_x) + c.min(more);
+        let w = base + u16::from(c < more);
+        let y = self.body.y + line as u16 * (self.card_h + self.gap_y);
+        Rect::new(x, y, w, self.card_h)
+    }
 }
 
 /// A table's `stackBelow` (576 px) and `minWidth` (768 px, 48rem), in columns.
@@ -1137,7 +1448,283 @@ impl<'a> Table<'a> {
             shown: (0..columns.len()).collect(),
             gripped: false,
             grip_hover: None,
+            grid: false,
+            card_width: cols(CARD_WIDTH_PX),
+            today: None,
         }
+    }
+
+    /// Offers the grid view (`card`): the bar's switch between Table and Grid
+    /// ([`TableState::view`]), two extra-small buttons at its end, each a Tab stop. In the grid
+    /// each row is a card as a stacked row is drawn (its title line, then a line of each column's
+    /// name and value), as many a line as are at least [`Table::card_width`] wide, sharing what is
+    /// left; Up and Down move a line of cards, Left and Right a card. Over cards the bar holds the
+    /// sort menu in place of the heads, and no Columns button.
+    pub fn grid(mut self, on: bool) -> Self {
+        self.grid = on;
+        self
+    }
+
+    /// The narrowest a grid card goes, in columns (`cardWidth`, 12rem: 23 columns).
+    pub fn card_width(mut self, cols: u16) -> Self {
+        self.card_width = cols.max(8);
+        self
+    }
+
+    /// The day the date editor's calendar marks as today, `YYYY-MM-DD` (the clock's by default).
+    pub fn today(mut self, iso: impl Into<String>) -> Self {
+        self.today = Some(iso.into());
+        self
+    }
+
+    /// The date field a date cell opens in, holding the cell's value.
+    fn date_editor(&self, row: usize, column: usize) -> crate::date_field::DateField<'a> {
+        let value = self.rows[row]
+            .cells
+            .get(column)
+            .map(|c| c.words().to_string())
+            .filter(|v| !v.is_empty());
+        let header = self.columns.get(column).map_or(String::new(), |c| c.header.clone());
+        let field = crate::date_field::DateField::new(self.look, header, value.as_deref());
+        match &self.today {
+            Some(t) => field.today(t),
+            None => field,
+        }
+    }
+
+    /// Whether the rows are drawn as cards: stacked by the box's width, or the grid view chosen.
+    fn carded(&self, state: &TableState) -> bool {
+        state.stacked || self.grid && state.view == TableView::Grid
+    }
+
+    /// Whether the bar holds the sort menu: over cards, which have no heads to sort from, with a
+    /// column that sorts.
+    fn has_sort_menu(&self, state: &TableState) -> bool {
+        self.bar.is_some() && state.selected.is_empty() && self.carded(state) && self.columns.iter().any(|c| c.sortable)
+    }
+
+    /// Whether the bar holds the view switch: the grid offered, and the rows not stacked by width.
+    fn has_view_switch(&self, state: &TableState) -> bool {
+        self.grid && self.bar.is_some() && state.selected.is_empty() && !state.stacked
+    }
+
+    /// The bar's stops, in order along it.
+    fn bar_stops(&self, state: &TableState) -> Vec<BarStop> {
+        let mut out = Vec::new();
+        if self.has_sort_menu(state) {
+            out.push(BarStop::Sort);
+        }
+        if self.has_view_switch(state) {
+            out.extend([BarStop::TableView, BarStop::GridView]);
+        }
+        if self.has_columns_button(state) {
+            out.push(BarStop::Columns);
+        }
+        out
+    }
+
+    /// The sort menu's button: the order's arrow (both ways while nothing sorts) and the sorted
+    /// column's name, else `Sort`; a ghost `sm` button.
+    fn sort_button(&self, state: &TableState, focused: bool) -> Button<'_> {
+        let glyphs = self.look.glyphs();
+        let (icon, label) = match state.sort {
+            Some((c, dir)) => (
+                if dir == SortDir::Ascending {
+                    glyphs.arrow_up
+                } else {
+                    glyphs.arrow_down
+                },
+                self.columns
+                    .get(c)
+                    .map_or(self.words.sort.clone(), |c| c.header.clone()),
+            ),
+            None => (glyphs.arrow_up_down, self.words.sort.clone()),
+        };
+        Button::new(self.look, label)
+            .variant(ButtonVariant::Ghost)
+            .size(crate::button::ButtonSize::Sm)
+            .with_icon(icon, crate::button::IconPlace::Start)
+            .focused(focused)
+            .opens_menu(state.sort_menu.is_some())
+    }
+
+    /// One of the view switch's buttons: extra-small, the view shown on `secondary`, the other
+    /// ghost (the web's pressed button on the background in a muted group).
+    fn view_button(&self, view: TableView, state: &TableState, focused: bool) -> Button<'_> {
+        let words = match view {
+            TableView::Table => self.words.table_view.clone(),
+            TableView::Grid => self.words.grid_view.clone(),
+        };
+        Button::new(self.look, words)
+            .size(crate::button::ButtonSize::Xs)
+            .variant(if state.view == view {
+                ButtonVariant::Secondary
+            } else {
+                ButtonVariant::Ghost
+            })
+            .focused(focused)
+    }
+
+    /// Where the bar's pieces stand, from its end: the Columns button, the view switch, the sort
+    /// menu's button, then the count; the search at its start. None without a bar; no controls
+    /// while rows are selected (the selection bar's).
+    fn bar_layout(&self, area: Rect, state: &TableState) -> Option<BarLayout> {
+        self.bar.as_ref()?;
+        let g = self.geom(area, 1);
+        let y = g.bar_y?;
+        let row = Rect::new(g.inner.x, y, g.inner.width, 1);
+        let mut out = BarLayout::default();
+        if !state.selected.is_empty() {
+            return Some(out);
+        }
+        let mut end = row.right().saturating_sub(g.pad);
+        let put = |w: u16, end: &mut u16| {
+            let x = end.checked_sub(w).filter(|&x| x > row.x + g.pad)?;
+            *end = x.saturating_sub(1);
+            Some(Rect::new(x, y, w, 1))
+        };
+        if self.has_columns_button(state) {
+            out.columns = put(self.columns_button_face(false).opens_menu(false).width(), &mut end);
+        }
+        if self.has_view_switch(state) {
+            let tw = self.view_button(TableView::Table, state, false).width();
+            let gw = self.view_button(TableView::Grid, state, false).width();
+            out.views =
+                put(tw + 1 + gw, &mut end).map(|r| (Rect::new(r.x, y, tw, 1), Rect::new(r.x + tw + 1, y, gw, 1)));
+        }
+        if self.has_sort_menu(state) {
+            out.sort = put(self.sort_button(state, false).width(), &mut end);
+        }
+        out.count_end = end;
+        let x = row.x + g.pad;
+        let w = (row.width / 2).min(32).min(end.saturating_sub(x + 1));
+        out.search = (w > 4).then(|| Rect::new(x, y, w, 1));
+        Some(out)
+    }
+
+    /// The sort menu's rows: its title, As given and each column that sorts as radio rows, then
+    /// while one sorts a separator and the two orders; and what each row chooses.
+    fn sort_rows(&self, state: &TableState) -> (Vec<crate::popup::PopupRow>, Vec<Option<SortChoice>>) {
+        use crate::popup::{Item, PopupRow};
+        let mut rows = vec![
+            PopupRow::Label(self.words.sort.clone()),
+            PopupRow::Item(Item::new(self.words.unsorted.clone()).radio(state.sort.is_none())),
+        ];
+        let mut of = vec![None, Some(SortChoice::Unsorted)];
+        for (c, col) in self.columns.iter().enumerate().filter(|(_, c)| c.sortable) {
+            let on = state.sort.is_some_and(|(s, _)| s == c);
+            rows.push(PopupRow::Item(Item::new(col.header.clone()).radio(on)));
+            of.push(Some(SortChoice::By(c)));
+        }
+        if let Some((_, dir)) = state.sort {
+            rows.push(PopupRow::Separator);
+            of.push(None);
+            for (d, words) in [
+                (SortDir::Ascending, &self.words.ascending),
+                (SortDir::Descending, &self.words.descending),
+            ] {
+                rows.push(PopupRow::Item(Item::new(words.clone()).radio(dir == d)));
+                of.push(Some(SortChoice::Dir(d)));
+            }
+        }
+        (rows, of)
+    }
+
+    /// The open sort menu's box, under its button and lined up with its end (`align end`, 192 px).
+    fn sort_menu_area(
+        &self,
+        area: Rect,
+        state: &TableState,
+    ) -> Option<(Rect, Vec<crate::popup::PopupRow>, Vec<Option<SortChoice>>)> {
+        state.sort_menu?;
+        let anchor = self.bar_layout(area, state)?.sort?;
+        let (rows, of) = self.sort_rows(state);
+        let popup = crate::popup::Popup::new(self.look, crate::popup::PopupKind::Menu, &rows);
+        let r = popup.place_aligned(anchor, area, cols(192.0).min(area.width), crate::popup::MenuAlign::End);
+        Some((r, rows, of))
+    }
+
+    /// A choice from the sort menu: as given, a column (keeping the order), or an order.
+    fn choose_sort(&self, state: &mut TableState, choice: SortChoice) -> TableEvent {
+        state.sort = match choice {
+            SortChoice::Unsorted => None,
+            SortChoice::By(c) => Some((c, state.sort.map_or(SortDir::Ascending, |(_, d)| d))),
+            SortChoice::Dir(d) => state.sort.map(|(c, _)| (c, d)),
+        };
+        TableEvent::Sorted
+    }
+
+    /// Show the table or the grid, the focus on the button pressed.
+    fn switch_view(&self, state: &mut TableState, view: TableView) -> TableEvent {
+        state.view = view;
+        state.offset = 0;
+        state.head = None;
+        state.edit = None;
+        state.date = None;
+        state.bar_stop = Some(match view {
+            TableView::Table => BarStop::TableView,
+            TableView::Grid => BarStop::GridView,
+        });
+        TableEvent::View
+    }
+
+    /// Where cards stand in `area`: under the bar inside the frame, a blank row before the first at
+    /// regular where a frame or a bar stands over them, a column in from the frame; as many a
+    /// line as are at least `card_width` wide (one stacked), 2 columns and a blank row (regular)
+    /// apart.
+    fn card_geom(&self, area: Rect, state: &TableState) -> CardGeom {
+        let look = self.look;
+        let g = self.geom(area, 1);
+        let inner = g.inner;
+        let top = g.head_y;
+        let lead = if self.framed || self.bar.is_some() {
+            by_density(look, 1, 0)
+        } else {
+            0
+        };
+        let side = if self.framed { g.pad } else { 0 };
+        let y = (top + lead).min(inner.bottom());
+        let body = Rect::new(
+            inner.x + side,
+            y,
+            inner.width.saturating_sub(2 * side),
+            inner.bottom().saturating_sub(y),
+        );
+        let pad_y = by_density(look, 1, 0);
+        let gap_y = by_density(look, 1, 0);
+        let gap_x = 2;
+        let per_line = if state.stacked {
+            1
+        } else {
+            ((body.width + gap_x) / (self.card_width + gap_x)).max(1) as usize
+        };
+        let card_h = 2 + 2 * pad_y + self.shown.len().max(1) as u16;
+        let lines = ((body.height + gap_y) / (card_h + gap_y)).max(1) as usize;
+        CardGeom {
+            body,
+            per_line,
+            card_h,
+            gap_x,
+            gap_y,
+            lines,
+        }
+    }
+
+    /// The cards in view and where each stands: its place, and its box.
+    fn cards_in_view(&self, area: Rect, state: &TableState) -> Vec<(usize, Rect)> {
+        let cg = self.card_geom(area, state);
+        let vis = state.visible(self.rows);
+        let first = state.offset * cg.per_line;
+        vis.iter()
+            .enumerate()
+            .skip(first)
+            .take(cg.lines * cg.per_line)
+            .map(|(k, &p)| {
+                let k = k - first;
+                (p, cg.rect(k / cg.per_line, k % cg.per_line))
+            })
+            .filter(|(_, r)| r.bottom() <= cg.body.bottom())
+            .collect()
     }
 
     /// The reader puts the rows in order (`onReorder`): while they are drawn as given (not sorted,
@@ -1201,19 +1788,26 @@ impl<'a> Table<'a> {
     }
 
     /// Whether the bar draws the Columns button, a Tab stop: the columns menu, in the table view
-    /// (stacked cards have none).
+    /// (cards, stacked or in the grid, have none).
     fn has_columns_button(&self, state: &TableState) -> bool {
-        self.has_columns_menu(state) && !state.stacked
+        self.has_columns_menu(state) && !self.carded(state)
     }
 
     /// Focus comes to the table by Tab (`forward`) or Shift+Tab: forward it lands on the bar's
-    /// Columns button where the bar draws it, the stop before the table's own; backward on the
-    /// table's stop (its rows, or the head row the keys left). The app calls it as its focus
-    /// arrives; a Tab or Shift+Tab the table answers `Ignored` passes on from it.
+    /// first stop where the bar draws one (the sort menu's button over cards, the view switch,
+    /// the Columns button), the stops before the table's own; backward on the table's stop (its
+    /// rows, or the head row the keys left). The app calls it as its focus arrives; a Tab or
+    /// Shift+Tab the table answers `Ignored` passes on from it.
     pub fn enter(&self, state: &mut TableState, forward: bool) {
+        let table = self.arranged(state);
         state.menu = None;
-        state.on_columns = forward && self.has_columns_button(state);
-        if state.on_columns {
+        state.sort_menu = None;
+        state.bar_stop = if forward {
+            table.bar_stops(state).first().copied()
+        } else {
+            None
+        };
+        if state.bar_stop.is_some() {
             state.head = None;
         }
     }
@@ -1595,7 +2189,9 @@ impl<'a> Table<'a> {
                         .filter_map(|r| r.cells.get(i))
                         .map(|cell| cell.width(look) as u16)
                         .max()
-                        .unwrap_or(0);
+                        .unwrap_or(0)
+                        // A date that edits keeps room for its editor's pick at the end.
+                        + if self.editing && c.date { 2 } else { 0 };
                     // Its whole head where there is room; the head wraps as the table runs short.
                     widest.max(head_w(c)).min(cols(320.0)).max(word_w(c))
                 }
@@ -1751,6 +2347,14 @@ pub enum TableHit {
     /// A column's move chevrons in the columns menu, by the column.
     ColumnUp(usize),
     ColumnDown(usize),
+    /// The bar's sort menu button, over cards.
+    Sort,
+    /// The open sort menu: a row, by its index among the menu's rows, or the box around them.
+    SortMenu(Option<usize>),
+    /// One of the bar's view switch's buttons.
+    View(TableView),
+    /// The open date cell's calendar: a day, a month's chevron, or the box around them.
+    Calendar(Option<crate::date_field::CalendarHit>),
 }
 
 impl TableState {
@@ -1767,12 +2371,48 @@ impl Table<'_> {
         if !area.contains(at) {
             return None;
         }
-        // The open columns menu lies over the rest.
+        // The open menus and the calendar lie over the rest.
         if let Some(hit) = table.menu_hit(area, at, state) {
             return Some(hit);
         }
-        if table.columns_button(area, state).is_some_and(|r| r.contains(at)) {
-            return Some(TableHit::Columns);
+        if let Some((r, rows, _)) = table.sort_menu_area(area, state)
+            && r.contains(at)
+        {
+            let popup = crate::popup::Popup::new(self.look, crate::popup::PopupKind::Menu, &rows);
+            let k = popup.offset_for(r.height, state.sort_menu.unwrap_or(0)) + at.y.saturating_sub(r.y + 1) as usize;
+            let on_row =
+                at.y > r.y && at.y + 1 < r.bottom() && matches!(rows.get(k), Some(crate::popup::PopupRow::Item(_)));
+            return Some(TableHit::SortMenu(on_row.then_some(k)));
+        }
+        if let Some((ds, row)) = state.date.as_ref().zip(state.active_row(self.rows)) {
+            let field = table.date_editor(row, state.cell);
+            let window = table.geom(area, 1).inner;
+            if let Some(cal) = field.calendar(ds)
+                && cal.area(window).contains(at)
+            {
+                return Some(TableHit::Calendar(cal.hit(window, at)));
+            }
+        }
+        if let Some(bar) = table.bar_layout(area, state)
+            && state.selected.is_empty()
+            && table.geom(area, 1).bar_y == Some(at.y)
+        {
+            let on = |r: Option<Rect>| r.is_some_and(|r| r.contains(at));
+            if on(bar.columns) {
+                return Some(TableHit::Columns);
+            }
+            if on(bar.sort) {
+                return Some(TableHit::Sort);
+            }
+            if let Some((t, g)) = bar.views {
+                if t.contains(at) {
+                    return Some(TableHit::View(TableView::Table));
+                }
+                if g.contains(at) {
+                    return Some(TableHit::View(TableView::Grid));
+                }
+            }
+            return bar.search.filter(|r| at.x < r.right()).map(|_| TableHit::Search);
         }
         if self.rows.is_empty() || self.loading || self.failed.is_some() {
             return None;
@@ -1782,19 +2422,31 @@ impl Table<'_> {
 
     fn hit_rows(&self, area: Rect, at: Position, state: &TableState) -> Option<TableHit> {
         let n = self.rows.len();
-        if self.stacked(area.width) {
-            let look = self.look;
-            let pad_y = by_density(look, 1, 0);
-            let gap = by_density(look, 1, 0);
-            let card_h = 2 + 2 * pad_y + self.shown.len().max(1) as u16;
-            let k = ((at.y - area.y) / (card_h + gap)) as usize;
-            let within = (at.y - area.y) % (card_h + gap);
-            let place = state.offset + k;
-            if within >= card_h || place >= n {
+        let (prev, next, more, _) = self.foot_controls(area);
+        let on = |r: Option<Rect>| r.is_some_and(|r| r.contains(at));
+        if self.carded(state) {
+            if on(prev) {
+                return Some(TableHit::PagePrev);
+            }
+            if on(next) {
+                return Some(TableHit::PageNext);
+            }
+            if on(more) {
+                return Some(TableHit::LoadMore);
+            }
+            if let Some(clear) = self.clear_hit(area, at, state) {
+                return Some(clear);
+            }
+            let pad_y = by_density(self.look, 1, 0);
+            let (place, card) = self
+                .cards_in_view(area, state)
+                .into_iter()
+                .find(|(_, r)| r.contains(at))?;
+            if place >= n {
                 return None;
             }
-            let box_row = within == 1 + pad_y;
-            let mut x = area.x + 2;
+            let box_row = at.y == card.y + 1 + pad_y;
+            let mut x = card.x + 2;
             // The title line: the grip, then the box.
             if self.gripped {
                 if box_row && (x..x + 2).contains(&at.x) {
@@ -1807,8 +2459,6 @@ impl Table<'_> {
             }
             return Some(TableHit::Card(place));
         }
-        let (prev, next, more, _) = self.foot_controls(area);
-        let on = |r: Option<Rect>| r.is_some_and(|r| r.contains(at));
         if on(prev) {
             return Some(TableHit::PagePrev);
         }
@@ -1824,12 +2474,7 @@ impl Table<'_> {
             return None;
         }
         if g.bar_y == Some(at.y) {
-            if !state.selected.is_empty() {
-                let clear = text::width(&self.words.clear) as u16 + 2;
-                return (at.x + clear + 1 >= inner.right()).then_some(TableHit::Clear);
-            }
-            let search_w = (inner.width / 2).min(32);
-            return (at.x < inner.x + g.pad + search_w).then_some(TableHit::Search);
+            return self.clear_hit(area, at, state);
         }
         let in_box = self.selectable && (inner.x + g.pad..inner.x + g.pad + 4).contains(&at.x);
         if (g.head_y..g.rule_y).contains(&at.y) {
@@ -1889,16 +2534,19 @@ impl Table<'_> {
         })
     }
 
-    /// The bar's Columns button, where the bar holds it: at the bar's end.
-    fn columns_button(&self, area: Rect, state: &TableState) -> Option<Rect> {
-        if !self.has_columns_menu(state) || state.stacked {
+    /// The selection bar's Clear, at the bar's end while rows are selected.
+    fn clear_hit(&self, area: Rect, at: Position, state: &TableState) -> Option<TableHit> {
+        let g = self.geom(area, 1);
+        if g.bar_y != Some(at.y) || state.selected.is_empty() {
             return None;
         }
-        let g = self.geom(area, state.head_rows.max(1));
-        let y = g.bar_y?;
-        let w = self.columns_button_face(false).opens_menu(false).width();
-        let x = g.inner.right().checked_sub(w + g.pad)?;
-        (x > g.inner.x).then(|| Rect::new(x, y, w, 1))
+        let clear = text::width(&self.words.clear) as u16 + 2;
+        (at.x + clear + 1 >= g.inner.right()).then_some(TableHit::Clear)
+    }
+
+    /// The bar's Columns button, where the bar holds it: at the bar's end.
+    fn columns_button(&self, area: Rect, state: &TableState) -> Option<Rect> {
+        self.bar_layout(area, state)?.columns
     }
 
     /// The Columns button as drawn: `columns-3` alone, a ghost icon button three columns wide, its
@@ -1956,7 +2604,7 @@ impl Table<'_> {
         let table = &self.arranged(state);
         if let Some(from) = state.lifted {
             return match p.kind {
-                PointerKind::Drag => match table.place_at(area, p.at.y, state) {
+                PointerKind::Drag => match table.place_at(area, p.at, state) {
                     Some(to) if to != from && table.gripped => table.move_row(state, from, to),
                     _ => TableEvent::Ignored,
                 },
@@ -1994,19 +2642,21 @@ impl Table<'_> {
         }
     }
 
-    /// The row drawn at row `y`, by its place, held to the rows: above the first the first, below
-    /// the last the last.
-    fn place_at(&self, area: Rect, y: u16, state: &TableState) -> Option<usize> {
+    /// The row drawn at `at`, by its place, held to the rows: above the first the first, below
+    /// the last the last; over cards the card on that line and in that column.
+    fn place_at(&self, area: Rect, at: Position, state: &TableState) -> Option<usize> {
         let n = self.rows.len();
         if n == 0 {
             return None;
         }
-        if state.stacked {
-            let pad_y = by_density(self.look, 1, 0);
-            let gap = by_density(self.look, 1, 0);
-            let card_h = 2 + 2 * pad_y + self.shown.len().max(1) as u16;
-            let k = (y.saturating_sub(area.y) / (card_h + gap)) as usize;
-            return Some((state.offset + k).min(n - 1));
+        let y = at.y;
+        if self.carded(state) {
+            let cg = self.card_geom(area, state);
+            let line = (y.saturating_sub(cg.body.y) / (cg.card_h + cg.gap_y)) as usize;
+            let col = (0..cg.per_line).rev().find(|&c| at.x >= cg.rect(0, c).x).unwrap_or(0);
+            let vis = state.visible(self.rows);
+            let k = ((state.offset + line) * cg.per_line + col).min(vis.len().saturating_sub(1));
+            return vis.get(k).copied();
         }
         let g = self.geom(area, state.head_rows);
         let lines = state.lines(self.rows);
@@ -2081,8 +2731,18 @@ impl Table<'_> {
             return Some(s.clone());
         }
         // The Columns button with focus says its name, an icon alone.
-        if self.focused && state.on_columns && state.menu.is_none() && self.has_columns_button(state) {
+        if self.focused
+            && state.bar_stop == Some(BarStop::Columns)
+            && state.menu.is_none()
+            && self.has_columns_button(state)
+        {
             return Some(self.words.columns.clone());
+        }
+        // An open date cell: the calendar's day, or what the field finds wrong with what is typed.
+        if let Some(ds) = &state.date
+            && let Some(row) = state.active_row(self.rows)
+        {
+            return self.date_editor(row, state.cell).tip(ds);
         }
         let k = state.menu?;
         let (_, of) = self.menu_rows(state);
@@ -2102,7 +2762,7 @@ impl Table<'_> {
     /// Where a row's menu button stands, for a row at `place` drawn in `area` (its menu opens
     /// there), while it is in view.
     pub fn actions_area(&self, area: Rect, state: &TableState, place: usize) -> Option<Rect> {
-        if !self.row_actions || state.stacked {
+        if !self.row_actions || self.carded(state) {
             return None;
         }
         let g = self.geom(area, state.head_rows);
@@ -2117,10 +2777,44 @@ impl Table<'_> {
     pub fn press(&self, state: &mut TableState, hit: TableHit) -> TableEvent {
         let table = &self.arranged(state);
         state.head = None;
-        state.on_columns = false;
+        state.bar_stop = None;
         state.said = None;
         match hit {
+            TableHit::Sort => {
+                state.menu = None;
+                state.sort_menu = match state.sort_menu {
+                    Some(_) => None,
+                    None => Some(1),
+                };
+                return TableEvent::Moved;
+            }
+            TableHit::SortMenu(Some(k)) => {
+                state.sort_menu = Some(k);
+                let (_, of) = table.sort_rows(state);
+                return match of.get(k).copied().flatten() {
+                    Some(choice) => table.choose_sort(state, choice),
+                    None => TableEvent::Ignored,
+                };
+            }
+            TableHit::SortMenu(None) | TableHit::Calendar(None) => return TableEvent::Ignored,
+            TableHit::Calendar(Some(h)) => {
+                let (Some(mut ds), Some(row)) = (state.date.take(), state.active_row(self.rows)) else {
+                    return TableEvent::Ignored;
+                };
+                let column = state.cell;
+                return match table.date_editor(row, column).press_calendar(&mut ds, h) {
+                    crate::date_field::DateEvent::Changed(v) => {
+                        state.saved = Some(v.unwrap_or_default());
+                        TableEvent::Edited { row, column }
+                    }
+                    _ => {
+                        state.date = Some(ds);
+                        TableEvent::Moved
+                    }
+                };
+            }
             TableHit::Columns => {
+                state.sort_menu = None;
                 state.menu = match state.menu {
                     Some(_) => None,
                     None => Some(1),
@@ -2140,17 +2834,23 @@ impl Table<'_> {
             }
             _ => {}
         }
-        // A press anywhere else closes the columns menu.
-        let closed = state.menu.take().is_some();
+        // A press anywhere else closes the menus, and drops an open date cell.
+        let closed = state.menu.take().is_some() | state.sort_menu.take().is_some();
+        state.date = None;
         match hit {
+            TableHit::View(v) => table.switch_view(state, v),
             TableHit::Grip(p) => {
                 state.active = p;
                 state.lifted = table.gripped.then_some(p);
                 TableEvent::Moved
             }
-            TableHit::Columns | TableHit::Menu(_) | TableHit::ColumnUp(_) | TableHit::ColumnDown(_) => {
-                TableEvent::Ignored
-            }
+            TableHit::Columns
+            | TableHit::Menu(_)
+            | TableHit::ColumnUp(_)
+            | TableHit::ColumnDown(_)
+            | TableHit::Sort
+            | TableHit::SortMenu(_)
+            | TableHit::Calendar(_) => TableEvent::Ignored,
             TableHit::Row(p) | TableHit::Card(p) => {
                 state.active = p;
                 // A row with a detail opens or closes it.
@@ -2209,7 +2909,9 @@ impl Table<'_> {
                 state.active = p;
                 state.cell = c;
                 state.edit = None;
-                if again
+                if again && self.columns.get(c).is_some_and(|col| col.date) {
+                    state.date = Some(crate::date_field::DateState::new().focused(crate::date_field::DateFocus::Input));
+                } else if again
                     && self.columns.get(c).is_some_and(|col| col.editable)
                     && let Some(r) = state.row_at(self.rows, p)
                 {
@@ -2253,6 +2955,12 @@ impl Table<'_> {
         }
         let vis = state.visible(self.rows);
         let at = vis.iter().position(|&p| p == state.active).unwrap_or(0) as isize;
+        // Over cards a line of them at a time.
+        let by = if self.carded(state) {
+            by * state.per_line.max(1) as isize
+        } else {
+            by
+        };
         let to = (at + by).clamp(0, vis.len() as isize - 1) as usize;
         state.active = vis.get(to).copied().unwrap_or(0);
         TableEvent::Moved
@@ -2270,12 +2978,23 @@ impl ratatui::widgets::StatefulWidget for &Table<'_> {
         let table = &self.arranged(state);
         state.stacked = table.stacked(area.width);
         state.room = table.geom(area, 1).inner.width;
-        if state.stacked {
+        // A bar stop or a menu the bar no longer draws gives its focus back to the table.
+        if state.bar_stop.is_some_and(|s| !table.bar_stops(state).contains(&s)) {
+            state.bar_stop = None;
+        }
+        if !table.has_sort_menu(state) {
+            state.sort_menu = None;
+        }
+        if table.carded(state) {
+            state.edit = None;
+            state.date = None;
             draw_cards(table, area, buf, state);
         } else {
             draw_table(table, area, buf, state);
         }
         draw_menu(table, area, buf, state);
+        draw_sort_menu(table, area, buf, state);
+        draw_calendar(table, area, buf, state);
     }
 }
 
@@ -2320,7 +3039,7 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
     // The head row, and the rule under it as a row of tees.
     let head_ground = look.paint("table.base.rest.head", "ground").unwrap_or(card);
     if let Some(y) = geo.bar_y {
-        draw_bar(table, area, Rect::new(inner.x, y, inner.width, 1), geo.pad, buf, state);
+        draw_bar(table, area, Rect::new(inner.x, y, inner.width, 1), buf, state);
     }
     let head_row = Rect::new(inner.x, geo.head_y, inner.width, state.head_rows.max(1));
     buf.set_style(head_row, Style::new().bg(t(head_ground)));
@@ -2423,7 +3142,7 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
         }
     }
     let body = geo.body;
-    state.view = body.height as usize;
+    state.in_view = body.height as usize;
     if body.height == 0 {
         return;
     }
@@ -2492,6 +3211,7 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
     }
     state.offset = state.offset.min(lines.len().saturating_sub(view));
     let mut edit_cursor = None;
+    let menu_open = state.menu.is_some() || state.sort_menu.is_some();
     for (li, line) in lines.iter().enumerate().skip(state.offset).take(view) {
         let y = body.y + (li - state.offset) as u16;
         let k = match line {
@@ -2546,7 +3266,7 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             ink = look.color("muted-foreground");
         }
         buf.set_style(Rect::new(body.x, y, body.width, 1), Style::new().bg(t(ground)));
-        if table.focused && state.head.is_none() && !state.on_columns && state.menu.is_none() && k == state.active {
+        if table.focused && state.head.is_none() && state.bar_stop.is_none() && !menu_open && k == state.active {
             buf[(body.x, y)]
                 .set_symbol(glyphs.focus_mark)
                 .set_style(Style::new().fg(look.token("ring")).bg(t(ground)));
@@ -2594,13 +3314,44 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             let cell = table.rows[row].cells.get(i).cloned().unwrap_or_else(Cell::missing);
             // In a table that edits, the active cell wears the focus ring's edges in the gaps
             // beside it; open, it is a field: its ground, the text typed, the cursor.
-            let here = table.editing && table.focused && !state.on_columns && k == state.active && i == state.cell;
+            let here =
+                table.editing && table.focused && state.bar_stop.is_none() && k == state.active && i == state.cell;
             if here {
-                let ring = Style::new().fg(look.token("ring")).bg(t(ground));
+                // A date that does not read marks its cell's edges in `critical` while it is open.
+                let refused = state.date.as_ref().is_some_and(|d| d.is_unreadable());
+                let ring = Style::new()
+                    .fg(look.token(if refused { "critical" } else { "ring" }))
+                    .bg(t(ground));
                 if sx > 0 {
                     buf.set_string(sx - 1, y, glyphs.edge_start, ring);
                 }
                 buf.set_string(sx + sw, y, glyphs.edge_end, ring);
+            }
+            if let Some(ds) = state.date.as_mut().filter(|_| here && c.date) {
+                // A date editor: the date field's input in the cell, its pick at the end; the
+                // calendar opens under the cell.
+                let field = table.date_editor(row, i);
+                let fg = look.color("field");
+                buf.set_style(Rect::new(sx, y, sw, 1), Style::new().bg(t(fg)));
+                let shown = field.shown(ds);
+                let room = sw.saturating_sub(2);
+                if shown.is_empty() {
+                    let quiet = TextRole::Body.style(look).fg(look.token("muted-foreground")).bg(t(fg));
+                    buf.set_stringn(sx, y, field.placeholder_words(), room as usize, quiet);
+                }
+                let style = TextRole::Body.style(look).fg(look.token("foreground")).bg(t(fg));
+                // The input up to the pick, the cursor's cell at its end before it.
+                let at = ds.draw_input(buf, (sx, y), sw.saturating_sub(1) as usize, style, shown);
+                if sw > 2 {
+                    let quiet = look.color("muted-foreground");
+                    buf.set_string(sx + sw - 1, y, glyphs.chevron_down, Style::new().fg(t(quiet)).bg(t(fg)));
+                }
+                ds.set_anchor(Rect::new(sx, y, sw, 1));
+                if !ds.open {
+                    edit_cursor = Some(at);
+                }
+                x += widths[i] + 2;
+                continue;
             }
             if let Some(field) = state.edit.as_ref().filter(|_| here && !c.choices.is_empty()) {
                 // A select editor: the choice, and the chevron at the cell's end.
@@ -2662,7 +3413,14 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
     }
 
     state.edit_cursor = edit_cursor;
+    draw_foot(table, area, buf);
+}
 
+/// The foot on the frame's bottom line: the range at its end, the pager or Load more at its start.
+fn draw_foot(table: &Table, area: Rect, buf: &mut Buffer) {
+    let look = table.look;
+    let glyphs = look.glyphs();
+    let t = |c: Rgba| look.terminal(c);
     // The foot: the range at the end of the frame's bottom line.
     let range = format!(" {} ", table.range());
     let rw = text::width(&range) as u16;
@@ -2719,7 +3477,7 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
 
 /// The bar over the heads: the search at its start and the count at its end; while rows are
 /// selected, "{count} selected" and Clear.
-fn draw_bar(table: &Table, area: Rect, row: Rect, pad: u16, buf: &mut Buffer, state: &TableState) {
+fn draw_bar(table: &Table, area: Rect, row: Rect, buf: &mut Buffer, state: &TableState) {
     let Some(bar) = &table.bar else { return };
     let look = table.look;
     let glyphs = look.glyphs();
@@ -2729,7 +3487,7 @@ fn draw_bar(table: &Table, area: Rect, row: Rect, pad: u16, buf: &mut Buffer, st
     if !state.selected.is_empty() {
         let words = table.words.selected.replace("{count}", &count(state.selected.len()));
         buf.set_string(
-            row.x + pad,
+            row.x + table.pad(),
             row.y,
             words,
             TextRole::Label.style(look).fg(look.token("foreground")),
@@ -2739,42 +3497,70 @@ fn draw_bar(table: &Table, area: Rect, row: Rect, pad: u16, buf: &mut Buffer, st
         clear.render(Rect::new(row.right().saturating_sub(w + 1), row.y, w, 1), buf);
         return;
     }
-    // The search, on the field's ground with its edge, focused or not.
-    let w = (row.width / 2).min(32);
-    let r = Rect::new(row.x + pad, row.y, w, 1);
-    let key = if bar.focused {
-        "text-field.base.focus.control"
-    } else {
-        "text-field.base.rest.control"
+    let Some(layout) = table.bar_layout(area, state) else {
+        return;
     };
-    let ground = look.paint(key, "ground").unwrap_or_else(|| look.color("field"));
-    let edge = look.paint(key, "edge").unwrap_or(ground);
-    buf.set_style(r, Style::new().bg(t(ground)));
-    buf[(r.x, r.y)].set_symbol(glyphs.edge_start).set_fg(t(edge));
-    buf[(r.right() - 1, r.y)].set_symbol(glyphs.edge_end).set_fg(t(edge));
-    buf.set_string(r.x + 1, r.y, glyphs.search, Style::new().fg(t(quiet)));
-    let (words, ink) = if bar.query.is_empty() {
-        (bar.placeholder.as_str(), quiet)
-    } else {
-        (bar.query.as_str(), look.color("foreground"))
-    };
-    let shown = text::truncate(words, w.saturating_sub(4) as usize, glyphs.ellipsis);
-    buf.set_string(r.x + 3, r.y, &shown, TextRole::Body.style(look).fg(t(ink)));
-    // The Columns button at the end, its ring beside it while the keys chose it; the count before
-    // it: how many rows there are.
-    let mut end = row.right().saturating_sub(pad);
-    if let Some(b) = table.columns_button(area, state) {
-        let chosen = table.focused && state.on_columns && state.menu.is_none();
+    // From the end: the Columns button, the view switch, the sort menu's button, each with its
+    // ring beside it while the keys chose it; the count before them: how many rows there are.
+    let chosen = |stop: BarStop| table.focused && state.bar_stop == Some(stop);
+    if let Some(b) = layout.columns {
         table
-            .columns_button_face(chosen)
+            .columns_button_face(chosen(BarStop::Columns) && state.menu.is_none())
             .opens_menu(state.menu.is_some())
             .render(b, buf);
-        end = b.x.saturating_sub(1);
     }
+    if let Some((tr, gr)) = layout.views {
+        table
+            .view_button(TableView::Table, state, chosen(BarStop::TableView))
+            .render(tr, buf);
+        table
+            .view_button(TableView::Grid, state, chosen(BarStop::GridView))
+            .render(gr, buf);
+        // In sixteen colors and without color `secondary` is no ground of its own: the view
+        // shown is reverse video, as a selected row is.
+        if matches!(look.depth(), crate::look::Depth::Ansi16 | crate::look::Depth::None) {
+            let on = if state.view == TableView::Table { tr } else { gr };
+            for x in on.x + 1..on.right().saturating_sub(1) {
+                buf[(x, on.y)].modifier.insert(ratatui::style::Modifier::REVERSED);
+            }
+        }
+    }
+    if let Some(b) = layout.sort {
+        table
+            .sort_button(state, chosen(BarStop::Sort) && state.sort_menu.is_none())
+            .render(b, buf);
+    }
+    // The search, on the field's ground with its edge, focused or not.
+    let search_end = match layout.search {
+        Some(r) => {
+            let w = r.width;
+            let key = if bar.focused {
+                "text-field.base.focus.control"
+            } else {
+                "text-field.base.rest.control"
+            };
+            let ground = look.paint(key, "ground").unwrap_or_else(|| look.color("field"));
+            let edge = look.paint(key, "edge").unwrap_or(ground);
+            buf.set_style(r, Style::new().bg(t(ground)));
+            buf[(r.x, r.y)].set_symbol(glyphs.edge_start).set_fg(t(edge));
+            buf[(r.right() - 1, r.y)].set_symbol(glyphs.edge_end).set_fg(t(edge));
+            buf.set_string(r.x + 1, r.y, glyphs.search, Style::new().fg(t(quiet)));
+            let (words, ink) = if bar.query.is_empty() {
+                (bar.placeholder.as_str(), quiet)
+            } else {
+                (bar.query.as_str(), look.color("foreground"))
+            };
+            let shown = text::truncate(words, w.saturating_sub(4) as usize, glyphs.ellipsis);
+            buf.set_string(r.x + 3, r.y, &shown, TextRole::Body.style(look).fg(t(ink)));
+            r.right()
+        }
+        None => row.x,
+    };
+    let end = layout.count_end;
     let n = table.total.unwrap_or(table.rows.len());
     let said = table.words.rows.say(n).replace(&n.to_string(), &count(n));
     let sw = text::width(&said) as u16;
-    if end > sw + r.right() {
+    if end > sw + search_end {
         buf.set_string(end - sw, row.y, said, help.fg(t(quiet)));
     }
 }
@@ -2790,31 +3576,67 @@ fn draw_menu(table: &Table, area: Rect, buf: &mut Buffer, state: &TableState) {
     (&popup.offset(offset)).render(r, buf);
 }
 
-/// Below its stack width: each row a card, its first column the title and every other a line of
-/// its name and value.
+/// The open sort menu, over the cards under its button.
+fn draw_sort_menu(table: &Table, area: Rect, buf: &mut Buffer, state: &TableState) {
+    let Some((r, rows, _)) = table.sort_menu_area(area, state) else {
+        return;
+    };
+    let at = state.sort_menu.unwrap_or(1);
+    let popup = crate::popup::Popup::new(table.look, crate::popup::PopupKind::Menu, &rows).highlight(Some(at));
+    let offset = popup.offset_for(r.height, at);
+    (&popup.offset(offset)).render(r, buf);
+}
+
+/// An open date cell's calendar, under its cell.
+fn draw_calendar(table: &Table, area: Rect, buf: &mut Buffer, state: &TableState) {
+    let (Some(ds), Some(row)) = (&state.date, state.active_row(table.rows)) else {
+        return;
+    };
+    let field = table.date_editor(row, state.cell);
+    // Inside the frame, under the cell (over it where there is no room under).
+    if let Some(cal) = field.calendar(ds) {
+        cal.render(table.geom(area, 1).inner, buf);
+    }
+}
+
+/// Cards: below its stack width one a line, in the grid view as many a line as are at least
+/// `card_width` wide; each row's first column its title and every other a line of its name and
+/// value. In the frame, under the bar, the foot on the frame's bottom line as the table's.
 fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableState) {
     let look = table.look;
     let glyphs = look.glyphs();
     let t = |c: Rgba| look.terminal(c);
     let page = look.color("background");
     let pad_y = by_density(look, 1, 0);
-    let gap = by_density(look, 1, 0);
-    let lines = table.shown.len().max(1) as u16;
-    let card_h = 2 + 2 * pad_y + lines;
     if table.rows.is_empty() || table.loading || table.failed.is_some() {
         // The states draw as the table draws them, in a frame.
         draw_table(table, area, buf, state);
         return;
     }
-    let order = state.order(table.rows);
-    state.active = state.active.min(order.len() - 1);
-    let per_view = ((area.height + gap) / (card_h + gap)).max(1) as usize;
-    state.view = per_view;
-    if state.active < state.offset {
-        state.offset = state.active;
-    } else if state.active >= state.offset + per_view {
-        state.offset = state.active + 1 - per_view;
+    let g = table.geom(area, 1);
+    if table.framed {
+        frame(table, area, buf);
     }
+    if let Some(y) = g.bar_y {
+        draw_bar(table, area, Rect::new(g.inner.x, y, g.inner.width, 1), buf, state);
+    }
+    let cg = table.card_geom(area, state);
+    state.per_line = cg.per_line;
+    state.in_view = cg.lines * cg.per_line;
+    let vis = state.visible(table.rows);
+    let order = state.order(table.rows);
+    if !vis.contains(&state.active) {
+        state.active = vis.first().copied().unwrap_or(0);
+    }
+    // The active card's line kept in view.
+    let line = vis.iter().position(|&p| p == state.active).unwrap_or(0) / cg.per_line;
+    if line < state.offset {
+        state.offset = line;
+    } else if line >= state.offset + cg.lines {
+        state.offset = line + 1 - cg.lines;
+    }
+    let all_lines = vis.len().div_ceil(cg.per_line);
+    state.offset = state.offset.min(all_lines.saturating_sub(cg.lines));
     let name_w = table
         .shown
         .iter()
@@ -2823,12 +3645,9 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
         .max()
         .unwrap_or(0)
         .min(cols(192.0) as usize) as u16;
-    for (k, &row) in order.iter().enumerate().skip(state.offset).take(per_view) {
-        let y = area.y + (k - state.offset) as u16 * (card_h + gap);
-        if y + card_h > area.bottom() {
-            break;
-        }
-        let rect = Rect::new(area.x, y, area.width, card_h);
+    let marked = table.focused && state.bar_stop.is_none() && state.menu.is_none() && state.sort_menu.is_none();
+    for (k, rect) in table.cards_in_view(area, state) {
+        let row = order[k];
         let r = &table.rows[row];
         let st = if state.selected.contains(&row) {
             "selected"
@@ -2850,13 +3669,19 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
         if let Some(ring) = look.ring(&key, "ring") {
             edge = ring;
         }
-        if table.focused && k == state.active {
+        if marked && k == state.active {
             edge = look.color("ring");
         }
+        // Inside a frame the cards stand on the table's ground, else on the page's.
+        let under = if table.framed {
+            look.paint("table.base.rest.frame", "ground").unwrap_or(page)
+        } else {
+            page
+        };
         let block = Block::new()
             .borders(Borders::ALL)
             .border_set(look.border_set("radius-surface"))
-            .border_style(Style::new().fg(t(edge)).bg(t(page)));
+            .border_style(Style::new().fg(t(edge)).bg(t(under)));
         let inner = block.inner(rect);
         block.render(rect, buf);
         buf.set_style(inner, Style::new().bg(t(ground)));
@@ -2895,6 +3720,8 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             tx += text::width(&s) as u16;
         }
         ly += 1;
+        // A narrow card gives its names no more than half its width.
+        let name_w = name_w.min(w / 2);
         for &i in table.shown.iter().skip(1) {
             let c = &table.columns[i];
             let name = text::truncate(&c.header, name_w as usize, glyphs.ellipsis);
@@ -2907,5 +3734,8 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             }
             ly += 1;
         }
+    }
+    if table.framed {
+        draw_foot(table, area, buf);
     }
 }

@@ -6,12 +6,17 @@
 //! Keys: Up, Down, PgUp, PgDn, Home, End move; Space selects; Up from the first row enters the
 //! head row, where Left and Right choose a head and Enter turns its order; Enter on a row picks it.
 //! `,` and `.` move the active row a place up and down while the rows are drawn as given (no sort,
-//! no search). Tab goes round the stops: the search, the bar's Columns button, the table (Shift+Tab
-//! back). On the Columns button Enter opens its menu, where Space shows or hides a column, `,` and
-//! `.` move it and Escape goes back to the button. `/` also searches the jobs in the bar (Enter or
-//! Escape leaves the search); `l` switches between the table and the list variant. The mouse: a
-//! press on a row, a box, a head, the search, Clear or Columns; a row's grip dragged; the wheel;
-//! the pager's arrows at the foot. Ctrl+Q quits.
+//! no search). Tab goes round the stops: the search, the bar's view switch (Table, Grid), its
+//! Columns button in the table or its sort menu over cards, the table (Shift+Tab back). On the
+//! Columns button Enter opens its menu, where Space shows or hides a column, `,` and `.` move it
+//! and Escape goes back to the button; on Sort, Enter opens the sort menu (a column, then the
+//! order, Space choosing with the menu open). In the grid Up and Down move a line of cards, Left
+//! and Right a card. `e` turns editing on: Left and Right choose a cell, and Enter on a Ran on cell
+//! opens its date editor (type a date, or Down for the calendar; Enter saves, Escape drops). `/`
+//! also searches the jobs in the bar (Enter or Escape leaves the search); `l` switches between the
+//! table and the list variant. The mouse: a press on a row, a card, a box, a head, the search,
+//! Clear, Columns, Sort, Table or Grid; a row's grip dragged; the wheel; the pager's arrows at the
+//! foot. Ctrl+Q quits.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -40,6 +45,7 @@ fn columns() -> Vec<Column> {
         Column::new("Started by").sortable().resizable(),
         Column::new("Project").sortable().resizable(),
         Column::new("Started").sortable(),
+        Column::new("Ran on").date().sortable(),
         Column::new("Took").align(Align::End).sortable(),
     ]
 }
@@ -66,6 +72,7 @@ fn rows(page: usize) -> Vec<Row> {
                 Cell::maybe(PEOPLE[(i * 3) % 5]),
                 Cell::text(PROJECTS[i % 3]),
                 Cell::text(format!("{:02}:{:02}", (23 - (i / 4) % 24), mins)),
+                Cell::text(format!("2026-11-{:02}", 30 - (i / 6) % 30)),
                 took.unwrap_or_else(Cell::missing),
             ])
             .tone(tone)
@@ -84,6 +91,8 @@ struct App {
     query: String,
     searching: bool,
     list: bool,
+    /// The cells edit (`e`): Ran on opens its date editor.
+    editing: bool,
     all: Vec<Row>,
     /// The page shown, counted from 1, of the 1,200 runs forty a page.
     page: usize,
@@ -94,6 +103,8 @@ impl App {
         Table::new(&self.look, &self.columns, &self.rows)
             .selectable(true)
             .reorder(self.query.is_empty())
+            .grid(true)
+            .editing(self.editing)
             .focused(!self.searching)
             .bar(self.query.clone(), "Search the jobs", self.searching)
             .paging(self.page, 30)
@@ -124,6 +135,20 @@ impl App {
     fn picked(&mut self, event: TableEvent) {
         match event {
             TableEvent::Opened(r) => self.picked = Some(format!("Picked run {} ({})", r + 1, JOBS[r % 5])),
+            // A date saved: kept in the row, and in the page where nothing narrows it.
+            TableEvent::Edited { row, column } => {
+                let value = self.state.saved.clone().unwrap_or_default();
+                let cell = if value.is_empty() {
+                    Cell::missing()
+                } else {
+                    Cell::text(value.clone())
+                };
+                self.rows[row].cells[column] = cell.clone();
+                if self.query.is_empty() {
+                    self.all[row].cells[column] = cell;
+                }
+                self.picked = Some(format!("Saved {}", if value.is_empty() { "no date" } else { &value }));
+            }
             // A row moved: the rows here, and the page they came from.
             TableEvent::Reordered { from, to } => {
                 sokkel_tui::move_item(&mut self.rows, from, to);
@@ -170,6 +195,12 @@ impl app::Program for App {
             return false;
         }
         match key.key {
+            // An open cell takes what is typed.
+            _ if self.state.is_editing() => {}
+            Key::Char('e') => {
+                self.editing = !self.editing;
+                return false;
+            }
             Key::Char('/') => {
                 self.searching = true;
                 return false;
@@ -182,11 +213,15 @@ impl app::Program for App {
         }
         // On the rows (not the head row, the Columns button or its menu), Escape quits and Enter
         // picks the active row, where Space selects.
-        let on_rows = self.state.head.is_none() && !self.state.on_columns && self.state.menu.is_none();
+        let on_rows = self.state.head.is_none()
+            && self.state.bar_stop.is_none()
+            && self.state.menu.is_none()
+            && self.state.sort_menu.is_none()
+            && !self.state.is_editing();
         if key.is(Key::Escape) && on_rows {
             return true;
         }
-        if key.is(Key::Enter) && on_rows {
+        if key.is(Key::Enter) && on_rows && !self.editing {
             let r = self.state.active_row(&self.rows);
             self.picked = r.map(|r| format!("Picked run {} ({})", r + 1, JOBS[r % 5]));
             return false;
@@ -264,6 +299,10 @@ impl app::Program for App {
         let table = self.table().hovered(hovered).grip_hovered(grip).total(total);
         f.render_stateful_widget(&table, self.area, &mut state);
         self.state = state;
+        // The cursor in an open cell, where the date is typed.
+        if let Some(at) = self.state.cursor_position() {
+            f.set_cursor_position(at);
+        }
 
         let sort = match self.state.sort {
             Some((c, d)) => format!(
@@ -288,6 +327,7 @@ impl app::Program for App {
             Fact::labeled("selected", self.state.selected.len().to_string()),
             Fact::labeled("row", (self.state.active + 1).to_string()),
             Fact::labeled("l", if self.list { "list" } else { "table" }),
+            Fact::labeled("e", if self.editing { "editing" } else { "off" }),
         ]);
         f.render_widget(
             &foot,
@@ -306,6 +346,7 @@ fn main() -> std::io::Result<()> {
         query: String::new(),
         searching: false,
         list: false,
+        editing: false,
         state: TableState::default(),
         area: Rect::default(),
         hover: None,
