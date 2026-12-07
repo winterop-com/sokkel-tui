@@ -1771,6 +1771,62 @@ fields only, which is all the roster asks):
    five), the kinds there are, and the states when a track has one, labeled `affiliation`, `kind`
    and `state` from the roster's words.
 
+## (c32) The table's grid view, the bar over cards and the date editor in cells
+
+parts/table's `cells` note reads the stacked card, the Columns button and its menu, and says that
+stacked cards are the web's grid view; it says nothing of the grid view itself, of the bar over
+cards, of its sort menu and view switch, or of a date cell's editor. sokkel-tui draws them by this
+reading:
+
+1. **Cards stand in the frame, under the bar.** Stacked or in the grid, the table keeps its frame
+   and its bar as the web's does (the frame is the table's own box; `gridView` is `chosenGrid ||
+   stacked` in sokkel-ui), the foot's range and pager on the frame's bottom line. The web's
+   `px-4 pt-4` around the cards reads as a blank row under the bar at regular (none at compact,
+   as a card's blank row goes) and a column in from the frame (the table's own `padX`, not the 2
+   columns 16 px would round to: the cards' own edges already set them apart). Unframed and
+   without a bar the cards start at the box's top, as before. Asked: this as the note's reading of
+   the stacked and the grid cards' surround.
+2. **The grid view.** A table that offers it (`card`, `Table::grid`) draws, in its grid view, the
+   row as the stacked card draws it (the title line, then a line of each column's name and value):
+   a terminal app hands the table no node to draw, so the card is the table's own. Cards are as
+   many a line as are at least `cardWidth` wide (12rem, 23 columns), sharing what is left, 2
+   columns apart across (16 px) and a blank row apart down at regular (none at compact); every card
+   one height, as `cardHeight` makes them one. A narrow card gives its names at most half its
+   width. Up and Down move a line of cards, Left and Right a card (the spec's keyboard list); no
+   head row, no detail, no cell editing. The states (loading, empty, failed) draw as the table's.
+   Asked: a `cells` reading for the grid's card, its least width and its gaps.
+3. **The sort menu.** Over cards (stacked or the grid), with a column that sorts, the bar holds the
+   sort menu's button where the table has its heads: a ghost `sm` button, the order's arrow
+   (`arrow-up-down` while nothing sorts, `arrow-up`, `arrow-down`) and the sorted column's name or
+   `sort`. Its menu is a dropdown menu's popup under it lined up with its end, at least 192 px (23
+   columns): the title (`sort`) a label row, `unsorted` and each column that sorts as radio rows,
+   then while one sorts a separator and `ascending` and `descending` as radio rows. Space or Enter
+   chooses with the menu open (the web's radio items keep it open), a new column keeping the
+   order; Escape closes it onto the button, Tab moves on. Asked: this as the note's reading.
+4. **The view switch.** In the table view, where the grid is offered and the rows are not stacked
+   by width, Table and Grid stand before the Columns button: two extra-small buttons a column
+   apart, as the message composer's Write and Preview are, the view shown on `secondary` and the
+   other ghost (the web's pressed button on `background` in a `muted` group: a group ground one
+   row tall reads as neither). glyphs.json has no `table` or `layout-grid` glyph, so each says its
+   word (`tableView`, `gridView`) where the web draws an icon alone. In sixteen colors and without
+   color `secondary` is no ground of its own, so the view shown is reverse video, as a selected
+   row is. Asked: the two glyphs, or the words as the reading, and the switch's look in sixteen
+   colors.
+5. **The bar's stops.** Each control is a Tab stop of its own before the table's one stop, in its
+   order along the bar: the sort menu's button, Table, Grid, the Columns button (the C30 reading
+   extended); Shift+Tab from the table goes to the last. Enter or Space presses one; Down also
+   opens the sort menu, as a dropdown's trigger opens on Down.
+6. **The date editor.** A date column's cell opens as the date field's input drawn bare in the
+   cell (its `field` ground, the cursor), the ring's edges beside it as for any open cell, in
+   `critical` while what is typed does not read; the pick (`chevron-down`, the date field's
+   reading in proposal c12) at the cell's end, so a content-sized date column that edits keeps two
+   columns more. Enter, F2 or a press on the active cell opens it on its value; Backspace or
+   Delete opens it empty; a typed character does not (as on the web). Down opens the date field's
+   calendar under the cell, inside the frame, where its arrows move the day and Enter or a press
+   picks and saves it; Escape goes back to the input. In the input Enter saves and moves down, Tab
+   saves and moves on, Escape drops it; a date that does not read keeps the editor open and the
+   status line says the field's issue. Asked: this as the note's reading of a date cell's editor.
+
 ## (c35) An arranged grid's tools in cells
 
 parts/dashboard-panel names an arranged grid's grip, size and remove among the head's tools, and

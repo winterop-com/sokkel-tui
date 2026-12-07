@@ -141,7 +141,15 @@ the contract say so that it does?
   table's (`Table::enter`), a check row a column with its move chevrons (a column that does not
   hide ticked in `muted-foreground`), Space to show or hide, `,` and `.` to move, Escape back to
   the button, the arrangement in `TableState::columns` and `hidden`; none over stacked cards
-  (sokkel-design 88a286d answers c30). Not yet: the date editor, the grid.
+  (sokkel-design 88a286d answers c30). A date editor (`Column::date`): the date field's input in
+  the cell, its pick at the end, Enter, F2, a press, Backspace or Delete opening it, Down its
+  calendar under the cell, a date that does not read kept open with its issue in the status line
+  (`Table::tip`). The grid view (`Table::grid`, `TableState::view`): the bar's Table and Grid
+  buttons, cards as many a line as are `card_width` wide, Up and Down a line, Left and Right a
+  card. Cards, stacked or in the grid, stand in the frame under the bar, which holds the sort
+  menu's button (the order's arrow and the sorted column) and its menu (the columns that sort,
+  then the order) in place of the heads; the bar's controls are Tab stops of their own
+  (`TableState::bar_stop`), as proposal c32 reads them.
 - `rail`, `top_bar`, `status_line`, `shell` (step 5): the rail's head, groups, entries (icon,
   label, count, unread dot, the active bar, a description under it, parents folding their
   children under their labels, a status dot in a tone; collapsed, a parent's children in a flyout beside the rail, which

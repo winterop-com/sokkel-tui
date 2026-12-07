@@ -3,8 +3,8 @@ use ratatui::layout::Rect;
 use ratatui::widgets::StatefulWidget;
 use sokkel_tui::table::count;
 use sokkel_tui::{
-    Align, Cell, Column, ColumnWidth, Key, Look, Outcome, PageState, Row, RowTone, Scheme, SortDir, Table, TableEvent,
-    TableState, snapshot,
+    Align, BarStop, Cell, Column, ColumnWidth, Key, Look, Outcome, PageState, Row, RowTone, Scheme, SortDir, Table,
+    TableEvent, TableState, snapshot,
 };
 
 fn look() -> Look {
@@ -165,9 +165,13 @@ fn below_its_stack_width_rows_are_cards() {
     assert!(!Table::stacks(69));
     let table = Table::new(&look, &c, &r);
     let (_, lines) = draw(&table, 40, 14, &mut TableState::default());
-    assert!(lines[2].contains("nightly-export"), "{lines:?}");
-    assert!(lines[3].contains("By") && lines[3].contains("ada"));
-    assert!(lines[4].contains("Took") && lines[4].contains('—'));
+    // In the frame, a blank row over the first card, a column in; the range in the foot.
+    assert!(lines[0].starts_with('╭') && lines[1].trim_matches(['│', ' ']).is_empty());
+    assert!(lines[2].starts_with("│ ╭"), "{lines:?}");
+    assert!(lines[4].contains("nightly-export"), "{lines:?}");
+    assert!(lines[5].contains("By") && lines[5].contains("ada"));
+    assert!(lines[6].contains("Took") && lines[6].contains('—'));
+    assert!(lines[13].contains("1–3 of 3"));
 }
 
 #[test]
@@ -754,11 +758,11 @@ fn the_columns_menu_hides_and_moves_columns() {
     s.handle(&table, key(Key::Up));
     assert!(s.head.is_some());
     assert_eq!(s.handle(&table, key(Key::Up)), TableEvent::Ignored);
-    assert!(!s.on_columns && s.head.is_some());
+    assert!(s.bar_stop.is_none() && s.head.is_some());
     // Shift+Tab from the table's stop goes back to the button, its own stop; Tab on to the
     // table, and Tab from the table passes on.
     assert_eq!(s.handle(&table, key(Key::BackTab)), TableEvent::Moved);
-    assert!(s.on_columns && s.head.is_none());
+    assert!(s.bar_stop == Some(BarStop::Columns) && s.head.is_none());
     assert_eq!(table.tip(&s).as_deref(), Some("Columns"), "its name on focus");
     assert_eq!(
         s.handle(&table, key(Key::BackTab)),
@@ -766,13 +770,13 @@ fn the_columns_menu_hides_and_moves_columns() {
         "passes on before it"
     );
     assert_eq!(s.handle(&table, key(Key::Tab)), TableEvent::Moved);
-    assert!(!s.on_columns);
+    assert!(s.bar_stop.is_none());
     assert_eq!(s.handle(&table, key(Key::Tab)), TableEvent::Ignored);
     // Focus arriving by Tab lands on the button, by Shift+Tab on the table's stop.
     table.enter(&mut s, false);
-    assert!(!s.on_columns);
+    assert!(s.bar_stop.is_none());
     table.enter(&mut s, true);
-    assert!(s.on_columns);
+    assert!(s.bar_stop == Some(BarStop::Columns));
     assert_eq!(
         s.handle(&table, key(Key::Down)),
         TableEvent::Ignored,
@@ -798,7 +802,10 @@ fn the_columns_menu_hides_and_moves_columns() {
     s.handle(&table, key(Key::Char(' ')));
     assert!(s.hidden.contains(&1));
     s.handle(&table, key(Key::Escape));
-    assert!(s.menu.is_none() && s.on_columns, "Escape back onto the button");
+    assert!(
+        s.menu.is_none() && s.bar_stop == Some(BarStop::Columns),
+        "Escape back onto the button"
+    );
     s.handle(&table, key(Key::Tab));
     let (_, lines) = draw(&table, 80, 12, &mut s);
     assert!(
@@ -892,7 +899,245 @@ fn a_grip_leads_before_a_details_chevron_and_a_cards_box_and_lights_on_hover() {
         "no Columns button over cards"
     );
     let card = Rect::new(0, 0, 40, 12);
-    let at = |x| table.hit(card, ratatui::layout::Position::new(x, 2), &s);
-    assert_eq!(at(2), Some(TableHit::Grip(0)));
-    assert_eq!(at(4), Some(TableHit::SelectBox(0)));
+    let y = lines.iter().position(|l| l.contains("nightly-export")).unwrap() as u16;
+    let at = |x| table.hit(card, ratatui::layout::Position::new(x, y), &s);
+    assert_eq!(at(4), Some(TableHit::Grip(0)));
+    assert_eq!(at(6), Some(TableHit::SelectBox(0)));
+}
+
+fn many() -> Vec<Row> {
+    let jobs = [
+        "nightly-export",
+        "sync-inventory",
+        "rebuild-index",
+        "send-digest",
+        "import-orders",
+    ];
+    let people = ["ada", "grace", "linus", "margaret"];
+    (0..8)
+        .map(|i| {
+            Row::new([
+                Cell::text(jobs[i % 5]),
+                Cell::text(people[i % 4]),
+                Cell::text(format!("{i}m")).sort_by(i as f64),
+            ])
+        })
+        .collect()
+}
+
+#[test]
+fn the_grid_view_lays_cards_in_lines_under_the_bar_with_its_sort_and_switch() {
+    use sokkel_tui::{KeyPress, TableView};
+    let look = look();
+    let (c, r) = (columns(), many());
+    let table = Table::new(&look, &c, &r)
+        .bar("", "Search runs", false)
+        .grid(true)
+        .focused(true);
+    let key = |k| KeyPress::new(k);
+    let mut s = TableState::default();
+    // The table view: the switch's Table and Grid before the Columns button, all three stops.
+    let (_, lines) = draw(&table, 120, 30, &mut s);
+    assert!(lines[1].contains("Table") && lines[1].contains("Grid"), "{lines:?}");
+    assert!(lines[1].contains(look.glyphs().columns));
+    assert!(!lines[1].contains("Sort"));
+    table.enter(&mut s, true);
+    assert_eq!(s.bar_stop, Some(BarStop::TableView));
+    s.handle(&table, key(Key::Tab));
+    assert_eq!(s.bar_stop, Some(BarStop::GridView));
+    assert_eq!(s.handle(&table, key(Key::Enter)), TableEvent::View);
+    assert_eq!(s.view, TableView::Grid);
+    // The grid: cards a line by their least width, the sort menu's button, no Columns button.
+    let (_, lines) = draw(&table, 120, 30, &mut s);
+    assert!(
+        lines[1].contains("Sort") && !lines[1].contains(look.glyphs().columns),
+        "{lines:?}"
+    );
+    let titles = lines.iter().find(|l| l.contains("nightly-export")).unwrap();
+    assert!(
+        titles.contains("sync-inventory") && titles.contains("rebuild-index"),
+        "{lines:?}"
+    );
+    let per_line = (116 + 2) / (23 + 2);
+    assert_eq!(per_line, 4);
+    assert!(titles.contains("send-digest") && !titles.contains("import-orders"));
+    // Right a card, Down a line, Left back; Up from the first line stays in the cards.
+    s.bar_stop = None;
+    s.active = 0;
+    s.handle(&table, key(Key::Right));
+    assert_eq!(s.active, 1);
+    s.handle(&table, key(Key::Down));
+    assert_eq!(s.active, 5);
+    s.handle(&table, key(Key::Left));
+    assert_eq!(s.active, 4);
+    s.handle(&table, key(Key::Up));
+    assert_eq!(s.active, 0);
+    assert_eq!(s.handle(&table, key(Key::Up)), TableEvent::Moved);
+    assert!(s.head.is_none(), "no head row over cards");
+    // Shift+Tab from the cards goes to the bar's last stop: Grid.
+    s.handle(&table, key(Key::BackTab));
+    assert_eq!(s.bar_stop, Some(BarStop::GridView));
+}
+
+#[test]
+fn the_sort_menu_sorts_cards_by_a_column_then_an_order() {
+    use ratatui::layout::Position;
+    use sokkel_tui::{KeyPress, TableHit, TableView};
+    let look = look();
+    let (c, r) = (columns(), many());
+    let table = Table::new(&look, &c, &r)
+        .bar("", "Search runs", false)
+        .grid(true)
+        .focused(true);
+    let key = |k| KeyPress::new(k);
+    let mut s = TableState::default();
+    s.view = TableView::Grid;
+    draw(&table, 120, 30, &mut s);
+    table.enter(&mut s, true);
+    assert_eq!(s.bar_stop, Some(BarStop::Sort), "the sort menu's button first");
+    s.handle(&table, key(Key::Enter));
+    assert_eq!(s.sort_menu, Some(1), "on As given");
+    let (_, lines) = draw(&table, 120, 30, &mut s);
+    assert!(lines.iter().any(|l| l.contains("As given")), "{lines:?}");
+    assert!(
+        !lines.iter().any(|l| l.contains("Descending")),
+        "no order while nothing sorts"
+    );
+    // Down to By, Space chooses it ascending, the menu open; then the orders show.
+    s.handle(&table, key(Key::Down));
+    s.handle(&table, key(Key::Down));
+    assert_eq!(s.handle(&table, key(Key::Char(' '))), TableEvent::Sorted);
+    assert_eq!(s.sort, Some((1, SortDir::Ascending)));
+    assert!(s.sort_menu.is_some());
+    s.handle(&table, key(Key::End));
+    s.handle(&table, key(Key::Enter));
+    assert_eq!(s.sort, Some((1, SortDir::Descending)));
+    let (_, lines) = draw(&table, 120, 30, &mut s);
+    assert!(
+        lines[1].contains(&format!("{} By", look.glyphs().arrow_down)),
+        "{lines:?}"
+    );
+    // Escape back onto the button; a press on it opens the menu, on As given sorts no more.
+    s.handle(&table, key(Key::Escape));
+    assert!(s.sort_menu.is_none() && s.bar_stop == Some(BarStop::Sort));
+    let area = Rect::new(0, 0, 120, 30);
+    let bx = lines[1].find("By").unwrap();
+    let bx = lines[1][..bx].chars().count() as u16;
+    assert_eq!(table.hit(area, Position::new(bx, 1), &s), Some(TableHit::Sort));
+    table.press(&mut s, TableHit::Sort);
+    let (_, lines) = draw(&table, 120, 30, &mut s);
+    let y = lines.iter().position(|l| l.contains("As given")).unwrap() as u16;
+    let x = lines[y as usize].find("As given").unwrap();
+    let x = lines[y as usize][..x].chars().count() as u16;
+    let hit = table.hit(area, Position::new(x, y), &s);
+    assert_eq!(hit, Some(TableHit::SortMenu(Some(1))));
+    assert_eq!(table.press(&mut s, hit.unwrap()), TableEvent::Sorted);
+    assert_eq!(s.sort, None);
+}
+
+#[test]
+fn stacked_cards_stand_under_the_bar_with_its_count_and_sort() {
+    let look = look();
+    let (c, r) = (columns(), rows());
+    let table = Table::new(&look, &c, &r).bar("", "Search", false).grid(true);
+    let mut s = TableState::default();
+    let (_, lines) = draw(&table, 48, 16, &mut s);
+    assert!(lines[1].contains("Search") && lines[1].contains("3 rows"), "{lines:?}");
+    assert!(lines[1].contains("Sort"), "{lines:?}");
+    assert!(!lines[1].contains("Grid"), "no view switch while stacked by width");
+    assert!(lines[3].starts_with("│ ╭"), "{lines:?}");
+}
+
+#[test]
+fn a_date_cell_opens_its_date_editor_and_calendar() {
+    use ratatui::layout::Position;
+    use sokkel_tui::{KeyPress, TableHit};
+    let look = look();
+    let c = vec![
+        Column::new("Job").width(ColumnWidth::Fill(1)),
+        Column::new("Ran on").date(),
+    ];
+    let r = vec![
+        Row::new([Cell::text("nightly-export"), Cell::text("2026-11-30")]),
+        Row::new([Cell::text("sync-inventory"), Cell::text("2026-11-28")]),
+    ];
+    let table = Table::new(&look, &c, &r)
+        .editing(true)
+        .focused(true)
+        .today("2026-12-06");
+    let key = |k| KeyPress::new(k);
+    let mut s = TableState::default();
+    s.cell = 1;
+    // A typed character does not open a date; Enter does, the value as typed text.
+    s.handle(&table, key(Key::Char('7')));
+    assert!(s.date.is_none());
+    s.handle(&table, key(Key::Enter));
+    assert!(s.date.is_some() && s.is_editing());
+    let (_, lines) = draw(&table, 80, 20, &mut s);
+    assert!(
+        lines[3].contains("2026-11-30") && lines[3].contains(look.glyphs().chevron_down),
+        "{lines:?}"
+    );
+    assert!(s.cursor_position().is_some());
+    // Typed over: a date that does not read stays open, its issue in the status line.
+    for _ in 0..10 {
+        s.handle(&table, key(Key::Backspace));
+    }
+    for ch in "soon".chars() {
+        s.handle(&table, key(Key::Char(ch)));
+    }
+    assert_eq!(s.handle(&table, key(Key::Enter)), TableEvent::Moved);
+    assert!(s.date.as_ref().unwrap().is_unreadable());
+    assert!(
+        table.tip(&s).is_some_and(|t| t.contains("Enter a date")),
+        "{:?}",
+        table.tip(&s)
+    );
+    for _ in 0..4 {
+        s.handle(&table, key(Key::Backspace));
+    }
+    for ch in "2026-12-01".chars() {
+        s.handle(&table, key(Key::Char(ch)));
+    }
+    assert_eq!(
+        s.handle(&table, key(Key::Enter)),
+        TableEvent::Edited { row: 0, column: 1 }
+    );
+    assert_eq!(s.saved.as_deref(), Some("2026-12-01"));
+    assert!(s.date.is_none() && s.active == 1, "saved and down a row");
+    // Down opens the calendar under the cell; Right a day on, Enter picks it and saves.
+    s.handle(&table, key(Key::Enter));
+    s.handle(&table, key(Key::Down));
+    assert!(s.date.as_ref().is_some_and(|d| d.open));
+    let (_, lines) = draw(&table, 80, 20, &mut s);
+    assert!(lines.iter().any(|l| l.contains("November 2026")), "{lines:?}");
+    assert!(table.tip(&s).is_some_and(|t| t.contains("November 28, 2026")));
+    s.handle(&table, key(Key::Right));
+    assert_eq!(
+        s.handle(&table, key(Key::Enter)),
+        TableEvent::Edited { row: 1, column: 1 }
+    );
+    assert_eq!(s.saved.as_deref(), Some("2026-11-29"));
+    assert!(s.date.is_none());
+    // A press on a day of the open calendar picks it.
+    s.handle(&table, key(Key::F(2)));
+    s.handle(&table, key(Key::Down));
+    let (_, lines) = draw(&table, 80, 20, &mut s);
+    let area = Rect::new(0, 0, 80, 20);
+    let y = lines.iter().position(|l| l.contains(" 3 ")).unwrap() as u16;
+    let x = lines[y as usize].find(" 3 ").unwrap();
+    let x = lines[y as usize][..x].chars().count() as u16 + 1;
+    let hit = table.hit(area, Position::new(x, y), &s);
+    assert!(matches!(hit, Some(TableHit::Calendar(Some(_)))), "{hit:?}");
+    assert_eq!(
+        table.press(&mut s, hit.unwrap()),
+        TableEvent::Edited { row: 1, column: 1 }
+    );
+    assert_eq!(s.saved.as_deref(), Some("2026-11-03"));
+    // Backspace opens it empty; Escape drops it.
+    s.handle(&table, key(Key::Backspace));
+    let (_, lines) = draw(&table, 80, 20, &mut s);
+    assert!(lines[4].contains("yyyy-mm-dd"), "{lines:?}");
+    assert_eq!(s.handle(&table, key(Key::Escape)), TableEvent::Moved);
+    assert!(s.date.is_none());
 }
