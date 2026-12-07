@@ -41,7 +41,12 @@
 //!   column, at most nine tenths of the tile across, on the wake's flat ground in its ink; it is
 //!   the tile's stop in place of the tile (Enter wakes it, the status line says its words), its
 //!   keyboard focus the ring beside each end in the wake's flat ring, reverse video without color.
-//!   Its hover flattens to its rest ground over `terminal` and is drawn alike. Without `onWake`,
+//!   The wake's own hover flattens to its rest ground over `terminal`, so under the pointer it
+//!   takes the tile's hover flat ground (`base.hover.tile`) instead, reverse video in sixteen
+//!   colors and without color (C38). On a tile drawing the app's picture in a wall with
+//!   `onFocusChange`, enlarge is a Tab stop of its own after the wake: its focus is the ring beside
+//!   its three columns in the button's flat ring, reverse video without color, its words in the
+//!   status line. Without `onWake`,
 //!   `moon` alone in the middle in `terminal-faint`.
 //! - The facts (c38): on the foot row after the name, a column after it, each a chip of a pad
 //!   column, the app's icon and a column (none where it gives none), the value, a pad column, a
@@ -242,6 +247,11 @@ pub struct CameraWallState {
     pub hovered: Option<usize>,
     /// The fact under the pointer: its camera's place in `cameras` and its own among the facts.
     pub hovered_fact: Option<(usize, usize)>,
+    /// The wake under the pointer, by its tile's place in `cameras`.
+    pub hovered_wake: Option<usize>,
+    /// Keyboard focus is on the focused tile's enlarge button, the stop after its wake (an asleep
+    /// tile drawing the app's picture, with `onWake` and `onFocusChange`).
+    pub on_enlarge: bool,
     tiles: Vec<(Rect, usize)>,
     wakes: Vec<(Rect, usize)>,
     enlarges: Vec<(Rect, usize)>,
@@ -251,6 +261,20 @@ pub struct CameraWallState {
 impl CameraWallState {
     pub fn focused(mut self, focus: usize) -> Self {
         self.focus = Some(focus);
+        self.on_enlarge = false;
+        self
+    }
+
+    /// Keyboard focus on this tile's enlarge button, the stop after its wake.
+    pub fn focused_enlarge(mut self, focus: usize) -> Self {
+        self.focus = Some(focus);
+        self.on_enlarge = true;
+        self
+    }
+
+    /// The pointer over this tile's wake, by its place in `cameras`.
+    pub fn hovered_wake(mut self, k: usize) -> Self {
+        self.hovered_wake = Some(k);
         self
     }
 
@@ -433,6 +457,17 @@ impl<'a> CameraWall<'a> {
         self.focus_change || self.wake_stop(k)
     }
 
+    /// Its enlarge button is a stop of its own after the wake: an asleep tile with a wake drawing
+    /// the app's picture, in a wall with `onFocusChange`.
+    fn enlarge_stop(&self, k: usize) -> bool {
+        self.wake_stop(k) && self.focus_change && self.cameras[k].picture
+    }
+
+    /// Keyboard focus is on tile `k`'s enlarge stop.
+    fn on_enlarge(&self, k: usize, state: &CameraWallState) -> bool {
+        state.focus == Some(k) && state.on_enlarge && self.enlarge_stop(k)
+    }
+
     /// The tile itself is a button that takes it large (the web leaves it out under a wake).
     fn presses_tile(&self, k: usize) -> bool {
         self.focus_change && !self.wake_stop(k)
@@ -460,10 +495,11 @@ impl<'a> CameraWall<'a> {
     }
 
     /// What the status line says: while a tile has focus, its enlarge words, or its wake's on an
-    /// asleep tile with `onWake`; else, with the pointer over a fact, the fact's label.
+    /// asleep tile with `onWake` (enlarge's again on the stop after the wake); else, with the
+    /// pointer over a fact, the fact's label.
     pub fn tip(&self, state: &CameraWallState) -> Option<String> {
         if let Some(k) = state.focus.filter(|&k| k < self.cameras.len() && self.is_stop(k)) {
-            return Some(if self.wake_stop(k) {
+            return Some(if self.wake_stop(k) && !self.on_enlarge(k, state) {
                 self.wake_words(k)
             } else {
                 self.enlarge_words(k)
@@ -483,15 +519,23 @@ impl<'a> CameraWall<'a> {
     }
 
     /// Tab and Shift+Tab move along the tiles that are stops, in the order drawn (past them it is
-    /// the app's); Enter takes the focused tile large or puts the large one back, or on an asleep
-    /// tile with `onWake` wakes it.
+    /// the app's), an asleep tile's enlarge after its wake where it is a stop; Enter takes the
+    /// focused tile large or puts the large one back, or on an asleep tile's wake wakes it.
     pub fn handle(&self, state: &mut CameraWallState, key: KeyPress) -> CameraWallEvent {
         if !(self.focus_change || self.wakes) || key.ctrl || key.alt {
             return CameraWallEvent::Ignored;
         }
-        let order: Vec<usize> = self.order().into_iter().filter(|&k| self.is_stop(k)).collect();
+        let order: Vec<(usize, bool)> = self
+            .order()
+            .into_iter()
+            .filter(|&k| self.is_stop(k))
+            .flat_map(|k| std::iter::once((k, false)).chain(self.enlarge_stop(k).then_some((k, true))))
+            .collect();
         if key.is(Key::Tab) || key.is(Key::BackTab) {
-            let at = state.focus.and_then(|f| order.iter().position(|&k| k == f));
+            let at = state.focus.and_then(|f| {
+                let here = (f, self.on_enlarge(f, state));
+                order.iter().position(|&s| s == here)
+            });
             let next = match (at, key.is(Key::Tab)) {
                 (None, true) => Some(0),
                 (None, false) => order.len().checked_sub(1),
@@ -499,17 +543,20 @@ impl<'a> CameraWall<'a> {
                 (Some(n), false) => n.checked_sub(1),
             };
             return match next.and_then(|n| order.get(n)) {
-                Some(&k) => {
+                Some(&(k, enlarge)) => {
                     state.focus = Some(k);
+                    state.on_enlarge = enlarge;
                     CameraWallEvent::Moved
                 }
                 None => {
                     state.focus = None;
+                    state.on_enlarge = false;
                     CameraWallEvent::Ignored
                 }
             };
         }
         match state.focus {
+            Some(k) if key.is(Key::Enter) && k < self.cameras.len() && self.on_enlarge(k, state) => self.toggle(k),
             Some(k) if key.is(Key::Enter) && k < self.cameras.len() && self.wake_stop(k) => {
                 CameraWallEvent::Wake(self.cameras[k].id.clone())
             }
@@ -520,7 +567,8 @@ impl<'a> CameraWall<'a> {
 
     /// A press on a tile takes it large, or puts the large one back; on a wake it wakes the
     /// camera, and on an asleep tile with a wake only the wake and the enlarge button take it. The
-    /// pointer over a tile hovers it, over a fact the fact (`Moved` when either changes).
+    /// pointer over a tile hovers it, over a wake the wake, over a fact the fact (`Moved` when any
+    /// changes).
     pub fn pointer(&self, state: &mut CameraWallState, p: Pointer) -> CameraWallEvent {
         let hit = |list: &[(Rect, usize)]| list.iter().find(|(r, _)| r.contains(p.at)).map(|&(_, k)| k);
         let tile = hit(&state.tiles);
@@ -532,11 +580,13 @@ impl<'a> CameraWall<'a> {
                     .find(|(r, _, _)| r.contains(p.at))
                     .map(|&(_, k, n)| (k, n));
                 let over = tile.filter(|&k| self.presses_tile(k));
+                let wake = hit(&state.wakes);
                 let was = (
                     std::mem::replace(&mut state.hovered, over),
                     std::mem::replace(&mut state.hovered_fact, fact),
+                    std::mem::replace(&mut state.hovered_wake, wake),
                 );
-                if was == (over, fact) {
+                if was == (over, fact, wake) {
                     CameraWallEvent::Ignored
                 } else {
                     CameraWallEvent::Moved
@@ -571,13 +621,22 @@ impl<'a> CameraWall<'a> {
             buf[(x, mid)].set_symbol(g.moon).set_fg(look.token("terminal-faint"));
             return;
         }
-        let focused = state.focus == Some(k);
+        let focused = state.focus == Some(k) && !self.on_enlarge(k, state);
+        let hovered = state.hovered_wake == Some(k);
         let paint = if focused {
             "camera-wall.base.focus.wake"
         } else {
             "camera-wall.base.rest.wake"
         };
         let ground = look.paint(paint, "ground").unwrap_or_else(|| look.color("terminal"));
+        // Under the pointer: the wake's own hover flattens to its rest ground over terminal, so it
+        // takes the tile's hover flat ground, the one lift a cell can show (reverse video in
+        // sixteen colors by faintWash, and without color).
+        let ground = if hovered {
+            look.paint("camera-wall.base.hover.tile", "ground").unwrap_or(ground)
+        } else {
+            ground
+        };
         let ink = look
             .paint(paint, "ink")
             .unwrap_or_else(|| look.color("terminal-foreground"));
@@ -595,7 +654,7 @@ impl<'a> CameraWall<'a> {
         let area = Rect::new(x, mid, w, 1);
         let mut st = TextRole::Body.style(look).bg(t(ground)).fg(t(ink));
         let bare = look.depth() == Depth::None;
-        if focused && bare {
+        if (focused || hovered) && bare {
             st = st.add_modifier(Modifier::REVERSED);
         }
         buf.set_stringn(x, mid, " ".repeat(w as usize), w as usize, st);
@@ -718,6 +777,8 @@ impl<'a> CameraWall<'a> {
         let right = inner.right().saturating_sub(1);
         // The row's end: the enlarge button, then the detections chip before it.
         let mut end = right;
+        let on_enlarge = self.on_enlarge(k, state);
+        let mut enlarge_at = None;
         if self.focus_change && cam.picture && inner.width >= 12 {
             let bx = end.saturating_sub(3);
             let glyph = if self.focused.as_ref() == Some(&cam.id) {
@@ -728,11 +789,17 @@ impl<'a> CameraWall<'a> {
             let area = Rect::new(bx, top, 3, 1);
             Button::icon(look, glyph, self.enlarge_words(k))
                 .variant(ButtonVariant::Ghost)
+                .focused(on_enlarge)
                 .render(area, buf);
             state.enlarges.push((area, k));
+            enlarge_at = Some(bx);
             // On the chips' ground in the tile's ink, as the web's button stands on terminal/70.
             for x in area.x..area.right() {
                 buf[(x, top)].set_bg(t(chip_ground)).set_fg(t(ink));
+                // Its keyboard focus without color: its three columns in reverse video.
+                if on_enlarge && look.depth() == Depth::None {
+                    buf[(x, top)].modifier.insert(Modifier::REVERSED);
+                }
             }
             end = bx.saturating_sub(1);
         }
@@ -777,6 +844,19 @@ impl<'a> CameraWall<'a> {
             buf[(x + 1, top)].set_symbol(mark).set_fg(dot);
             let words = text::truncate(state_words, room.saturating_sub(4) as usize, g.ellipsis);
             buf.set_stringn(x + 3, top, words, room.saturating_sub(4) as usize, chip);
+        }
+        // Keyboard focus on enlarge, the stop after a wake: the ring beside its three columns in
+        // the button's flat ring, drawn after the chips so the one before it stays (T4).
+        if let Some(bx) = enlarge_at.filter(|_| on_enlarge && look.depth() != Depth::None) {
+            let ring = look
+                .ring("button.ghost.focus.container", "outline")
+                .unwrap_or_else(|| look.color("ring"));
+            if bx > inner.x {
+                buf[(bx - 1, top)].set_symbol(g.ring_start).set_fg(t(ring));
+            }
+            if bx + 3 < inner.right() {
+                buf[(bx + 3, top)].set_symbol(g.ring_end).set_fg(t(ring));
+            }
         }
         // The name on the foot row, on terminal as one solid row.
         let foot = inner.bottom().saturating_sub(1);

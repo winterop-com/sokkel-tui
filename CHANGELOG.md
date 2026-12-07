@@ -12,6 +12,44 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- `Glyphs` has four new fields, `swatch_hollow`, `table`, `layout_grid` and `settings`, and
+  `bar_levels`, `shades`, `stretch`, `microphone`, `play` and `moon` are now read from glyphs.json
+  (sokkel-design a2f7425: `bar-levels`, `shades`, `stretch-horizontal`, `mic`, `play`, `moon`):
+  code that builds `Glyphs` field by field breaks, and the ASCII forms of a bar's cell (`#`, was
+  `@`) and the size tool (`=`, was `-`) change.
+
+- An arranged dashboard panel follows sokkel-design's C35 answer: `Arranged`'s `sizes: bool` is now
+  `spans: Vec<Span>`, the widths the grid offers (`Arranged::spans`; `Arranged::sizes(false)` still
+  offers none), and the size menu lists those rather than every `Span`, so its row `k` chooses
+  `DashboardPanel::size_at(k)`, no longer `Span::ALL[k]`. `Arranged` has a new field,
+  `configurable`, `ArrangeWords` one, `configure`, `PanelLayout` one, `configure`, and `Glyphs` one,
+  `settings`: code that builds them field by field breaks. `PanelTool` and `PanelEvent` have a new
+  variant each, `Configure`, which a match without a catch-all must take.
+
+- The code editor's find bar no longer goes round on Tab (sokkel-design 47b3025, C33): Tab from
+  the close goes into the text, the bar staying open, and Shift+Tab from the query field returns
+  `EditorEvent::Ignored` so the app moves focus out of the editor backward, where both wrapped to
+  the bar's other end.
+
+- The chart follows sokkel-design 47b3025's answer to proposal c36 (chart's `cells`, C36):
+  `ChartKind` has a new variant, `Pie` (the donut's bar without the total), which a match without
+  a catch-all must take. A waterfall's total is `chart-2` by default, where it was the first
+  series' color, and its bars are 62 percent of their band and at most 5 columns, where they were
+  at most 3. In ASCII a bar's end rounds to a whole
+  cell, `#` from half and nothing under it, where every bar cell was `@`.
+
+- The composer follows sokkel-design 47b3025 and a2f7425 (C37): `Attachment` has a new field,
+  `duration` (a recording's length in seconds, said as m:ss in its detail's place where it has
+  none; `Attachment::duration`), so code that builds it field by field breaks.
+  `DictationWords::default().refused` is now the catalog's `composerDictation.refused`, "The
+  microphone is not allowed. Allow it to dictate.", without "for this site".
+
+- The camera wall follows sokkel-design a2f7425's cells reading of the asleep wake (C38):
+  `CameraWallState` has two new fields, `hovered_wake` and `on_enlarge`, so code that builds it
+  field by field breaks. On an asleep tile drawing the app's picture in a wall with both `wakes`
+  and `focus_change`, Tab from the wake now reaches the tile's enlarge button before leaving the
+  wall, where the wake was the tile's one stop.
+
 - `TextRole` has a new variant, `TextRole::Page` (`text.page`, plain in a cell; the kiosk's clock
   below md): a match on `TextRole` without a catch-all no longer compiles.
 
@@ -98,6 +136,24 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- `Table::column_heads(false)` draws the rows without their column heads (`columnHeads`): no head
+  row, the rule kept under the bar, and with a bar and a column that sorts the bar holds the sort
+  menu's button and its menu in their place, as over cards; Up from the first row reaches no head
+  row (sokkel-design 47b3025 answers c32).
+- `Table::view_hovered`: the view switch's button under the pointer, the view not shown then in
+  `foreground` on the hover ground.
+- The grid view draws a group's head as a row across the grid before its cards where the rows are
+  grouped (`TableState::grouped_by`), each group starting a line of its own, groups a blank row
+  apart at regular; Up and Down move to the same column of the line of cards before or after. While
+  the first rows load, placeholder cards (a card's box, a placeholder bar a line) fill the view in
+  place of the table's placeholder rows. The active card takes `focus-mark` in `ring` at its title
+  line's start, as a row does. On the `table` sheet: the grid grouped, the grid loading and rows
+  without heads.
+- An arranged panel's configure tool (`Arranged::configurable`, the app's `onConfigure`): `settings`
+  after the grip, `dashboardArrange.configure` in the status line on focus, Enter or Space giving
+  `PanelEvent::Configure`. `DashboardPanel::hover` draws the tool under the pointer on the tool's
+  hover paint, and remove on button's `destructive-hover` paint (its flat ground on the card).
+  `DashboardPanel::size_row` gives the size menu's row of the panel's own width.
 - `kiosk`: `Kiosk`, patterns/kiosk's frame for a wall, as patterns/kiosk's `cells` note says (proposal c39): a head with the
   app's mark, the title, quiet actions and the clock; counters as `Stat` tiles in equal columns;
   the stage taking the rows left (at least 8); the aside beside it from 90 columns of the frame's
@@ -315,6 +371,57 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Changed
 
+- Builds sokkel-design a2f7425 (#280 and #281), which answers proposals c32, c33, c35, c36, c37
+  and c38: the table's grid view, bar and date editor, the code editor's selection, bracket and find
+  bar, an arranged grid's tools, the chart's other kinds, the composer's drop, dictation and video,
+  and the camera wall's wake and facts, each now drawn as its part's `cells` note reads it
+  (below). `code-editor.base.focus.selection` is gone from the resolved file; the bracket pair
+  reads `matchingBracket`.
+- The README lists the examples `10_composer` and `10_wall` beside `10_editor`.
+- The table's view switch is the `table` and `layout-grid` icons alone (`Glyphs::table`,
+  `Glyphs::layout_grid`), three columns each and a column apart, where it said Table and Grid; each
+  says its name (`tableView`, `gridView`) as `Table::tip` while it has focus. The view not shown
+  draws its glyph in `muted-foreground`; in sixteen colors and without color the view shown is
+  reverse video across the whole button.
+- A date cell's calendar is the date field's popup: under the cell lined up with its start, drawn
+  over the rows and past the table's frame into the window the table is drawn in where it must, and
+  above the cell where the window has no room below, where it was held inside the frame.
+  `Table::hit` answers a press on it past the table's box, so an app routes a press outside the
+  table to it while a date cell is open.
+- The arranged panel's size tool draws `stretch-horizontal` from glyphs.json (ASCII `=`, was `-`).
+- The code editor follows code-editor's `cells` note (C33): the bracket pair on
+  `code-editor.base.focus.matchingBracket`'s flat ground, underlined in its flat ring (the
+  selection's focus paint is gone), reverse video and underlined in sixteen colors; a match on
+  `searchMatch`'s rest ground and the current one on its `selected` ground over the selection,
+  the warning underline only in sixteen colors and without color; the find bar's fields in
+  `searchField`'s rest and focus paints and its buttons in `searchButton`'s, where they were the
+  field's and the outline button's; Shift+Enter in the query goes to the previous match.
+- A hidden legend entry (bars, slices, stages and the time series' legend) is drawn in
+  `chart.base.hidden.legendItem`'s `faded.hidden` ink, its swatch `swatch-hollow` (`□`, ASCII `o`)
+  at every depth and its name struck where the terminal draws struck text, where `faint` stood in
+  with the series' swatch.
+- In sixteen colors a bar that starts inside a cell (below zero, a waterfall's step) keeps its
+  eighths: that cell is reverse video with the bar's index as its ink, where it rounded to a whole
+  cell.
+- Without color the first series (`█`) keeps its eighths at a free end (by reverse video where it
+  starts inside a cell); the other series still end on whole cells in their shades.
+- A heatmap on several tokens draws the first token's `░` and `▒` as its two lowest levels and then
+  each token a whole block, as the web's scale steps, where every level was a whole block.
+- `Glyphs::bar_levels` and `Glyphs::shades` are glyphs.json's (`bar-levels`, `shades`), no longer
+  sokkel-tui's own.
+- The composer's dictation strip draws the voice's level in `primary` (the web's bars while
+  listening), where it was `foreground`; the words heard stay in `muted-foreground`. The
+  microphone and a video chip's play are `glyphs.json`'s `mic` and `play` (C37). A recording's
+  row is a file's with its duration and no waveform. The `chat` sheet shows the words heard and a
+  recording's row.
+- The camera wall's wake under the pointer takes the tile's hover flat ground
+  (`camera-wall.base.hover.tile`), reverse video in sixteen colors and without color, where it was
+  drawn as at rest (C38). `CameraWallState::hovered_wake` holds it; the pointer's moves set it.
+- On an asleep tile drawing the app's picture, enlarge is a Tab stop of its own after the wake
+  (C38): its focus is the ring beside its three columns in the button's flat ring, reverse video
+  without color, its words in the status line, and Enter takes the tile large.
+  `CameraWallState::focused_enlarge` puts focus there. The `video` sheet shows both.
+- `Glyphs::moon` reads glyphs.json's `moon` (`☾`, ASCII `z`), no longer sokkel-tui's own.
 - Builds sokkel-design 03578cd (#279), which answers proposal c31 with the parts `filter-chip`
   and `filter-bar`. A filter chip's colors are `filter-chip.<unset|set>.rest.container`'s flat
   paints, the set edge primary at 40 percent laid over accent rather than `primary`; its face

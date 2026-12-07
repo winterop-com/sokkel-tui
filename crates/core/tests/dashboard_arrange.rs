@@ -217,3 +217,120 @@ fn expanded_the_panel_draws_no_arranged_tools_and_a_held_grip_is_lit() {
     assert_eq!(buf[(g.x, g.y)].bg, hover);
     assert_eq!(buf[(g.x + 1, g.y)].fg, look.terminal(look.color("foreground")));
 }
+
+#[test]
+fn configure_stands_after_the_grip_where_the_app_gives_it() {
+    let look = look();
+    let p = DashboardPanel::new(&look, "Hosts")
+        .menu(true)
+        .arranged(Arranged::new(Span::Third).configurable(true));
+    let area = Rect::new(0, 0, 60, 10);
+    let l = p.layout(area);
+    let (grip, configure, size) = (l.grip.unwrap(), l.configure.unwrap(), l.size.unwrap());
+    assert!(
+        grip.x < configure.x && configure.x < size.x,
+        "grip, configure, size, remove"
+    );
+    assert_eq!(configure.width, 3);
+    assert!(draw(area, &p).lines().nth(1).unwrap().contains(look.glyphs().settings));
+    assert_eq!(
+        p.stops(),
+        vec![
+            PanelTool::Menu,
+            PanelTool::Grip,
+            PanelTool::Configure,
+            PanelTool::Size,
+            PanelTool::Remove
+        ]
+    );
+    assert_eq!(p.tip(Some(PanelTool::Configure)).as_deref(), Some("Configure Hosts"));
+    assert_eq!(
+        p.key(PanelTool::Configure, KeyPress::new(Key::Enter)),
+        PanelEvent::Configure
+    );
+    assert_eq!(
+        p.hit(area, Position::new(configure.x + 1, 1)),
+        Some(PanelTool::Configure)
+    );
+    assert_eq!(
+        ArrangeWords::default().by_id("dashboardArrange.configure"),
+        Some("Configure {panel}")
+    );
+    // Without onConfigure there is no configure tool.
+    let plain = DashboardPanel::new(&look, "Hosts").arranged(Arranged::new(Span::Third));
+    assert_eq!(plain.layout(area).configure, None);
+    assert!(!plain.stops().contains(&PanelTool::Configure));
+    assert_eq!(
+        plain.key(PanelTool::Configure, KeyPress::new(Key::Enter)),
+        PanelEvent::Ignored
+    );
+}
+
+#[test]
+fn remove_under_the_pointer_takes_the_destructive_hover_paint() {
+    let look = look();
+    let p = DashboardPanel::new(&look, "Hosts").arranged(Arranged::new(Span::Third));
+    let area = Rect::new(0, 0, 60, 8);
+    let r = p.layout(area).remove.unwrap();
+    let key = "button.destructive-hover.hover.container";
+    // At rest, the tool's own quiet ink on the panel's ground.
+    let mut buf = Buffer::empty(area);
+    p.render(area, &mut buf);
+    let quiet = look.terminal(look.paint("dashboard-panel.base.rest.tool", "ink").unwrap());
+    assert_eq!(buf[(r.x + 1, r.y)].fg, quiet);
+    assert_ne!(
+        buf[(r.x + 1, r.y)].bg,
+        look.terminal(look.paint_on(key, "ground", "card").unwrap())
+    );
+    // Under the pointer, critical-ink on the critical wash's flat form over the card.
+    let hovered = p.clone().hover(Some(PanelTool::Remove));
+    let mut buf = Buffer::empty(area);
+    hovered.render(area, &mut buf);
+    assert_eq!(
+        buf[(r.x, r.y)].bg,
+        look.terminal(look.paint_on(key, "ground", "card").unwrap())
+    );
+    assert_eq!(buf[(r.x + 1, r.y)].fg, look.terminal(look.paint(key, "ink").unwrap()));
+    // Another tool under the pointer takes the tool's hover paint.
+    let g = p.layout(area).grip.unwrap();
+    let mut buf = Buffer::empty(area);
+    p.clone().hover(Some(PanelTool::Grip)).render(area, &mut buf);
+    let hover = look.terminal(look.paint("dashboard-panel.base.hover.tool", "ground").unwrap());
+    assert_eq!(buf[(g.x, g.y)].bg, hover);
+}
+
+#[test]
+fn the_size_menu_lists_the_spans_the_grid_offers() {
+    let look = look();
+    let p = DashboardPanel::new(&look, "Hosts").arranged(Arranged::new(Span::Half).spans([
+        Span::Third,
+        Span::Half,
+        Span::Full,
+    ]));
+    let anchor = p.layout(Rect::new(0, 0, 60, 10)).size.unwrap();
+    let window = Rect::new(0, 0, 80, 24);
+    let state = MenuState {
+        open: true,
+        highlight: p.size_row(),
+        sub: None,
+    };
+    let mut buf = Buffer::empty(window);
+    p.size_menu().render(window, anchor, &mut buf, &state);
+    let shown = snapshot::text(&buf);
+    for words in ["Third", "Half", "Full width"] {
+        assert!(shown.contains(words), "{shown}");
+    }
+    for words in ["Sixth", "Quarter", "Two thirds"] {
+        assert!(!shown.contains(words), "only the offered widths: {shown}");
+    }
+    assert_eq!(p.size_row(), 1, "the panel's own width");
+    assert_eq!(p.size_at(2), Some(Span::Full));
+    assert_eq!(p.size_at(3), None);
+    // No widths offered, no size tool.
+    let none = DashboardPanel::new(&look, "Hosts").arranged(Arranged::new(Span::Half).spans([]));
+    assert_eq!(none.layout(Rect::new(0, 0, 60, 10)).size, None);
+    assert_eq!(
+        none.key(PanelTool::Size, KeyPress::new(Key::Enter)),
+        PanelEvent::Ignored
+    );
+}

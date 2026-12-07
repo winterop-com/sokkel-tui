@@ -7,7 +7,8 @@
 //! With `search`, a find and replace bar over the text. Boxed like a field, filling a pane, or one
 //! line at a control's height as a query bar.
 //!
-//! The spec has no `cells` note; sokkel-tui's reading (proposals c12 and c33). Every line is a row;
+//! Drawn as the spec's `cells` note reads it (proposals c12 and c33, open questions C33). Every
+//! line is a row;
 //! the field variant draws the input edge at each row's ends as a text area does, the pane none,
 //! the line variant is one row with no gutter. The gutter is the numbers right aligned with a
 //! column each side (12 and 8 px), at least five columns (40 px), on the gutter's flat ground; the
@@ -21,15 +22,20 @@
 //!
 //! The selection is its cells on the selection's flat ground, their inks kept; a selected line
 //! break is the cell after its line's last character. In sixteen colors it is reverse video, and
-//! plain on a line already reversed (the focused active line, a line mark). The bracket matching the one beside the
-//! caret, and the one at the caret, take the focused selection's ground and are underlined in its
-//! ring's color, while the text has focus. The find bar (c33) takes the top rows inside the box,
-//! across the gutters, on `searchPanel`'s ground: the query field, next, previous, match case and
-//! by word, then (editable) the replace field, replace and replace all, a column apart and wrapping
-//! as the web's flex does, the close at the first row's end; a rule in `searchPanel`'s rule under
-//! it. A match is underlined in `warning`; the current one is the selection, as CodeMirror selects
-//! it. Not yet: the schema checks, completion, hover, folding, wiki links, bracket colors, indent
-//! guides, a regexp query, and selecting every match (a selection here is one range).
+//! plain on a line already reversed (the focused active line, a line mark). The bracket beside the
+//! caret and its partner take `matchingBracket`'s focused flat ground, underlined in its flat ring,
+//! while the text has focus; in sixteen colors reverse video and underlined. The find bar takes the
+//! top rows inside the box, across the gutters, on `searchPanel`'s ground: the query field, next,
+//! previous, match case and by word, then (editable) the replace field, replace and replace all,
+//! a column apart and wrapping as the web's flex does, the close (`x`, in `muted-foreground`) at
+//! the first row's end; a rule in `searchPanel`'s rule under it. Its fields are drawn in
+//! `searchField`'s paints and its buttons in `searchButton`'s. A match is on `searchMatch`'s
+//! ground and the current one (the selection, as CodeMirror selects it) on its `selected` ground;
+//! in sixteen colors and without color a match keeps the plain ground and is underlined in
+//! `warning`, the current one reverse video and underlined. Not yet: the schema checks,
+//! completion, hover, folding, wiki links, bracket colors, indent guides, a regexp query (no
+//! pattern engine here), a find bar button's hover (no pointer is tracked here), and selecting
+//! every match (a selection here is one range).
 //!
 //! Keys: the editing keys, Enter keeping the line's indent, Tab and Shift+Tab indenting and
 //! outdenting the line or the selected lines by two spaces, Ctrl+Z and Ctrl+Y undoing and redoing,
@@ -39,18 +45,19 @@
 //! way to select where the terminal does not report Shift with a key); Ctrl+C, Ctrl+X and Ctrl+V
 //! copy, cut and paste within the editor; typing replaces the selection. With `search`: Ctrl+F
 //! opens the bar, F3 or Ctrl+G goes to the next match and Shift+F3 or Ctrl+Shift+G to the
-//! previous, Escape closes the bar back into the text. Escape then Tab leaves the editor, as the
+//! previous, Enter and Shift+Enter in the query do the same, Tab and Shift+Tab go through the bar's
+//! controls in their order (Tab from the close into the text, Shift+Tab from the query out of the
+//! editor backward), Escape closes the bar back into the text. Escape then Tab leaves the editor, as the
 //! status line says while an editable editor has focus (`words.leave`). In the line variant Tab and
 //! Shift+Tab move focus as from a field and no leave hint is said (contract 0.38.9).
 
-use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::keys::{Key, KeyPress};
 use crate::look::{Depth, Look, Rgba};
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
-use ratatui::widgets::{StatefulWidget, Widget};
+use ratatui::widgets::StatefulWidget;
 
 /// The language a document is read and colored in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -1228,16 +1235,23 @@ impl<'a> CodeEditor<'a> {
                 state.shut_find();
                 return EditorEvent::Moved;
             }
+            // Through the bar's controls in their order, not round it: Tab from the close goes into
+            // the text, which follows the bar; Shift+Tab from the query field leaves the editor
+            // backward, the bar staying open.
             Key::Tab | Key::BackTab => {
                 let i = stops.iter().position(|s| *s == at).unwrap_or(0);
-                let n = stops.len();
                 let to = if key.key == Key::Tab {
-                    (i + 1) % n
+                    stops.get(i + 1).copied()
+                } else if i == 0 {
+                    if let Some(f) = state.find.as_mut() {
+                        f.focus = None;
+                    }
+                    return EditorEvent::Ignored;
                 } else {
-                    (i + n - 1) % n
+                    Some(stops[i - 1])
                 };
                 if let Some(f) = state.find.as_mut() {
-                    f.focus = Some(stops[to]);
+                    f.focus = to;
                 }
                 return EditorEvent::Moved;
             }
@@ -1253,7 +1267,7 @@ impl<'a> CodeEditor<'a> {
             _ => {}
         }
         match at {
-            FindFocus::Query if key.key == Key::Enter => self.step(state, true),
+            FindFocus::Query if key.key == Key::Enter => self.step(state, !key.shift),
             FindFocus::Replace if key.key == Key::Enter => self.replace_one(state),
             FindFocus::Query | FindFocus::Replace => {
                 let Some(f) = state.find.as_mut() else {
@@ -1437,7 +1451,7 @@ impl<'a> CodeEditor<'a> {
                 FindFocus::MatchCase | FindFocus::ByWord => {
                     self.check_lead() + text::width(self.check_word(stop)) as u16
                 }
-                _ => self.bar_button(stop, false).width(),
+                _ => text::width(self.button_word(stop)) as u16 + 2,
             };
             if x > 1 && x + w > limit {
                 row += 1;
@@ -1462,18 +1476,14 @@ impl<'a> CodeEditor<'a> {
         }
     }
 
-    fn bar_button(&self, stop: FindFocus, focused: bool) -> Button<'a> {
+    fn button_word(&self, stop: FindFocus) -> &str {
         let w = &self.words;
-        let words = match stop {
+        match stop {
             FindFocus::Next => &w.next,
             FindFocus::Previous => &w.previous,
             FindFocus::ReplaceOne => &w.replace_one,
             _ => &w.replace_all,
-        };
-        Button::new(self.look, words.clone())
-            .variant(ButtonVariant::Outline)
-            .size(ButtonSize::Sm)
-            .focused(focused)
+        }
     }
 
     /// Draw the find bar in its rows; the caret's place where a field of it has focus.
@@ -1512,8 +1522,16 @@ impl<'a> CodeEditor<'a> {
                     } else {
                         (&f.replace, f.replace_at, &self.words.replace)
                     };
-                    let field = Style::new().bg(look.token("field"));
-                    let edge = if focused { ring } else { look.token("input") };
+                    let key = if focused {
+                        "code-editor.base.focus.searchField"
+                    } else {
+                        "code-editor.base.rest.searchField"
+                    };
+                    let paint = |field: &str, token: &str| look.paint(key, field).unwrap_or_else(|| look.color(token));
+                    let field = Style::new().bg(t(paint("ground", "background")));
+                    let edge = t(paint("edge", if focused { "ring" } else { "input" }));
+                    let typed = t(paint("ink", "foreground"));
+                    let hint_ink = t(paint("placeholder", "muted-foreground"));
                     buf.set_style(Rect::new(x, y, w, 1), field);
                     buf[(x, y)].set_symbol(glyphs.edge_start).set_style(field.fg(edge));
                     buf[(x + w - 1, y)]
@@ -1521,12 +1539,18 @@ impl<'a> CodeEditor<'a> {
                         .set_style(field.fg(edge));
                     let room = w.saturating_sub(4) as usize;
                     if words.is_empty() {
-                        buf.set_stringn(x + 2, y, hint, room, TextRole::Body.style(look).patch(field).fg(quiet));
+                        buf.set_stringn(
+                            x + 2,
+                            y,
+                            hint,
+                            room,
+                            TextRole::Body.style(look).patch(field).fg(hint_ink),
+                        );
                     } else {
                         let before = text::width(&words[..at]);
                         let skip = before.saturating_sub(room.saturating_sub(1));
                         let mut col = 0usize;
-                        let st = TextRole::Body.style(look).patch(field).fg(t(look.color("foreground")));
+                        let st = TextRole::Body.style(look).patch(field).fg(typed);
                         let mut b4 = [0u8; 4];
                         for ch in words.chars() {
                             let cw = text::char_width(ch);
@@ -1569,7 +1593,31 @@ impl<'a> CodeEditor<'a> {
                         ring_beside(buf);
                     }
                 }
-                _ => self.bar_button(stop, focused).render(Rect::new(x, y, w, 1), buf),
+                _ => {
+                    // A one-row control in searchButton's paint: its edge in the padding column at
+                    // each end, its phrase between (no pointer is tracked here, so never its hover).
+                    let key = "code-editor.base.rest.searchButton";
+                    let ground = look.paint(key, "ground").unwrap_or_else(|| look.color("background"));
+                    let edge = look.paint(key, "edge").unwrap_or_else(|| look.color("border"));
+                    let ink = look.paint(key, "ink").unwrap_or_else(|| look.color("foreground"));
+                    let face = Style::new().bg(t(ground));
+                    buf.set_style(Rect::new(x, y, w, 1), face);
+                    let (start, end) = if bare {
+                        (glyphs.bare_start, glyphs.bare_end)
+                    } else {
+                        (glyphs.edge_start, glyphs.edge_end)
+                    };
+                    buf[(x, y)].set_symbol(start).set_style(face.fg(t(edge)));
+                    buf[(x + w - 1, y)].set_symbol(end).set_style(face.fg(t(edge)));
+                    let mut label = TextRole::Badge.style(look).patch(face).fg(t(ink));
+                    if bare && focused {
+                        label = label.add_modifier(Modifier::REVERSED);
+                    }
+                    buf.set_stringn(x + 1, y, self.button_word(stop), w.saturating_sub(2) as usize, label);
+                    if focused && !bare {
+                        ring_beside(buf);
+                    }
+                }
             }
         }
         caret
@@ -1730,17 +1778,23 @@ impl StatefulWidget for &CodeEditor<'_> {
             .unwrap_or_else(|| look.color("accent"));
         let pair = if text_focus { self.bracket_pair(state) } else { None };
         let paired = look
-            .paint("code-editor.base.focus.selection", "ground")
+            .paint("code-editor.base.focus.matchingBracket", "ground")
             .unwrap_or(selection);
         let pair_ring = look
-            .ring("code-editor.base.focus.selection", "ring")
+            .ring("code-editor.base.focus.matchingBracket", "ring")
             .unwrap_or(selection);
         let matches = if self.searches() && state.find_open() {
             state.matches()
         } else {
             Vec::new()
         };
+        // A match on its own ground; the current one (the selection it is) on its selected
+        // ground. Where no ground tells them (sixteen colors, where a match keeps the plain ground,
+        // and no color) a match is underlined in warning's index too.
+        let match_ground = look.paint("code-editor.base.rest.searchMatch", "ground");
+        let current_ground = look.paint("code-editor.base.selected.searchMatch", "ground");
         let found = look.token("warning");
+        let underline_found = matches!(look.depth(), Depth::Ansi16 | Depth::None);
         let selected = |s: Spot| span.is_some_and(|(a, b)| s >= a && s < b);
         // A selected cell on its mark's ground. In sixteen colors a line already in reverse video
         // (the focused active line, a line mark) draws it plain, so it still stands out.
@@ -1872,11 +1926,20 @@ impl StatefulWidget for &CodeEditor<'_> {
                         cs = cs.add_modifier(Modifier::UNDERLINED).underline_color(t(mk));
                     }
                     let sel = selected((k, byte));
-                    if !sel && found_here.iter().any(|&(fa, fb)| byte >= fa && byte < fb) {
-                        cs = cs.add_modifier(Modifier::UNDERLINED).underline_color(found);
-                    }
-                    if sel {
+                    let hit = found_here.iter().find(|&&(fa, fb)| byte >= fa && byte < fb);
+                    let current = hit.is_some_and(|&(fa, fb)| span == Some(((k, fa), (k, fb))));
+                    if current {
+                        cs = lit(cs, current_ground.unwrap_or(selection), lg);
+                    } else if sel {
                         cs = lit(cs, selection, lg);
+                    } else if hit.is_some()
+                        && !underline_found
+                        && let Some(g) = match_ground
+                    {
+                        cs = cs.bg(t(g));
+                    }
+                    if hit.is_some() && underline_found {
+                        cs = cs.add_modifier(Modifier::UNDERLINED).underline_color(found);
                     }
                     if pair.is_some_and(|(p, q)| p == (k, byte) || q == (k, byte)) {
                         cs = lit(cs, paired, lg)

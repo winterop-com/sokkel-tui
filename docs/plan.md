@@ -55,16 +55,18 @@ the contract say so that it does?
   head, its menu's own items (`menu_items`, `dropdown`), the expanded dialog (`render_expanded`),
   its tool keys, stops and tips; the chart's legend hiding series, the tooltip's figures for the
   status line (`say`), marks and targets (proposal c14). An arranged grid's tools in the head
-  (`DashboardPanel::arranged`, proposal c35): the grip, the size menu and remove after the panel's
-  own tools, `,` and `.` (and the arrows) on the grip moving the panel a place, a drag carrying it
-  over the others live, the size menu's six widths, the head's second row in a narrow panel. The
+  (`DashboardPanel::arranged`, C35): the grip, configure where the app gives it, the size menu and
+  remove after the panel's own tools, `,` and `.` (and the arrows) on the grip moving the panel a
+  place, a drag carrying it over the others live, remove on destructive-hover under the pointer,
+  the size menu's widths as the grid offers them, the head's second row in a narrow panel. The
   chart's other kinds as proposal c36 reads them (`ChartPanel`, `ChartKind`): bars up and along,
   grouped and stacked, in eighth blocks; a gauge on the meter's track; a heatmap in the scale's
-  flat colors (one shaded in four); a donut as a bar of its slices; a funnel; a waterfall; and
-  `BarGauge`, a row a reading. Not yet: the kinds c36 leaves out (pie, scatter, histogram,
+  flat colors (one in four shades, several from the first's two); a donut and a pie as a bar of
+  their slices; a funnel; a waterfall (at most 5 columns, its total in `chart-2`); and
+  `BarGauge`, a row a reading. Not yet: the kinds C36 leaves out (scatter, histogram,
   boxplot, bullet, radar, rose, rings, dual, treemap, sunburst, sankey, calendar, parallel,
   stream, range, fan, linked, candlestick), the stat tile's arranged tools, the arranged grid's
-  widget palette, configure and its edit mode.
+  widget palette and its end drop zone.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
   page over the status line, for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.
@@ -148,13 +150,17 @@ the contract say so that it does?
   the button, the arrangement in `TableState::columns` and `hidden`; none over stacked cards
   (sokkel-design 88a286d answers c30). A date editor (`Column::date`): the date field's input in
   the cell, its pick at the end, Enter, F2, a press, Backspace or Delete opening it, Down its
-  calendar under the cell, a date that does not read kept open with its issue in the status line
-  (`Table::tip`). The grid view (`Table::grid`, `TableState::view`): the bar's Table and Grid
-  buttons, cards as many a line as are `card_width` wide, Up and Down a line, Left and Right a
-  card. Cards, stacked or in the grid, stand in the frame under the bar, which holds the sort
-  menu's button (the order's arrow and the sorted column) and its menu (the columns that sort,
-  then the order) in place of the heads; the bar's controls are Tab stops of their own
-  (`TableState::bar_stop`), as proposal c32 reads them.
+  calendar as the date field's popup under the cell, past the frame where it must and above the
+  cell where the window has no room below, a date that does not read kept open with its issue in
+  the status line (`Table::tip`). The grid view (`Table::grid`, `TableState::view`): the bar's
+  view switch, `table` and `layout-grid` alone with their names in the status line, the other
+  view in `muted-foreground` (`Table::view_hovered` under the pointer); cards as many a line as
+  are `card_width` wide, Up and Down a line, Left and Right a card, the active one's `focus-mark`,
+  a group's head across the grid before its cards, placeholder cards while loading. Cards,
+  stacked or in the grid, and rows without heads (`Table::column_heads`) stand under the bar,
+  which holds the sort menu's button (the order's arrow and the sorted column) and its menu (the
+  columns that sort, then the order); the bar's controls are Tab stops of their own
+  (`TableState::bar_stop`), as sokkel-design 47b3025 answers c32.
 - `rail`, `top_bar`, `status_line`, `shell` (step 5): the rail's head, groups, entries (icon,
   label, count, unread dot, the active bar, a description under it, parents folding their
   children under their labels, a status dot in a tone; collapsed, a parent's children in a flyout beside the rail, which
@@ -256,9 +262,11 @@ the contract say so that it does?
   press and a drag on the grip, the moves said in the status line as the sortable grid says them
   (proposal c13). The code editor's selection (Shift with the moving keys, Ctrl+A, Ctrl+L, the
   clipboard keys within the editor), the bracket matching the one at the caret and the find and
-  replace bar (`search`), as proposal c33 reads them; `10_editor` drives them. Not yet: the code
-  editor's completion, hover, schema checks, folding, wiki links, bracket colors, indent guides, a
-  regexp query and selecting every match.
+  replace bar (`search`), as its `cells` note reads them since sokkel-design 47b3025 (C33: the
+  pair on `matchingBracket`, the matches on `searchMatch`, the bar's fields and buttons in
+  `searchField` and `searchButton`, Tab from the close into the text); `10_editor` drives them. Not
+  yet: the code editor's completion, hover, schema checks, folding, wiki links, bracket colors,
+  indent guides, a regexp query, a find bar button's hover and selecting every match.
 - `markdown_tree`, `markdown_view`, `json_tree`, `letter`, `item_card`, `task_card`,
   `sortable_grid`, `board_item_panel`: seven content parts, the JSON tree by its `cells` note and the
   rest by sokkel-tui's reading (proposal c13). The markdown tree read from text or from the
@@ -311,11 +319,13 @@ the contract say so that it does?
   `Attachment::from_file`), no over state or overlay since no drag over is reported, the overlay's
   words in attach's tip; the app's dictation (`Composer::dictation`, `Dictation`: the microphone
   before Send, a check while it hears, shut while it transcribes; attach its cancel; the strip in
-  the tools' place with the critical mark, the level in `spark-levels` or the words heard, and the
-  time; a failure's rows over the controls; Escape cancelling; `ComposerState::insert_transcript`);
-  a video's chip with the play mark opening its `lg` dialog, its 16:9 body handed back for the
-  app's video (`Composer::render_player`). `10_composer` runs it in a terminal. Not yet: a
-  person's avatar in the mention list, an audio chip's player.
+  the tools' place with the critical mark, the level in `spark-levels` in `primary` or the words
+  heard in `muted-foreground`, and the time; a failure's rows over the controls in the catalog's
+  words; Escape cancelling; `ComposerState::insert_transcript`); a video's chip with `play` opening its `lg` dialog, its 16:9 body handed back for the app's
+  video (`Composer::render_player`), named `player.play` and the file; a recording a file's row
+  with its duration (`Attachment::duration`) and no waveform, as sokkel-design 47b3025 (C37)
+  reads it. `10_composer` runs it in a terminal. The mention list's
+  avatar is left out, as its `cells` note reads (the picture is the app's).
 - The map's parts, from their specs at contract e2ecabf, none with a `cells` note yet (proposal
   c17 is sokkel-tui's reading): `map` (`MapView`, the projection over the app's own map, the
   corners, affiliations, kinds and the measures), `map_controls` (compass, coordinates with the
@@ -357,11 +367,13 @@ the contract say so that it does?
   `camera_wall` (16:9 tiles, the focused two by two from 80 columns, chips, the name row, alert and
   focus rings) and `detection_gallery` (square crops, the confidence, name and place rows,
   selected, alert). On the `video` sheet. Not yet: the overlay's trail (the note leaves it out).
-  The wall's asleep wake and facts by proposal c38 (the `cells` note leaves them unread): the
-  wake one row in the middle of the picture (moon, words, on `wake`'s flat ground), its stop in
-  place of the tile's, the moon alone in `terminal-faint` without `onWake`, the asleep picture's
-  dimming the app's; the facts as chips after the name on the foot row, whole ones only, their
-  labels said in the status line under the pointer. A track color's stepped-back form,
+  The wall's asleep wake and facts as its `cells` note reads them (C38, sokkel-design 47b3025): the
+  wake one row in the middle of the picture (moon, words, on `wake`'s flat ground, on the tile's
+  hover flat ground under the pointer, reverse video in sixteen colors), its stop in place of the
+  tile's, enlarge a stop of its own after it on a tile drawing the app's picture, the moon alone
+  in `terminal-faint` without `onWake`, the asleep picture's dimming the app's; the facts as chips
+  after the name on the foot row, whole ones only, their labels said in the status line under the
+  pointer. A track color's stepped-back form,
   selected wash and lost crosshair are `primary`'s, and every timeline span its full-strength form,
   its hover form, as C10 decides (done in sokkel-design e5af65b).
 - `clip_timeline`: parts/clip-timeline, as its `cells` note says (proposal c27, answered in

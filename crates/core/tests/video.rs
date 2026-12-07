@@ -102,7 +102,9 @@ fn the_new_glyphs_come_from_glyphs_json() {
         ("◉", "⤢", "⤡", "⊘")
     );
     assert_eq!(g.box_heavy.top_start, "┏");
+    assert_eq!(g.moon, "☾");
     let a = Charset::Ascii.glyphs();
+    assert_eq!(a.moon, "z");
     assert_eq!(a.diagonals, ["\\", "/", "/", "\\"]);
     assert_eq!(a.box_heavy.top_start, "+", "heavy takes ascii's in ASCII");
 }
@@ -900,6 +902,133 @@ fn a_focused_wake_is_reverse_video_without_color() {
     wall.render(area, &mut buf, &mut CameraWallState::default().focused(1));
     assert!(row(&buf, 3).contains(" z View Pier live "), "{}", row(&buf, 3));
     assert!((28..46).all(|x| buf[(x, 3)].modifier.contains(Modifier::REVERSED)));
+}
+
+#[test]
+fn a_wake_under_the_pointer_takes_the_tiles_hover_ground() {
+    let look = look();
+    let cams = asleep();
+    let wall = CameraWall::new(&look, &cams).min(WallMin::Xs).wakes(true);
+    let area = Rect::new(0, 0, 49, 7);
+    let mut st = CameraWallState::default();
+    let mut buf = Buffer::empty(area);
+    wall.render(area, &mut buf, &mut st);
+    assert_eq!(
+        wall.pointer(&mut st, at(PointerKind::Move, 35, 3)),
+        CameraWallEvent::Moved
+    );
+    assert_eq!(st.hovered_wake, Some(1));
+    let mut buf = Buffer::empty(area);
+    wall.render(area, &mut buf, &mut st);
+    let hover = look.terminal(look.paint("camera-wall.base.hover.tile", "ground").unwrap());
+    let rest = look.terminal(look.paint("camera-wall.base.rest.wake", "ground").unwrap());
+    assert_ne!(hover, rest, "the wake's own hover would flatten to its rest");
+    assert!((28..46).all(|x| buf[(x, 3)].bg == hover), "{}", row(&buf, 3));
+    // Off it again, the rest ground.
+    assert_eq!(
+        wall.pointer(&mut st, at(PointerKind::Move, 35, 1)),
+        CameraWallEvent::Moved
+    );
+    assert_eq!(st.hovered_wake, None);
+    // In sixteen colors and without color, reverse video.
+    for depth in [Depth::Ansi16, Depth::None] {
+        let look = Look::new("tidevann", Scheme::Light).unwrap().with_depth(depth);
+        let wall = CameraWall::new(&look, &cams).min(WallMin::Xs).wakes(true);
+        let draw = |st: &mut CameraWallState| {
+            let mut buf = Buffer::empty(area);
+            wall.render(area, &mut buf, st);
+            look.finish(&mut buf);
+            buf
+        };
+        let rest = draw(&mut CameraWallState::default());
+        assert!(
+            !rest[(30, 3)].modifier.contains(Modifier::REVERSED),
+            "{depth:?}: at rest"
+        );
+        let hovered = draw(&mut CameraWallState::default().hovered_wake(1));
+        assert!(
+            (28..46).all(|x| hovered[(x, 3)].modifier.contains(Modifier::REVERSED)),
+            "{depth:?}: hovered"
+        );
+    }
+}
+
+#[test]
+fn enlarge_is_its_own_stop_after_the_wake_on_a_tile_with_a_picture() {
+    let look = look();
+    let g = look.glyphs();
+    let cams = asleep();
+    let wall = CameraWall::new(&look, &cams)
+        .min(WallMin::Xs)
+        .wakes(true)
+        .focus_change(true);
+    let area = Rect::new(0, 0, 49, 7);
+    let mut st = CameraWallState::default();
+    // The live tile, the asleep tile's wake, then its enlarge, then out.
+    assert_eq!(wall.handle(&mut st, key(Key::Tab)), CameraWallEvent::Moved);
+    assert_eq!((st.focus, st.on_enlarge), (Some(0), false));
+    assert_eq!(wall.handle(&mut st, key(Key::Tab)), CameraWallEvent::Moved);
+    assert_eq!((st.focus, st.on_enlarge), (Some(1), false));
+    assert_eq!(wall.tip(&st).as_deref(), Some("View Pier live"));
+    assert_eq!(wall.handle(&mut st, key(Key::Tab)), CameraWallEvent::Moved);
+    assert_eq!((st.focus, st.on_enlarge), (Some(1), true));
+    assert_eq!(wall.tip(&st).as_deref(), Some("Show Pier large"));
+    assert_eq!(
+        wall.handle(&mut st, key(Key::Enter)),
+        CameraWallEvent::Focus(Some("pier".into()))
+    );
+    assert_eq!(wall.handle(&mut st, key(Key::Tab)), CameraWallEvent::Ignored);
+    assert_eq!(st.focus, None);
+    // Shift+Tab comes back through enlarge to the wake.
+    assert_eq!(wall.handle(&mut st, key(Key::BackTab)), CameraWallEvent::Moved);
+    assert_eq!((st.focus, st.on_enlarge), (Some(1), true));
+    assert_eq!(wall.handle(&mut st, key(Key::BackTab)), CameraWallEvent::Moved);
+    assert_eq!((st.focus, st.on_enlarge), (Some(1), false));
+    // Its focus: the ring beside its three columns in the button's flat ring; the wake unringed.
+    let mut st = CameraWallState::default().focused_enlarge(1);
+    let mut buf = Buffer::empty(area);
+    wall.render(area, &mut buf, &mut st);
+    let ring = look.terminal(look.ring("button.ghost.focus.container", "outline").unwrap());
+    assert_eq!(buf[(46, 0)].symbol(), g.maximize_2);
+    assert_eq!((buf[(44, 0)].symbol(), buf[(44, 0)].fg), (g.ring_start, ring));
+    assert_eq!((buf[(48, 0)].symbol(), buf[(48, 0)].fg), (g.ring_end, ring));
+    assert_ne!(buf[(27, 3)].symbol(), g.ring_start, "the wake is not focused");
+    // A tile without the app's picture keeps the wake as its one stop.
+    let bare = [
+        cams[0].clone(),
+        Camera::new("pier", "Pier", CameraState::Asleep).picture(false),
+    ];
+    let wall = CameraWall::new(&look, &bare)
+        .min(WallMin::Xs)
+        .wakes(true)
+        .focus_change(true);
+    let mut st = CameraWallState::default().focused(1);
+    assert_eq!(wall.handle(&mut st, key(Key::Tab)), CameraWallEvent::Ignored);
+    // Without onFocusChange there is no enlarge, so no stop after the wake.
+    let wall = CameraWall::new(&look, &cams).min(WallMin::Xs).wakes(true);
+    let mut st = CameraWallState::default().focused(1);
+    assert_eq!(wall.handle(&mut st, key(Key::Tab)), CameraWallEvent::Ignored);
+}
+
+#[test]
+fn a_focused_enlarge_after_a_wake_is_reverse_video_without_color() {
+    let look = Look::new("tidevann", Scheme::Dark)
+        .unwrap()
+        .with_depth(Depth::None)
+        .with_charset(Charset::Ascii);
+    let cams = asleep();
+    let wall = CameraWall::new(&look, &cams)
+        .min(WallMin::Xs)
+        .wakes(true)
+        .focus_change(true);
+    let area = Rect::new(0, 0, 49, 7);
+    let mut buf = Buffer::empty(area);
+    wall.render(area, &mut buf, &mut CameraWallState::default().focused_enlarge(1));
+    assert!((45..48).all(|x| buf[(x, 0)].modifier.contains(Modifier::REVERSED)));
+    assert!(
+        !buf[(30, 3)].modifier.contains(Modifier::REVERSED),
+        "the wake is not focused"
+    );
 }
 
 #[test]

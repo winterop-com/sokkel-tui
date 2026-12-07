@@ -13,11 +13,12 @@
 //!   levels, and a meter toward a target (a track of rules, the tick at the target, Target and its
 //!   figure under it). Text is one size, so "large" is the statistic role's weight.
 //! - Loading draws the spinner and the word where the content goes: a cell has no half strength.
-//! - An arranged grid's tools (the grip, the size menu's button, remove) follow the panel's own at
-//!   the head's end, three columns each; the grip moves its panel a place on `,` and `.` and the
-//!   arrows, and a drag carries it over the others live; a narrow head gives the stale mark, the
-//!   actions and the tools a second row. The parts say none of it in cells; this is proposal c35's
-//!   reading of sokkel-ui's `DashboardArrange`.
+//! - An arranged grid's tools (the grip, configure where the app gives it, the size menu's button,
+//!   remove) follow the panel's own at the head's end, three columns each; the grip moves its panel
+//!   a place on `,` and `.` and the arrows, and a drag carries it over the others live; remove
+//!   takes button's destructive-hover paint under the pointer; the size menu lists the spans the
+//!   grid offers; a narrow head gives the stale mark, the actions and the tools a second row. As
+//!   dashboard-panel's `cells` read them since sokkel-design 47b3025 (open questions, C35).
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::cells::{by_density, cols};
@@ -145,6 +146,8 @@ pub fn arranged_drag(areas: &[Rect], held: usize, at: ratatui::layout::Position)
 pub struct ArrangeWords {
     /// A panel's grip.
     pub r#move: String,
+    /// A panel's configure tool.
+    pub configure: String,
     /// A panel's size menu.
     pub size: String,
     pub remove: String,
@@ -158,6 +161,7 @@ impl Default for ArrangeWords {
     fn default() -> Self {
         ArrangeWords {
             r#move: "Move {panel}".into(),
+            configure: "Configure {panel}".into(),
             size: "Size of {panel}".into(),
             remove: "Remove {panel}".into(),
             spans: ["Sixth", "Quarter", "Third", "Half", "Two thirds", "Full width"].map(String::from),
@@ -176,6 +180,7 @@ impl ArrangeWords {
         }
         Some(match key {
             "move" => &self.r#move,
+            "configure" => &self.configure,
             "size" => &self.size,
             "remove" => &self.remove,
             "moved" => &self.moved,
@@ -186,6 +191,11 @@ impl ArrangeWords {
     /// The grip's name: `Move Hosts`.
     pub fn move_panel(&self, panel: &str) -> String {
         self.r#move.replace("{panel}", panel)
+    }
+
+    /// The configure tool's name: `Configure Hosts`.
+    pub fn configure_panel(&self, panel: &str) -> String {
+        self.configure.replace("{panel}", panel)
     }
 
     /// The size menu's name: `Size of Hosts`.
@@ -214,14 +224,16 @@ impl ArrangeWords {
 }
 
 /// An arranged grid's tools in a panel's head ([`DashboardPanel::arranged`]), as sokkel-ui's
-/// `DashboardArrange` hands them to each panel while arranging: the grip, the size menu's button
-/// and remove, after the panel's own tools.
+/// `DashboardArrange` hands them to each panel while arranging: the grip, configure where the app
+/// gives it, the size menu's button and remove, after the panel's own tools.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Arranged {
     /// The panel's width now: the size menu's chosen row.
     pub span: Span,
-    /// Whether the size menu is offered (the web's `spans`, `false` for none).
-    pub sizes: bool,
+    /// The widths the size menu offers, in its order (the web's `spans`); none, no size tool.
+    pub spans: Vec<Span>,
+    /// Whether the configure tool is drawn (the app gives `onConfigure`).
+    pub configurable: bool,
     /// Whether remove is offered (`removable`).
     pub removable: bool,
     /// A press holds the grip: drawn on the hover ground in `foreground` while the drag lasts.
@@ -235,7 +247,8 @@ impl Arranged {
     pub fn new(span: Span) -> Arranged {
         Arranged {
             span,
-            sizes: true,
+            spans: Span::ALL.to_vec(),
+            configurable: false,
             removable: true,
             held: false,
             label: None,
@@ -243,9 +256,33 @@ impl Arranged {
         }
     }
 
-    pub fn sizes(mut self, on: bool) -> Self {
-        self.sizes = on;
+    /// The widths the grid offers its panels, in the size menu's order; none leaves the size tool
+    /// out. Every [`Span`] by default.
+    pub fn spans(mut self, spans: impl IntoIterator<Item = Span>) -> Self {
+        self.spans = spans.into_iter().collect();
         self
+    }
+
+    /// Whether the size menu is offered at all: `false` offers no widths ([`Arranged::spans`]).
+    pub fn sizes(mut self, on: bool) -> Self {
+        if !on {
+            self.spans.clear();
+        } else if self.spans.is_empty() {
+            self.spans = Span::ALL.to_vec();
+        }
+        self
+    }
+
+    /// The app gives `onConfigure`: the configure tool after the grip
+    /// ([`PanelEvent::Configure`]).
+    pub fn configurable(mut self, on: bool) -> Self {
+        self.configurable = on;
+        self
+    }
+
+    /// Whether the size tool is drawn: the grid offers widths.
+    pub fn sizes_offered(&self) -> bool {
+        !self.spans.is_empty()
     }
 
     pub fn removable(mut self, on: bool) -> Self {
@@ -405,6 +442,8 @@ pub enum PanelEvent {
     Move {
         later: bool,
     },
+    /// The configure tool: the app opens what configures the panel (its `onConfigure`).
+    Configure,
     /// Open the size menu ([`DashboardPanel::size_menu`]) at its button.
     Size,
     /// Take the panel out of the layout.
@@ -433,6 +472,7 @@ pub struct PanelLayout {
     pub retry: Option<Rect>,
     /// An arranged grid's tools ([`DashboardPanel::arranged`]).
     pub grip: Option<Rect>,
+    pub configure: Option<Rect>,
     pub size: Option<Rect>,
     pub remove: Option<Rect>,
 }
@@ -451,6 +491,7 @@ pub struct DashboardPanel<'a> {
     flush: bool,
     foot: Option<String>,
     focus: Option<PanelTool>,
+    hover: Option<PanelTool>,
     words: PanelWords,
     actions: Vec<String>,
     menu_rows: Vec<crate::popup::PopupRow>,
@@ -467,8 +508,9 @@ pub enum PanelTool {
     Retry,
     /// One of the app's actions in the head, by its place.
     Action(usize),
-    /// An arranged grid's grip, size menu's button and remove.
+    /// An arranged grid's grip, configure tool, size menu's button and remove.
     Grip,
+    Configure,
     Size,
     Remove,
 }
@@ -486,6 +528,7 @@ impl<'a> DashboardPanel<'a> {
             flush: false,
             foot: None,
             focus: None,
+            hover: None,
             words: PanelWords::default(),
             actions: Vec::new(),
             menu_rows: Vec::new(),
@@ -495,8 +538,8 @@ impl<'a> DashboardPanel<'a> {
         }
     }
 
-    /// In an arranged grid while it is arranged: the grip, the size menu's button and remove at
-    /// the head's end, after expand and the menu's button. Not drawn in the expanded dialog.
+    /// In an arranged grid while it is arranged: the grip, configure, the size menu's button and
+    /// remove at the head's end, after expand and the menu's button. Not drawn in the expanded dialog.
     pub fn arranged(mut self, tools: Arranged) -> Self {
         self.arranged = Some(tools);
         self
@@ -515,17 +558,34 @@ impl<'a> DashboardPanel<'a> {
             .unwrap_or(&self.title)
     }
 
-    /// The size menu: each width as a radio row, the panel's own chosen, lined up at its button's
-    /// end; draw and drive it at [`PanelLayout::size`]. Its row `k` chooses [`Span::ALL`]`[k]`.
+    /// The size menu: each width the grid offers ([`Arranged::spans`]) as a radio row, the panel's
+    /// own chosen, lined up at its button's end; draw and drive it at [`PanelLayout::size`]. Its
+    /// row `k` chooses [`DashboardPanel::size_at`]`(k)`.
     pub fn size_menu(&self) -> crate::menu::DropdownMenu<'a> {
-        let (span, words) = self
+        let rows: Vec<crate::popup::PopupRow> = self
             .arranged
             .as_ref()
-            .map_or((Span::default(), ArrangeWords::default()), |a| {
-                (a.span, a.words.clone())
-            });
-        let rows = Span::ALL.map(|s| crate::popup::Item::new(words.span(s)).radio(s == span).into());
+            .map(|a| {
+                a.spans
+                    .iter()
+                    .map(|&s| crate::popup::Item::new(a.words.span(s)).radio(s == a.span).into())
+                    .collect()
+            })
+            .unwrap_or_default();
         crate::menu::DropdownMenu::new(self.look, rows).align(crate::popup::MenuAlign::End)
+    }
+
+    /// The width the size menu's row `k` chooses.
+    pub fn size_at(&self, k: usize) -> Option<Span> {
+        self.arranged.as_ref()?.spans.get(k).copied()
+    }
+
+    /// The size menu's row of the panel's own width, to open it highlighted.
+    pub fn size_row(&self) -> usize {
+        self.arranged
+            .as_ref()
+            .and_then(|a| a.spans.iter().position(|s| *s == a.span))
+            .unwrap_or(0)
     }
 
     /// Whether the head takes two rows: with an arranged grid's tools, when the title would keep
@@ -553,7 +613,8 @@ impl<'a> DashboardPanel<'a> {
             self.expandable && !self.expanded,
             self.menu,
             a.is_some(),
-            a.is_some_and(|a| a.sizes),
+            a.is_some_and(|a| a.configurable),
+            a.is_some_and(|a| a.sizes_offered()),
             a.is_some_and(|a| a.removable),
         ]
         .iter()
@@ -610,7 +671,7 @@ impl<'a> DashboardPanel<'a> {
         let l = self.layout(area);
         let inner_right = area.right().saturating_sub(1);
         let y = area.y + 1 + u16::from(self.head_wraps(area));
-        let mut end = [l.expand, l.menu, l.grip, l.size, l.remove]
+        let mut end = [l.expand, l.menu, l.grip, l.configure, l.size, l.remove]
             .iter()
             .flatten()
             .map(|r| r.x.saturating_sub(1))
@@ -630,8 +691,9 @@ impl<'a> DashboardPanel<'a> {
     /// A key on the tool with focus: Enter or Space on expand opens the expanded dialog; Enter,
     /// Space or Down on the menu's button opens the menu; Enter or Space on Retry retries. On an
     /// arranged grid's grip `,` and `.` move the panel a place earlier and later, as the arrows do
-    /// (Left and Up earlier, Right and Down later; proposal c35); Enter, Space or Down on the size
-    /// button opens its menu; Enter or Space on remove removes the panel.
+    /// (Left and Up earlier, Right and Down later; C35); Enter or Space on configure configures;
+    /// Enter, Space or Down on the size button opens its menu; Enter or Space on remove removes the
+    /// panel.
     pub fn key(&self, tool: PanelTool, key: crate::keys::KeyPress) -> PanelEvent {
         use crate::keys::Key;
         let down = key.is(Key::Down);
@@ -648,7 +710,10 @@ impl<'a> DashboardPanel<'a> {
                 });
                 later.map_or(PanelEvent::Ignored, |later| PanelEvent::Move { later })
             }
-            PanelTool::Size if self.arranging().is_some_and(|a| a.sizes) && (key.is_press() || down) => {
+            PanelTool::Configure if self.arranging().is_some_and(|a| a.configurable) && key.is_press() => {
+                PanelEvent::Configure
+            }
+            PanelTool::Size if self.arranging().is_some_and(|a| a.sizes_offered()) && (key.is_press() || down) => {
                 PanelEvent::Size
             }
             PanelTool::Remove if self.arranging().is_some_and(|a| a.removable) && key.is_press() => PanelEvent::Remove,
@@ -668,7 +733,10 @@ impl<'a> DashboardPanel<'a> {
         }
         if let Some(a) = self.arranging() {
             out.push(PanelTool::Grip);
-            if a.sizes {
+            if a.configurable {
+                out.push(PanelTool::Configure);
+            }
+            if a.sizes_offered() {
                 out.push(PanelTool::Size);
             }
             if a.removable {
@@ -693,6 +761,10 @@ impl<'a> DashboardPanel<'a> {
                 .arranged
                 .as_ref()
                 .map(|a| a.words.move_panel(self.arranged_label())),
+            Some(PanelTool::Configure) => self
+                .arranged
+                .as_ref()
+                .map(|a| a.words.configure_panel(self.arranged_label())),
             Some(PanelTool::Size) => self.arranged.as_ref().map(|a| a.words.size_of(self.arranged_label())),
             Some(PanelTool::Remove) => self
                 .arranged
@@ -761,6 +833,13 @@ impl<'a> DashboardPanel<'a> {
         self
     }
 
+    /// The tool under the pointer ([`DashboardPanel::hit`]): drawn on the tool's hover paint,
+    /// remove on button's destructive-hover paint.
+    pub fn hover(mut self, tool: Option<PanelTool>) -> Self {
+        self.hover = tool;
+        self
+    }
+
     pub fn words(mut self, words: PanelWords) -> Self {
         self.words = words;
         self
@@ -807,7 +886,8 @@ impl<'a> DashboardPanel<'a> {
         };
         let a = self.arranging();
         let remove = tool(a.is_some_and(|a| a.removable));
-        let size = tool(a.is_some_and(|a| a.sizes));
+        let size = tool(a.is_some_and(|a| a.sizes_offered()));
+        let configure = tool(a.is_some_and(|a| a.configurable));
         let grip = tool(a.is_some());
         let menu = tool(self.menu);
         let expand = tool(self.expandable && !self.expanded);
@@ -823,6 +903,7 @@ impl<'a> DashboardPanel<'a> {
             menu,
             retry,
             grip,
+            configure,
             size,
             remove,
         }
@@ -855,6 +936,8 @@ impl<'a> DashboardPanel<'a> {
             Some(PanelTool::Retry)
         } else if on(l.grip) {
             Some(PanelTool::Grip)
+        } else if on(l.configure) {
+            Some(PanelTool::Configure)
         } else if on(l.size) {
             Some(PanelTool::Size)
         } else if on(l.remove) {
@@ -900,7 +983,7 @@ impl Widget for &DashboardPanel<'_> {
         let pad = by_density(look, 1, 1);
         let wraps = self.head_wraps(area);
         let actions = self.action_areas(area);
-        let tools_x = [l.expand, l.menu, l.grip, l.size, l.remove]
+        let tools_x = [l.expand, l.menu, l.grip, l.configure, l.size, l.remove]
             .iter()
             .flatten()
             .map(|r| r.x)
@@ -973,12 +1056,22 @@ impl Widget for &DashboardPanel<'_> {
             (l.expand, glyphs.maximize, PanelTool::Expand),
             (l.menu, glyphs.more, PanelTool::Menu),
             (l.grip, glyphs.grip, PanelTool::Grip),
+            (l.configure, glyphs.settings, PanelTool::Configure),
             (l.size, glyphs.stretch, PanelTool::Size),
             (l.remove, glyphs.close, PanelTool::Remove),
         ] {
             let Some(r) = r else { continue };
-            if tool == PanelTool::Grip && held {
-                // A press holds the grip: the tool's hover paint while the drag lasts.
+            if tool == PanelTool::Remove && self.hover == Some(tool) {
+                // Remove under the pointer: button's destructive-hover paint (critical-ink on the
+                // critical wash's flat form over the panel's card), as sokkel-ui's destructive
+                // IconButton; its own tool paint at rest.
+                let key = "button.destructive-hover.hover.container";
+                let ground = look.paint_on(key, "ground", "card").unwrap_or(ground);
+                let ink = look.paint(key, "ink").unwrap_or_else(|| look.color("critical-ink"));
+                buf.set_style(r, Style::new().bg(t(ground)));
+                buf.set_string(r.x + 1, r.y, glyph, Style::new().fg(t(ink)));
+            } else if (tool == PanelTool::Grip && held) || self.hover == Some(tool) {
+                // A press holds the grip, or the pointer is over a tool: the tool's hover paint.
                 let ground = self.paint("hover.tool", "ground").unwrap_or(ground);
                 let ink = self
                     .paint("hover.tool", "ink")

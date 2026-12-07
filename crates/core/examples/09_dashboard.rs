@@ -4,14 +4,14 @@
 //! nothing for its range, and one not up to date. The readings move while it runs. Narrow the
 //! terminal to see the spans give way.
 //!
-//! Usage: cargo run --example 09_dashboard [-- light] [-- [arrange] --frame <cols> <rows> <out> [keys...]]
+//! Usage: cargo run --example 09_dashboard [-- light] [-- [arrange] [hover] --frame <cols> <rows> <out> [keys...]]
 //! Keys: the runtime's (Ctrl+K, `,`, `?`, Tab); `r` retries the failed panel; `d` drops the connection
 //! and brings it back (a banner, the panels marked stale); `t` opens the token prompt (a masked
 //! field; an empty token is turned down); `x`, or a press on its expand tool, expands Runs per hour
 //! over the page; `a` arranges the panels under the tiles (a grip, a size menu and remove in each
-//! head, Tab reaching them: `,` and `.` or the arrows on a grip move its panel a place, a press and
-//! a drag on it carry the panel over the others, Enter on the size button opens the widths, Enter
-//! on remove takes the panel away; the palette's Reset the layout brings them back); the wheel,
+//! head, configure on Hosts too, Tab reaching them: `,` and `.` or the arrows on a grip move its
+//! panel a place, a press and a drag on it carry the panel over the others, Enter on the size
+//! button opens the widths the grid offers, Enter on remove takes the panel away; the palette's Reset the layout brings them back); the wheel,
 //! PageUp and PageDown scroll the page. Ctrl+Q quits.
 
 use ratatui::Frame;
@@ -48,7 +48,15 @@ const PANELS: [(&str, Span); 7] = [
 ];
 
 /// An arranged panel's tools, in Tab order.
-const TOOLS: [PanelTool; 3] = [PanelTool::Grip, PanelTool::Size, PanelTool::Remove];
+const TOOLS: [PanelTool; 4] = [
+    PanelTool::Grip,
+    PanelTool::Configure,
+    PanelTool::Size,
+    PanelTool::Remove,
+];
+
+/// The widths the grid offers its panels, the size menu's rows.
+const OFFERED: [Span; 4] = [Span::Third, Span::Half, Span::TwoThirds, Span::Full];
 
 /// A panel's title, by its id.
 fn title(id: &str) -> &'static str {
@@ -105,6 +113,8 @@ struct Overview {
     focused: Option<(&'static str, PanelTool)>,
     /// A grip held by a press, by its panel.
     held: Option<&'static str>,
+    /// The arranged tool under the pointer.
+    hovered: Option<(&'static str, PanelTool)>,
     /// A panel's size menu while it is open, and where its button stands.
     sizing: Option<(&'static str, MenuState, Rect)>,
     /// Where each panel was last drawn, in the layout's order.
@@ -159,7 +169,8 @@ impl Overview {
     }
 
     /// A panel's frame as the reader arranges it: while arranging, its grip, size and remove in
-    /// its head, the focused one ringed, a held grip lit.
+    /// its head (and configure on hosts, the one panel here the app configures), the focused one
+    /// ringed, a held grip lit, the one under the pointer on its hover paint.
     fn dressed<'a>(&self, id: &str, p: DashboardPanel<'a>) -> DashboardPanel<'a> {
         let Some(span) = self.layout.iter().find(|(k, _)| *k == id).map(|(_, s)| *s) else {
             return p;
@@ -168,7 +179,12 @@ impl Overview {
             return p;
         }
         let focus = self.focused.filter(|(k, _)| *k == id).map(|(_, t)| t);
-        p.arranged(Arranged::new(span).held(self.held == Some(id))).focus(focus)
+        let hover = self.hovered.filter(|(k, _)| *k == id).map(|(_, t)| t);
+        let tools = Arranged::new(span)
+            .spans(OFFERED)
+            .configurable(id == "hosts")
+            .held(self.held == Some(id));
+        p.arranged(tools).focus(focus).hover(hover)
     }
 
     /// The bare frame of a panel by its id, for its tools' keys and presses.
@@ -191,7 +207,7 @@ impl Overview {
                 Flow::Handled
             }
             PanelEvent::Size => {
-                let highlight = Span::ALL.iter().position(|s| *s == self.layout[from].1).unwrap_or(0);
+                let highlight = panel.size_row();
                 let at = self
                     .panel_at
                     .get(from)
@@ -205,6 +221,8 @@ impl Overview {
                 self.sizing = Some((id, state, at));
                 Flow::Handled
             }
+            // The app's configure (its onConfigure): nothing here to configure.
+            PanelEvent::Configure => Flow::Handled,
             PanelEvent::Remove => {
                 self.layout.remove(from);
                 // Focus goes on to the grip of the panel now in its place, else the one before.
@@ -532,7 +550,7 @@ impl ShellApp for Overview {
             // An arranged panel's tools are stops, in the layout's order.
             if self.arranging {
                 let l = self.frame_of(look, id).layout(r);
-                for (tool, at) in TOOLS.into_iter().zip([l.grip, l.size, l.remove]) {
+                for (tool, at) in TOOLS.into_iter().zip([l.grip, l.configure, l.size, l.remove]) {
                     if let Some(at) = at.filter(|at| area.contains(at.as_position())) {
                         cx.focus.stop(tool_id(id, tool), at);
                     }
@@ -571,11 +589,13 @@ impl ShellApp for Overview {
         // What the last move said stands until the next key.
         self.said = None;
         if let Some((id, mut state, at)) = self.sizing.take() {
-            let menu = self.frame_of(cx.look, id).size_menu();
-            match menu.handle(&mut state, key) {
+            let panel = self.frame_of(cx.look, id);
+            match panel.size_menu().handle(&mut state, key) {
                 MenuEvent::Action(row, None) => {
-                    if let Some(entry) = self.layout.iter_mut().find(|(k, _)| *k == id) {
-                        entry.1 = Span::ALL[row];
+                    if let (Some(span), Some(entry)) =
+                        (panel.size_at(row), self.layout.iter_mut().find(|(k, _)| *k == id))
+                    {
+                        entry.1 = span;
                     }
                 }
                 MenuEvent::Closed => return Flow::Handled,
@@ -632,11 +652,12 @@ impl ShellApp for Overview {
     fn pointer(&mut self, p: Pointer, cx: &mut Cx) {
         // The size menu takes presses while it is open.
         if let Some((id, mut state, at)) = self.sizing.take() {
-            let menu = self.frame_of(cx.look, id).size_menu();
-            if let MenuEvent::Action(row, None) = menu.pointer(&mut state, cx.window, at, p)
+            let panel = self.frame_of(cx.look, id);
+            if let MenuEvent::Action(row, None) = panel.size_menu().pointer(&mut state, cx.window, at, p)
+                && let Some(span) = panel.size_at(row)
                 && let Some(entry) = self.layout.iter_mut().find(|(k, _)| *k == id)
             {
-                entry.1 = Span::ALL[row];
+                entry.1 = span;
             }
             if state.open {
                 self.sizing = Some((id, state, at));
@@ -657,7 +678,7 @@ impl ShellApp for Overview {
                             self.held = Some(id);
                             return;
                         }
-                        Some((id, tool @ (PanelTool::Size | PanelTool::Remove))) => {
+                        Some((id, tool @ (PanelTool::Configure | PanelTool::Size | PanelTool::Remove))) => {
                             self.arranged_key(id, tool, KeyPress::new(Key::Enter), cx);
                             return;
                         }
@@ -679,6 +700,14 @@ impl ShellApp for Overview {
                 PointerKind::Release if self.held.is_some() => {
                     self.held = None;
                     return;
+                }
+                // The tool under the pointer takes its hover paint, remove its destructive one.
+                PointerKind::Move => {
+                    self.hovered = self
+                        .layout
+                        .iter()
+                        .zip(&self.panel_at)
+                        .find_map(|((id, _), r)| self.frame_of(cx.look, id).hit(*r, p.at).map(|t| (*id, t)));
                 }
                 _ => {}
             }
@@ -769,6 +798,7 @@ fn overview() -> Overview {
         arranging: false,
         focused: None,
         held: None,
+        hovered: None,
         sizing: None,
         panel_at: Vec::new(),
         said: None,
@@ -793,9 +823,14 @@ fn main() -> std::io::Result<()> {
             args[at + 2].parse().expect("rows"),
         );
         let keys: Vec<KeyPress> = args[at + 4..].iter().filter_map(|k| KeyPress::named(k)).collect();
-        // `arrange` starts with the panels arranged, focus on the first grip.
+        // `arrange` starts with the panels arranged, focus on the first grip; `hover` puts the
+        // pointer over the first panel's remove.
         let app = Overview {
             arranging: args.iter().any(|a| a == "arrange"),
+            hovered: args
+                .iter()
+                .any(|a| a == "hover")
+                .then_some(("hosts", PanelTool::Remove)),
             ..overview()
         };
         let buf = app::shot(app, look.clone(), size, |_| {}, &keys);

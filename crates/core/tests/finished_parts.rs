@@ -526,15 +526,16 @@ fn a_charts_legend_hides_its_series_and_its_figures_go_to_the_status_line() {
     let shown = chart(&[]);
     let entries = shown.legend_areas(area);
     assert_eq!(entries.len(), 2);
-    // A hidden series' entry in its faded paint.
+    // A hidden series' entry in its faded form (`faded.hidden`), its swatch hollow.
     let hidden = chart(&["failed"]);
     let mut buf = Buffer::empty(area);
     (&hidden).render(area, &mut buf);
     let (_, r) = entries[1];
     let faded = look
-        .faded("chart.base.hidden.legendItem", "ink")
-        .unwrap_or_else(|| look.color("faint"));
+        .faded_as("chart.base.hidden.legendItem", "ink", "hidden")
+        .expect("the hidden entry's faded form");
     assert_eq!(buf[(r.x + 2, r.y)].fg, look.terminal(faded));
+    assert_eq!(buf[(r.x, r.y)].symbol(), look.glyphs().swatch_hollow);
     // The tooltip's figures in words for the status line, a hidden series left out.
     assert_eq!(shown.say(2).as_deref(), Some("02  succeeded 7, failed 2"));
     assert_eq!(hidden.say(2).as_deref(), Some("02  succeeded 7"));

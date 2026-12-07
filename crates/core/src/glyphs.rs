@@ -141,12 +141,15 @@ pub struct Glyphs {
     pub stale: &'static str,
     /// A swatch: a block in its color (a legend's series, a select's theme).
     pub swatch: &'static str,
-    /// A bar's eight widths, narrowest first: left blocks in eighths of a cell (a horizontal bar,
-    /// a bar gauge, a donut's slices). sokkel-tui's own until glyphs.json holds them (proposal c36);
-    /// ASCII has no part of a cell, so its bars end on whole cells.
+    /// A bar's eight widths, narrowest first: left blocks in eighths of a cell (a bar along, a
+    /// bar gauge, a donut's slices; `bar-levels`). ASCII has no part of a cell: its forms round to
+    /// a whole cell, a blank under half and `#` from half.
     pub bar_levels: [&'static str; 8],
-    /// A heatmap's four shades of one color, lightest first (proposal c36), sokkel-tui's own.
+    /// Four shades of one color, lightest first (`shades`): a heatmap's levels, and without color a
+    /// series' fill by its order from the darkest.
     pub shades: [&'static str; 4],
+    /// A hidden series' swatch in a chart's legend (`swatch-hollow`).
+    pub swatch_hollow: &'static str,
     /// One character of a masked value (`mask`): a secret field's input while hidden.
     pub mask: &'static str,
     /// The arrows of a change, up and down (`arrow-up`, `arrow-down`).
@@ -170,9 +173,14 @@ pub struct Glyphs {
     pub list_filter: &'static str,
     /// A drag handle's grip (`grip-vertical`).
     pub grip: &'static str,
-    /// An arranged dashboard panel's size menu (the web's `stretch-horizontal`): sokkel-tui's own
-    /// until glyphs.json holds it (proposal c35).
+    /// An arranged dashboard panel's size tool (`stretch-horizontal`).
     pub stretch: &'static str,
+    /// An arranged dashboard panel's configure tool (`settings`).
+    pub settings: &'static str,
+    /// The table's view switch: its table view (`table`) and its grid view (`layout-grid`), each an
+    /// icon alone.
+    pub table: &'static str,
+    pub layout_grid: &'static str,
     /// The table's Columns button, an icon alone (`columns-3`).
     pub columns: &'static str,
     /// A done mark in a circle (`circle-check`): a callout's tip, a banner's mark in the good tone.
@@ -187,8 +195,9 @@ pub struct Glyphs {
     pub chevron_up: &'static str,
     /// Recent (`clock`): the emoji picker's first tab.
     pub clock: &'static str,
-    /// The chat and call glyphs glyphs.json does not hold yet, sokkel-tui's own until it does
-    /// (proposal c16): a smile with a plus, a microphone and a struck one, a camera and a struck
+    /// The microphone (`mic`), glyphs.json's since c37. The chat and call glyphs glyphs.json does
+    /// not hold yet, sokkel-tui's own until it does (proposal c16): a smile with a plus, a struck
+    /// microphone, a camera and a struck
     /// one, a shared screen, a raised hand, Leave, Stop's square and the message composer's send.
     pub react: &'static str,
     pub microphone: &'static str,
@@ -233,7 +242,8 @@ pub struct Glyphs {
     pub crosshair: &'static str,
     pub ruler: &'static str,
     pub go: &'static str,
-    /// The playback's buttons: play, pause, a step back and a step on.
+    /// The playback's buttons: play (`play`, glyphs.json's since c37), pause, a step back and a step
+    /// on.
     pub play: &'static str,
     pub pause: &'static str,
     pub step_back: &'static str,
@@ -256,8 +266,7 @@ pub struct Glyphs {
     pub maximize_2: &'static str,
     pub minimize_2: &'static str,
     pub video_off: &'static str,
-    /// An asleep camera (`moon`): glyphs.json has none yet, sokkel-tui's own (`☾`, ASCII `z`),
-    /// asked for in proposal c38.
+    /// An asleep camera (`moon`).
     pub moon: &'static str,
     /// The clip timeline's glyphs (glyphs.json since sokkel-design 68629be, proposal c27): a
     /// track's kind (`film`, `audio-lines`, `type`), its toggles' icons (`volume-2`, `volume-x`,
@@ -299,10 +308,6 @@ impl Glyphs {
         // A glyph glyphs.json does not hold yet: sokkel-tui's own, asked for (proposal c17).
         let icon = |name: &str| pick(&file["icons"][name], name);
         let own = |unicode: &'static str, ascii: &'static str| match charset {
-            Charset::Unicode => unicode,
-            Charset::Ascii => ascii,
-        };
-        let own4 = |unicode: [&'static str; 4], ascii: [&'static str; 4]| match charset {
             Charset::Unicode => unicode,
             Charset::Ascii => ascii,
         };
@@ -390,11 +395,19 @@ impl Glyphs {
             },
             stale: glyph("stale"),
             swatch: glyph("swatch"),
-            bar_levels: match charset {
-                Charset::Unicode => ["▏", "▎", "▍", "▌", "▋", "▊", "▉", "█"],
-                Charset::Ascii => ["@"; 8],
+            bar_levels: {
+                let levels = file["glyphs"]["bar-levels"][form]
+                    .as_array()
+                    .unwrap_or_else(|| panic!("glyphs.json has no {form} bar-levels"));
+                std::array::from_fn(|k| leak(levels[k].as_str().expect("a bar level")))
             },
-            shades: own4(["░", "▒", "▓", "█"], [".", ":", "+", "#"]),
+            shades: {
+                let levels = file["glyphs"]["shades"][form]
+                    .as_array()
+                    .unwrap_or_else(|| panic!("glyphs.json has no {form} shades"));
+                std::array::from_fn(|k| leak(levels[k].as_str().expect("a shade")))
+            },
+            swatch_hollow: glyph("swatch-hollow"),
             mask: glyph("mask"),
             arrow_up: icon("arrow-up"),
             arrow_down: icon("arrow-down"),
@@ -407,7 +420,10 @@ impl Glyphs {
             plus: icon("plus"),
             list_filter: icon("list-filter"),
             grip: icon("grip-vertical"),
-            stretch: own("\u{21D4}", "-"),
+            stretch: icon("stretch-horizontal"),
+            settings: icon("settings"),
+            table: icon("table"),
+            layout_grid: icon("layout-grid"),
             columns: icon("columns-3"),
             circle_check: icon("circle-check"),
             maximize: icon("maximize"),
@@ -418,7 +434,7 @@ impl Glyphs {
             chevron_up: glyph("chevron-up"),
             clock: icon("clock"),
             react: own("\u{2368}", "+"),
-            microphone: own("\u{233D}", "m"),
+            microphone: icon("mic"),
             microphone_off: own("\u{2300}", "x"),
             camera: own("\u{22A1}", "c"),
             camera_off: own("\u{22A0}", "x"),
@@ -472,7 +488,7 @@ impl Glyphs {
             crosshair: icon("crosshair"),
             ruler: own("⟷", "="),
             go: own("↵", ">"),
-            play: own("►", ">"),
+            play: icon("play"),
             pause: own("‖", "="),
             step_back: own("◂", "-"),
             step_forward: own("▸", "+"),
@@ -493,7 +509,7 @@ impl Glyphs {
             maximize_2: icon("maximize-2"),
             minimize_2: icon("minimize-2"),
             video_off: glyph("video-off"),
-            moon: own("\u{263E}", "z"),
+            moon: glyph("moon"),
             film: icon("film"),
             audio_lines: icon("audio-lines"),
             title: icon("type"),

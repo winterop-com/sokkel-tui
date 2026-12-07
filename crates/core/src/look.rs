@@ -935,12 +935,13 @@ fn ansi16_role(token: &str) -> Ansi16 {
 /// rest in its tone, as the contract's toned row is, so it keeps the plain ground. A mark on a run
 /// of text draws in reverse video. Any other ground keeps its token's role.
 fn ground_role(sources: &serde_json::Map<String, Value>, key: &str, source: &str, base: Ansi16) -> Ansi16 {
-    const TEXT_MARKS: [(&str, &str); 8] = [
+    const TEXT_MARKS: [(&str, &str); 9] = [
         ("markdown-view", "mark"),
         ("markdown-view", "searchMark"),
         ("markdown-view", "mentionMe"),
         ("markdown-view", "reached"),
         ("code-editor", "selection"),
+        ("code-editor", "matchingBracket"),
         ("code-editor", "rangeMark"),
         ("code-editor", "lineMark"),
         ("tree-select", "match"),

@@ -335,6 +335,37 @@ fn wall(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
     h + 5
 }
 
+/// Two asleep cameras with a wake: the first drawing the app's last picture, keyboard focus on its
+/// enlarge (the stop after its wake); the second without a picture, the pointer on its wake.
+fn asleep(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
+    note(
+        f,
+        look,
+        x,
+        y,
+        "Asleep: Fuel pier's enlarge focused after its wake, the pointer on Harbor east's wake",
+    );
+    let cams = [
+        Camera::new("pier", "Fuel pier", CameraState::Asleep),
+        Camera::new("east", "Harbor east", CameraState::Asleep).picture(false),
+    ];
+    let part = CameraWall::new(look, &cams)
+        .focus_change(true)
+        .wakes(true)
+        .min(WallMin::Xs);
+    let mut st = CameraWallState::default().focused_enlarge(0).hovered_wake(1);
+    let h = part.height(w);
+    let area = Rect::new(x, y + 1, w, h);
+    for (_, pic) in part.pictures(area, &st) {
+        picture(f, look, pic, true);
+    }
+    part.render(area, f.buffer_mut(), &mut st);
+    if let Some(tip) = part.tip(&st) {
+        note(f, look, x, y + 1 + h, &format!("focus says: {tip}"));
+    }
+    h + 3
+}
+
 fn gallery(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
     heading(f, look, x, y, "DetectionGallery");
     note(
@@ -545,6 +576,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
     y += follows(f, look, x, y, w);
     y += zones(f, look, x, y, w);
     y += wall(f, look, x, y, w);
+    y += asleep(f, look, x, y, w);
     y += gallery(f, look, x, y, w);
     clip_timeline(f, look, x, y, w);
 }
