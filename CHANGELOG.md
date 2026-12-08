@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.18.0 (2026-12-08)
+
 ### Breaking
 
 - One callback naming (sokkel-design e03a3da, #286): event variants take the contract's callback
