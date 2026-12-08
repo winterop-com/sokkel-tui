@@ -422,7 +422,7 @@ pub enum ComposerEvent {
     Ignored,
     Moved,
     /// The text changed (`onValueChange`).
-    Edited,
+    ValueChange,
     /// Enter or Send while ready (`onSend`), with the text. The app clears it
     /// ([`ComposerState::clear`]) once it has it.
     Send(String),
@@ -1013,7 +1013,7 @@ impl<'a> Composer<'a> {
         {
             match m.key(&mut state.mentions, &mut state.draft, key) {
                 Took::No => {}
-                Took::Edited => return ComposerEvent::Edited,
+                Took::Edited => return ComposerEvent::ValueChange,
                 _ => return ComposerEvent::Moved,
             }
         }
@@ -1074,7 +1074,7 @@ impl<'a> Composer<'a> {
         let d = &mut state.draft;
         let edited = |on: bool| {
             if on {
-                ComposerEvent::Edited
+                ComposerEvent::ValueChange
             } else {
                 ComposerEvent::Ignored
             }
@@ -1137,7 +1137,7 @@ impl<'a> Composer<'a> {
         }
         if state.draft.insert(words) {
             self.follow(state);
-            ComposerEvent::Edited
+            ComposerEvent::ValueChange
         } else {
             ComposerEvent::Ignored
         }
@@ -1168,7 +1168,7 @@ impl<'a> Composer<'a> {
                 Took::No => {}
                 Took::Edited => {
                     state.focus = ComposerFocus::Text;
-                    return ComposerEvent::Edited;
+                    return ComposerEvent::ValueChange;
                 }
                 Took::Moved => return ComposerEvent::Moved,
                 _ => return ComposerEvent::Ignored,

@@ -313,7 +313,7 @@ pub enum RepeatEvent {
     Ignored,
     Moved,
     /// The rule changed (`onValueChange`): the app keeps it.
-    Changed(Option<RepeatRule>),
+    ValueChange(Option<RepeatRule>),
     /// A list or the calendar opened or closed.
     Opened,
     Closed,
@@ -753,7 +753,7 @@ impl<'a> RepeatField<'a> {
             .clone()
             .unwrap_or_else(|| RepeatRule::new(Frequency::Weekly).on([self.first.weekday()]));
         f(&mut rule);
-        RepeatEvent::Changed(Some(rule))
+        RepeatEvent::ValueChange(Some(rule))
     }
 
     fn choose_ready(&self, state: &mut RepeatState, k: usize) -> RepeatEvent {
@@ -762,7 +762,7 @@ impl<'a> RepeatField<'a> {
         match r {
             Ready::Never => {
                 state.custom = false;
-                RepeatEvent::Changed(None)
+                RepeatEvent::ValueChange(None)
             }
             Ready::Custom => {
                 state.custom = true;
@@ -770,7 +770,7 @@ impl<'a> RepeatField<'a> {
             }
             _ => {
                 state.custom = false;
-                RepeatEvent::Changed(r.rule(self.first).map(|rule| rule.ends(end)))
+                RepeatEvent::ValueChange(r.rule(self.first).map(|rule| rule.ends(end)))
             }
         }
     }
@@ -844,7 +844,7 @@ impl<'a> RepeatField<'a> {
 
     fn select_event(&self, ev: SelectEvent, on: impl FnOnce(usize) -> RepeatEvent) -> RepeatEvent {
         match ev {
-            SelectEvent::Chose(k) => on(k),
+            SelectEvent::ValueChange(k) => on(k),
             SelectEvent::Opened => RepeatEvent::Opened,
             SelectEvent::Closed => RepeatEvent::Closed,
             SelectEvent::Moved => RepeatEvent::Moved,
@@ -954,7 +954,7 @@ impl<'a> RepeatField<'a> {
                 }
             }
             Some(RepeatStop::Until) => match self.until_field().handle(&mut state.until, key) {
-                DateEvent::Changed(Some(iso)) => match Day::parse(&iso) {
+                DateEvent::ValueChange(Some(iso)) => match Day::parse(&iso) {
                     Some(d) => self.changed(|r| r.end = RepeatEnd::Until(d.max(self.first))),
                     None => RepeatEvent::Moved,
                 },
@@ -973,7 +973,7 @@ impl<'a> RepeatField<'a> {
         }
         match state.focus {
             Some(RepeatStop::Until) => match self.until_field().paste(&mut state.until, words) {
-                DateEvent::Changed(Some(iso)) => match Day::parse(&iso) {
+                DateEvent::ValueChange(Some(iso)) => match Day::parse(&iso) {
                     Some(d) => self.changed(|r| r.end = RepeatEnd::Until(d.max(self.first))),
                     None => RepeatEvent::Moved,
                 },
@@ -1020,7 +1020,7 @@ impl<'a> RepeatField<'a> {
                 state.focus = Some(RepeatStop::Until);
             }
             return match ev {
-                DateEvent::Changed(Some(iso)) => match Day::parse(&iso) {
+                DateEvent::ValueChange(Some(iso)) => match Day::parse(&iso) {
                     Some(d) => self.changed(|r| r.end = RepeatEnd::Until(d.max(self.first))),
                     None => RepeatEvent::Moved,
                 },

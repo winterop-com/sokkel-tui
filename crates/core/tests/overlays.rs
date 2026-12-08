@@ -127,7 +127,7 @@ fn a_select_opens_on_its_choice_and_chooses() {
     assert_eq!(s.highlight, 1);
     sel.handle(&mut s, press(Key::Down));
     assert_eq!(s.highlight, 3, "past the disabled option");
-    assert_eq!(sel.handle(&mut s, press(Key::Enter)), SelectEvent::Chose(3));
+    assert_eq!(sel.handle(&mut s, press(Key::Enter)), SelectEvent::ValueChange(3));
     assert!(!s.open);
     let mut s = SelectState {
         open: true,
@@ -142,7 +142,7 @@ fn a_closed_select_chooses_by_typing_and_a_disabled_one_answers_nothing() {
     let look = look();
     let sel = Select::new(&look, options()).value(Some(0));
     let mut s = SelectState::default();
-    assert_eq!(sel.handle(&mut s, press(Key::Char('e'))), SelectEvent::Chose(1));
+    assert_eq!(sel.handle(&mut s, press(Key::Char('e'))), SelectEvent::ValueChange(1));
     assert!(!s.open, "the list stays closed");
     let ro = Select::new(&look, options()).read_only(true);
     assert_eq!(ro.handle(&mut s, press(Key::Char('e'))), SelectEvent::Ignored);
@@ -320,7 +320,7 @@ fn a_pointer_picks_menu_rows_and_select_options() {
         None,
         "disabled"
     );
-    assert_eq!(sel.press(&mut st, Some(1)), SelectEvent::Chose(1));
+    assert_eq!(sel.press(&mut st, Some(1)), SelectEvent::ValueChange(1));
     assert!(!st.open);
 }
 

@@ -144,7 +144,7 @@ pub enum TourEvent {
     /// The tour moved to this step (`onStepChange`).
     Step(usize),
     /// The tour ended: done, skipped or Escape (`onOpenChange(false)`).
-    Ended,
+    OpenChange(bool),
 }
 
 /// A tour. Build it each frame and draw it last with [`Tour::render`].
@@ -218,7 +218,7 @@ impl<'a> Tour<'a> {
     fn end(&self, state: &mut TourState) -> TourEvent {
         state.open = false;
         state.focus = TourFocus::Next;
-        TourEvent::Ended
+        TourEvent::OpenChange(false)
     }
 
     /// Answer a key while the tour shows: Enter or Space presses the button with focus, Escape

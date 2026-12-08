@@ -212,7 +212,7 @@ pub enum PictureZonesEvent {
     /// Pick this zone, or let the picked one go (`onSelect` with nothing).
     Select(Option<String>),
     /// Every zone, the picked one's corner moved (`onZonesChange`).
-    Change(Vec<PictureZone>),
+    ZonesChange(Vec<PictureZone>),
     /// A point was added to the zone being drawn (in the state's `drawn`).
     Point(PicturePoint),
     /// A drawn zone's points, once it has enough (`onDrawn`).
@@ -385,7 +385,7 @@ impl<'a> PictureZones<'a> {
         if let Some(p) = zones[at].points.get_mut(k) {
             *p = to;
         }
-        PictureZonesEvent::Change(zones)
+        PictureZonesEvent::ZonesChange(zones)
     }
 
     /// One step from `s`, `by` cells and hundredths: to the middle of the cell `by` away, or `by`

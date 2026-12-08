@@ -84,8 +84,8 @@ pub enum SelectEvent {
     Ignored,
     Opened,
     Moved,
-    /// An option was chosen, by its index.
-    Chose(usize),
+    /// An option was chosen, by its index (`onValueChange`).
+    ValueChange(usize),
     /// Closed without choosing: focus back on the trigger.
     Closed,
 }
@@ -222,7 +222,7 @@ impl<'a> Select<'a> {
                     (0..n)
                         .map(|k| (from + k) % n)
                         .find(|&k| !self.options[k].disabled && self.options[k].label.to_lowercase().starts_with(c))
-                        .map_or(SelectEvent::Ignored, SelectEvent::Chose)
+                        .map_or(SelectEvent::Ignored, SelectEvent::ValueChange)
                 }
                 _ => SelectEvent::Ignored,
             };
@@ -239,7 +239,7 @@ impl<'a> Select<'a> {
                 if self.read_only {
                     SelectEvent::Closed
                 } else {
-                    SelectEvent::Chose(k)
+                    SelectEvent::ValueChange(k)
                 }
             }
             _ => SelectEvent::Ignored,
@@ -390,7 +390,7 @@ impl<'a> Select<'a> {
                 if self.read_only {
                     SelectEvent::Closed
                 } else {
-                    SelectEvent::Chose(k)
+                    SelectEvent::ValueChange(k)
                 }
             }
             None if state.open => {

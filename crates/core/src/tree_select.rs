@@ -154,7 +154,7 @@ pub enum TreeEvent {
     /// A branch opened or closed.
     Toggled,
     /// The choice to keep (`onValueChange`): the chosen nodes' ids.
-    Changed(Vec<String>),
+    ValueChange(Vec<String>),
     /// A branch marked as having children was opened first: load its level (`loadChildren`).
     Load(String),
     /// Try again on a level that did not load.
@@ -517,7 +517,7 @@ impl<'a> TreeSelect<'a> {
         match lines.get(k) {
             Some(Line::ClearRow) => {
                 self.close(state);
-                TreeEvent::Changed(Vec::new())
+                TreeEvent::ValueChange(Vec::new())
             }
             Some(Line::Node { id, .. }) if !self.unavailable.contains_key(id) => {
                 if self.multiple {
@@ -527,10 +527,10 @@ impl<'a> TreeSelect<'a> {
                     } else {
                         v.push(id.clone());
                     }
-                    TreeEvent::Changed(v)
+                    TreeEvent::ValueChange(v)
                 } else {
                     self.close(state);
-                    TreeEvent::Changed(vec![id.clone()])
+                    TreeEvent::ValueChange(vec![id.clone()])
                 }
             }
             Some(Line::Failed { id, .. }) => TreeEvent::Retry(id.clone()),
@@ -600,7 +600,7 @@ impl<'a> TreeSelect<'a> {
             },
             TreeFocus::Clear if key.is_press() => {
                 state.focus = TreeFocus::Search;
-                TreeEvent::Changed(Vec::new())
+                TreeEvent::ValueChange(Vec::new())
             }
             TreeFocus::Tree | TreeFocus::ClearRow if n > 0 => {
                 let row = state.row.min(n - 1);

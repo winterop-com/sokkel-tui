@@ -59,7 +59,7 @@ impl App {
                 EditorEvent::Ignored if matches!(key.key, Key::Tab | Key::BackTab) => {
                     self.focus.handle(key);
                 }
-                EditorEvent::Edited => self.saved = None,
+                EditorEvent::ValueChange => self.saved = None,
                 _ => {}
             }
             return;

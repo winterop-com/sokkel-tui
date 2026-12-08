@@ -118,14 +118,14 @@ fn enter_in_the_search_picks_the_first_found_in_the_chosen_tone_and_escape_clear
     }
     assert_eq!(
         p.handle(&mut st, key(Key::Enter)),
-        PickerEvent::Picked {
+        PickerEvent::Select {
             emoji: "\u{1F44D}\u{1F3FC}".into(),
             name: "thumbs up".into()
         }
     );
     assert_eq!(p.handle(&mut st, key(Key::Escape)), PickerEvent::Searched);
     assert_eq!(st.query, "");
-    assert_eq!(p.handle(&mut st, key(Key::Escape)), PickerEvent::Close);
+    assert_eq!(p.handle(&mut st, key(Key::Escape)), PickerEvent::OpenChange(false));
 }
 
 #[test]
@@ -201,7 +201,7 @@ fn a_press_on_a_cell_picks_it() {
     );
     assert_eq!(
         ev,
-        PickerEvent::Picked {
+        PickerEvent::Select {
             emoji: "\u{1F600}".into(),
             name: "face 0".into()
         }
@@ -372,7 +372,10 @@ fn the_line_feed_breaks_the_line_and_the_text_grows() {
     let c = Composer::new(&look);
     let mut st = ComposerState::new("first");
     let one = c.height(40, &st);
-    assert_eq!(c.handle(&mut st, KeyPress::ctrl(Key::Char('j'))), ComposerEvent::Edited);
+    assert_eq!(
+        c.handle(&mut st, KeyPress::ctrl(Key::Char('j'))),
+        ComposerEvent::ValueChange
+    );
     c.handle(&mut st, key(Key::Char('x')));
     assert_eq!(st.value(), "first\nx");
     assert_eq!(c.height(40, &st), one + 1);
@@ -469,7 +472,7 @@ fn a_format_puts_its_marks_in_at_the_caret() {
     let m = MessageComposer::new(&look).focused(true);
     st.set_value("ship it");
     st.focus = MessageStop::Format(MessageFormat::Bold);
-    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Edited);
+    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::ValueChange);
     assert_eq!(st.value(), "ship it****");
     assert_eq!(st.focus, MessageStop::Text, "back to the text, to type in them");
     m.handle(&mut st, key(Key::Char('x')));
@@ -490,7 +493,7 @@ fn the_code_block_asks_for_its_language_and_fences_it() {
     st.focus = MessageStop::Format(MessageFormat::CodeBlock);
     assert!(matches!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Opened(_)));
     m.handle(&mut st, key(Key::Down));
-    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Edited);
+    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::ValueChange);
     assert_eq!(st.value(), "see\n```rust\n\n```");
     assert!(st.open.is_none());
 }
@@ -958,12 +961,12 @@ fn a_paste_of_paths_holds_the_files_and_other_words_are_typed() {
     let quoted = format!("'file://{}'", a.to_string_lossy());
     assert!(matches!(m.paste(&mut st, &quoted), MessageEvent::Files(_)));
     assert_eq!(st.files().len(), 2);
-    assert_eq!(m.paste(&mut st, "/no/such/file.txt"), MessageEvent::Edited);
+    assert_eq!(m.paste(&mut st, "/no/such/file.txt"), MessageEvent::ValueChange);
     assert_eq!(st.value(), "/no/such/file.txt");
     // Without attach a path is words.
     let plain = MessageComposer::new(&look).focused(true);
     let mut st2 = MessageState::new("");
-    assert_eq!(plain.paste(&mut st2, &escaped), MessageEvent::Edited);
+    assert_eq!(plain.paste(&mut st2, &escaped), MessageEvent::ValueChange);
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -1006,10 +1009,10 @@ fn a_pasted_path_list_is_the_drop_taken_or_refused_by_accept() {
     // Without attach, or with a path that is not there, it is text.
     st.focus = ComposerFocus::Text;
     let plain = Composer::new(&look);
-    assert_eq!(plain.paste(&mut st, &paste), ComposerEvent::Edited);
+    assert_eq!(plain.paste(&mut st, &paste), ComposerEvent::ValueChange);
     let mut st = ComposerState::new("");
     let missing = format!("{} {}/nowhere.csv", csv.display(), dir.display());
-    assert_eq!(c.paste(&mut st, &missing), ComposerEvent::Edited);
+    assert_eq!(c.paste(&mut st, &missing), ComposerEvent::ValueChange);
     assert!(st.value().contains("nowhere.csv"));
 }
 

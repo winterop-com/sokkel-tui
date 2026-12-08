@@ -329,11 +329,11 @@ impl<'a> ReactionBar<'a> {
             && let Some(p) = &self.picker
         {
             return match p.handle(&mut state.picker, key) {
-                PickerEvent::Picked { emoji, name } => {
+                PickerEvent::Select { emoji, name } => {
                     self.close_more(state);
                     ReactionEvent::React { emoji, name }
                 }
-                PickerEvent::Close => self.close_more(state),
+                PickerEvent::OpenChange(false) => self.close_more(state),
                 PickerEvent::Ignored => ReactionEvent::Ignored,
                 _ => ReactionEvent::Moved,
             };
@@ -393,7 +393,7 @@ impl<'a> ReactionBar<'a> {
             let inside = self.picker_area(window, state).is_some_and(|r| r.contains(p.at));
             if inside {
                 return match picker.pointer(&mut state.picker, p) {
-                    PickerEvent::Picked { emoji, name } => {
+                    PickerEvent::Select { emoji, name } => {
                         self.close_more(state);
                         ReactionEvent::React { emoji, name }
                     }

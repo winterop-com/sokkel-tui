@@ -310,9 +310,9 @@ pub enum PaletteEvent {
     Ignored,
     /// The query changed or the active row moved.
     Changed,
-    /// Run the command with this id. The app answers with [`PaletteState::done`],
-    /// [`PaletteState::running`] or [`PaletteState::refused`].
-    Run(String),
+    /// The command with this id was chosen (`onSelect`): the app runs it and answers with
+    /// [`PaletteState::done`], [`PaletteState::running`] or [`PaletteState::refused`].
+    Select(String),
     /// Closed: focus back where it was.
     Close,
     /// Let a running command go after `busy-release`: the app stops the work if it can.
@@ -703,7 +703,7 @@ impl<'a> CommandPalette<'a> {
             Key::Enter => match enabled.get(at).map(|&k| rows[k]) {
                 Some(r) if enabled.contains(&state.active) => {
                     state.refusal = None;
-                    PaletteEvent::Run(self.command(r).id.clone())
+                    PaletteEvent::Select(self.command(r).id.clone())
                 }
                 _ => PaletteEvent::Ignored,
             },
@@ -837,7 +837,7 @@ impl CommandPalette<'_> {
                     Some(cmd) => {
                         state.active = place;
                         state.refusal = None;
-                        PaletteEvent::Run(cmd.id.clone())
+                        PaletteEvent::Select(cmd.id.clone())
                     }
                     _ => PaletteEvent::Ignored,
                 }

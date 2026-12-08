@@ -153,7 +153,7 @@ pub enum EditorEvent {
     /// The caret, the selection or the find bar moved or changed, the document did not.
     Moved,
     /// The document changed (`onValueChange`): [`EditorState::text`].
-    Edited,
+    ValueChange,
     /// Ctrl+Enter, or Enter in the line variant (`onRun`).
     Run,
     /// Escape: the next Tab leaves the editor.
@@ -965,7 +965,7 @@ impl<'a> CodeEditor<'a> {
                             .redo
                             .push((std::mem::replace(&mut state.lines, lines), state.line, state.col));
                         (state.line, state.col, state.anchor) = (l, c, None);
-                        EditorEvent::Edited
+                        EditorEvent::ValueChange
                     }
                     None => EditorEvent::Ignored,
                 },
@@ -975,7 +975,7 @@ impl<'a> CodeEditor<'a> {
                             .undo
                             .push((std::mem::replace(&mut state.lines, lines), state.line, state.col));
                         (state.line, state.col, state.anchor) = (l, c, None);
-                        EditorEvent::Edited
+                        EditorEvent::ValueChange
                     }
                     None => EditorEvent::Ignored,
                 },
@@ -1010,7 +1010,7 @@ impl<'a> CodeEditor<'a> {
                         state.clip = t;
                         state.keep();
                         state.cut_out();
-                        EditorEvent::Edited
+                        EditorEvent::ValueChange
                     }
                     None => EditorEvent::Ignored,
                 },
@@ -1048,7 +1048,7 @@ impl<'a> CodeEditor<'a> {
                 state.line += 1;
                 state.lines.insert(state.line, format!("{indent}{rest}"));
                 state.col = indent.len();
-                EditorEvent::Edited
+                EditorEvent::ValueChange
             }
             Key::Tab => {
                 state.keep();
@@ -1064,7 +1064,7 @@ impl<'a> CodeEditor<'a> {
                 {
                     a.1 += 2;
                 }
-                EditorEvent::Edited
+                EditorEvent::ValueChange
             }
             Key::BackTab => {
                 let lines = state.indent_lines();
@@ -1090,7 +1090,7 @@ impl<'a> CodeEditor<'a> {
                         a.1 = a.1.saturating_sub(n);
                     }
                 }
-                EditorEvent::Edited
+                EditorEvent::ValueChange
             }
             Key::Char(c) if !c.is_control() => {
                 state.keep();
@@ -1098,12 +1098,12 @@ impl<'a> CodeEditor<'a> {
                 let (l, col) = (state.line, state.col);
                 state.lines[l].insert(col, c);
                 state.col += c.len_utf8();
-                EditorEvent::Edited
+                EditorEvent::ValueChange
             }
             Key::Backspace | Key::Delete if state.span().is_some() => {
                 state.keep();
                 state.cut_out();
-                EditorEvent::Edited
+                EditorEvent::ValueChange
             }
             Key::Backspace if state.col > 0 => {
                 state.keep();
@@ -1111,7 +1111,7 @@ impl<'a> CodeEditor<'a> {
                 let (l, col) = (state.line, state.col);
                 state.lines[l].replace_range(from..col, "");
                 state.col = from;
-                EditorEvent::Edited
+                EditorEvent::ValueChange
             }
             Key::Backspace if state.line > 0 => {
                 state.keep();
@@ -1120,21 +1120,21 @@ impl<'a> CodeEditor<'a> {
                 state.col = state.here().len();
                 let l = state.line;
                 state.lines[l].push_str(&here);
-                EditorEvent::Edited
+                EditorEvent::ValueChange
             }
             Key::Delete if state.col < state.here().len() => {
                 state.keep();
                 let to = state.next();
                 let (l, col) = (state.line, state.col);
                 state.lines[l].replace_range(col..to, "");
-                EditorEvent::Edited
+                EditorEvent::ValueChange
             }
             Key::Delete if state.line + 1 < state.lines.len() => {
                 state.keep();
                 let next = state.lines.remove(state.line + 1);
                 let l = state.line;
                 state.lines[l].push_str(&next);
-                EditorEvent::Edited
+                EditorEvent::ValueChange
             }
             _ => EditorEvent::Ignored,
         }
@@ -1321,7 +1321,7 @@ impl<'a> CodeEditor<'a> {
             state.cut_out();
             state.put(&with);
             state.find_step(true);
-            return EditorEvent::Edited;
+            return EditorEvent::ValueChange;
         }
         self.step(state, true)
     }
@@ -1340,7 +1340,7 @@ impl<'a> CodeEditor<'a> {
         state.anchor = None;
         state.col = EditorState::fit(&state.lines[state.line], state.col);
         state.said = Some(self.words.replaced.replace('$', &all.len().to_string()));
-        EditorEvent::Edited
+        EditorEvent::ValueChange
     }
 
     /// Text pasted at the caret, in place of the selection; in the line variant a line break
@@ -1373,7 +1373,7 @@ impl<'a> CodeEditor<'a> {
         state.keep();
         state.cut_out();
         state.put(&text);
-        EditorEvent::Edited
+        EditorEvent::ValueChange
     }
 
     /// The bracket beside the caret (the one before it first) and its partner, while both are

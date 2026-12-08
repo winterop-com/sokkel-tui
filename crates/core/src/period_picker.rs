@@ -391,7 +391,7 @@ pub enum PeriodEvent {
     /// What is typed changed, the value with it or not.
     Edited,
     /// The value to keep (`onValueChange`): a period's id, or none while a typed id does not read.
-    Changed(Option<String>),
+    ValueChange(Option<String>),
 }
 
 /// The focus, the list, what is typed: what lives between frames.
@@ -628,14 +628,14 @@ impl<'a> PeriodPicker<'a> {
         match rows.get(k) {
             Some(Row::Period(p)) => {
                 state.typing = false;
-                PeriodEvent::Changed(Some(p.id.clone()))
+                PeriodEvent::ValueChange(Some(p.id.clone()))
             }
             Some(Row::Other) => {
                 state.typing = true;
                 state.focus = PeriodFocus::Typed;
                 let read = self.read_typed(state);
                 if read != self.value {
-                    PeriodEvent::Changed(read)
+                    PeriodEvent::ValueChange(read)
                 } else {
                     PeriodEvent::Closed
                 }
@@ -703,7 +703,7 @@ impl<'a> PeriodPicker<'a> {
                     LineEdit::Edited => {
                         let after = self.read_typed(state);
                         if after != before || after != self.value {
-                            PeriodEvent::Changed(after)
+                            PeriodEvent::ValueChange(after)
                         } else {
                             PeriodEvent::Edited
                         }
@@ -722,7 +722,7 @@ impl<'a> PeriodPicker<'a> {
             return PeriodEvent::Ignored;
         }
         if state.typed.paste(text) {
-            PeriodEvent::Changed(self.read_typed(state))
+            PeriodEvent::ValueChange(self.read_typed(state))
         } else {
             PeriodEvent::Ignored
         }

@@ -313,14 +313,14 @@ pub trait ShellApp {
         Vec::new()
     }
     /// Whether the banner ends in a dismiss (`onOpenChange(false)`): a press comes to
-    /// [`ShellApp::banner_dismiss`], and the app stops drawing the banner.
+    /// [`ShellApp::banner_open_change`], and the app stops drawing the banner.
     fn banner_dismissible(&self) -> bool {
         false
     }
     /// One of the banner's actions was pressed, by its place.
     fn banner_action(&mut self, _action: usize) {}
-    /// The banner's dismiss was pressed.
-    fn banner_dismiss(&mut self) {}
+    /// The banner's dismiss was pressed (`onOpenChange`): called with false.
+    fn banner_open_change(&mut self, _open: bool) {}
     /// The rail, the top bar and the status line, this frame.
     fn chrome<'a>(&'a self, look: &'a Look) -> Chrome<'a>;
     /// Draw the page in `area`, naming its stops in `cx.focus` as it draws them (after the
@@ -1353,7 +1353,7 @@ impl<A: ShellApp> Host<A> {
     fn banner_press(&mut self, hit: crate::banner::BannerHit) {
         match hit {
             crate::banner::BannerHit::Action(k) => self.app.banner_action(k),
-            crate::banner::BannerHit::Dismiss => self.app.banner_dismiss(),
+            crate::banner::BannerHit::Dismiss => self.app.banner_open_change(false),
         }
     }
 
@@ -1953,18 +1953,18 @@ impl<A: ShellApp> Host<A> {
     fn palette_event(&mut self, event: PaletteEvent) {
         match event {
             // The app's search: Retry asks again; a result opens and the palette closes.
-            PaletteEvent::Run(id) if id == SEARCH_SEE_ALL => {
+            PaletteEvent::Select(id) if id == SEARCH_SEE_ALL => {
                 let query = self.palette.query.clone();
                 self.layer = Layer::None;
                 self.app.palette_see_all(&query);
             }
-            PaletteEvent::Run(id) if id == SEARCH_RETRY => {
+            PaletteEvent::Select(id) if id == SEARCH_RETRY => {
                 let query = self.palette.query.clone();
                 self.app.palette_search(&query);
                 self.asked = Some((query, self.now));
                 self.typed.1 = self.now;
             }
-            PaletteEvent::Run(id)
+            PaletteEvent::Select(id)
                 if self
                     .app
                     .palette_answer()
@@ -1973,7 +1973,7 @@ impl<A: ShellApp> Host<A> {
                 self.layer = Layer::None;
                 self.app.palette_open(&id);
             }
-            PaletteEvent::Run(id) => self.command(&id),
+            PaletteEvent::Select(id) => self.command(&id),
             PaletteEvent::StopWaiting => {
                 if let Some((id, _)) = self.running.take() {
                     self.app.stop_waiting(&id);

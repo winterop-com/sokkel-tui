@@ -560,39 +560,39 @@ fn the_playhead_steps_returns_to_live_and_plays() {
     assert!(st.is_live());
     assert_eq!(
         tl.handle(&mut st, KeyPress::new(Key::Left)),
-        PlaybackEvent::Seek(Some(to - 60_000))
+        PlaybackEvent::ValueChange(Some(to - 60_000))
     );
     assert_eq!(tl.readout(&st), "Jan 1, 05:59:00");
     assert_eq!(
         tl.handle(&mut st, KeyPress::new(Key::Right)),
-        PlaybackEvent::Seek(None),
+        PlaybackEvent::ValueChange(None),
         "at the live edge, live"
     );
     assert_eq!(
         tl.handle(&mut st, KeyPress::new(Key::Home)),
-        PlaybackEvent::Seek(Some(0))
+        PlaybackEvent::ValueChange(Some(0))
     );
     // Shift with an arrow is a tick's step; PageUp is ten steps, the spec's own, so the tick is
     // Shift with the arrow alone. Undrawn, the strip is taken as 100 columns: a tick is 30 minutes.
     assert_eq!(
         tl.handle(&mut st, KeyPress::shift(Key::Right)),
-        PlaybackEvent::Seek(Some(1_800_000))
+        PlaybackEvent::ValueChange(Some(1_800_000))
     );
     assert_eq!(
         tl.handle(&mut st, KeyPress::shift(Key::Down)),
-        PlaybackEvent::Seek(Some(0))
+        PlaybackEvent::ValueChange(Some(0))
     );
     assert_eq!(
         tl.handle(&mut st, KeyPress::new(Key::PageUp)),
-        PlaybackEvent::Seek(Some(600_000))
+        PlaybackEvent::ValueChange(Some(600_000))
     );
     tl.handle(&mut st, KeyPress::new(Key::Home));
     st.focus = PlaybackFocus::Play;
     assert_eq!(tl.handle(&mut st, KeyPress::new(Key::Enter)), PlaybackEvent::Play);
     // An hour of play at 60 times real time is a minute.
-    assert_eq!(tl.advance(&mut st, 60_000), PlaybackEvent::Seek(Some(3_600_000)));
+    assert_eq!(tl.advance(&mut st, 60_000), PlaybackEvent::ValueChange(Some(3_600_000)));
     st.value = Some(to - 1000);
-    assert_eq!(tl.advance(&mut st, 1000), PlaybackEvent::Seek(None));
+    assert_eq!(tl.advance(&mut st, 1000), PlaybackEvent::ValueChange(None));
     assert!(!st.playing, "it stops at the live edge");
     st.focus = PlaybackFocus::Playhead;
     assert_eq!(tl.tip(&st).as_deref(), Some("Time shown: Live"));

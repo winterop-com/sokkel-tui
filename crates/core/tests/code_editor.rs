@@ -60,7 +60,7 @@ fn shift_with_the_arrows_selects_and_typing_replaces_it() {
     }
     assert_eq!(st.selected().as_deref(), Some("nightly"));
     assert_eq!(st.selection(), Some(((1, 1), (1, 8))));
-    assert_eq!(e.handle(&mut st, key(Key::Char('w'))), EditorEvent::Edited);
+    assert_eq!(e.handle(&mut st, key(Key::Char('w'))), EditorEvent::ValueChange);
     assert_eq!(st.text(), "w-export\nsync-inventory");
     assert_eq!(st.selection(), None);
     // Across a line, Shift+End and Shift+Down; Backspace takes it.
@@ -114,10 +114,10 @@ fn copy_cut_and_paste_work_within_the_editor() {
     assert_eq!(e.handle(&mut st, ctrl('c')), EditorEvent::Copied);
     assert_eq!(st.clipboard(), "ada");
     st.select((1, 5), (1, 10));
-    assert_eq!(e.handle(&mut st, ctrl('x')), EditorEvent::Edited);
+    assert_eq!(e.handle(&mut st, ctrl('x')), EditorEvent::ValueChange);
     assert_eq!((st.text().as_str(), st.clipboard()), ("ada ", "grace"));
     st.select((1, 1), (1, 4));
-    assert_eq!(e.handle(&mut st, ctrl('v')), EditorEvent::Edited);
+    assert_eq!(e.handle(&mut st, ctrl('v')), EditorEvent::ValueChange);
     assert_eq!(st.text(), "grace ");
     // Read only: copy, but no cut or paste.
     let ro = CodeEditor::new(&look).read_only(true);
@@ -266,7 +266,7 @@ fn replace_and_replace_all() {
         EditorEvent::Moved,
         "the first is found"
     );
-    assert_eq!(e.handle(&mut st, key(Key::Enter)), EditorEvent::Edited);
+    assert_eq!(e.handle(&mut st, key(Key::Enter)), EditorEvent::ValueChange);
     assert_eq!(st.text(), "juniper harbors\nharbor");
     assert_eq!(st.selection(), Some(((2, 1), (2, 7))), "on to the next");
     // Ctrl+Z is the text's: back in it, undo, then replace all from the bar.
@@ -279,7 +279,7 @@ fn replace_and_replace_all() {
         e.handle(&mut st, key(Key::Tab));
     }
     assert_eq!(st.find_focus(), Some(FindFocus::ReplaceAll));
-    assert_eq!(e.handle(&mut st, key(Key::Enter)), EditorEvent::Edited);
+    assert_eq!(e.handle(&mut st, key(Key::Enter)), EditorEvent::ValueChange);
     assert_eq!(st.text(), "juniper harbors\njuniper");
     assert_eq!(e.tip(&st).as_deref(), Some("replaced 2 matches"));
     // Read only: no replace stops.

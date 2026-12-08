@@ -56,7 +56,10 @@ fn typing_narrows_and_keys_move_past_disabled_rows() {
         assert_eq!(p.handle(&mut s, press(Key::Char(c))), PaletteEvent::Changed);
     }
     assert_eq!(p.matches(&s.query), vec![(1, vec![0])], "a keyword matches");
-    assert_eq!(p.handle(&mut s, press(Key::Enter)), PaletteEvent::Run("export".into()));
+    assert_eq!(
+        p.handle(&mut s, press(Key::Enter)),
+        PaletteEvent::Select("export".into())
+    );
 
     let mut s = PaletteState::default();
     p.handle(&mut s, press(Key::Down));
@@ -310,7 +313,10 @@ fn the_apps_search_lists_its_results_holds_an_earlier_querys_and_says_its_wait()
     s.query = "grace".into();
     assert_eq!(pal.matches("grace"), vec![(0, vec![0, 1])], "never filtered again");
     pal.handle(&mut s, press(Key::Down));
-    assert_eq!(pal.handle(&mut s, press(Key::Enter)), PaletteEvent::Run("run:6".into()));
+    assert_eq!(
+        pal.handle(&mut s, press(Key::Enter)),
+        PaletteEvent::Select("run:6".into())
+    );
     // Held while the next query waits: passed over, so Enter runs nothing.
     let pal = CommandPalette::new(&look, [found.held(true)]).search_status(Some(100), false);
     let mut s = PaletteState::default();

@@ -95,7 +95,7 @@ pub enum TimeEvent {
     /// What is typed changed; the value is kept until the field is left.
     Edited,
     /// The value to keep (`onValueChange`): `HH:mm` or `HH:mm:ss`, or none once emptied.
-    Changed(Option<String>),
+    ValueChange(Option<String>),
     Opened,
     Closed,
     /// The list's focus moved.
@@ -495,7 +495,7 @@ impl<'a> TimeField<'a> {
             state.typed = None;
             state.unreadable = false;
             return if self.value.is_some() {
-                TimeEvent::Changed(None)
+                TimeEvent::ValueChange(None)
             } else {
                 TimeEvent::Ignored
             };
@@ -504,7 +504,7 @@ impl<'a> TimeField<'a> {
             Some(t) => {
                 state.typed = None;
                 state.unreadable = false;
-                TimeEvent::Changed(Some(value_of(t, self.seconds)))
+                TimeEvent::ValueChange(Some(value_of(t, self.seconds)))
             }
             None => {
                 state.unreadable = true;
@@ -589,7 +589,7 @@ impl<'a> TimeField<'a> {
                 state.typed = None;
                 state.unreadable = false;
                 state.focus = TimeFocus::Input;
-                TimeEvent::Changed(None)
+                TimeEvent::ValueChange(None)
             }
             TimeFocus::Pick if self.changeable() => self.open(state),
             TimeFocus::Mark => {
@@ -614,7 +614,7 @@ impl<'a> TimeField<'a> {
         state.unreadable = false;
         state.focus = TimeFocus::Pick;
         // A picked time takes :00 when the field takes seconds.
-        TimeEvent::Changed(Some(value_of(t - t % 60, self.seconds)))
+        TimeEvent::ValueChange(Some(value_of(t - t % 60, self.seconds)))
     }
 
     fn handle_list(&self, state: &mut TimeState, key: KeyPress) -> TimeEvent {

@@ -66,7 +66,7 @@ pub enum YesNoEvent {
     /// The pointer came onto or left a stop.
     Hovered,
     /// The answer to keep (`onValueChange`): yes, no, or none once cleared.
-    Answered(Option<bool>),
+    ValueChange(Option<bool>),
     IssuesOpened,
     IssuesClosed,
 }
@@ -237,14 +237,14 @@ impl<'a> YesNoField<'a> {
 
     fn press(&self, state: &mut YesNoState, on: YesNoFocus) -> YesNoEvent {
         match on {
-            YesNoFocus::Yes => YesNoEvent::Answered(Some(true)),
-            YesNoFocus::No if !self.yes_only => YesNoEvent::Answered(Some(false)),
+            YesNoFocus::Yes => YesNoEvent::ValueChange(Some(true)),
+            YesNoFocus::No if !self.yes_only => YesNoEvent::ValueChange(Some(false)),
             YesNoFocus::Clear if self.has_clear() => {
                 // Clear goes once the answer is taken back: focus to the first option.
                 if state.focus == YesNoFocus::Clear {
                     state.focus = YesNoFocus::Yes;
                 }
-                YesNoEvent::Answered(None)
+                YesNoEvent::ValueChange(None)
             }
             YesNoFocus::Mark if !self.frame.issues.is_empty() => {
                 state.issue_open = !state.issue_open;
