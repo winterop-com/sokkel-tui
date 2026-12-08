@@ -796,10 +796,14 @@ fn the_tour_steps_on_with_enter_and_ends() {
     assert_eq!(t.handle(&mut st, key(Key::Enter)), TourEvent::Step(0));
     t.handle(&mut st, key(Key::Enter));
     t.handle(&mut st, key(Key::Enter));
-    assert_eq!(t.handle(&mut st, key(Key::Enter)), TourEvent::Ended, "Done on the last");
+    assert_eq!(
+        t.handle(&mut st, key(Key::Enter)),
+        TourEvent::OpenChange(false),
+        "Done on the last"
+    );
     assert!(!st.open);
     let mut st = TourState::start();
-    assert_eq!(t.handle(&mut st, key(Key::Escape)), TourEvent::Ended);
+    assert_eq!(t.handle(&mut st, key(Key::Escape)), TourEvent::OpenChange(false));
 }
 
 #[test]
@@ -832,7 +836,10 @@ fn the_tour_dims_all_but_its_target_and_outlines_it() {
     let skip = (card.x..card.right())
         .find(|&x| buf[(x, card.bottom() - 2)].symbol() == "S")
         .unwrap();
-    assert_eq!(t.pointer(&mut st, press(skip, card.bottom() - 2)), TourEvent::Ended);
+    assert_eq!(
+        t.pointer(&mut st, press(skip, card.bottom() - 2)),
+        TourEvent::OpenChange(false)
+    );
 }
 
 #[test]

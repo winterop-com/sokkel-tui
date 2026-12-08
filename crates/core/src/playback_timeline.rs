@@ -144,7 +144,7 @@ pub enum PlaybackEvent {
     Ignored,
     Moved,
     /// The time moved (`onValueChange`): a time, or nothing on returning to live.
-    Seek(Option<i64>),
+    ValueChange(Option<i64>),
     Play,
     Pause,
 }
@@ -267,7 +267,7 @@ impl<'a> PlaybackTimeline<'a> {
             state.playing = false;
         }
         state.value = v;
-        PlaybackEvent::Seek(v)
+        PlaybackEvent::ValueChange(v)
     }
 
     fn shown(&self, state: &PlaybackState) -> i64 {

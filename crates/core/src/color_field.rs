@@ -83,7 +83,7 @@ pub enum ColorEvent {
     Hovered,
     Edited,
     /// The color to keep (`onValueChange`): `#rrggbb`, or none once emptied.
-    Changed(Option<String>),
+    ValueChange(Option<String>),
     Opened,
     Closed,
     Unreadable,
@@ -374,7 +374,7 @@ impl<'a> ColorField<'a> {
             state.typed = None;
             state.unreadable = false;
             return if self.value.is_some() {
-                ColorEvent::Changed(None)
+                ColorEvent::ValueChange(None)
             } else {
                 ColorEvent::Ignored
             };
@@ -383,7 +383,7 @@ impl<'a> ColorField<'a> {
             Some(c) => {
                 state.typed = None;
                 state.unreadable = false;
-                ColorEvent::Changed(Some(hex_of(c)))
+                ColorEvent::ValueChange(Some(hex_of(c)))
             }
             None => {
                 state.unreadable = true;
@@ -454,7 +454,7 @@ impl<'a> ColorField<'a> {
         let step = |n: u32, by: i32, top: u32| (n as i32 + by).clamp(0, top as i32) as u32;
         let change = |state: &mut ColorState, hsv: (u32, u32, u32)| {
             state.hsv = hsv;
-            ColorEvent::Changed(Some(hex_of(color_of(hsv.0, hsv.1, hsv.2))))
+            ColorEvent::ValueChange(Some(hex_of(color_of(hsv.0, hsv.1, hsv.2))))
         };
         match state.focus {
             ColorFocus::Input => match key.key {
@@ -515,7 +515,7 @@ impl<'a> ColorField<'a> {
         state.unreadable = false;
         state.hsv = hsv_of(*c);
         Self::close(state);
-        ColorEvent::Changed(Some(hex_of(*c)))
+        ColorEvent::ValueChange(Some(hex_of(*c)))
     }
 
     fn press(&self, state: &mut ColorState, on: ColorFocus) -> ColorEvent {
@@ -524,7 +524,7 @@ impl<'a> ColorField<'a> {
                 state.typed = None;
                 state.unreadable = false;
                 state.focus = ColorFocus::Input;
-                ColorEvent::Changed(None)
+                ColorEvent::ValueChange(None)
             }
             ColorFocus::Swatch => self.open(state),
             ColorFocus::Swatches(k) => self.choose(state, k),

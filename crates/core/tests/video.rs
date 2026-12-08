@@ -1600,7 +1600,7 @@ mod picture_zones {
         let mut st = PictureZonesState::default().focused(ZonesFocus::Handle(1));
         draw(&part, &mut st);
         let corner = |e: PictureZonesEvent| match e {
-            PictureZonesEvent::Change(z) => z[0].points[1],
+            PictureZonesEvent::ZonesChange(z) => z[0].points[1],
             e => panic!("the corner moves: {e:?}"),
         };
         // At 40 columns the fifth cell's middle is farther than five hundredths.
@@ -1636,14 +1636,14 @@ mod picture_zones {
         assert_eq!(part.handle(&mut st, key(Key::Tab)), PictureZonesEvent::Moved);
         assert_eq!(st.focus, Some(ZonesFocus::Handle(1)));
         assert_eq!(part.tip(&st).as_deref(), Some("Point 2 of Quay"));
-        let PictureZonesEvent::Change(moved) = part.handle(&mut st, key(Key::Right)) else {
+        let PictureZonesEvent::ZonesChange(moved) = part.handle(&mut st, key(Key::Right)) else {
             panic!("an arrow moves the corner");
         };
         // A hundredth is under a cell at 40 columns: the corner moves to the next cell's middle.
         let (x, y) = moved[0].points[1];
         assert!((x - 21.5 / 40.0).abs() < 1e-9, "{x}");
         assert_eq!(y, 0.5);
-        let PictureZonesEvent::Change(moved) = part.handle(&mut st, key(Key::Up)) else {
+        let PictureZonesEvent::ZonesChange(moved) = part.handle(&mut st, key(Key::Up)) else {
             panic!("an arrow moves the corner");
         };
         assert!((moved[0].points[1].1 - 4.5 / 10.0).abs() < 1e-9);
@@ -1691,7 +1691,7 @@ mod picture_zones {
             PictureZonesEvent::Moved
         );
         assert_eq!(st.dragging(), Some(1));
-        let PictureZonesEvent::Change(moved) = part.pointer(&mut st, at(PointerKind::Drag, 30, 3)) else {
+        let PictureZonesEvent::ZonesChange(moved) = part.pointer(&mut st, at(PointerKind::Drag, 30, 3)) else {
             panic!("a drag moves the corner");
         };
         assert_eq!(moved[0].points[1], (30.5 / 40.0, 3.5 / 10.0));

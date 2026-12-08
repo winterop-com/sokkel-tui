@@ -74,8 +74,8 @@ pub enum SecretEvent {
     Ignored,
     Moved,
     Hovered,
-    /// What is typed changed: the value is [`SecretState::typed`].
-    Edited,
+    /// What is typed changed (`onValueChange`): the value is [`SecretState::typed`].
+    ValueChange,
     /// The reveal: the secret typed shows (true) or is masked again.
     Shown(bool),
     /// Replace: the sealed field is open for a new secret.
@@ -385,7 +385,7 @@ impl<'a> SecretField<'a> {
                     return SecretEvent::Sealed;
                 }
                 match state.input.key(key, !self.read_only) {
-                    LineEdit::Edited => SecretEvent::Edited,
+                    LineEdit::Edited => SecretEvent::ValueChange,
                     LineEdit::Moved => SecretEvent::Moved,
                     LineEdit::Ignored => SecretEvent::Ignored,
                 }
@@ -429,7 +429,7 @@ impl<'a> SecretField<'a> {
             return SecretEvent::Ignored;
         }
         if state.input.paste(text) {
-            SecretEvent::Edited
+            SecretEvent::ValueChange
         } else {
             SecretEvent::Ignored
         }

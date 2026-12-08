@@ -113,9 +113,9 @@ pub enum SeriesScopeEvent {
     /// Focus moved, or another scope was chosen.
     Changed,
     /// The verb was pressed with this scope (`onSelect`): the app makes the change and closes it.
-    Choose(SeriesScope),
+    Select(SeriesScope),
     /// Closed with no change (`onOpenChange(false)`).
-    Cancel,
+    OpenChange(bool),
 }
 
 /// The series scope dialog. Build it each frame while open; draw it at [`SeriesScopeDialog::area`].
@@ -275,7 +275,7 @@ impl<'a> SeriesScopeDialog<'a> {
         }
         state.keyboard = true;
         match key.key {
-            Key::Escape => return SeriesScopeEvent::Cancel,
+            Key::Escape => return SeriesScopeEvent::OpenChange(false),
             Key::Tab | Key::BackTab => {
                 let order = [
                     SeriesScopeFocus::Choices,
@@ -294,7 +294,7 @@ impl<'a> SeriesScopeDialog<'a> {
         }
         match state.focus {
             SeriesScopeFocus::Choices if key.is(Key::Enter) => match self.action {
-                SeriesAction::Change => SeriesScopeEvent::Choose(self.chosen(state)),
+                SeriesAction::Change => SeriesScopeEvent::Select(self.chosen(state)),
                 SeriesAction::Delete => SeriesScopeEvent::Ignored,
             },
             SeriesScopeFocus::Choices => match self.choices(state).handle(key) {
@@ -305,8 +305,8 @@ impl<'a> SeriesScopeDialog<'a> {
                 None => SeriesScopeEvent::Ignored,
             },
             _ => match self.dialog(state).handle(key) {
-                DialogEvent::Confirm => SeriesScopeEvent::Choose(self.chosen(state)),
-                DialogEvent::Close => SeriesScopeEvent::Cancel,
+                DialogEvent::Confirm => SeriesScopeEvent::Select(self.chosen(state)),
+                DialogEvent::Close => SeriesScopeEvent::OpenChange(false),
                 _ => SeriesScopeEvent::Ignored,
             },
         }
@@ -328,8 +328,8 @@ impl<'a> SeriesScopeDialog<'a> {
             return SeriesScopeEvent::Changed;
         }
         match self.dialog(state).press(area, p.at) {
-            DialogEvent::Confirm => SeriesScopeEvent::Choose(self.chosen(state)),
-            DialogEvent::Close => SeriesScopeEvent::Cancel,
+            DialogEvent::Confirm => SeriesScopeEvent::Select(self.chosen(state)),
+            DialogEvent::Close => SeriesScopeEvent::OpenChange(false),
             _ => SeriesScopeEvent::Ignored,
         }
     }

@@ -233,7 +233,7 @@ fn the_repeat_field_names_its_ready_rules_from_the_first_day_and_says_the_rule()
     f.handle(&mut st, key(Key::Down));
     assert_eq!(
         f.handle(&mut st, key(Key::Enter)),
-        RepeatEvent::Changed(Some(RepeatRule::new(Frequency::Weekly).on([3])))
+        RepeatEvent::ValueChange(Some(RepeatRule::new(Frequency::Weekly).on([3])))
     );
 }
 
@@ -272,20 +272,20 @@ fn custom_shows_every_the_period_and_the_weekdays_the_last_staying_pressed() {
     st.focus = Some(RepeatStop::Weekday(1));
     assert_eq!(
         f.handle(&mut st, key(Key::Char(' '))),
-        RepeatEvent::Changed(Some(rule.clone().on([0, 1, 3])))
+        RepeatEvent::ValueChange(Some(rule.clone().on([0, 1, 3])))
     );
     let one = RepeatField::new(&look, first, Some(RepeatRule::new(Frequency::Weekly).every(2).on([3]))).focused(true);
     st.focus = Some(RepeatStop::Weekday(3));
     assert_eq!(
         one.handle(&mut st, key(Key::Enter)),
-        RepeatEvent::Changed(Some(RepeatRule::new(Frequency::Weekly).every(2).on([3]))),
+        RepeatEvent::ValueChange(Some(RepeatRule::new(Frequency::Weekly).every(2).on([3]))),
         "the last weekday pressed stays pressed"
     );
     // Every steps with Up and takes digits only.
     st.focus = Some(RepeatStop::Every);
     assert_eq!(
         f.handle(&mut st, key(Key::Up)),
-        RepeatEvent::Changed(Some(rule.clone().every(3)))
+        RepeatEvent::ValueChange(Some(rule.clone().every(3)))
     );
     assert_eq!(f.handle(&mut st, key(Key::Char('x'))), RepeatEvent::Moved);
     // Narrow, Every and the period stand one under the other.
@@ -320,7 +320,7 @@ fn the_ends_select_offers_a_last_day_or_a_count() {
     f.handle(&mut st, key(Key::Up));
     assert_eq!(
         f.handle(&mut st, key(Key::Enter)),
-        RepeatEvent::Changed(Some(
+        RepeatEvent::ValueChange(Some(
             RepeatRule::new(Frequency::Daily).ends(RepeatEnd::Until(day("2027-01-03")))
         ))
     );
@@ -375,12 +375,12 @@ fn the_series_scope_dialog_asks_which_events_and_confirms_with_the_verb() {
     d.handle(&mut st, key(Key::Up));
     assert_eq!(
         d.handle(&mut st, key(Key::Enter)),
-        SeriesScopeEvent::Choose(SeriesScope::All)
+        SeriesScopeEvent::Select(SeriesScope::All)
     );
     d.handle(&mut st, key(Key::Tab));
     assert_eq!(st.focus, SeriesScopeFocus::Cancel);
-    assert_eq!(d.handle(&mut st, key(Key::Enter)), SeriesScopeEvent::Cancel);
-    assert_eq!(d.handle(&mut st, key(Key::Escape)), SeriesScopeEvent::Cancel);
+    assert_eq!(d.handle(&mut st, key(Key::Enter)), SeriesScopeEvent::OpenChange(false));
+    assert_eq!(d.handle(&mut st, key(Key::Escape)), SeriesScopeEvent::OpenChange(false));
     // A delete: its verb Delete, destructive; the scopes offered and the default kept.
     let del = SeriesScopeDialog::new(&look, "Planning")
         .action(SeriesAction::Delete)
@@ -399,6 +399,6 @@ fn the_series_scope_dialog_asks_which_events_and_confirms_with_the_verb() {
     st.focus = SeriesScopeFocus::Confirm;
     assert_eq!(
         del.handle(&mut st, key(Key::Enter)),
-        SeriesScopeEvent::Choose(SeriesScope::All)
+        SeriesScopeEvent::Select(SeriesScope::All)
     );
 }

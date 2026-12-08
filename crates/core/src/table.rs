@@ -961,7 +961,7 @@ impl TableState {
         };
         if ds.open {
             return Some(match field.handle(&mut ds, key) {
-                DateEvent::Changed(v) => save(self, v),
+                DateEvent::ValueChange(v) => save(self, v),
                 DateEvent::Closed => {
                     ds.focus = DateFocus::Input;
                     self.date = Some(ds);
@@ -982,7 +982,7 @@ impl TableState {
                 }
                 done => {
                     let event = match done {
-                        DateEvent::Changed(v) => save(self, v),
+                        DateEvent::ValueChange(v) => save(self, v),
                         _ => TableEvent::Moved,
                     };
                     if key.key == Key::Enter {
@@ -2958,7 +2958,7 @@ impl Table<'_> {
                 };
                 let column = state.cell;
                 return match table.date_editor(row, column).press_calendar(&mut ds, h) {
-                    crate::date_field::DateEvent::Changed(v) => {
+                    crate::date_field::DateEvent::ValueChange(v) => {
                         state.saved = Some(v.unwrap_or_default());
                         TableEvent::Edited { row, column }
                     }

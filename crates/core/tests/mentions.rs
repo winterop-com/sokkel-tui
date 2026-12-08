@@ -130,7 +130,7 @@ fn enter_puts_the_chosen_in_with_a_space_and_the_caret_after_it_never_sending() 
     let c = composer(&look);
     let mut st = ComposerState::new("ask ");
     typed(&c, &mut st, "@gr");
-    assert_eq!(c.handle(&mut st, key(Key::Enter)), ComposerEvent::Edited);
+    assert_eq!(c.handle(&mut st, key(Key::Enter)), ComposerEvent::ValueChange);
     assert_eq!(st.value(), "ask @grace ");
     assert_eq!(st.cursor(), st.value().len());
     assert!(!st.mentions.is_open());
@@ -153,7 +153,7 @@ fn tab_picks_and_a_handle_the_caret_stands_in_is_replaced_whole() {
         c.handle(&mut st, key(Key::Left));
     }
     assert_eq!(st.mentions.query(), Some("ma"));
-    assert_eq!(c.handle(&mut st, key(Key::Tab)), ComposerEvent::Edited);
+    assert_eq!(c.handle(&mut st, key(Key::Tab)), ComposerEvent::ValueChange);
     assert_eq!(st.value(), "@margaret there");
     assert_eq!(st.cursor(), "@margaret ".len());
     assert_eq!(mentions_in(st.value(), &people()), vec!["u4".to_string()]);
@@ -202,7 +202,7 @@ fn the_pointer_chooses_the_row_under_it_and_a_press_puts_it_in() {
             at: row(3),
         },
     );
-    assert_eq!(ev, ComposerEvent::Edited);
+    assert_eq!(ev, ComposerEvent::ValueChange);
     assert_eq!(st.value(), "@margaret ");
 }
 
@@ -243,7 +243,7 @@ fn the_message_composer_mention_button_puts_an_at_in_and_opens_the_list() {
     let h = m.height(56, &st);
     m.render(Rect::new(2, WINDOW.bottom() - h, 56, h), &mut buf, &mut st);
     st.focus = MessageStop::Mention;
-    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Edited);
+    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::ValueChange);
     assert_eq!(st.value(), "thanks @");
     assert_eq!(st.focus, MessageStop::Text);
     assert!(st.mentions.is_open());
@@ -253,7 +253,7 @@ fn the_message_composer_mention_button_puts_an_at_in_and_opens_the_list() {
     let text = snapshot::text(&buf);
     assert!(text.contains("Ada Berg On call"), "{text}");
     m.handle(&mut st, key(Key::Down));
-    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Edited);
+    assert_eq!(m.handle(&mut st, key(Key::Enter)), MessageEvent::ValueChange);
     assert_eq!(st.value(), "thanks @grace ");
     // Closed, Enter sends.
     assert!(matches!(m.handle(&mut st, key(Key::Enter)), MessageEvent::Send(..)));

@@ -200,7 +200,7 @@ pub enum DateEvent {
     Hovered,
     Edited,
     /// The value to keep (`onValueChange`): `YYYY-MM-DD`, or none once emptied.
-    Changed(Option<String>),
+    ValueChange(Option<String>),
     Opened,
     Closed,
     /// The calendar's focused day moved.
@@ -569,7 +569,7 @@ impl<'a> DateField<'a> {
             state.typed = None;
             state.unreadable = false;
             return if self.value.is_some() {
-                DateEvent::Changed(None)
+                DateEvent::ValueChange(None)
             } else {
                 DateEvent::Ignored
             };
@@ -578,7 +578,7 @@ impl<'a> DateField<'a> {
             Some(d) => {
                 state.typed = None;
                 state.unreadable = false;
-                DateEvent::Changed(Some(d.iso()))
+                DateEvent::ValueChange(Some(d.iso()))
             }
             None => {
                 state.unreadable = true;
@@ -656,7 +656,7 @@ impl<'a> DateField<'a> {
                 state.typed = None;
                 state.unreadable = false;
                 state.focus = DateFocus::Input;
-                DateEvent::Changed(None)
+                DateEvent::ValueChange(None)
             }
             DateFocus::Pick if self.changeable() => self.open(state),
             DateFocus::Mark => {
@@ -690,7 +690,7 @@ impl<'a> DateField<'a> {
         state.typed = None;
         state.unreadable = false;
         state.focus = DateFocus::Pick;
-        DateEvent::Changed(Some(d.iso()))
+        DateEvent::ValueChange(Some(d.iso()))
     }
 
     fn handle_calendar(&self, state: &mut DateState, key: KeyPress) -> DateEvent {

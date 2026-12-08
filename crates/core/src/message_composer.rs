@@ -447,7 +447,7 @@ pub enum MessageEvent {
     Ignored,
     Moved,
     /// The text changed (`onValueChange`).
-    Edited,
+    ValueChange,
     /// Enter or Send with something written or files held (`onSend`), the text and the files with
     /// it; the files are let go, the app clears the text ([`MessageState::clear`]).
     Send(String, Vec<MessageFile>),
@@ -1166,7 +1166,7 @@ impl<'a> MessageComposer<'a> {
             }
             MessageStop::Format(f) => {
                 self.apply(state, f, None);
-                MessageEvent::Edited
+                MessageEvent::ValueChange
             }
             MessageStop::MoreFormatting => self.open(state, MessageMenu::MoreFormatting),
             MessageStop::Write => {
@@ -1216,7 +1216,7 @@ impl<'a> MessageComposer<'a> {
                         }
                     }
                     state.focus = MessageStop::Text;
-                    MessageEvent::Edited
+                    MessageEvent::ValueChange
                 }
                 None => MessageEvent::Ignored,
             },
@@ -1251,11 +1251,11 @@ impl<'a> MessageComposer<'a> {
                     }
                     Some(MenuRow::Format(f)) => {
                         self.apply(state, f, None);
-                        MessageEvent::Edited
+                        MessageEvent::ValueChange
                     }
                     Some(MenuRow::Fence(id)) => {
                         self.apply(state, MessageFormat::CodeBlock, Some(&id));
-                        MessageEvent::Edited
+                        MessageEvent::ValueChange
                     }
                     Some(MenuRow::Time(id)) => MessageEvent::Schedule(id),
                     Some(MenuRow::Later) => MessageEvent::SendLater,
@@ -1282,13 +1282,13 @@ impl<'a> MessageComposer<'a> {
                     return self.close(state);
                 };
                 return match p.handle(&mut state.picker, key) {
-                    PickerEvent::Picked { emoji, .. } => {
+                    PickerEvent::Select { emoji, .. } => {
                         state.open = None;
                         state.draft.insert(&emoji);
                         state.focus = MessageStop::Text;
-                        MessageEvent::Edited
+                        MessageEvent::ValueChange
                     }
-                    PickerEvent::Close => self.close(state),
+                    PickerEvent::OpenChange(false) => self.close(state),
                     PickerEvent::Ignored => MessageEvent::Ignored,
                     _ => MessageEvent::Moved,
                 };
@@ -1311,7 +1311,7 @@ impl<'a> MessageComposer<'a> {
         {
             match m.key(&mut state.mentions, &mut state.draft, key) {
                 Took::No => {}
-                Took::Edited => return MessageEvent::Edited,
+                Took::Edited => return MessageEvent::ValueChange,
                 _ => return MessageEvent::Moved,
             }
         }
@@ -1374,7 +1374,7 @@ impl<'a> MessageComposer<'a> {
         let d = &mut state.draft;
         let edited = |on: bool| {
             if on {
-                MessageEvent::Edited
+                MessageEvent::ValueChange
             } else {
                 MessageEvent::Ignored
             }
@@ -1429,7 +1429,7 @@ impl<'a> MessageComposer<'a> {
         }
         if state.draft.insert(words) {
             self.follow(state);
-            MessageEvent::Edited
+            MessageEvent::ValueChange
         } else {
             MessageEvent::Ignored
         }
@@ -1455,11 +1455,11 @@ impl<'a> MessageComposer<'a> {
                     && self.picker_area(window, state).is_some_and(|r| r.contains(p.at))
                 {
                     return match picker.pointer(&mut state.picker, p) {
-                        PickerEvent::Picked { emoji, .. } => {
+                        PickerEvent::Select { emoji, .. } => {
                             state.open = None;
                             state.draft.insert(&emoji);
                             state.focus = MessageStop::Text;
-                            MessageEvent::Edited
+                            MessageEvent::ValueChange
                         }
                         PickerEvent::Ignored => MessageEvent::Ignored,
                         _ => MessageEvent::Moved,
@@ -1485,7 +1485,7 @@ impl<'a> MessageComposer<'a> {
                         Took::No => {}
                         Took::Edited => {
                             state.focus = MessageStop::Text;
-                            return MessageEvent::Edited;
+                            return MessageEvent::ValueChange;
                         }
                         Took::Moved => return MessageEvent::Moved,
                         _ => return MessageEvent::Ignored,

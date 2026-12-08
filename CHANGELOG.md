@@ -12,6 +12,15 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- One callback naming (sokkel-design e03a3da, #286): event variants take the contract's callback
+  names. `onValueChange` is `ValueChange`: `EditorEvent::Edited`, `ComposerEvent::Edited`,
+  `MessageEvent::Edited`, `SecretEvent::Edited`, `SelectEvent::Chose`, `ColorEvent::Changed`,
+  `DateEvent::Changed`, `PeriodEvent::Changed`, `RepeatEvent::Changed`, `TimeEvent::Changed`,
+  `TreeEvent::Changed`, `YesNoEvent::Answered` and `PlaybackEvent::Seek`. `onSelect` is `Select`:
+  `PickerEvent::Picked`, `SeriesScopeEvent::Choose` and `PaletteEvent::Run`. `onOpenChange` is
+  `OpenChange(bool)`, sent with false: `PickerEvent::Close`, `SeriesScopeEvent::Cancel` and
+  `TourEvent::Ended`. `PictureZonesEvent::Change` is `ZonesChange`, and `ShellApp::banner_dismiss`
+  is `ShellApp::banner_open_change(open)`, called with false. Payloads are unchanged.
 - The one size scale (sokkel-design e03a3da, #286): `ButtonSize::Default` is now `ButtonSize::Md`,
   `ChipSize::Default` and `ChipSize::Control` are now `ChipSize::Sm` and `ChipSize::Md`, and
   `ListSize::Default` is now `ListSize::Md`. The defaults are unchanged and draw as before.

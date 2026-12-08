@@ -75,7 +75,7 @@ the contract say so that it does?
 - `banner`: `Banner` in four tones, in the shell's slot under the top bar (`Shell::banner`,
   `ShellApp::banner`), the page a row lower while it shows, its words in the status line when cut;
   grounds as proposal c5 reads them. The app's actions and the dismiss at its row's end, stops in
-  the runtime (`ShellApp::banner_actions`, `banner_dismiss`; proposal c14).
+  the runtime (`ShellApp::banner_actions`, `banner_open_change`; proposal c14).
 - `prompt`: `Prompt`, a dialog asking for one value (a masked field for a token), Enter submits,
   Escape cancels, Tab between the field and the verbs, paste, the pointer.
 - `app` passes a paste (bracketed) to what types: the palette, the settings' search, the top bar's

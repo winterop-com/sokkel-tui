@@ -76,11 +76,11 @@ fn yes_no_answers_and_clears_from_the_keys() {
     assert_eq!(f.handle(&mut st, key(Key::Tab)), YesNoEvent::Moved);
     assert_eq!(
         f.handle(&mut st, key(Key::Char(' '))),
-        YesNoEvent::Answered(Some(false))
+        YesNoEvent::ValueChange(Some(false))
     );
     f.handle(&mut st, key(Key::Tab));
     assert_eq!(st.focus, YesNoFocus::Clear);
-    assert_eq!(f.handle(&mut st, key(Key::Enter)), YesNoEvent::Answered(None));
+    assert_eq!(f.handle(&mut st, key(Key::Enter)), YesNoEvent::ValueChange(None));
     assert_eq!(
         st.focus,
         YesNoFocus::Yes,
@@ -130,7 +130,7 @@ fn yes_no_a_press_answers() {
             kind: PointerKind::Press,
         },
     );
-    assert_eq!(ev, YesNoEvent::Answered(Some(false)));
+    assert_eq!(ev, YesNoEvent::ValueChange(Some(false)));
 }
 
 // Computed field.
@@ -218,7 +218,7 @@ fn secret_paste_leaves_out_newlines() {
     let look = look();
     let f = SecretField::new(&look, "Token");
     let mut st = SecretState::new().focused(SecretFocus::Input);
-    assert_eq!(f.paste(&mut st, "ab\ncd"), SecretEvent::Edited);
+    assert_eq!(f.paste(&mut st, "ab\ncd"), SecretEvent::ValueChange);
     assert_eq!(st.typed(), "abcd");
 }
 
@@ -251,7 +251,7 @@ fn time_is_written_again_once_left_and_unreadable_is_said() {
     let f = TimeField::new(&look, "Starts at", None);
     let mut st = TimeState::new().focused(TimeFocus::Input);
     typed(|k| f.handle(&mut st, k), "930");
-    assert_eq!(f.leave(&mut st), TimeEvent::Changed(Some("09:30".into())));
+    assert_eq!(f.leave(&mut st), TimeEvent::ValueChange(Some("09:30".into())));
     let mut st = TimeState::new().focused(TimeFocus::Input);
     typed(|k| f.handle(&mut st, k), "harbor");
     assert_eq!(f.handle(&mut st, key(Key::Enter)), TimeEvent::Unreadable);
@@ -304,7 +304,7 @@ fn time_list_opens_moves_and_picks() {
     assert_eq!(f.tip(&st).as_deref(), Some("Choose a time, 09:30"));
     assert_eq!(
         f.handle(&mut st, key(Key::Enter)),
-        TimeEvent::Changed(Some("09:30".into()))
+        TimeEvent::ValueChange(Some("09:30".into()))
     );
     assert!(!st.open);
     assert_eq!(st.focus, TimeFocus::Pick);
@@ -314,7 +314,7 @@ fn time_list_opens_moves_and_picks() {
     s.handle(&mut st, key(Key::Enter));
     assert_eq!(
         s.handle(&mut st, key(Key::Enter)),
-        TimeEvent::Changed(Some("00:00:00".into()))
+        TimeEvent::ValueChange(Some("00:00:00".into()))
     );
 }
 
@@ -329,7 +329,7 @@ fn time_clear_empties_and_required_has_none() {
     });
     assert!(row(&buf, 1).contains("UTC"));
     assert_eq!(f.tip(&st).as_deref(), Some("Clear"));
-    assert_eq!(f.handle(&mut st, key(Key::Enter)), TimeEvent::Changed(None));
+    assert_eq!(f.handle(&mut st, key(Key::Enter)), TimeEvent::ValueChange(None));
     let req = TimeField::new(&look, "Starts at", Some("21:30")).required(RequiredMark::Star);
     assert!(!req.stops(&TimeState::new()).contains(&TimeFocus::Clear));
 }
@@ -360,7 +360,7 @@ fn date_reads_its_format_and_iso() {
     assert_eq!(f.write(Day::parse("2026-11-30").unwrap()), "30.11.2026");
     let mut st = DateState::new().focused(DateFocus::Input);
     typed(|k| f.handle(&mut st, k), "1.12.2026");
-    assert_eq!(f.leave(&mut st), DateEvent::Changed(Some("2026-12-01".into())));
+    assert_eq!(f.leave(&mut st), DateEvent::ValueChange(Some("2026-12-01".into())));
 }
 
 #[test]
@@ -396,7 +396,7 @@ fn date_calendar_moves_by_day_week_and_month_and_stops_at_a_bound() {
     assert!(text.contains("Mo Tu We Th Fr Sa Su"), "{text}");
     assert_eq!(
         f.handle(&mut st, key(Key::Enter)),
-        DateEvent::Changed(Some("2026-11-02".into()))
+        DateEvent::ValueChange(Some("2026-11-02".into()))
     );
     assert_eq!(st.focus, DateFocus::Pick);
 }
@@ -462,7 +462,10 @@ fn color_swatch_shows_the_value_and_the_picker_changes_it() {
     assert_eq!(f.handle(&mut st, key(Key::Enter)), ColorEvent::Opened);
     assert_eq!(st.focus, ColorFocus::Area);
     let ev = f.handle(&mut st, key(Key::Up));
-    assert!(matches!(ev, ColorEvent::Changed(Some(_))), "brightness a hundredth up");
+    assert!(
+        matches!(ev, ColorEvent::ValueChange(Some(_))),
+        "brightness a hundredth up"
+    );
     assert!(f.tip(&st).unwrap().starts_with("Saturation and brightness, Saturation"));
     f.handle(&mut st, key(Key::Tab));
     f.handle(&mut st, key(Key::Tab));
@@ -471,7 +474,7 @@ fn color_swatch_shows_the_value_and_the_picker_changes_it() {
     assert_eq!(f.tip(&st).as_deref(), Some("Swatches, Ember #d9534f"));
     assert_eq!(
         f.handle(&mut st, key(Key::Enter)),
-        ColorEvent::Changed(Some("#d9534f".into()))
+        ColorEvent::ValueChange(Some("#d9534f".into()))
     );
     assert!(!st.open);
 }
@@ -726,12 +729,12 @@ fn period_picker_chooses_from_the_list_and_types_another() {
     p.handle(&mut st, key(Key::Up));
     assert_eq!(
         p.handle(&mut st, key(Key::Enter)),
-        PeriodEvent::Changed(Some("202611".into()))
+        PeriodEvent::ValueChange(Some("202611".into()))
     );
     // Other period: the typed input.
     p.handle(&mut st, key(Key::Enter));
     p.handle(&mut st, key(Key::End));
-    assert_eq!(p.handle(&mut st, key(Key::Enter)), PeriodEvent::Changed(None));
+    assert_eq!(p.handle(&mut st, key(Key::Enter)), PeriodEvent::ValueChange(None));
     assert!(st.is_typing());
     assert_eq!(st.focus, PeriodFocus::Typed);
     assert_eq!(p.height(40, &st), h + 1);
@@ -743,7 +746,7 @@ fn period_picker_chooses_from_the_list_and_types_another() {
     p.handle(&mut st, key(Key::Char('0')));
     let ev = p.handle(&mut st, key(Key::Char('5')));
     assert_eq!(st.typed(), "202605");
-    assert_eq!(ev, PeriodEvent::Changed(Some("202605".into())));
+    assert_eq!(ev, PeriodEvent::ValueChange(Some("202605".into())));
     assert_eq!(p.tip(&st), None);
 }
 
@@ -819,7 +822,7 @@ fn tree_keys_open_branches_load_levels_and_choose() {
     s.handle(&mut st, key(Key::Down));
     assert_eq!(
         s.handle(&mut st, key(Key::Enter)),
-        TreeEvent::Changed(vec!["harbor-db".into()])
+        TreeEvent::ValueChange(vec!["harbor-db".into()])
     );
     assert!(!st.open, "a single choice closes the popup");
 }
@@ -856,7 +859,7 @@ fn tree_multiple_ticks_and_shows_a_dash_and_a_shut_row() {
     s.handle(&mut st, key(Key::Up));
     assert_eq!(
         s.handle(&mut st, key(Key::Enter)),
-        TreeEvent::Changed(vec![]),
+        TreeEvent::ValueChange(vec![]),
         "unticked; it stays open"
     );
     assert!(st.open);
@@ -922,14 +925,17 @@ fn editor_edits_indents_and_undoes() {
     let e = CodeEditor::new(&look);
     let mut st = EditorState::new("  a").focused(true);
     st.set_caret(1, 4);
-    assert_eq!(e.handle(&mut st, key(Key::Enter)), EditorEvent::Edited);
+    assert_eq!(e.handle(&mut st, key(Key::Enter)), EditorEvent::ValueChange);
     assert_eq!(st.text(), "  a\n  ", "Enter keeps the indent");
     e.handle(&mut st, key(Key::Char('b')));
     e.handle(&mut st, key(Key::Tab));
     assert_eq!(st.text(), "  a\n    b");
     e.handle(&mut st, key(Key::BackTab));
     assert_eq!(st.text(), "  a\n  b");
-    assert_eq!(e.handle(&mut st, KeyPress::ctrl(Key::Char('z'))), EditorEvent::Edited);
+    assert_eq!(
+        e.handle(&mut st, KeyPress::ctrl(Key::Char('z'))),
+        EditorEvent::ValueChange
+    );
     assert_eq!(st.text(), "  a\n    b");
     e.handle(&mut st, KeyPress::ctrl(Key::Char('y')));
     assert_eq!(st.text(), "  a\n  b");
@@ -946,7 +952,7 @@ fn editor_runs_and_the_line_variant_takes_one_row() {
     assert_eq!(e.handle(&mut st, KeyPress::ctrl(Key::Enter)), EditorEvent::Run);
     let line = CodeEditor::new(&look).variant(EditorVariant::Line).runs(true);
     assert_eq!(line.handle(&mut st, key(Key::Enter)), EditorEvent::Run);
-    assert_eq!(line.paste(&mut st, "\nfrom runs"), EditorEvent::Edited);
+    assert_eq!(line.paste(&mut st, "\nfrom runs"), EditorEvent::ValueChange);
     assert!(!st.text().contains('\n'), "a pasted line break becomes a space");
     let buf = buffer(30, 3, |fr| {
         fr.render_stateful_widget(&line, Rect::new(0, 0, 30, 3), &mut st)

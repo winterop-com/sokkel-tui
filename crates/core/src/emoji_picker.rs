@@ -32,7 +32,7 @@
 //! reached, Enter in the search picks the first found; in the grid the arrows move by cell and by
 //! row across sections, Up from the first row back to the search, Home and End to the ends, Enter
 //! or Space picks; on the tabs Left and Right move, Enter or Space scrolls to the group; Escape
-//! clears the search, then closes ([`PickerEvent::Close`]); Tab and Shift+Tab go round the search,
+//! clears the search, then closes ([`PickerEvent::OpenChange(false)`]); Tab and Shift+Tab go round the search,
 //! the tone button, the grid and the tabs. The focused cell's, tab's or hand's name is said in the
 //! status line ([`EmojiPicker::tip`]).
 
@@ -297,7 +297,7 @@ pub enum PickerEvent {
     /// The search changed.
     Searched,
     /// An emoji picked (`onSelect`): as drawn in the chosen tone, and its English name.
-    Picked {
+    Select {
         emoji: String,
         name: String,
     },
@@ -306,7 +306,7 @@ pub enum PickerEvent {
     /// Try again pressed: the app loads the list again.
     Retry,
     /// Escape with the search empty (`onOpenChange(false)`): the popover closes, focus back on its trigger.
-    Close,
+    OpenChange(bool),
 }
 
 /// One section of the grid: its heading, where its emoji start in the grid, how many, its tab.
@@ -631,7 +631,7 @@ impl<'a> EmojiPicker<'a> {
     fn pick(&self, grid: &Grid, cell: usize) -> PickerEvent {
         grid.items
             .get(cell)
-            .map_or(PickerEvent::Ignored, |(emoji, name)| PickerEvent::Picked {
+            .map_or(PickerEvent::Ignored, |(emoji, name)| PickerEvent::Select {
                 emoji: emoji.clone(),
                 name: name.clone(),
             })
@@ -708,7 +708,7 @@ impl<'a> EmojiPicker<'a> {
                 state.focus = PickerFocus::Search;
                 return PickerEvent::Searched;
             }
-            return PickerEvent::Close;
+            return PickerEvent::OpenChange(false);
         }
         match state.focus {
             PickerFocus::Search => match key.key {

@@ -153,7 +153,7 @@ impl app::Program for App {
         }
         if self.select.open {
             let mut st = self.select;
-            if let SelectEvent::Chose(k) = self.select().handle(&mut st, key) {
+            if let SelectEvent::ValueChange(k) = self.select().handle(&mut st, key) {
                 self.project = k;
             }
             self.select = st;
@@ -183,7 +183,7 @@ impl app::Program for App {
                 }
                 Stop::Project => {
                     let mut st = self.select;
-                    if let SelectEvent::Chose(k) = self.select().handle(&mut st, key) {
+                    if let SelectEvent::ValueChange(k) = self.select().handle(&mut st, key) {
                         self.project = k;
                     }
                     self.select = st;
@@ -221,7 +221,7 @@ impl app::Program for App {
         self.select = st;
         match event {
             SelectEvent::Ignored => {}
-            SelectEvent::Chose(k) => self.project = k,
+            SelectEvent::ValueChange(k) => self.project = k,
             _ => self.focus = Stop::Project,
         }
         if event != SelectEvent::Ignored {

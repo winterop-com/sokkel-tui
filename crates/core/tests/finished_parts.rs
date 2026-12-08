@@ -110,8 +110,8 @@ impl ShellApp for Disconnected {
         self.retried += 1;
     }
 
-    fn banner_dismiss(&mut self) {
-        self.dismissed = true;
+    fn banner_open_change(&mut self, open: bool) {
+        self.dismissed = !open;
     }
 }
 
