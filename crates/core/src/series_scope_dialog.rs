@@ -112,7 +112,7 @@ pub enum SeriesScopeEvent {
     Ignored,
     /// Focus moved, or another scope was chosen.
     Changed,
-    /// The verb was pressed with this scope (`onChoose`): the app makes the change and closes it.
+    /// The verb was pressed with this scope (`onSelect`): the app makes the change and closes it.
     Choose(SeriesScope),
     /// Closed with no change (`onOpenChange(false)`).
     Cancel,

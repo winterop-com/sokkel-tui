@@ -58,7 +58,7 @@ fn the_agenda_lists_each_day_under_its_head_all_day_first_with_the_line_at_now()
     agenda.render(area, &mut buf, &mut st);
     let t = text(&buf);
     let lines: Vec<&str> = t.lines().collect();
-    assert!(lines[0].starts_with("Thursday 3 December Today"), "{t}");
+    assert!(lines[0].starts_with("Thursday, December 3 Today"), "{t}");
     assert!(
         lines[2].contains("All day") && lines[2].contains("Release freeze"),
         "{t}"
@@ -69,7 +69,7 @@ fn the_agenda_lists_each_day_under_its_head_all_day_first_with_the_line_at_now()
     );
     assert!(lines[4].contains("12:05"), "the line at now before the next: {t}");
     assert!(lines[5].contains("nightly-export review"), "{t}");
-    assert!(lines[7].starts_with("Friday 4 December Tomorrow"), "{t}");
+    assert!(lines[7].starts_with("Friday, December 4 Tomorrow"), "{t}");
     assert!(!t.contains("Saturday"), "a day with nothing on it is left out: {t}");
     let tc = |c| look.terminal(c);
     assert_eq!(
@@ -149,13 +149,13 @@ fn tab_reaches_each_event_and_enter_opens_it_the_head_staying_at_the_top() {
     agenda.render(area, &mut buf, &mut st);
     assert!(text(&buf).contains("rebuild-index"));
     let t = text(&buf);
-    assert!(t.lines().next().unwrap().starts_with("Friday 4 December"), "{t}");
+    assert!(t.lines().next().unwrap().starts_with("Friday, December 4"), "{t}");
     // Scrolled into Thursday's events, Thursday's.
     st.top = 3;
     let mut buf = Buffer::empty(area);
     agenda.render(area, &mut buf, &mut st);
     let t = text(&buf);
-    assert!(t.lines().next().unwrap().starts_with("Thursday 3 December"), "{t}");
+    assert!(t.lines().next().unwrap().starts_with("Thursday, December 3"), "{t}");
     // Without details, a press says the event was pressed.
     let plain = Agenda::new(&look, days(), events());
     let mut st = AgendaState::default();
@@ -183,16 +183,20 @@ fn the_repeat_field_names_its_ready_rules_from_the_first_day_and_says_the_rule()
     // describe says the rule without its end; the summary adds the end in withEnd.
     assert_eq!(f.describe(&rule), "Every 2 weeks on Monday and Thursday");
     assert_eq!(f.summary(&rule), "Every 2 weeks on Monday and Thursday, 10 times");
+    assert_eq!(
+        f.describe(&RepeatRule::new(Frequency::Weekly).on([0, 2, 4])),
+        "Every week on Monday, Wednesday, and Friday"
+    );
     assert_eq!(f.end_words(RepeatEnd::Count(1)).as_deref(), Some("once"));
     assert_eq!(f.end_words(RepeatEnd::Never), None);
-    assert_eq!(f.last_day(day("2027-03-03")), "3 March 2027");
+    assert_eq!(f.last_day(day("2027-03-03")), "March 3, 2027");
     assert_eq!(
         f.describe(&RepeatRule::new(Frequency::Monthly)),
         "Every month on the 3rd"
     );
     assert_eq!(
         f.describe(&RepeatRule::new(Frequency::Yearly)),
-        "Every year on 3 December"
+        "Every year on December 3"
     );
     assert_eq!(
         f.describe(&RepeatRule::new(Frequency::Weekly).on(0..5)),
@@ -200,7 +204,7 @@ fn the_repeat_field_names_its_ready_rules_from_the_first_day_and_says_the_rule()
     );
     assert_eq!(
         f.summary(&RepeatRule::new(Frequency::Daily).ends(RepeatEnd::Until(day("2027-03-03")))),
-        "Every day, until 3 March 2027"
+        "Every day, until March 3, 2027"
     );
     assert_eq!(sokkel_tui::repeat_field::ordinal(21), "21st");
     assert_eq!(sokkel_tui::repeat_field::ordinal(12), "12th");
@@ -219,7 +223,7 @@ fn the_repeat_field_names_its_ready_rules_from_the_first_day_and_says_the_rule()
         "Every weekday",
         "Every week on Thursday",
         "Every month on the 3rd",
-        "Every year on 3 December",
+        "Every year on December 3",
         "Custom",
     ] {
         assert!(t.contains(words), "{words}: {t}");

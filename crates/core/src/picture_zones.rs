@@ -211,7 +211,7 @@ pub enum PictureZonesEvent {
     Moved,
     /// Pick this zone, or let the picked one go (`onSelect` with nothing).
     Select(Option<String>),
-    /// Every zone, the picked one's corner moved (`onChange`).
+    /// Every zone, the picked one's corner moved (`onZonesChange`).
     Change(Vec<PictureZone>),
     /// A point was added to the zone being drawn (in the state's `drawn`).
     Point(PicturePoint),
@@ -267,7 +267,7 @@ impl<'a> PictureZones<'a> {
         self
     }
 
-    /// The picked zone's corners are handles (`onChange`).
+    /// The picked zone's corners are handles (`onZonesChange`).
     pub fn changes(mut self, on: bool) -> Self {
         self.changes = on;
         self

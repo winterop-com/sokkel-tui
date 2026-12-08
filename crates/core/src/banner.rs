@@ -130,7 +130,7 @@ impl<'a> Banner<'a> {
         self
     }
 
-    /// A dismiss button ends the row (`onDismiss`): the app stops drawing the banner when it is
+    /// A dismiss button ends the row (`onOpenChange(false)`): the app stops drawing the banner when it is
     /// pressed.
     pub fn dismiss(mut self, on: bool) -> Self {
         self.dismiss = on;

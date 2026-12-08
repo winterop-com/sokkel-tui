@@ -335,7 +335,7 @@ impl Mentions {
         people
     }
 
-    /// The ids of the people the text mentions, each once (`onChange`): the list's and those
+    /// The ids of the people the text mentions, each once (`onMentionedChange`): the list's and those
     /// picked from a search.
     pub fn ids(&self, state: &MentionState, text: &str) -> Vec<String> {
         mentions_in(text, &self.known(state))

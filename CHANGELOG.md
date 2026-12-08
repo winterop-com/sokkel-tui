@@ -10,6 +10,32 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Breaking
+
+- The one size scale (sokkel-design e03a3da, #286): `ButtonSize::Default` is now `ButtonSize::Md`,
+  `ChipSize::Default` and `ChipSize::Control` are now `ChipSize::Sm` and `ChipSize::Md`, and
+  `ListSize::Default` is now `ListSize::Md`. The defaults are unchanged and draw as before.
+- The agenda's day and the repeat field's dates follow the catalog's en-US messages (sokkel-design
+  0ee7942, #287): `AgendaWords::day` says `Thursday, December 3` (was `Thursday 3 December`),
+  `RepeatField::last_day` `March 3, 2027` (was `3 March 2027`), and the yearly rule `Every year on
+  December 3`; three weekdays or more in `describe` are listed with a comma before `and` (`Monday,
+  Wednesday, and Friday`).
+- A busy text field's Enter and Escape return `FieldEvent::Ignored` until it is done, as the spec's
+  `busy` (sokkel-design 287e8ca, #285) asks, where they returned `Enter` and `Escape`.
+
+### Added
+
+- `Button::square`: a button with an icon drawn square at its size, the icon alone (the spec's
+  `square`, `square-xs` to `square-lg`). An icon button (`Button::icon`) always is.
+
+### Changed
+
+- A busy text field's spinner is drawn in its own paint, `text-field.base.rest.spinner`.
+- The parts' doc comments name the callbacks as sokkel-design #286 renames them (`onSelect`,
+  `onOpenChange`, `onValueChange`, `onZonesChange`, `onMentionedChange`) and the catalog messages
+  #287 adds (`agenda.day`, `repeatField.weekly`, `yearly`, `weekday`, `weekdayName`, `describe`,
+  `lastDay`, `secretField.setWhen`).
+
 ## 0.17.0 (2026-12-07)
 
 ### Breaking

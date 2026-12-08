@@ -99,8 +99,8 @@ the contract say so that it does?
   its popover drawn last, editing with a cursor that scrolls the value, wide glyphs measured, read
   only and disabled; a text area (`multiline(rows, max_rows)`: wrapped at its room, growing with its
   text, Enter a new line, Up and Down by lines); `inRow` (fields in a row share their description rows through
-  `TextField::level`, so their controls stand level). `masked` (each character the bullet, proposal c6); `FieldState::paste`. `busy` (proposed in the spec: the
-  text held as read only holds it, a spinner at the control's end, focus kept).
+  `TextField::level`, so their controls stand level). `masked` (each character the bullet, proposal c6); `FieldState::paste`. `busy` (the text held as
+  read only holds it, a spinner at the control's end, focus kept, Enter and Escape calling nothing).
 - `focus` (step 2): stops named each frame in tab order, Tab and Shift+Tab round the top layer, a
   layer that keeps Tab inside and gives focus back on close, a press of the pointer focusing the
   stop under it, the ring on keyboard focus only, and whether the reader is typing.
@@ -475,6 +475,12 @@ the contract say so that it does?
   0.38.2, as proposal c21 reads them, which 0.38.3's `cells` notes now say. On the `calendar`
   sheet. Not yet: the agenda's details popover (the app's, anchored by `Agenda::event_area`), the
   repeat field's stepper buttons (Up and Down step instead).
+- sokkel-design e03a3da (#286) and 0ee7942 (#287): the one size scale (`ButtonSize::Md`,
+  `ChipSize::Sm` and `Md`, `ListSize::Md`; `Button::square` for an icon alone, as an icon button
+  always is), and the catalog's en-US phrases for the agenda's day (`Thursday, December 3`) and the
+  repeat field's dates and lists (`Every year on December 3`, `March 3, 2027`, `Monday, Wednesday,
+  and Friday`). The text field's `busy` as 287e8ca specifies it: its spinner in
+  `text-field.base.rest.spinner`, Enter and Escape calling nothing while busy.
 - `crates/core/examples/07_runs.rs` (step 7, `cargo run --example 07_runs`): Tidevann's runs in a real
   terminal: the shell, the runs and jobs pages, the table sorting and selecting by keys, a filter
   menu, a New run dialog whose confirm stays busy a moment, the palette (Ctrl+K), the shortcuts

@@ -6,7 +6,7 @@
 //!
 //! In cells (sokkel-tui's reading, proposal c11) a chip is one row at both sizes: a pad column at
 //! each end (6 px and 10 px both round to one), the icon and a column before the words (4 px rounds
-//! up to one), the words in the badge role (`text.badge`; `control` in the body role, `text.xs`).
+//! up to one), the words in the badge role (`text.badge`; `md` in the body role, `text.xs`).
 //! A status chip's dot ([`Chip::dot`]) is `status-dot` in the state's color a column before the
 //! icon or the words, still where the state is live (principle 21).
 //! A menu's trigger ends its words in a column and `chevron-down`, an external link in a column and
@@ -177,12 +177,13 @@ impl ChipHue {
     }
 }
 
-/// The sizes: both one row; `control` sets the words at `text.xs`.
+/// The sizes, on the one size scale: `sm` (the default) in a line of text or a table cell, `md`
+/// standing alone as a control does. Both one row; `md` sets the words at `text.xs`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ChipSize {
     #[default]
-    Default,
-    Control,
+    Sm,
+    Md,
 }
 
 /// What a press on the chip's face does.
@@ -264,7 +265,7 @@ impl<'a> Chip<'a> {
             words: words.into(),
             tone: ChipTone::Neutral,
             hue: None,
-            size: ChipSize::Default,
+            size: ChipSize::Sm,
             mono: false,
             icon: None,
             dot: None,
@@ -537,8 +538,8 @@ impl Widget for &Chip<'_> {
             base = base.bg(t(g));
         }
         let role = match self.size {
-            ChipSize::Default => TextRole::Badge,
-            ChipSize::Control => TextRole::Body,
+            ChipSize::Sm => TextRole::Badge,
+            ChipSize::Md => TextRole::Body,
         };
         let mut words_style = role.style(look).patch(base).fg(t(ink));
         if self.hovered == Some(ChipPart::Face) && self.face != ChipFace::Plain {

@@ -296,7 +296,7 @@ pub enum PickerEvent {
     Moved,
     /// The search changed.
     Searched,
-    /// An emoji picked (`onPick`): as drawn in the chosen tone, and its English name.
+    /// An emoji picked (`onSelect`): as drawn in the chosen tone, and its English name.
     Picked {
         emoji: String,
         name: String,
@@ -305,7 +305,7 @@ pub enum PickerEvent {
     Tone(u8),
     /// Try again pressed: the app loads the list again.
     Retry,
-    /// Escape with the search empty (`onClose`): the popover closes, focus back on its trigger.
+    /// Escape with the search empty (`onOpenChange(false)`): the popover closes, focus back on its trigger.
     Close,
 }
 

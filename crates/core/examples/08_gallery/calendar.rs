@@ -178,7 +178,7 @@ fn repeats(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
         look,
         x,
         y,
-        "the choice open: the ready rules named from Thursday 3 December",
+        "the choice open: the ready rules named from Thursday, December 3",
         w,
     );
     let h = open.height(w, &st);

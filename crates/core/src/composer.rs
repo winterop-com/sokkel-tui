@@ -421,7 +421,7 @@ pub enum ComposerEvent {
     /// Not the composer's: Tab past its last stop, a key a tool answers.
     Ignored,
     Moved,
-    /// The text changed (`onChange`).
+    /// The text changed (`onValueChange`).
     Edited,
     /// Enter or Send while ready (`onSend`), with the text. The app clears it
     /// ([`ComposerState::clear`]) once it has it.

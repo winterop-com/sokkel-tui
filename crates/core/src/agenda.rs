@@ -23,7 +23,7 @@
 //!   with nothing on it.
 //! - The heads stay at the top: scrolled into a day's events, its head and rule are drawn over the
 //!   top two rows, the day's events passing under them.
-//! - The date's words (`Thursday 3 December`, a format with no catalog message) and the day's
+//! - The date's words (`Thursday, December 3`, the catalog's `agenda.day`) and the day's
 //!   list's `All day` (`calendar.allDay`) are [`AgendaWords`]' with English defaults.
 //!
 //! Keys (the spec's `keyboard`): Tab and Shift+Tab reach each event in turn, handing on past the
@@ -140,7 +140,7 @@ pub struct AgendaWords {
     pub empty: String,
     /// An all-day event's times (`calendar.allDay`).
     pub all_day: String,
-    /// The weekdays' names, Monday first, for the day's words (`Thursday 3 December`).
+    /// The weekdays' names, Monday first, for the day's words (`Thursday, December 3`).
     pub weekdays: [String; 7],
     pub months: [String; 12],
 }
@@ -185,13 +185,13 @@ impl Default for AgendaWords {
 }
 
 impl AgendaWords {
-    /// A day's words: `Thursday 3 December`.
+    /// A day's words (`agenda.day`, `{date, date, ::EEEEMMMMd}` in en-US): `Thursday, December 3`.
     pub fn day(&self, d: Day) -> String {
         format!(
-            "{} {} {}",
+            "{}, {} {}",
             self.weekdays[d.weekday() as usize],
-            d.day,
-            self.months[(d.month - 1) as usize]
+            self.months[(d.month - 1) as usize],
+            d.day
         )
     }
 }

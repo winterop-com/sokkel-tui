@@ -92,11 +92,11 @@ pub enum TermWidth {
     Auto,
 }
 
-/// default, or sm for a narrow inspector.
+/// The sizes, on the one size scale: `md` (the default), or `sm` for a narrow inspector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ListSize {
     #[default]
-    Default,
+    Md,
     Sm,
 }
 
@@ -128,7 +128,7 @@ impl<'a> DescriptionList<'a> {
             layout: ListLayout::Side,
             columns: 1,
             term_width: TermWidth::Px(96.0),
-            size: ListSize::Default,
+            size: ListSize::Md,
         }
     }
 
@@ -166,7 +166,7 @@ impl<'a> DescriptionList<'a> {
 
     fn column_gap(&self) -> u16 {
         match self.size {
-            ListSize::Default => cells::cols(24.0),
+            ListSize::Md => cells::cols(24.0),
             ListSize::Sm => cells::cols(16.0),
         }
     }
