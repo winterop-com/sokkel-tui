@@ -312,7 +312,7 @@ pub trait ShellApp {
     fn banner_actions(&self) -> Vec<String> {
         Vec::new()
     }
-    /// Whether the banner ends in a dismiss (`onDismiss`): a press comes to
+    /// Whether the banner ends in a dismiss (`onOpenChange(false)`): a press comes to
     /// [`ShellApp::banner_dismiss`], and the app stops drawing the banner.
     fn banner_dismissible(&self) -> bool {
         false

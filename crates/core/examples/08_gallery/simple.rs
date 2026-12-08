@@ -196,10 +196,7 @@ fn chips(f: &mut Frame, look: &Look, x0: u16, y: u16) -> u16 {
                 .removable(true)
                 .hovered(Some(ChipPart::Remove)),
         ),
-        (
-            "control, mono",
-            Chip::new(look, "job-7f3a").size(ChipSize::Control).mono(true),
-        ),
+        ("md, mono", Chip::new(look, "job-7f3a").size(ChipSize::Md).mono(true)),
         (
             "icon",
             Chip::new(look, "grace")

@@ -182,6 +182,13 @@ fn draw_controls(f: &mut Frame, look: &Look) {
             Button::icon(look, look.glyphs().retry, "Refresh").busy(true, 600),
         ),
         (
+            "square",
+            Button::new(look, "Refresh")
+                .with_icon(look.glyphs().retry, IconPlace::Start)
+                .variant(ButtonVariant::Outline)
+                .square(true),
+        ),
+        (
             "destructive hover",
             Button::new(look, "Cancel run")
                 .variant(ButtonVariant::Outline)

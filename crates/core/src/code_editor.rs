@@ -152,7 +152,7 @@ pub enum EditorEvent {
     Ignored,
     /// The caret, the selection or the find bar moved or changed, the document did not.
     Moved,
-    /// The document changed (`onChange`): [`EditorState::text`].
+    /// The document changed (`onValueChange`): [`EditorState::text`].
     Edited,
     /// Ctrl+Enter, or Enter in the line variant (`onRun`).
     Run,

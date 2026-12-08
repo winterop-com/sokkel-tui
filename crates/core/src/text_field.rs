@@ -257,6 +257,10 @@ impl FieldState {
             }
             FieldFocus::Mark => FieldEvent::Ignored,
             FieldFocus::Control if field.disabled || key.ctrl => FieldEvent::Ignored,
+            // Busy: Enter and Escape call nothing until the work is done.
+            FieldFocus::Control if field.busy.is_some() && (key.is(Key::Enter) || key.is(Key::Escape)) => {
+                FieldEvent::Ignored
+            }
             FieldFocus::Control if field.multiline.is_some() => self.handle_area(field, key),
             FieldFocus::Control => match key.key {
                 Key::Enter => FieldEvent::Enter,
@@ -494,9 +498,9 @@ impl<'a> TextField<'a> {
         self
     }
 
-    /// Work on the value under way (a save, a check), for `elapsed_ms` so far (`busy`, proposed
-    /// in the spec): its text held as read only holds it, a spinner at the control's end, focus
-    /// kept.
+    /// Work on the value under way (a save, a check), for `elapsed_ms` so far (`busy`): its text
+    /// held as read only holds it, a spinner at the control's end in its `spinner` paint, focus
+    /// kept; Enter and Escape call nothing until it is done.
     pub fn busy(mut self, busy: bool, elapsed_ms: u64) -> Self {
         self.busy = busy.then_some(elapsed_ms);
         self
@@ -889,8 +893,10 @@ impl StatefulWidget for &TextField<'_> {
             // Busy: the spinner at the control's end, before the issue mark where one shows.
             if let Some(ms) = self.busy {
                 let sx = row.right().saturating_sub(2 + if mark_w > 0 { 3 } else { 0 });
-                let quiet = look.color("muted-foreground");
-                buf.set_string(sx, y, look.spinner_frame(ms), Style::new().bg(t(ground)).fg(t(quiet)));
+                let ink = look
+                    .paint("text-field.base.rest.spinner", "ink")
+                    .unwrap_or_else(|| look.color("muted-foreground"));
+                buf.set_string(sx, y, look.spinner_frame(ms), Style::new().bg(t(ground)).fg(t(ink)));
             }
 
             // The issue mark, inside the control's end.

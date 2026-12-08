@@ -164,19 +164,20 @@ impl Ready {
     }
 }
 
-/// The field's words, with the spec's English defaults. `{weekday}`, `{ordinal}` and `{date}` are
-/// written in; the weekday and month names are the formats' English.
+/// The field's words, with the spec's English defaults (its catalog messages' en). `{weekday}`,
+/// `{ordinal}` and `{date}` are written in; the weekday and month names are en-US's, a date
+/// written as the messages write it there (`December 3`, `March 3, 2027`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepeatWords {
     pub label: String,
     pub never: String,
     pub daily: String,
     pub weekdays: String,
-    /// `Every week on {weekday}`.
+    /// `Every week on {weekday}` (`repeatField.weekly`).
     pub weekly: String,
     /// `Every month on the {ordinal}`.
     pub monthly: String,
-    /// `Every year on {date}`.
+    /// `Every year on {date}` (`repeatField.yearly`): `Every year on December 3`.
     pub yearly: String,
     pub custom: String,
     pub every: String,
@@ -186,9 +187,9 @@ pub struct RepeatWords {
     pub months: Plural,
     pub years: Plural,
     pub on: String,
-    /// The weekdays' short names, Monday first (`weekday`).
+    /// The weekdays' short names, Monday first (`repeatField.weekday`).
     pub weekday: [String; 7],
-    /// The weekdays' names, Monday first (`weekdayName`).
+    /// The weekdays' names, Monday first (`repeatField.weekdayName`).
     pub weekday_name: [String; 7],
     pub month_name: [String; 12],
     pub ends: String,
@@ -280,13 +281,14 @@ pub fn ordinal(n: u32) -> String {
     format!("{n}{suffix}")
 }
 
-/// Names joined as English lists them: `Monday`, `Monday and Thursday`, `Monday, Tuesday and
-/// Thursday`.
+/// Names joined as en-US's conjunction list joins them: `Monday`, `Monday and Thursday`,
+/// `Monday, Wednesday, and Friday`.
 fn listed(names: &[&str]) -> String {
     match names {
         [] => String::new(),
         [one] => one.to_string(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+        [a, b] => format!("{a} and {b}"),
+        [rest @ .., last] => format!("{}, and {last}", rest.join(", ")),
     }
 }
 
@@ -461,17 +463,18 @@ impl<'a> RepeatField<'a> {
         }
     }
 
-    /// A day as the rule says it: `3 December`, with its year `3 December 2027`.
+    /// A day as the rule says it (`::MMMMd`): `December 3`, with its year (`::MMMMdyyyy`)
+    /// `December 3, 2027`.
     fn date_words(&self, d: Day, year: bool) -> String {
         let m = &self.words.month_name[(d.month - 1) as usize];
         if year {
-            format!("{} {m} {}", d.day, d.year)
+            format!("{m} {}, {}", d.day, d.year)
         } else {
-            format!("{} {m}", d.day)
+            format!("{m} {}", d.day)
         }
     }
 
-    /// The last day as the rule's end says it (`lastDay`): `3 March 2027`.
+    /// The last day as the rule's end says it (`repeatField.lastDay`): `March 3, 2027`.
     pub fn last_day(&self, day: Day) -> String {
         self.date_words(day, true)
     }
@@ -496,8 +499,9 @@ impl<'a> RepeatField<'a> {
         }
     }
 
-    /// The rule said in one line without its end (`describe`): `Every 2 weeks on Monday and
-    /// Thursday`.
+    /// The rule said in one line without its end (`repeatField.describe`, given the rule worked
+    /// out): `Every 2 weeks on Monday and Thursday`, `Every week on Monday, Wednesday, and
+    /// Friday`.
     pub fn describe(&self, rule: &RepeatRule) -> String {
         let w = &self.words;
         let f = self.first;

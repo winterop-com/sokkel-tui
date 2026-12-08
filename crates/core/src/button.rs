@@ -45,14 +45,15 @@ impl ButtonVariant {
     }
 }
 
-/// The sizes. In cells every size is one row with one column of padding; the size picks the text
-/// role. The square icon sizes are [`Button::icon`]'s.
+/// The sizes, on the one size scale (`xs`, `sm`, `md`, `lg`; `md` the default). In cells every
+/// size is one row with one column of padding; the size picks the text role. Square (`square-xs`
+/// to `square-lg`, an icon alone) is [`Button::square`], which [`Button::icon`] always is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ButtonSize {
     Xs,
     Sm,
     #[default]
-    Default,
+    Md,
     Lg,
 }
 
@@ -60,7 +61,7 @@ impl ButtonSize {
     pub fn role(self) -> TextRole {
         match self {
             ButtonSize::Xs | ButtonSize::Sm => TextRole::Badge,
-            ButtonSize::Default | ButtonSize::Lg => TextRole::Action,
+            ButtonSize::Md | ButtonSize::Lg => TextRole::Action,
         }
     }
 }
@@ -113,7 +114,7 @@ impl<'a> Button<'a> {
             look,
             label: label.into(),
             variant: ButtonVariant::Default,
-            size: ButtonSize::Default,
+            size: ButtonSize::Md,
             icon: None,
             icon_place: IconPlace::Start,
             icon_only: false,
@@ -134,7 +135,8 @@ impl<'a> Button<'a> {
     }
 
     /// An icon button: the glyph alone, named by `label`, which is also its tooltip, one string so
-    /// the two never drift. Ghost-like, its glyph in the quiet ink until hovered.
+    /// the two never drift. Ghost-like, its glyph in the quiet ink until hovered; `sm` and always
+    /// square.
     pub fn icon(look: &'a Look, glyph: &'a str, label: impl Into<String>) -> Button<'a> {
         let mut b = Button::new(look, label);
         b.icon = Some(glyph);
@@ -150,6 +152,14 @@ impl<'a> Button<'a> {
 
     pub fn size(mut self, size: ButtonSize) -> Self {
         self.size = size;
+        self
+    }
+
+    /// Drawn square at its size, for an icon alone (`square`): the icon given by
+    /// [`Button::with_icon`] (call that first) without the label, which stays its name and
+    /// tooltip. A button with no icon keeps its words.
+    pub fn square(mut self, square: bool) -> Self {
+        self.icon_only = square && self.icon.is_some();
         self
     }
 

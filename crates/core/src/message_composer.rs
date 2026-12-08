@@ -446,7 +446,7 @@ pub enum MessageEvent {
     /// Not the composer's: Tab past its ends, a key one of the app's actions answers.
     Ignored,
     Moved,
-    /// The text changed (`onChange`).
+    /// The text changed (`onValueChange`).
     Edited,
     /// Enter or Send with something written or files held (`onSend`), the text and the files with
     /// it; the files are let go, the app clears the text ([`MessageState::clear`]).

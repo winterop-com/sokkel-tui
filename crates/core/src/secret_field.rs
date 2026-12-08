@@ -30,7 +30,7 @@ use ratatui::widgets::{StatefulWidget, Widget};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SecretWords {
     pub set: String,
-    /// `{when}` written in: when the secret was set, said relative to now.
+    /// `Set {when}` (`secretField.setWhen`): when the secret was set, said relative to now.
     pub set_when: String,
     pub replace: String,
     /// Replace's name: `{label}` written in.

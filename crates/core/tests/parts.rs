@@ -426,6 +426,16 @@ fn a_busy_field_holds_its_text_and_spins_at_its_end() {
     let mut state = FieldState::new("api.example.org").focused(FieldFocus::Control);
     assert_eq!(state.handle(&field, KeyPress::new(Key::Char('x'))), FieldEvent::Ignored);
     assert_eq!(state.paste(&field, "/hooks"), FieldEvent::Ignored);
+    assert_eq!(
+        state.handle(&field, KeyPress::new(Key::Enter)),
+        FieldEvent::Ignored,
+        "Enter calls nothing"
+    );
+    assert_eq!(
+        state.handle(&field, KeyPress::new(Key::Escape)),
+        FieldEvent::Ignored,
+        "Escape calls nothing"
+    );
     assert_eq!(state.value(), "api.example.org", "held");
     let buf = draw(30, 3, |f| {
         f.render_stateful_widget(&field, Rect::new(0, 0, 30, 2), &mut state)
