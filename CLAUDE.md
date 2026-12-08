@@ -31,8 +31,10 @@ contract.
   paint's `flat`; `look.faded` for a disabled one) or an opaque color token, never a literal and
   never mixed here (principle 20). 256 colors follow `colorDepth.ansi256`. A part's cells (rows,
   padding, gaps) follow its spec's `cells` note and `cells.rules`; its glyphs come from
-  `glyphs.json`. What the contract has not settled (open-questions T1 to T4) is marked where it is
-  drawn.
+  `glyphs.json`. The terminal's open questions T1 to T5 are decided (sokkel-design's
+  open-questions, 2026-11-17) and drawn as decided: sixteen colors by role, the scrim flattened
+  under a layer, the one-row edge and the focus ring beside a control from glyphs.json. What the
+  contract has not settled yet is asked in a proposal and marked where it is drawn.
 - Words are the spec's keys with its English defaults; keyboard behavior is the spec's `keyboard`
   list. Text goes through `TextRole`, never a bold of its own.
 - Keys are matched by the character they type. Mod is Ctrl in a terminal. No Alt chords, and no
