@@ -64,8 +64,13 @@ sokkel-design 0cd3072 (sokkel-design #31, tokens from sokkel-ui #659) holds poin
 `flat` and `faded` paints over each piece's `standsOn`, `cells` in the index and per part, the text
 roles in cells, `colorDepth` with the `ansi-*` tokens and the OKLab rule for 256, glyphs.json,
 `renderers` per part, principle 23 (tips in the status line) and principle 17's terminal note.
-sokkel-tui reads all of it at that pin; its two stand-ins are gone. Still open there: T1 (sixteen
-colors), T2 (the scrim), T5 (the egui renderer's name); T3 and T4 the owner has decided (below).
+sokkel-tui reads all of it at that pin; its two stand-ins are gone. T1 to T5 were open there then;
+the owner decided all five on 2026-11-17: T1 a (a role map, `colorDepth.ansi16.paints`: the
+terminal's default, reverse video or an `ansi-*` index per color token), T2 as recommended (each
+cell under a layer flattened under the scrim at run time in truecolor and 256 colors, two fixed
+colors in sixteen and none, `colorDepth.underLayer`), T3 and T4 as below (in glyphs.json as
+`edge-start`, `edge-end`, `focus-ring-start` and `focus-ring-end`), and T5 (`sokkel-egui` the egui
+renderer's one name).
 
 From building Button, TextField, PageState, PageHeader and Section on it:
 
@@ -117,7 +122,7 @@ the notes they could take:
   padded two columns, settings ruled apart, a control at the row's end from 61 columns of pane
   (512 px) and under its words below that, the dialog's footer. Below md a list, then a section
   with Back, each filling the window.
-- **What lies under them** is drawn as it is, waiting on T2.
+- **What lies under them** is flattened under the scrim, as T2 decided (2026-11-17).
 - **A select's focus.** The field variant shows focus by its focus edge, as a text field does; the
   quiet one, which draws no edge, by the bars beside it (T4).
 

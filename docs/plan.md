@@ -32,8 +32,10 @@ the contract say so that it does?
   offset, read through `jiff` from the system's zone database (bundled only where a platform has
   none); a part asks it the clock's offset at a moment.
 - `snapshot`: a buffer as SVG (for the eye and the side-by-side board) and as text (for tests).
-- `glyphs`: glyphs.json's glyphs, icons and boxes in Unicode or ASCII; sokkel-tui's own only where
-  the contract is open (the one-row edge, T3; the focus ring, T4).
+- `glyphs`: glyphs.json's glyphs, icons and boxes in Unicode or ASCII, the one-row edge
+  (`edge-start`, `edge-end`; T3) and the focus ring (`focus-ring-start`, `focus-ring-end`; T4)
+  among them, as the owner decided them; sokkel-tui's own only where glyphs.json holds none yet,
+  each asked for in a proposal.
 - `keys`: keys as the parts read them, matched by the typed character; Mod is Ctrl, no Alt.
 - `app`: the runtime. `run` drives a screen (the terminal taken and given back, a frame each
   `motion-fast`, the mouse captured while wanted); `run_shell` runs an app in the frame with the
@@ -207,8 +209,8 @@ the contract say so that it does?
   status line saying it until the next key (sortable-grid's `moved`); the foot's items besides the
   account (`Rail::foot_items`, `RailFootItem`), one row each stacked up from the foot row under
   the foot cell's rule, an icon alone collapsed and in a strip, named in the status line, each a
-  stop before the account (`ShellApp::foot_item`) (proposal c29, answered). Not yet: what lies
-  under the drawer (T2).
+  stop before the account (`ShellApp::foot_item`) (proposal c29, answered). Under the drawer the
+  cells are flattened under the scrim, as under any layer (T2, decided).
 - `dialog`, `menu`, `select`, `popup` (step 6, first half): the dialog (header, body, the footer's
   verbs with the confirm last, a shut confirm's reason as its tip, `busy-release` and Stop
   waiting, the corner close, Escape held while busy, a sheet below md); the dropdown menu (items
