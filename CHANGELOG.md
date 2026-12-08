@@ -39,6 +39,10 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Changed
 
+- The contract pin moves to sokkel-design a18d269, contract 0.39.0 (the one naming and the locale
+  round); no paint changes.
+- serde_json 1.0.157 clears RUSTSEC-2026-0649, -0650 and -0659; CI checks the tokens against the
+  pin and audits the dependencies.
 - A busy text field's spinner is drawn in its own paint, `text-field.base.rest.spinner`.
 - The parts' doc comments name the callbacks as sokkel-design #286 renames them (`onSelect`,
   `onOpenChange`, `onValueChange`, `onZonesChange`, `onMentionedChange`) and the catalog messages
