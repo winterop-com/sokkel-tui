@@ -495,7 +495,10 @@ fn board_item_panel_draws_its_sections() {
     );
     for heading in ["DESCRIPTION", "FIELDS", "CHECKLIST 1/2", "ACTIVITY"] {
         let (x, y) = find(&buf, heading).unwrap_or_else(|| panic!("{heading}"));
-        assert_eq!(buf[(x, y)].fg, look.terminal(look.color("faint")));
+        assert_eq!(
+            buf[(x, y)].fg,
+            look.terminal(look.paint("board-item-panel.base.rest.heading", "ink").unwrap())
+        );
     }
     let (_, dy) = find(&buf, "Due").unwrap();
     assert!(row(&buf, dy).contains(look.glyphs().missing));

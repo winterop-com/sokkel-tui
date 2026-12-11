@@ -53,12 +53,16 @@ fn a_state_the_contract_does_not_paint_is_drawn_as_rest() {
 
 #[test]
 fn a_blended_paint_is_read_in_its_flat_form() {
-    // tidevann light: the default button's hover ground is primary/80; the contract flattens it.
+    // tidevann light: the destructive button's hover ground is destructive/20; the contract
+    // flattens it.
     let look = Look::new("tidevann", Scheme::Light).unwrap();
-    assert_eq!(look.paint_hex("button.default.hover.container", "ground"), "#006aa0cc");
     assert_eq!(
-        look.paint("button.default.hover.container", "ground"),
-        Rgba::parse("#3287b2")
+        look.paint_hex("button.destructive.hover.container", "ground"),
+        "#b4132133"
+    );
+    assert_eq!(
+        look.paint("button.destructive.hover.container", "ground"),
+        Rgba::parse("#ebcccf")
     );
     // An inherited ink has its flat form too.
     assert_eq!(look.paint_hex("button.outline.rest.container", "ink"), "inherit");

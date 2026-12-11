@@ -148,9 +148,9 @@ fn focus_rings_the_star_given_and_the_status_line_names_it() {
     assert_eq!(buf[(3, 0)].symbol(), g.star);
     assert_eq!(buf[(2, 0)].symbol(), g.ring_start);
     assert_eq!(buf[(4, 0)].symbol(), g.ring_end);
-    // ring/50 at the focus ring's width (contract 0.37.5), in its flat form.
-    let ring = look.ring("rating.base.focus.star", "ring").unwrap();
-    assert_ne!(ring, look.color("ring"));
+    // The focus outline every control draws, in ring (the contract's review dropped ring/50).
+    let ring = look.ring("rating.base.focus.star", "outline").unwrap();
+    assert_eq!(ring, look.color("ring"));
     assert_eq!(buf[(2, 0)].fg, look.terminal(ring));
     // With nothing given, focus stands on the first star.
     let none = Rating::new(&look, "x", 0.0).choice(true).focused(true);
