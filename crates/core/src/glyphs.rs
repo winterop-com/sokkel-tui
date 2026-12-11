@@ -209,6 +209,9 @@ pub struct Glyphs {
     pub leave: &'static str,
     pub stop: &'static str,
     pub send: &'static str,
+    /// A board card's comment count (`message-square` on the web; glyphs.json has none yet,
+    /// proposal c40).
+    pub comment: &'static str,
     /// The message composer's formats, in `format`'s order (bold, italic, underline, strike, link,
     /// ordered, bullets, code, code block), and its text style toggle; sokkel-tui's own too.
     pub formats: [&'static str; 9],
@@ -443,6 +446,7 @@ impl Glyphs {
             leave: own("\u{21E5}", ">"),
             stop: own("\u{25A0}", "#"),
             send: own("\u{27A4}", ">"),
+            comment: own("\u{2261}", "="),
             formats: [
                 "B",
                 "I",

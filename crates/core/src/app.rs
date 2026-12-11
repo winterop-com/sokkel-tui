@@ -321,6 +321,15 @@ pub trait ShellApp {
     fn banner_action(&mut self, _action: usize) {}
     /// The banner's dismiss was pressed (`onOpenChange`): called with false.
     fn banner_open_change(&mut self, _open: bool) {}
+    /// The app's toasts (parts/toast): the runtime draws them over the page's bottom end corner,
+    /// runs their timers on its clock, says a high priority one in the status line, moves focus
+    /// into them on F6 and gives them the keys while they have it. None: no toasts.
+    fn toaster(&mut self) -> Option<&mut crate::toast::Toaster> {
+        None
+    }
+    /// What the reader did in the toasts: an action pressed, a toast closed. The runtime has
+    /// already closed a toast that was closed.
+    fn toast_event(&mut self, _event: crate::toast::ToastEvent) {}
     /// The rail, the top bar and the status line, this frame.
     fn chrome<'a>(&'a self, look: &'a Look) -> Chrome<'a>;
     /// Draw the page in `area`, naming its stops in `cx.focus` as it draws them (after the
@@ -759,6 +768,44 @@ pub fn shot(
 }
 
 impl<A: ShellApp> Host<A> {
+    /// A key for the toasts: F6 into them, or any key while they have focus. True when taken.
+    fn toast_key(&mut self, key: KeyPress) -> bool {
+        let words = crate::toast::ToastWords::default();
+        let Some(t) = self.app.toaster() else { return false };
+        let event = if t.focused() {
+            t.handle(key)
+        } else if key.is(Key::F(6)) && t.enter() {
+            crate::toast::ToastEvent::Moved
+        } else {
+            return false;
+        };
+        let tip = t.tip(&words);
+        self.shell.said = tip;
+        if matches!(
+            event,
+            crate::toast::ToastEvent::Action(_) | crate::toast::ToastEvent::Closed(_)
+        ) {
+            self.app.toast_event(event);
+        }
+        true
+    }
+
+    /// A press on a toast's action or close. True when it landed on one.
+    fn toast_press(&mut self, p: Pointer) -> bool {
+        let view = self.view;
+        let look = &self.look;
+        let Some(t) = self.app.toaster() else { return false };
+        let event = crate::toast::ToastStack::new(look, t).pointer(view, p);
+        if let crate::toast::ToastEvent::Closed(id) = event {
+            t.close(id);
+        }
+        if event == crate::toast::ToastEvent::Ignored {
+            return false;
+        }
+        self.app.toast_event(event);
+        true
+    }
+
     fn new(app: A, look: Look, kept: Option<std::path::PathBuf>) -> Host<A> {
         let mut host = Host {
             kept,
@@ -2050,6 +2097,12 @@ impl<A: ShellApp> Program for Host<A> {
     fn tick(&mut self, now: u64) {
         self.now = now;
         self.app.tick(now);
+        if let Some(t) = self.app.toaster() {
+            t.tick(now);
+            if let Some(said) = t.take_said() {
+                self.shell.said = Some(said);
+            }
+        }
         // The commands the app asked for since the last tick, a few at most, so one that asks again
         // each time cannot hold the frame.
         for _ in 0..8 {
@@ -2144,6 +2197,10 @@ impl<A: ShellApp> Program for Host<A> {
                 now: self.now,
             };
             return self.app.key(key, &mut cx) == Flow::Quit;
+        }
+        // The toasts: F6 moves focus into them; while they have it they take the keys.
+        if self.toast_key(key) {
+            return false;
         }
         match self.shell.key(key) {
             ShellEvent::Search => {
@@ -2315,6 +2372,9 @@ impl<A: ShellApp> Program for Host<A> {
                 if matches!(p.kind, PointerKind::Move) {
                     self.hover = Some(p.at);
                 }
+                if p.kind == PointerKind::Press && !self.app.layer_open() && self.toast_press(p) {
+                    return;
+                }
                 if p.kind == PointerKind::Press && !self.app.layer_open() {
                     if self.shell.rail_back_area().is_some_and(|r| r.contains(p.at)) {
                         self.focus.press(p.at);
@@ -2452,6 +2512,14 @@ impl<A: ShellApp> Program for Host<A> {
             self.rail_kept = self.shell.rail_size;
         }
         self.draw_frame(f);
+        // The toasts, over the page's bottom end corner and under any layer.
+        let view = self.view;
+        if let Some(t) = self.app.toaster()
+            && !t.is_empty()
+        {
+            let stack = crate::toast::ToastStack::new(&self.look, t);
+            f.render_widget(&stack, view);
+        }
         if let Some(pos) = self.shell.cursor_position() {
             f.set_cursor_position(pos);
         }

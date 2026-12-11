@@ -76,6 +76,25 @@ the contract say so that it does?
   `ShellApp::banner`), the page a row lower while it shows, its words in the status line when cut;
   grounds as proposal c5 reads them. The app's actions and the dismiss at its row's end, stops in
   the runtime (`ShellApp::banner_actions`, `banner_open_change`; proposal c14).
+- `toast`: `Toaster` and `ToastStack` (parts/toast, its `cells` note): up to `limit` (3) boxes
+  over the page's bottom end corner, 46 columns, newest at the bottom a row apart, each with its
+  type's mark, its title cut, its description wrapping to 3 lines, an action and the close; the
+  timers (5000 ms, 0 keeps one) held while focus is in them and for the ones waiting out of view; a
+  high priority toast said in the status line. F6 into them, Tab through each toast, its action
+  and its close newest first and out past the last, Escape closes, Enter or Space presses. In the
+  runtime through `ShellApp::toaster` and `ShellApp::toast_event` (drawn under any layer, its tip in
+  the status line). No hover, so no swipe; a press on the action or the close.
+- `board`: `Board` (parts/board, sokkel-tui's cells reading in proposal c40): columns of 34
+  (288 px) a column apart on their wash, each head with its count (count/limit, the warning wash
+  past it) and with column moves its grip; cards with their code, menu, title on `titleLines`,
+  labels as chips, and the foot (due date tinted overdue and on the day, comments, checklist,
+  assignee); selection and focus in the edge, with no color a mark and reverse video; an empty
+  zone's words in a dashed box; lanes under a heads row with a rule, each folded by its button.
+  Cards are carried by the keyboard (Space, the arrows, Space or Enter, Escape) past locked
+  columns and those `can_drop` refuses, a drop line where it lands and the card faded where it
+  was; columns by their grip. The arrows move focus between cards when nothing is carried. The
+  board scrolls across to the focused column and down to the focused card. Not yet: the column's
+  foot (Add item), pointer drag, carrying a card into another lane.
 - `prompt`: `Prompt`, a dialog asking for one value (a masked field for a token), Enter submits,
   Escape cancels, Tab between the field and the verbs, paste, the pointer.
 - `app` passes a paste (bracketed) to what types: the palette, the settings' search, the top bar's
@@ -499,7 +518,7 @@ the contract say so that it does?
   transcript at the caret, every second one refused), a video's dialog.
 - `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
   the kiosk frame, full screen from the start; `--frame` draws one frame.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `kiosk`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `kiosk`, `work`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

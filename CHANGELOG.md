@@ -10,6 +10,22 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- `Toaster` and `ToastStack` (parts/toast): short notes over the page's bottom end corner with
+  their timers, F6 and the keys; in the runtime through `ShellApp::toaster` and
+  `ShellApp::toast_event`.
+- `Board` (parts/board, proposal c40): columns with their counts and limits, cards, lanes, and
+  cards and columns carried by the keyboard; `BoardState::focused`.
+- `KeyPress::named` reads `f1` to `f12`.
+- The gallery's `work` sheet.
+
+### Changed
+
+- The contract pinned at sokkel-design d6ee394. A ring or outline field's color is read where it
+  is an object (`Look::paint`); the rating's focus is the contract's outline in `ring`.
+- A plural's count is written with its thousands apart (`1,200 errors`), as ICU's `#` writes it.
+
 ## 0.18.0 (2026-12-08)
 
 ### Breaking
