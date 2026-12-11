@@ -277,7 +277,7 @@ fn required_says_its_word_and_words_are_fields() {
     assert!(row(&buf, 0).starts_with("Owner needed"));
     let d = FieldWords::default();
     assert_eq!(d.errors.say(1), "1 error");
-    assert_eq!(d.errors.say(1200), "1200 errors");
+    assert_eq!(d.errors.say(1200), "1,200 errors");
     assert_eq!(d.warnings.say(1), "1 warning");
 }
 

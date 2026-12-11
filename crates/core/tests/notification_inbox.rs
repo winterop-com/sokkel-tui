@@ -239,8 +239,8 @@ fn tab_moves_between_mark_all_and_the_notices_and_enter_opens() {
     let x0 = state.panel().x + 1;
     for y in 7..10 {
         assert_eq!(buf[(x0 + 1, y)].symbol(), "▌", "the focus mark down the notice");
-        // ring/50 (contract 0.37.5), in its flat form.
-        let ring = look.ring("notification-inbox.base.focus.notice", "ring").unwrap();
+        // The focus outline in ring (the contract's review dropped ring/50).
+        let ring = look.ring("notification-inbox.base.focus.notice", "outline").unwrap();
         assert_eq!(buf[(x0 + 1, y)].fg, look.terminal(ring));
     }
     assert_eq!(buf[(x0 + 1, 4)].symbol(), " ");

@@ -833,7 +833,7 @@ fn an_asleep_camera_shows_its_wake_in_the_middle() {
     let mut st = CameraWallState::default().focused(1);
     let mut buf = Buffer::empty(area);
     wall.render(area, &mut buf, &mut st);
-    let ring = look.terminal(look.ring("camera-wall.base.focus.wake", "ring").unwrap());
+    let ring = look.terminal(look.ring("camera-wall.base.focus.wake", "outline").unwrap());
     assert_eq!(buf[(27, 3)].symbol(), g.ring_start);
     assert_eq!(buf[(27, 3)].fg, ring);
     assert_eq!(buf[(46, 3)].symbol(), g.ring_end);

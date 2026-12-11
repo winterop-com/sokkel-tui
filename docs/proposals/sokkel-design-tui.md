@@ -2351,6 +2351,46 @@ follows: `Kiosk::handle` is told the piece the focus is in, and the clock's stac
    the app asks for (an alert ticker is one), never shrinking. The label names the region; a
    terminal has no reader to say it to.
 
+## (c40) The board in cells, and the toast as drawn
+
+parts/board (stable, sokkel-design 18c8903 and on) has no `cells` note. sokkel-tui draws it
+(`board`, `Board`) by this reading and asks for it, or a better one, as the part's note.
+
+1. **Columns.** `columnWidth` 288 px is 34 columns, `columnGap` 12 px one; each column on its
+   paint's flat ground the board's whole height. Only whole columns are drawn; the board scrolls
+   across to the focused one (the first is cut where the room is narrower than a column).
+2. **The head.** One row: the icon, the title in the body role (450 is not bold in a cell) cut
+   first, the count a column after it as a chip on its paint's ground, `count/limit` with a limit,
+   on the over wash in `warning-ink` past it; with column moves the grip at the row's end. The
+   heads stay; the cards under them scroll as one, the focus kept in view. Asked for: whether each
+   column should scroll on its own, as on the web.
+3. **The card.** A box in its paint's edge, `radius-surface`, on `card`, a column in from the
+   column's sides (the zone's 8 px), no row between cards (8 px), padded a column and, at regular,
+   a blank row inside the edge (12 px). Rows: the code in `muted-foreground` with the menu's
+   ellipsis at the row's end; the title in the section-title role on up to `titleLines` rows; the
+   labels as chips a column apart on one row (those that do not fit are left out and said); the
+   foot two columns apart: `clock` and the due date (`critical-ink` once passed, `warning-ink` on
+   the day), sokkel-tui's `comment` glyph and the count, `check` and done/total (`good-ink` once
+   all done), the assignee's name at the end. Selected draws the edge in `primary`, keyboard focus
+   in the focus outline's color; with no color, focus reverses the top edge and selection puts the
+   focus mark down the start edge. Asked for: icons for the foot in glyphs.json
+   (`message-square`, `list-checks`, `calendar`), and whether the assignee is a name or initials.
+4. **Empty.** The words in a dashed box (`dashed-across`, `dashed-down`) in its paint's edge and
+   ink, the 24 px above and below a blank row at regular.
+5. **Carrying.** No drag in a cell: Space on a card picks it up (its control and its grip are one
+   stop), the arrows carry it (Up and Down in the zone, Left and Right to the next column that
+   takes it), a row of `rule-heavy` in the drop line's paint where it would land, the card where
+   it was drawn faded (`dragFade`); Space or Enter lets it go, Escape puts it back. A card stays in
+   its lane. Not carried, the arrows move focus between cards. Asked for: whether the arrows
+   moving focus belong in the part's keyboard list.
+6. **Lanes.** The heads row on the background with a rule row under it, staying; each lane a head
+   row (its fold button, a column, its title bold, its count in `muted-foreground`), then while
+   open its cells, as tall as the tallest, on the columns' grounds; a lane's 4 px is no row.
+
+parts/toast's `cells` note is drawn as written, with two readings asked for: the toasts' focus
+(the toast's edge in the focus outline's color, as a focused card's), and the region taking no
+stop of its own (F6 lands on the newest toast).
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

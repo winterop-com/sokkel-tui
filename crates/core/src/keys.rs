@@ -102,8 +102,9 @@ impl From<Key> for KeyPress {
 
 impl KeyPress {
     /// A key a script names: `tab`, `shift-tab`, `up`, `down`, `left`, `right`, `home`, `end`,
-    /// `pageup`, `pagedown`, `enter`, `esc`, `space`, `backspace`, `delete`, `ctrl-` and a character,
-    /// `shift-` and a key that types no character (`shift-left`, `shift-delete`), or one character.
+    /// `pageup`, `pagedown`, `enter`, `esc`, `space`, `backspace`, `delete`, `f1` to `f12`, `ctrl-`
+    /// and a character, `shift-` and a key that types no character (`shift-left`, `shift-delete`),
+    /// or one character.
     pub fn named(name: &str) -> Option<KeyPress> {
         let key = |k| Some(KeyPress::new(k));
         match name {
@@ -122,6 +123,9 @@ impl KeyPress {
             "space" => key(Key::Char(' ')),
             "backspace" => key(Key::Backspace),
             "delete" => key(Key::Delete),
+            s if s.len() > 1 && s.starts_with('f') && s[1..].parse::<u8>().is_ok_and(|n| (1..=12).contains(&n)) => {
+                s[1..].parse().ok().map(|n| KeyPress::new(Key::F(n)))
+            }
             s if s.starts_with("shift-") => KeyPress::named(&s[6..])
                 .filter(|k| !matches!(k.key, Key::Char(_)) && !k.ctrl)
                 .map(|k| KeyPress::shift(k.key)),

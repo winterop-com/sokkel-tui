@@ -288,9 +288,10 @@ impl Plural {
         }
     }
 
-    /// The words for `count`, the count written in.
+    /// The words for `count`, the count written in with its thousands apart (`1,200`), as ICU's
+    /// `#` writes it.
     pub fn say(&self, count: usize) -> String {
         let form = if count == 1 { &self.one } else { &self.other };
-        form.replace("{count}", &count.to_string())
+        form.replace("{count}", &crate::chat::thousands(count as u64))
     }
 }

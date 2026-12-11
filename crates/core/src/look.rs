@@ -413,9 +413,11 @@ impl Look {
     fn paint_as(&self, key: &str, field: &str, role: impl Fn(&str) -> Option<Ansi16>) -> Option<Rgba> {
         let own = |k: &str| -> Option<Rgba> {
             let p = self.paints.get(k)?;
+            // A ring or an outline is an object; its color is the field's.
+            let plain = |v: &'static Value| v.as_str().or_else(|| v.get("color")?.as_str());
             let c = match p.get("flat").and_then(|f| f.get(field)).and_then(Value::as_str) {
                 Some(flat) => Rgba::parse(flat)?,
-                None => Rgba::parse(p.get(field)?.as_str()?).filter(|c| c.is_opaque())?,
+                None => Rgba::parse(plain(p.get(field)?)?).filter(|c| c.is_opaque())?,
             };
             Some(self.as_role(c, role(k)))
         };

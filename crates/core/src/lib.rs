@@ -23,6 +23,7 @@
 //! - [`page_header`]: [`PageHeader`], a page's head.
 //! - [`section`]: [`Section`], a titled part of a page.
 //! - [`table`]: [`Table`], the one table.
+//! - [`toast`]: [`Toaster`] and [`ToastStack`], short notes over the page's end corner.
 //! - [`rail`], [`top_bar`], [`status_line`]: the frame's parts, and [`shell`] where they go.
 //! - [`dialog`], [`menu`], [`select`]: the overlays, over the popup [`popup`] they share.
 //! - [`banner`]: [`Banner`], a state that holds, across the top of the content.
@@ -69,6 +70,7 @@ pub mod api_link;
 pub mod app;
 pub mod badge;
 pub mod banner;
+pub mod board;
 pub mod board_item_panel;
 pub mod button;
 pub mod call_bar;
@@ -159,6 +161,7 @@ pub mod text;
 pub mod text_field;
 pub mod time_field;
 pub mod time_zone;
+pub mod toast;
 pub mod tokens;
 pub mod top_bar;
 pub mod tour;
@@ -173,6 +176,10 @@ pub use alert_ticker::{Alert, AlertTicker, TickerEvent, TickerState, TickerWords
 pub use api_link::{ApiLink, ApiLinkEvent, ApiLinkWords, ApiPart};
 pub use badge::{Badge, BadgeVariant};
 pub use banner::{Banner, BannerHit, BannerLayout, BannerTone, BannerWords};
+pub use board::{
+    Board, BoardColumn, BoardEvent, BoardFocus, BoardItem, BoardLabel, BoardLane, BoardLayout, BoardMove, BoardState,
+    BoardWords, BoardZone,
+};
 pub use board_item_panel::{ActivityEvent, BoardItemEvent, BoardItemPanel, BoardItemWords, ChecklistStep};
 pub use button::{Button, ButtonGroup, ButtonSize, ButtonVariant, IconPlace, Tip};
 pub use call_bar::{
@@ -334,6 +341,7 @@ pub use text::{Cut, Plural, TextRole};
 pub use text_field::{FieldEvent, FieldFocus, FieldState, FieldWords, Issue, RequiredMark, TextField, Tone};
 pub use time_field::{Clock, TimeEvent, TimeField, TimeFocus, TimeList, TimeState, TimeWords};
 pub use time_zone::TimeZone;
+pub use toast::{Toast, ToastEvent, ToastFocus, ToastPlace, ToastPriority, ToastStack, ToastType, ToastWords, Toaster};
 pub use tokens::{Density, Scheme};
 pub use top_bar::{TopBar, TopBarFocus, TopBarLayout, TopBarWords};
 pub use tour::{Tour, TourEvent, TourFocus, TourSide, TourState, TourStep, TourWords};

@@ -231,7 +231,8 @@ impl Widget for Rating<'_> {
         // Keyboard focus: the ring in the gap beside the star, each side.
         if let (Some(k), false) = (focus, bare) {
             let ring = look
-                .ring("rating.base.focus.star", "ring")
+                .ring("rating.base.focus.star", "outline")
+                .or_else(|| look.ring("rating.base.focus.star", "ring"))
                 .unwrap_or_else(|| look.color("ring"));
             let x = area.x + 2 * (k - 1) as u16;
             let whole = buf.area;

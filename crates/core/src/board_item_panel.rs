@@ -17,8 +17,8 @@
 //! words padded a column each side on `secondary` in `secondary-foreground`, the badge role, the
 //! column's icon a column before its label; labels are drawn as the same chip until the public
 //! chip lands. A rule in `border` under the head. Each section is parts/detail-pane's: padded as
-//! the head, its heading `text.badge` upper case in `faint`, a rule under every section but the
-//! last. The description wraps in the body role; the fields are terms in `muted-foreground` in one
+//! the head, its heading `text.badge` upper case in its paint's ink (`muted-foreground`), a rule
+//! under every section but the last. The description wraps in the body role; the fields are terms in `muted-foreground` in one
 //! column (the longest, at most 40 percent) and their values two columns on, a missing one the
 //! quiet dash. The checklist's bar is one row of `rule-heavy`: `primary` as far as the share done,
 //! the track's `muted` past it, the light `rule` past it without color. A step is a row a column
