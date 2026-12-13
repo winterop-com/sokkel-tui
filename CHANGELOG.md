@@ -22,8 +22,10 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Changed
 
-- The contract pinned at sokkel-design d6ee394. A ring or outline field's color is read where it
-  is an object (`Look::paint`); the rating's focus is the contract's outline in `ring`.
+- The contract pinned at sokkel-design 59fa30c, contract 0.41.3 (from d6ee394). A ring or outline
+  field's color is read where it is an object (`Look::paint`); the rating's focus is the contract's
+  outline in `ring`. Every text pair holds 4.5:1 (sokkel-design #359): the departure board's mark
+  stands on `warning-ink`, the link button's ink and the composer's empty send are darker.
 - A plural's count is written with its thousands apart (`1,200 errors`), as ICU's `#` writes it.
 
 ## 0.18.0 (2026-12-08)

@@ -507,7 +507,7 @@ impl Widget for &DepartureBoard<'_> {
 
         let warn = paint("departure-board.base.rest.status", "ink", "warning-ink");
         let rule = paint("departure-board.base.rest.row", "rule", "border");
-        let mark_g = paint("departure-board.base.rest.mark", "ground", "warning");
+        let mark_g = paint("departure-board.base.rest.mark", "ground", "warning-ink");
         let mark_i = paint("departure-board.base.rest.mark", "ink", "background");
         let bx = look.box_glyphs("radius-surface");
         let badge_w = self.badge_width();

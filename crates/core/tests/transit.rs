@@ -202,12 +202,12 @@ fn a_wide_board_lines_its_columns_up_under_its_head() {
     assert!(buf[(2, 4)].modifier.contains(Modifier::CROSSED_OUT));
     assert_eq!(buf[(2, 4)].fg, look.terminal(look.color("muted-foreground")));
     assert_eq!(buf[(2, 5)].fg, look.terminal(look.color("warning-ink")));
-    // The cancelled destination struck through; the mark on warning.
+    // The cancelled destination struck through; the mark on warning-ink.
     let dx = cancelled.find("Harbor").unwrap() as u16;
     let dx = row(&buf, 7)[..dx as usize].chars().count() as u16;
     assert!(buf[(dx, 7)].modifier.contains(Modifier::CROSSED_OUT));
     let mx = row(&buf, 7).chars().position(|c| c == '\u{25b2}').unwrap() as u16;
-    assert_eq!(buf[(mx, 7)].bg, look.terminal(look.color("warning")));
+    assert_eq!(buf[(mx, 7)].bg, look.terminal(look.color("warning-ink")));
 }
 
 #[test]
@@ -369,7 +369,7 @@ fn the_transit_glyphs_are_the_contracts() {
     let r = row(&buf, 2);
     assert!(r.contains("Replacement bus B"), "{r}");
     let mx = r.chars().position(|c| c == 'B').unwrap() as u16;
-    assert_eq!(buf[(mx, 2)].bg, look.terminal(look.color("warning")));
+    assert_eq!(buf[(mx, 2)].bg, look.terminal(look.color("warning-ink")));
 }
 
 #[test]
