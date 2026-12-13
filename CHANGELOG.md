@@ -10,6 +10,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.19.0 (2026-12-13)
+
 ### Added
 
 - `Toaster` and `ToastStack` (parts/toast): short notes over the page's bottom end corner with
