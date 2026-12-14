@@ -2863,6 +2863,58 @@ part's note.
    the grip's keys (sokkel-egui's Space or Enter, the arrows between targets) join the spec's
    list.
 
+## (c53) The dock layout in cells
+
+parts/dock-layout (preview, sokkel-design 1c4d96d) has no `cells` note. sokkel-tui draws it
+(`dock_layout`, `DockLayout`, the layout as data in `DockValue` with `DockValue::reduce`) by this
+reading and asks for it, or a better one, as the part's note.
+
+1. **The panes.** A side pane is its size in columns (280 and 300 px: 33 and 36), the bottom pane its
+   size in rows (200 px: 12), on `sidebar`. Its last column (the bottom's first row) is the 1 px
+   rule toward the documents in the pane's `rule` (`│`, `─`), and that cell line is also its
+   resize edge: a cell cannot hold a rule and a handle beside it. Inside, parts/pane-tabs at `sm`
+   (two rows, c49), its end three columns for the fold button, then the shown panel's rows, the
+   app's. A side pane is held to half the workspace less 10 columns (80 px), the bottom pane to
+   its height less 10 rows (160 px); a pane too short for its strip draws its ground alone.
+2. **The edge.** Focused, hovered or dragged: `scroll-thumb` in `primary` down a side's edge,
+   `rule-heavy` across the bottom's, as the rail's edge is drawn; without color the focus ring's
+   glyph. The arrows step 16 px (2 columns; a row, 17 px, at the bottom, since 16 px is less than a
+   row), Home and End go to the least and the most, Enter back to the side's default; a drag on it
+   resizes by whole cells. Asked for: the bottom's step as a row in cells.
+3. **The fold, open and restore buttons.** parts/button's ghost `xs` icon buttons, three columns.
+   glyphs.json has `panel-left-close` and `panel-left-open` (`«`, `»`) but none of
+   `panel-right-*` or `panel-bottom-*`: sokkel-tui folds a left pane by `«`, a right one by `»`
+   and the bottom by `chevron-down`, and opens their strips by the other way's glyph and
+   `chevron-up`; restore is `minimize-2`, pressed. Asked for: the four panel icons, or the
+   direction glyphs as their cells form.
+4. **A folded pane.** A strip at its edge on `sidebar` with the pane's rule: at a side three columns
+   and the rule (4 px of inset is no cell), the open button at its top, then a button a row for
+   each panel (2 px apart is no row): its icon, or its title in upper case down the column (a
+   letter a row; a cell has no rotated text); at the bottom a row under the rule, the buttons
+   across a column apart, a title in upper case across. The small capitals' size and tracking have
+   no cell form.
+5. **Carrying a tab.** Space or Enter on the shown tab picks it up; the arrows go to the nearest
+   place that way (a tab, a pane's end, a strip or a drop edge, by the cells' centers), Space or
+   Enter lets it go, Escape puts it back. The carried tab is drawn in `faint` (half opacity has no
+   cell form); the insert line is `focus-mark` in the insert's `primary` in the cell before the
+   tab it lands in front of (2 px is a column at most); a pane, a strip or a drop edge it would
+   join takes the dropOver paint's flat ground with `focus-ring-start` and `focus-ring-end` in
+   `ring` in its first and last columns (the 2 px inset ring). A pane's end is the strip's room
+   after its last tab, for the arrows; its ring goes round the whole pane. The copy that follows
+   the pointer is the status line's words (`Move Runs to the bottom`, `Console: Drop here`).
+6. **The drop edge.** While a tab is carried an empty pane shows its edge: 4 columns at a side
+   (32 px), 2 rows at the bottom, on `sidebar` with its rule, the drop word in upper case in
+   `muted-foreground`, a letter a row down a side.
+7. **The phone.** Below 90 columns (breakpoint-md) the side panes stand as their strips; a strip's
+   button opens its pane over the documents from its edge at its size, at most the workspace less
+   6 columns (48 px), the strip beside it; Escape, its fold button or a press beside it folds it.
+   No edge is drawn. The pop shadow has no cell form: the pane's own ground and rule mark it.
+8. **The pointer and the rest.** A terminal's pointer reports no double click, so maximize is the
+   pane menu's alone; tabs are not dragged by the pointer yet (the keyboard carries them). `id`
+   (remembering the layout) is the app's: a terminal app keeps its own state where it keeps the
+   look. Asked for: a cells word that a renderer without browser storage leaves remembering to
+   the app.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

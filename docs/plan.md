@@ -183,6 +183,17 @@ the contract say so that it does?
   tile; the empty words. On the `assets` sheet. Not yet: `draggable` (the grip, an asset carried
   out to a target); a double click and Mod or Shift with a press (the terminal's pointer reports
   neither).
+- `dock_layout`: `DockLayout`, in preview (proposal c53 reads it in cells): the left, right and
+  bottom panes around the documents (`bottom_span` under the documents or across the whole
+  workspace), each a `PaneTabs` strip over its shown panel (the app's, `DockLayout::areas`) on
+  `sidebar` with its rule as its resize edge (the arrows, Home, End, Enter, a drag); the fold
+  button, folded strips (icons, or a title in upper case down the column), the add menu of closed
+  panels (or `noneClosed`), the pane menu (fold, maximize or restore, move to each other side,
+  close), maximize with Escape restoring; a tab carried from the keyboard to a tab, a pane's end,
+  a strip or an empty pane's drop edge, the insert mark and the drop ring, Escape putting it back;
+  the phone's strips and a pane open over the documents. The layout is plain data (`DockValue`,
+  `whole`, `reduce`, `place`) the app holds. On the `dock` sheet. Not yet: a tab dragged by the
+  pointer, a double click on a tab, remembering the layout under an id (the app's).
 - The scene add-on, `crates/scene` (`sokkel-tui-scene`), in preview (proposal c51 reads it in
   cells): the bars over a 3D viewport the app draws, as sokkel-ui's scene package and
   sokkel-egui's `sokkel-egui-scene` hold them. The core never depends on it.

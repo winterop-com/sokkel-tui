@@ -50,6 +50,7 @@
 //! - [`tree`] ([`Tree`]), a hierarchy opened a level at a time, in preview.
 //! - [`asset_grid`] ([`AssetGrid`], [`AssetTile`]), a project's assets as tiles or a list, in
 //!   preview.
+//! - [`dock_layout`] ([`DockLayout`]), an editor's panes around its documents, in preview.
 //! - Content: [`markdown_view`] ([`MarkdownView`], over a [`markdown_tree`] [`MarkdownTree`]),
 //!   [`json_tree`] ([`JsonTree`]), [`letter`] ([`Letter`]), [`item_card`] ([`ItemCard`]),
 //!   [`task_card`] ([`TaskCard`]), [`sortable_grid`] ([`SortableGrid`]) and [`board_item_panel`]
@@ -107,6 +108,7 @@ pub mod detection_overlay;
 pub mod detection_timeline;
 pub mod detections;
 pub mod dialog;
+pub mod dock_layout;
 pub mod emoji_picker;
 mod field_frame;
 pub mod filter_bar;
@@ -254,6 +256,10 @@ pub use detection_timeline::{
 };
 pub use detections::{Detection, DetectionSpan, Picture, Sample, Share};
 pub use dialog::{Confirm, Dialog, DialogEvent, DialogFocus, DialogLayout, DialogWidth, DialogWords};
+pub use dock_layout::{
+    BottomSpan, Carry, DockAction, DockAreas, DockEvent, DockFocus, DockLayout, DockPane, DockPanel, DockSide,
+    DockState, DockTarget, DockValue, DockWords,
+};
 pub use emoji_picker::{
     Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, EmojiWords, PickerEvent, PickerFocus, PickerHit, PickerState,
 };
