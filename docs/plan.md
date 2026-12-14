@@ -156,6 +156,19 @@ the contract say so that it does?
   their drop line and ring, `order`'s bands, `onDrop`, `accepts` and `nodeOf`; a double-click and
   a right-click (the pointer reports neither time nor its other buttons), Shift and Mod with a
   press (no modifiers on a terminal's pointer).
+- The scene add-on, `crates/scene` (`sokkel-tui-scene`), in preview (proposal c51 reads it in
+  cells): the bars over a 3D viewport the app draws, as sokkel-ui's scene package and
+  sokkel-egui's `sokkel-egui-scene` hold them. The core never depends on it.
+  - `transform_tools`: `TransformTools`, the five tools (or fewer, `tools`) as three-column
+    toggles, down or across, the pressed one on its `primary/15` flat ground (bold without color),
+    hover, the focus ring beside the tool, Tab entering at the pressed tool (`entry`), the arrows
+    moving focus with wrapping, Enter and Space picking, a press; the status line saying each
+    tool's word and key; `SceneTool::of_key` for an app whose viewport takes Q, W, E and R. Its
+    icons are sokkel-tui's own until glyphs.json holds them.
+  - `transform_space`: `TransformSpace`, the globe and World or the box and Local, pressed (on
+    `muted`) while local, switched by Enter, Space or a press, its tip `Space: World`.
+  - `crates/scene/examples/01_sheet.rs`: the `scene` sheet, the bars over a stand-in viewport and
+    in their states, for `make specimens`.
 - `prompt`: `Prompt`, a dialog asking for one value (a masked field for a token), Enter submits,
   Escape cancels, Tab between the field and the verbs, paste, the pointer.
 - `app` passes a paste (bracketed) to what types: the palette, the settings' search, the top bar's

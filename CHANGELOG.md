@@ -45,6 +45,11 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   asks. `TreeViewState`, `TreeViewEvent`, `TreeViewWords`, `RowToggle`, `TreeSearch`,
   `move_tree_node`, `cut_label` and `label_tail`. The gallery's `tree` sheet.
 - `TreeNode::icon`, `open_icon` and `renamable`.
+- `sokkel-tui-scene` (`crates/scene`), the scene add-on, a crate of its own on the core:
+  `TransformTools` (parts/transform-tools, in preview), select, move, rotate, scale and rect, one
+  pressed, down or across, fewer tools, `SceneTool::of_key` for the viewport's Q, W, E and R; and
+  `TransformSpace` (parts/transform-space, in preview), world or local (proposal c51). Its
+  `01_sheet` example draws the `scene` sheet for `make specimens`.
 
 - `Button::href`, a link drawn as a button: Enter alone presses it, `Button::follows` gives the app
   the address, its tip says the address, and with a reason or busy it is the shut button

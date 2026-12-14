@@ -1360,6 +1360,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sokkel-tui-scene"
+version = "0.19.0"
+dependencies = [
+ "ratatui",
+ "sokkel-tui",
+]
+
+[[package]]
 name = "stacker"
 version = "0.1.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"

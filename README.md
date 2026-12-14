@@ -32,6 +32,9 @@ That is the `07_runs` example: `cargo run --example 07_runs`, then Ctrl+K for th
   people suggested at the caret as an `@` is typed, from the app's list or its own search. The
   message composer's preview draws the draft through `MarkdownView`, those people as mentions.
   `docs/plan.md` lists every part.
+- `crates/scene` (`sokkel-tui-scene`), the scene add-on on the core: the bars over a 3D viewport
+  the app draws, `TransformTools` and `TransformSpace`. Its sheet is `cargo run -p
+  sokkel-tui-scene --example 01_sheet -- tidevann dark 120 27 <out>`.
 - `crates/core/examples/`, a progression to run in a terminal (`-- light` for the light scheme;
   Ctrl+Q quits):
   - `01_basic`: a form, focus by Tab, a button with its reason and its busy moment.
