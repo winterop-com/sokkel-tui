@@ -20,6 +20,16 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   glyphs.json holds one.
 - `IssuePopover::new`: any field's issue popover, from its issues and its mark.
 - The gallery's `inspector` sheet.
+- `SliderField` (parts/slider-field, in preview): stacked and inline, the value or an editable
+  box, the track and thumb, its keys and the pointer (proposal c44).
+- `VectorField` (parts/vector-field, in preview): two to four axes behind their tags, wrapping,
+  scrub by the tag (proposal c44). `NumberField::joined` and `NumberField::keep_on_empty`.
+- `ReferenceField` (parts/reference-field, in preview): the icon and name, Clear, the pick and its
+  search list, the kinds it takes, a drop said by the app (proposal c45).
+- `PropertyGroup` and `PropertyRow` (parts/property-row, in preview): the shared label column and
+  the label as a number field's scrub handle (proposal c45).
+- `ComponentSection` (parts/component-section, in preview): the header's chevron, enabled box,
+  icon, title and more menu, the body, off (proposal c45).
 
 - `Button::href`, a link drawn as a button: Enter alone presses it, `Button::follows` gives the app
   the address, its tip says the address, and with a reason or busy it is the shut button

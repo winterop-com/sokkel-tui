@@ -7,10 +7,15 @@ use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Modifier;
+use ratatui::widgets::StatefulWidget;
 use sokkel_tui::{
-    Key, KeyPress, Look, NumberEvent, NumberField, NumberFocus, NumberFormat, NumberHit, NumberState, NumberWords,
-    Pointer, PointerKind, Scheme, Segment, Segmented, SegmentedEvent, SegmentedState, SegmentedVariant, read_number,
-    snapshot, step_number, write_number,
+    ComponentSection, Key, KeyPress, Look, NumberEvent, NumberField, NumberFocus, NumberFormat, NumberHit, NumberState,
+    NumberWords, Pointer, PointerKind, PropertyGroup, Reference, ReferenceEvent, ReferenceField, ReferenceFocus,
+    ReferenceState, RowEvent, Scheme, SectionEvent, SectionFocus, SectionState, Segment, Segmented, SegmentedEvent,
+    SegmentedState, SegmentedVariant, SliderEvent, SliderField, SliderFocus, SliderState, VectorEvent, VectorField,
+    VectorState,
+    popup::{Item, PopupRow},
+    read_number, snapshot, step_number, write_number,
 };
 
 fn look() -> Look {
@@ -403,4 +408,260 @@ fn number_field_writes_in_its_format_once_left() {
     assert_eq!(f.handle(&mut st, key(Key::Enter)), NumberEvent::Ignored);
     let f = NumberField::new(&look, "Ratio", Some(2.25)).format(comma);
     assert_eq!(f.shown(&st), "2,25");
+}
+
+// The slider field.
+
+#[test]
+fn slider_keys_step_and_clamp() {
+    let look = look();
+    let s = SliderField::new(&look, "Workers", 6.0).min(1.0).max(16.0);
+    let mut st = SliderState::new().focused(SliderFocus::Thumb);
+    assert_eq!(s.handle(&mut st, key(Key::Right)), SliderEvent::ValueChange(7.0));
+    assert_eq!(s.handle(&mut st, key(Key::Down)), SliderEvent::ValueChange(5.0));
+    assert_eq!(s.handle(&mut st, key(Key::PageUp)), SliderEvent::ValueChange(16.0));
+    assert_eq!(s.handle(&mut st, key(Key::Home)), SliderEvent::ValueChange(1.0));
+    let top = SliderField::new(&look, "Workers", 16.0).min(1.0).max(16.0);
+    // At its bound the key is still the slider's: nothing changes.
+    assert_eq!(top.handle(&mut st, key(Key::Right)), SliderEvent::Moved);
+    // Not editable: Tab leaves the thumb.
+    assert_eq!(s.handle(&mut st, key(Key::Tab)), SliderEvent::Ignored);
+    let disabled = SliderField::new(&look, "Workers", 6.0).disabled(true);
+    assert_eq!(disabled.handle(&mut st, key(Key::Right)), SliderEvent::Ignored);
+}
+
+#[test]
+fn slider_editable_box_reads_typed_numbers() {
+    let look = look();
+    let s = SliderField::new(&look, "Timeout", 90.0)
+        .max(600.0)
+        .unit("s")
+        .inline(true)
+        .editable(true);
+    let mut st = SliderState::new().focused(SliderFocus::Thumb);
+    assert_eq!(s.handle(&mut st, key(Key::Tab)), SliderEvent::Moved);
+    assert_eq!(st.focus, SliderFocus::Box);
+    assert_eq!(s.handle(&mut st, key(Key::Backspace)), SliderEvent::ValueChange(9.0));
+    let s = SliderField::new(&look, "Timeout", 9.0)
+        .max(600.0)
+        .unit("s")
+        .inline(true)
+        .editable(true);
+    assert_eq!(s.handle(&mut st, key(Key::Char('2'))), SliderEvent::ValueChange(92.0));
+    assert_eq!(s.handle(&mut st, key(Key::BackTab)), SliderEvent::Moved);
+    assert_eq!(st.focus, SliderFocus::Thumb);
+}
+
+#[test]
+fn slider_draws_stacked_and_inline() {
+    let look = look();
+    let s = SliderField::new(&look, "Workers", 6.0)
+        .min(1.0)
+        .max(16.0)
+        .help("How many at once.");
+    assert_eq!(s.height(40), 3);
+    let buf = buffer(40, 3, |f| {
+        f.render_stateful_widget(&s, f.area(), &mut SliderState::new())
+    });
+    assert!(row(&buf, 0).starts_with("Workers"));
+    assert!(row(&buf, 0).trim_end().ends_with('6'));
+    assert!(row(&buf, 1).contains('\u{25cf}'), "the thumb: {:?}", row(&buf, 1));
+    assert_eq!(row(&buf, 2).trim_end(), "How many at once.");
+    let inline = SliderField::new(&look, "Rate", 25.0).unit("%").inline(true);
+    assert_eq!(inline.height(40), 1);
+    let buf = buffer(40, 1, |f| {
+        f.render_stateful_widget(&inline, f.area(), &mut SliderState::new())
+    });
+    assert!(row(&buf, 0).trim_end().ends_with("25 %"), "{:?}", row(&buf, 0));
+}
+
+#[test]
+fn slider_press_on_the_track_moves_the_thumb() {
+    let look = look();
+    let s = SliderField::new(&look, "Rate", 0.0).inline(true);
+    let mut st = SliderState::new();
+    let _ = buffer(40, 1, |f| s.render(f.area(), f.buffer_mut(), &mut st));
+    let track = st.track_area().expect("a track");
+    match s.pointer(&mut st, press(track.right() - 1, track.y)) {
+        SliderEvent::ValueChange(v) => assert_eq!(v, 100.0),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(st.focus, SliderFocus::Thumb);
+}
+
+// The vector field.
+
+#[test]
+fn vector_axes_tab_step_and_keep_their_number() {
+    let look = look();
+    let v = VectorField::new(&look, "Backoff", &[5.0, 30.0, 120.0]).step(1.0);
+    let mut st = VectorState::new().focused(0);
+    assert_eq!(
+        v.handle(&mut st, key(Key::Up)),
+        VectorEvent::ValueChange(vec![6.0, 30.0, 120.0])
+    );
+    assert_eq!(v.handle(&mut st, key(Key::Tab)), VectorEvent::Moved);
+    assert_eq!(st.focus, Some(1));
+    assert_eq!(v.handle(&mut st, key(Key::Tab)), VectorEvent::Moved);
+    assert_eq!(v.handle(&mut st, key(Key::Tab)), VectorEvent::Ignored);
+    // Emptied, an axis keeps its number: a vector holds no none.
+    let mut values = vec![5.0, 30.0, 120.0];
+    let mut st = VectorState::new().focused(2);
+    for _ in 0..3 {
+        let v = VectorField::new(&look, "Backoff", &values);
+        if let VectorEvent::ValueChange(next) = v.handle(&mut st, key(Key::Backspace)) {
+            values = next;
+        }
+    }
+    assert_eq!(st.axis(2).typed(), Some(""));
+    assert_eq!(values, [5.0, 30.0, 1.0], "the emptied axis keeps its last number");
+    let v = VectorField::new(&look, "Backoff", &values);
+    assert_eq!(v.handle(&mut st, key(Key::BackTab)), VectorEvent::Moved);
+    assert_eq!(st.axis(2).typed(), None, "left, it is written again");
+}
+
+#[test]
+fn vector_wraps_by_its_axes() {
+    let look = look();
+    let three = VectorField::new(&look, "Backoff", &[5.0, 30.0, 120.0]);
+    assert_eq!(three.height(60), 1);
+    assert_eq!(three.height(20), 3);
+    let four = VectorField::new(&look, "Weights", &[1.0, 0.5, 0.25, 0.0]);
+    assert_eq!(four.height(30), 2);
+    let buf = buffer(60, 1, |f| {
+        f.render_stateful_widget(&three, f.area(), &mut VectorState::new())
+    });
+    let r = row(&buf, 0);
+    assert!(r.starts_with(" X  5"), "{r:?}");
+    assert!(r.contains(" Y  30") && r.contains(" Z  120"), "{r:?}");
+}
+
+// The reference field.
+
+fn jobs() -> Vec<Reference> {
+    vec![
+        Reference::new("nightly-export", "nightly-export").kind("job"),
+        Reference::new("sync-inventory", "sync-inventory").kind("job"),
+        Reference::new("rebuild-index", "rebuild-index").kind("job"),
+        Reference::new("db1", "db1.example.org").kind("host"),
+    ]
+}
+
+#[test]
+fn reference_draws_its_name_or_none() {
+    let look = look();
+    let set = ReferenceField::new(&look, Some(jobs()[0].clone()));
+    let buf = buffer(30, 1, |f| {
+        f.render_stateful_widget(&set, f.area(), &mut ReferenceState::new())
+    });
+    assert!(row(&buf, 0).contains("nightly-export"));
+    assert_eq!(set.stops(), vec![ReferenceFocus::Clear, ReferenceFocus::Pick]);
+    let none = ReferenceField::new(&look, None);
+    let buf = buffer(30, 1, |f| {
+        f.render_stateful_widget(&none, f.area(), &mut ReferenceState::new())
+    });
+    assert!(row(&buf, 0).contains("None"));
+    assert_eq!(none.stops(), vec![ReferenceFocus::Pick]);
+    assert!(ReferenceField::new(&look, None).disabled(true).stops().is_empty());
+}
+
+#[test]
+fn reference_clear_and_pick() {
+    let look = look();
+    let f = ReferenceField::new(&look, Some(jobs()[0].clone()))
+        .options(jobs())
+        .accept(["job"]);
+    let mut st = ReferenceState::new().focused(ReferenceFocus::Clear);
+    assert_eq!(f.handle(&mut st, key(Key::Enter)), ReferenceEvent::ValueChange(None));
+    assert_eq!(st.focus, ReferenceFocus::Pick);
+    assert_eq!(f.handle(&mut st, key(Key::Enter)), ReferenceEvent::Opened);
+    assert!(st.is_open());
+    assert_eq!(f.matches(&st).len(), 3, "the host is not a job");
+    assert_eq!(f.handle(&mut st, key(Key::Char('d'))), ReferenceEvent::Searched);
+    let names: Vec<_> = f.matches(&st).iter().map(|r| r.id.clone()).collect();
+    assert_eq!(names, ["rebuild-index"]);
+    assert_eq!(
+        f.handle(&mut st, key(Key::Enter)),
+        ReferenceEvent::ValueChange(Some(jobs()[2].clone()))
+    );
+    assert!(!st.is_open());
+    assert_eq!(st.focus, ReferenceFocus::Pick);
+    f.handle(&mut st, key(Key::Enter));
+    assert_eq!(f.handle(&mut st, key(Key::Escape)), ReferenceEvent::Closed);
+}
+
+#[test]
+fn reference_takes_a_drop_of_its_kinds() {
+    let look = look();
+    let f = ReferenceField::new(&look, None).accept(["job"]);
+    assert_eq!(f.dropped(&jobs()[3]), ReferenceEvent::Ignored);
+    assert_eq!(
+        f.dropped(&jobs()[1]),
+        ReferenceEvent::ValueChange(Some(jobs()[1].clone()))
+    );
+    let over = f.clone().drop_over(Some(jobs()[1].clone()));
+    let buf = buffer(40, 1, |fr| {
+        fr.render_stateful_widget(&over, fr.area(), &mut ReferenceState::new())
+    });
+    assert!(
+        row(&buf, 0).contains("Drop to set sync-inventory"),
+        "{:?}",
+        row(&buf, 0)
+    );
+}
+
+// The property row and the component section.
+
+#[test]
+fn property_rows_share_their_label_column() {
+    let look = look();
+    let group = PropertyGroup::new(&look);
+    assert_eq!(group.label_columns(), 11);
+    let r = group.row("A label longer than its column");
+    let area = Rect::new(0, 0, 40, 1);
+    assert_eq!(r.control_area(area), Rect::new(12, 0, 28, 1));
+    let buf = buffer(40, 1, |f| f.render_widget(&r, area));
+    assert_eq!(row(&buf, 0).trim_end(), "A label lo\u{2026}");
+    assert_eq!(r.pointer(area, press(2, 0)), RowEvent::FocusControl);
+    let scrub = group.row("Attempts").scrub(true);
+    assert_eq!(scrub.pointer(area, press(2, 0)), RowEvent::Ignored);
+    let buf = buffer(40, 1, |f| f.render_widget(&scrub, area));
+    assert!(buf[(0, 0)].modifier.contains(Modifier::UNDERLINED));
+}
+
+#[test]
+fn component_section_folds_turns_off_and_opens_its_menu() {
+    let look = look();
+    let menu = [PopupRow::Item(Item::new("Reset")), PopupRow::Item(Item::new("Remove"))];
+    let s = ComponentSection::new(&look, "Retry policy")
+        .enabled(Some(true))
+        .menu(menu);
+    assert_eq!(
+        s.stops(),
+        vec![SectionFocus::Chevron, SectionFocus::Box, SectionFocus::Menu]
+    );
+    assert_eq!(s.height(3), 5);
+    assert_eq!(s.clone().open(false).height(3), 2);
+    let mut st = SectionState::new().focused(SectionFocus::Chevron);
+    assert_eq!(s.handle(&mut st, key(Key::Enter)), SectionEvent::OpenChange(false));
+    assert_eq!(s.handle(&mut st, key(Key::Tab)), SectionEvent::Moved);
+    assert_eq!(
+        s.handle(&mut st, key(Key::Char(' '))),
+        SectionEvent::EnabledChange(false)
+    );
+    assert_eq!(s.handle(&mut st, key(Key::Tab)), SectionEvent::Moved);
+    assert_eq!(s.handle(&mut st, key(Key::Enter)), SectionEvent::MenuOpened);
+    assert_eq!(s.handle(&mut st, key(Key::Enter)), SectionEvent::MenuAction(0));
+
+    let area = Rect::new(0, 0, 40, 5);
+    let mut st = SectionState::new();
+    let buf = buffer(40, 5, |f| s.render(area, f.buffer_mut(), &mut st));
+    assert!(row(&buf, 0).contains("Retry policy"));
+    assert_eq!(s.body_area(area), Rect::new(1, 1, 38, 3));
+    // A press on the header's title folds it.
+    assert_eq!(s.pointer(&mut st, area, press(12, 0)), SectionEvent::OpenChange(false));
+    assert_eq!(
+        s.pointer(&mut st, area, press(3, 0)),
+        SectionEvent::EnabledChange(false)
+    );
 }

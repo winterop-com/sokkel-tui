@@ -40,7 +40,9 @@
 //! - In preview: [`meter`] ([`Meter`]), [`rating`] ([`Rating`]), [`tags_field`] ([`TagsField`]) and
 //!   [`notification_inbox`] ([`NotificationInbox`]).
 //! - The inspector's, in preview: [`segmented`] ([`Segmented`]), [`number_field`]
-//!   ([`NumberField`]).
+//!   ([`NumberField`]), [`slider_field`] ([`SliderField`]), [`vector_field`] ([`VectorField`]),
+//!   [`reference_field`] ([`ReferenceField`]), [`property_row`] ([`PropertyGroup`],
+//!   [`PropertyRow`]) and [`component_section`] ([`ComponentSection`]).
 //! - More fields: [`yes_no_field`], [`time_field`], [`date_field`], [`computed_field`],
 //!   [`secret_field`], [`color_field`], [`repeated_group`], [`period_picker`], [`tree_select`] and
 //!   [`code_editor`].
@@ -87,6 +89,7 @@ pub mod choice_list;
 pub mod clip_timeline;
 pub mod code_editor;
 pub mod color_field;
+pub mod component_section;
 pub mod composer;
 pub mod computed_field;
 pub mod dashboard;
@@ -134,9 +137,11 @@ pub mod playback_timeline;
 pub mod popup;
 pub mod problem;
 pub mod prompt;
+pub mod property_row;
 pub mod rail;
 pub mod rating;
 pub mod reaction_bar;
+pub mod reference_field;
 pub mod repeat_field;
 pub mod repeated_group;
 pub mod run_timeline;
@@ -152,6 +157,7 @@ pub mod settings;
 pub mod shell;
 pub mod shortcuts;
 pub mod side_panel;
+pub mod slider_field;
 pub mod snapshot;
 pub mod sortable_grid;
 pub mod stat;
@@ -172,6 +178,7 @@ pub mod tour;
 pub mod track;
 pub mod tree_select;
 pub mod unfoldable;
+pub mod vector_field;
 pub mod video_follow;
 pub mod yes_no_field;
 
@@ -209,6 +216,7 @@ pub use code_editor::{
     MarkTone,
 };
 pub use color_field::{ColorEvent, ColorField, ColorFocus, ColorPicker, ColorState, ColorWords};
+pub use component_section::{ComponentSection, ComponentWords, SectionEvent, SectionFocus, SectionState};
 pub use composer::{
     Attachment, AttachmentKind, Composer, ComposerEvent, ComposerFocus, ComposerHit, ComposerLayout, ComposerState,
     ComposerWords, Dictation, DictationPhase, DictationProblem, DictationWords,
@@ -297,6 +305,7 @@ pub use playback_timeline::{PlaybackEvent, PlaybackFocus, PlaybackState, Playbac
 pub use popup::{Item, MenuAlign, PopupRow};
 pub use problem::{Problem, ProblemTone, ProblemWords};
 pub use prompt::{Prompt, PromptEvent, PromptFocus, PromptState, PromptWords};
+pub use property_row::{PropertyGroup, PropertyRow, RowEvent};
 pub use rail::{
     BodyPlaces, Rail, RailBody, RailEntry, RailFolds, RailFoot, RailFootItem, RailGroup, RailLayout, RailMove,
     RailView, RailWords,
@@ -306,6 +315,7 @@ pub use reaction_bar::{
     ChipsEvent, ChipsState, Reaction, ReactionBar, ReactionChip, ReactionChips, ReactionEvent, ReactionSize,
     ReactionState, ReactionWords, quick_reactions,
 };
+pub use reference_field::{Reference, ReferenceEvent, ReferenceField, ReferenceFocus, ReferenceState, ReferenceWords};
 pub use repeat_field::{
     Frequency, RepeatEnd, RepeatEvent, RepeatField, RepeatRule, RepeatState, RepeatStop, RepeatWords,
 };
@@ -333,6 +343,7 @@ pub use settings::{
 pub use shell::{Shell, ShellEvent, ShellLayout, ShellState, ShellWords};
 pub use shortcuts::{Binding, KeyContext, Keys, ShortcutWords, Shortcuts};
 pub use side_panel::{PanelStrip, PanelTab, SidePanel, SidePanelEvent, SidePanelLayout, SidePanelWords, SoleTab};
+pub use slider_field::{SliderEvent, SliderField, SliderFocus, SliderState};
 pub use sortable_grid::{
     SortCell, SortEvent, SortState, SortableGrid, SortableWords, move_item, move_span, moved_index,
 };
@@ -360,5 +371,6 @@ pub use track::{
 };
 pub use tree_select::{LevelLoad, TreeEvent, TreeFocus, TreeNode, TreePopup, TreeSelect, TreeState, TreeWords};
 pub use unfoldable::Unfoldable;
+pub use vector_field::{VectorEvent, VectorField, VectorState, VectorWords};
 pub use video_follow::{VideoFollow, VideoFollowEvent, VideoFollowState, VideoFollowWords};
 pub use yes_no_field::{YesNoEvent, YesNoField, YesNoFocus, YesNoState, YesNoWords};

@@ -95,7 +95,7 @@ the contract say so that it does?
   was; columns by their grip. The arrows move focus between cards when nothing is carried. The
   board scrolls across to the focused column and down to the focused card. Not yet: the column's
   foot (Add item), pointer drag, carrying a card into another lane.
-- The inspector's parts, in preview (proposal c43 reads them in cells):
+- The inspector's parts, in preview (proposals c43, c44 and c45 read them in cells):
   - `segmented`: `Segmented`, the four looks (track, tint, outline, solid) on one row a line, the
     options as wide as the widest labelled face, dots, icons, counts, an icon alone, an off option
     still a stop, the chosen one on its ground (reverse video without color), the focus ring in
@@ -107,7 +107,24 @@ the contract say so that it does?
     at once and said once left (`unreadable`, `whole`), the bounds said with `Use {bound}` (Enter
     on the open mark), `integer`, `format` and parse (`NumberFormat`), `scrub` by the label (a step
     a column) or by a property row's (`NumberState::handle`), the sizes, read only and disabled;
-    `own_issue` for a bare field.
+    `own_issue` for a bare field; `joined` and `keep_on_empty` for a vector's axis.
+  - `slider_field`: `SliderField`, stacked (name, value, slider, help) and inline (the value or
+    an editable box beside it), the track to the thumb in `primary`, the focus ring either side of
+    the thumb, Left and Right, PageUp and PageDown, Home and End, a press and drag on the track,
+    Tab to the box, the unit and `format`, the sizes, disabled.
+  - `vector_field`: `VectorField`, two to four axes behind their colored tags, wrapping as the
+    phone's below 10 columns an axis, Tab between the axes, each axis's number field keys, the tag
+    a scrub handle, an emptied axis keeping its number, `precision`, read only and disabled.
+  - `reference_field`: `ReferenceField`, the thing's icon and name or None, Clear and the pick, the
+    search list under the field narrowed to the kinds it takes and by every word typed, the chosen
+    thing checked, a drop said by the app (`drop_over`, `takes`, `dropped`), invalid and disabled.
+    Not yet: `loadOptions`, things found as typed.
+  - `property_row`: `PropertyGroup` and `PropertyRow`, the shared label column (`labelWidth` in
+    steps), the label cut with the ellipsis, required, the scrub handle underlined and lit under
+    the pointer, a press on the label focusing the control, the hint in the status line.
+  - `component_section`: `ComponentSection`, the header (chevron, enabled box, icon, title, more
+    menu), folding by the chevron or a press on the header, the body a column in, the rule, off
+    with its title muted and its body in `faint`, Tab across the header's stops.
 - `prompt`: `Prompt`, a dialog asking for one value (a masked field for a token), Enter submits,
   Escape cancels, Tab between the field and the verbs, paste, the pointer.
 - `app` passes a paste (bracketed) to what types: the palette, the settings' search, the top bar's
