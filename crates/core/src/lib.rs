@@ -42,7 +42,8 @@
 //! - The inspector's, in preview: [`segmented`] ([`Segmented`]), [`number_field`]
 //!   ([`NumberField`]), [`slider_field`] ([`SliderField`]), [`vector_field`] ([`VectorField`]),
 //!   [`reference_field`] ([`ReferenceField`]), [`property_row`] ([`PropertyGroup`],
-//!   [`PropertyRow`]) and [`component_section`] ([`ComponentSection`]).
+//!   [`PropertyRow`]) and [`component_section`] ([`ComponentSection`]); the [`switch`]
+//!   ([`Switch`], [`SwitchField`]) and the [`schema_form`] ([`SchemaForm`]) drawn from them.
 //! - More fields: [`yes_no_field`], [`time_field`], [`date_field`], [`computed_field`],
 //!   [`secret_field`], [`color_field`], [`repeated_group`], [`period_picker`], [`tree_select`] and
 //!   [`code_editor`].
@@ -147,6 +148,7 @@ pub mod reference_field;
 pub mod repeat_field;
 pub mod repeated_group;
 pub mod run_timeline;
+pub mod schema_form;
 pub mod scroll;
 pub mod secret_field;
 pub mod section;
@@ -167,6 +169,7 @@ pub mod status;
 pub mod status_line;
 pub mod status_wall;
 pub mod swatch_picker;
+pub mod switch;
 pub mod table;
 pub mod tags_field;
 pub mod task_card;
@@ -331,6 +334,9 @@ pub use repeated_group::{RepeatedEvent, RepeatedFocus, RepeatedGroup, RepeatedSt
 pub use run_timeline::{
     RunTimeline, TimelineEvent, TimelineFocus, TimelineLane, TimelineRun, TimelineState, TimelineWords, format_shift,
 };
+pub use schema_form::{
+    SchemaForm, SchemaFormEvent, SchemaFormLayout, SchemaFormState, SchemaFormWords, SchemaIssue, SchemaIssueWords,
+};
 pub use scroll::Scroll;
 pub use secret_field::{SecretEvent, SecretField, SecretFocus, SecretState, SecretWords};
 pub use section::{Section, SectionTone, SectionVariant};
@@ -360,6 +366,7 @@ pub use status::Status;
 pub use status_line::{Fact, NoteTone, StatusLine};
 pub use status_wall::{StatusTile, StatusWall, TileSize, WallEvent, WallState, WallStatus, WallWords};
 pub use swatch_picker::{Swatch, SwatchEvent, SwatchPicker, SwatchSize, SwatchState};
+pub use switch::{Switch, SwitchField, SwitchSize, SwitchWords};
 pub use table::{
     Align, BarStop, Cell, CellValue, Column, ColumnWidth, Row, RowTone, SortDir, StatusTone, Table, TableBar,
     TableEvent, TableHit, TableState, TableVariant, TableView, TableWords,

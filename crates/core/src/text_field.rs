@@ -415,6 +415,8 @@ pub struct TextField<'a> {
     masked: bool,
     /// In a row of fields: the description rows the row gives each, so their controls stand level.
     in_row: Option<u16>,
+    /// The control alone, for a row that names it.
+    bare: bool,
 }
 
 impl<'a> TextField<'a> {
@@ -438,6 +440,7 @@ impl<'a> TextField<'a> {
             multiline: None,
             masked: false,
             in_row: None,
+            bare: false,
         }
     }
 
@@ -536,6 +539,24 @@ impl<'a> TextField<'a> {
         self
     }
 
+    /// The control alone, with no label row, description, help or fallback: for a property row, a
+    /// schema form's inline row or a table cell that names the input itself. The label still names
+    /// it (its issues are said after it in the status line), and the issue mark stays at the
+    /// control's end. sokkel-tui's reading (proposal c46): the contract's text field has no bare
+    /// form yet, as the number field's `bare` is.
+    pub fn bare(mut self, on: bool) -> Self {
+        self.bare = on;
+        self
+    }
+
+    pub fn is_bare(&self) -> bool {
+        self.bare
+    }
+
+    pub fn label(&self) -> &str {
+        &self.label
+    }
+
     /// The rows its description wraps to at `width` columns.
     pub fn description_rows(&self, width: u16) -> u16 {
         self.description
@@ -609,6 +630,9 @@ impl<'a> TextField<'a> {
 
     /// The rows it takes at `width` columns, a text area at its fewest.
     pub fn height(&self, width: u16) -> u16 {
+        if self.bare {
+            return self.multiline.map_or(1, |(rows, _)| rows);
+        }
         let w = width as usize;
         let lines = |t: &Option<String>| t.as_ref().map_or(0, |t| text::wrap(t, w).len());
         let control = self.multiline.map_or(1, |(rows, _)| rows);
@@ -745,74 +769,13 @@ impl<'a> TextField<'a> {
         }
     }
 
-    fn put_lines(
-        &self,
-        buf: &mut Buffer,
-        area: Rect,
-        y: &mut u16,
-        words: &Option<String>,
-        piece: &str,
-        role: TextRole,
-    ) {
-        let Some(words) = words else { return };
-        let look = self.look;
-        let style = role.style(look).fg(look.terminal(self.piece(piece, "ink")));
-        for line in text::wrap(words, area.width as usize) {
-            if *y >= area.bottom() {
-                return;
-            }
-            buf.set_stringn(area.x, *y, line, area.width as usize, style);
-            *y += 1;
-        }
-    }
-}
-
-impl StatefulWidget for &TextField<'_> {
-    type State = FieldState;
-
-    fn render(self, area: Rect, buf: &mut Buffer, state: &mut FieldState) {
-        let area = area.intersection(buf.area);
-        state.cursor_at = None;
-        state.mark_at = None;
-        if area.width < 6 || area.height == 0 {
-            return;
-        }
+    /// The control's rows from `*y`, which moves past them.
+    fn draw_control(&self, buf: &mut Buffer, area: Rect, y: &mut u16, state: &mut FieldState) {
         let look = self.look;
         let glyphs = look.glyphs();
         let t = |c: Rgba| look.terminal(c);
-        let mut y = area.y;
-
-        // The label row: label, the required mark, the hint.
-        let label_style = TextRole::Label.style(look).fg(t(self.piece("label", "ink")));
-        let mut spans = vec![Span::styled(self.label.clone(), label_style)];
-        if self.required {
-            spans.push(match self.required_mark {
-                RequiredMark::Star => {
-                    Span::styled(glyphs.required, Style::new().fg(t(self.piece("requiredStar", "ink"))))
-                }
-                RequiredMark::Word => Span::styled(
-                    format!(" {}", self.words.required),
-                    TextRole::Help.style(look).fg(t(self.piece("requiredWord", "ink"))),
-                ),
-            });
-        }
-        if let Some(hint) = &self.hint {
-            // A key hint is the code face in muted-foreground: the description's ink.
-            let ink = self.piece(if self.key_hint { "description" } else { "hint" }, "ink");
-            spans.push(Span::raw(" "));
-            spans.push(Span::styled(hint.clone(), TextRole::Help.style(look).fg(t(ink))));
-        }
-        buf.set_line(area.x, y, &Line::from(spans), area.width);
-        y += 1;
-
-        let from = y;
-        self.put_lines(buf, area, &mut y, &self.description, "description", TextRole::Body);
-        if let Some(rows) = self.in_row {
-            y = (from + rows).min(area.bottom());
-        }
-
         // The control.
-        if y < area.bottom() {
+        if *y < area.bottom() {
             let focus = state.focus == FieldFocus::Control && !self.disabled;
             let key = format!("text-field.base.{}.control", self.control_state(focus));
             let page = look.color("background");
@@ -826,19 +789,22 @@ impl StatefulWidget for &TextField<'_> {
             };
             let (ground, edge, ink, quiet) = (field("ground"), field("edge"), field("ink"), field("placeholder"));
             if self.multiline.is_some() {
-                let rows = self.control_rows(area.width, state).min(area.bottom() - y);
+                let rows = self.control_rows(area.width, state).min(area.bottom() - *y);
                 let rect = Rect {
-                    y,
+                    y: *y,
                     height: rows,
                     ..area
                 };
                 self.draw_area(buf, rect, state, focus, (ground, edge, ink, quiet));
-                y += rows;
-                self.put_lines(buf, area, &mut y, &self.help, "help", TextRole::Help);
-                self.put_lines(buf, area, &mut y, &self.fallback, "fallback", TextRole::Help);
+                *y += rows;
                 return;
             }
-            let row = Rect { y, height: 1, ..area };
+            let row = Rect {
+                y: *y,
+                height: 1,
+                ..area
+            };
+            let y = row.y;
             buf.set_style(row, Style::new().bg(t(ground)));
             let edge_style = Style::new().bg(t(ground)).fg(t(edge));
             buf[(row.x, y)].set_symbol(glyphs.edge_start).set_style(edge_style);
@@ -929,9 +895,83 @@ impl StatefulWidget for &TextField<'_> {
                 }
                 state.mark_at = Some(Rect::new(mx, y, 3, 1));
             }
-            y += 1;
+        }
+        if self.multiline.is_none() && *y < area.bottom() {
+            *y += 1;
+        }
+    }
+
+    fn put_lines(
+        &self,
+        buf: &mut Buffer,
+        area: Rect,
+        y: &mut u16,
+        words: &Option<String>,
+        piece: &str,
+        role: TextRole,
+    ) {
+        let Some(words) = words else { return };
+        let look = self.look;
+        let style = role.style(look).fg(look.terminal(self.piece(piece, "ink")));
+        for line in text::wrap(words, area.width as usize) {
+            if *y >= area.bottom() {
+                return;
+            }
+            buf.set_stringn(area.x, *y, line, area.width as usize, style);
+            *y += 1;
+        }
+    }
+}
+
+impl StatefulWidget for &TextField<'_> {
+    type State = FieldState;
+
+    fn render(self, area: Rect, buf: &mut Buffer, state: &mut FieldState) {
+        let area = area.intersection(buf.area);
+        state.cursor_at = None;
+        state.mark_at = None;
+        if area.width < 6 || area.height == 0 {
+            return;
+        }
+        let look = self.look;
+        let glyphs = look.glyphs();
+        let t = |c: Rgba| look.terminal(c);
+        let mut y = area.y;
+        if self.bare {
+            self.draw_control(buf, area, &mut y, state);
+            return;
         }
 
+        // The label row: label, the required mark, the hint.
+        let label_style = TextRole::Label.style(look).fg(t(self.piece("label", "ink")));
+        let mut spans = vec![Span::styled(self.label.clone(), label_style)];
+        if self.required {
+            spans.push(match self.required_mark {
+                RequiredMark::Star => {
+                    Span::styled(glyphs.required, Style::new().fg(t(self.piece("requiredStar", "ink"))))
+                }
+                RequiredMark::Word => Span::styled(
+                    format!(" {}", self.words.required),
+                    TextRole::Help.style(look).fg(t(self.piece("requiredWord", "ink"))),
+                ),
+            });
+        }
+        if let Some(hint) = &self.hint {
+            // A key hint is the code face in muted-foreground: the description's ink.
+            let ink = self.piece(if self.key_hint { "description" } else { "hint" }, "ink");
+            spans.push(Span::raw(" "));
+            spans.push(Span::styled(hint.clone(), TextRole::Help.style(look).fg(t(ink))));
+        }
+        buf.set_line(area.x, y, &Line::from(spans), area.width);
+        y += 1;
+
+        let from = y;
+        self.put_lines(buf, area, &mut y, &self.description, "description", TextRole::Body);
+        if let Some(rows) = self.in_row {
+            y = (from + rows).min(area.bottom());
+        }
+
+        self.draw_control(buf, area, &mut y, state);
         self.put_lines(buf, area, &mut y, &self.help, "help", TextRole::Help);
         self.put_lines(buf, area, &mut y, &self.fallback, "fallback", TextRole::Help);
     }

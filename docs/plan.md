@@ -125,6 +125,22 @@ the contract say so that it does?
   - `component_section`: `ComponentSection`, the header (chevron, enabled box, icon, title, more
     menu), folding by the chevron or a press on the header, the body a column in, the rule, off
     with its title muted and its body in `faint`, Tab across the header's stops.
+  - `switch`: `Switch` and `SwitchField`, sokkel-ui's switch, which the contract has no part for
+    yet (proposal c46): the track (`spacing-switch-width`) on `primary` or `input`, the thumb a
+    `status-dot` at its end, focus, shut, Enter or Space; the field's label, note, reason, issues,
+    and what it does in the status line. `TextField::bare` and `ColorField::bare` for a row that
+    names the control.
+  - `schema_form`: `SchemaForm` (proposal c47), the grid (two columns from 64, short fields one
+    each, a nested object's box with its legend) and the inline rows (property rows, a component
+    section per object), strings, long text, numbers (scrubbed inline), choices, switches, the
+    vector, color, slider and reference widgets, the rest edited as JSON; the schema's checks
+    (required, type, enum, const, bounds with `Use {fix}`, lengths, counts, unique, formats,
+    closed objects, deprecated) said once a field is left or the form submitted; the marks' strip,
+    `fold`, `fallbacks`, `requiredMark`, Tab through every field's stops, the pointer, scrolling.
+    Not yet: lists, records, sets of choices, maps and choices of scalar types as their own blocks
+    (edited as JSON meanwhile), `pattern`, a color's alpha, the app's own control (`field`),
+    `loadReferences`, the banner for a value that cannot be checked, the mark as a stop of its own
+    on a select, a switch or a widget.
 - A workspace's parts, in preview (proposals c49 and c50 read them in cells):
   - `pane_tabs`: `PaneTabs`, a pane's own tab strip on two rows (the tabs, then the rule with
     `rule-heavy` in primary under the shown tab's words), the labels in upper case, counts,
@@ -606,9 +622,11 @@ the contract say so that it does?
 - `crates/core/examples/10_composer.rs`: the composer in a real terminal, files dropped onto it
   (pasted paths) uploading as chips or refused, the app's dictation faked (a level, the time, a
   transcript at the caret, every second one refused), a video's dialog.
+- `crates/core/examples/11_form.rs` (`cargo run --example 11_form`): one Tidevann job's settings
+  drawn from a JSON Schema, in the grid or the inline rows (Ctrl+L), submitted by Ctrl+S.
 - `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
   the kiosk frame, full screen from the start; `--frame` draws one frame.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `dashboard`, `kiosk`, `work`, `inspector`, `panes`, `tree`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `dashboard`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

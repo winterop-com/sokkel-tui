@@ -16,8 +16,7 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   icons, counts, an icon alone, off options, fill and wrapping, read in cells as proposal c43 asks.
 - `NumberField` (parts/number-field, in preview): prefix and suffix, the stepper, the keys' steps,
   bounds with `Use {bound}`, `integer`, `NumberFormat`, scrub by the label, bare; `FieldSize`,
-  `read_number`, `write_number` and `step_number`. `Glyphs::minus`, sokkel-tui's own until
-  glyphs.json holds one.
+  `read_number`, `write_number` and `step_number`. `Glyphs::minus`, glyphs.json's `minus`.
 - `IssuePopover::new`: any field's issue popover, from its issues and its mark.
 - The gallery's `inspector` sheet.
 - `SliderField` (parts/slider-field, in preview): stacked and inline, the value or an editable
@@ -50,6 +49,15 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   pressed, down or across, fewer tools, `SceneTool::of_key` for the viewport's Q, W, E and R; and
   `TransformSpace` (parts/transform-space, in preview), world or local (proposal c51). Its
   `01_sheet` example draws the `scene` sheet for `make specimens`.
+- `Switch` and `SwitchField`, sokkel-ui's switch and switch field: the track and its dot, the
+  sizes, focus, shut; a setting's row with its note, what it does in the status line, a reason
+  (proposal c46). `TextField::bare` and `ColorField::bare`, the control alone for a row that names
+  it.
+- `SchemaForm` (parts/schema-form, in preview): a JSON Schema's fields in the grid or as inline
+  rows, nested objects as a box or a component section, the built-in widgets, the schema's checks
+  said once a field is left or the form submitted, the marks' strip, the fold, scrolling
+  (proposal c47). `schema_form` reads and checks a schema (`kind_of`, `widget_of`,
+  `schema_issues`). The gallery's `form` sheet and `examples/11_form.rs`.
 
 - `Button::href`, a link drawn as a button: Enter alone presses it, `Button::follows` gives the app
   the address, its tip says the address, and with a reason or busy it is the shut button

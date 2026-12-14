@@ -35,7 +35,7 @@
         "status-dot": {
             "unicode": "●",
             "ascii": "*",
-            "means": "A state's dot before its word, the status line's live dot, an unread dot."
+            "means": "A state's dot before its word, the status line's live dot, an unread dot, a slider's thumb (slider-field, c44)."
         },
         "bullet": {"unicode": "•", "ascii": "-", "means": "Before each item of a list of problems."},
         "missing": {"unicode": "—", "ascii": "-", "means": "A value that is not there, in a quiet ink (principle 10)."},
@@ -53,7 +53,7 @@
         "rule-heavy": {
             "unicode": "━",
             "ascii": "=",
-            "means": "A heavy rule across: a critical section's top line, which the web draws as a 2px critical rule over the box."
+            "means": "A heavy rule across: a critical section's top line, which the web draws as a 2px critical rule over the box; a slider's track filled up to its thumb, in primary (slider-field, c44)."
         },
         "grid-dot": {
             "unicode": "·",
@@ -176,7 +176,7 @@
         "dashed-down": {
             "unicode": "┆",
             "ascii": ":",
-            "means": "A dashed box's sides and a dashed edge down (clip-timeline's landing, a title clip's ends, a thing of unknown length at its time)."
+            "means": "A dashed box's sides and a dashed edge down (clip-timeline's landing, a title clip's ends, a thing of unknown length at its time); a field's dashed edge while a thing is over it, at both its ends (reference-field's drop, c45)."
         },
         "line-rising": {
             "unicode": "╱",
@@ -291,6 +291,7 @@
         "triangle-alert": {"nerdFont": "U+EA6C", "nerdFontName": "nf-cod-warning", "unicode": "▲", "ascii": "!"},
         "info": {"nerdFont": "U+EA74", "nerdFontName": "nf-cod-info", "unicode": "i", "ascii": "i"},
         "plus": {"nerdFont": "U+EA60", "nerdFontName": "nf-cod-add", "unicode": "+", "ascii": "+"},
+        "minus": {"nerdFont": "U+EB3B", "nerdFontName": "nf-cod-remove", "unicode": "−", "ascii": "-"},
         "list-filter": {
             "nerdFont": "U+EB83",
             "nerdFontName": "nf-cod-list_filter",
