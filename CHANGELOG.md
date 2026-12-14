@@ -62,6 +62,10 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   the app's toolbar in the bar, the kinds' icons (`AssetKind`) and the pictures' cells handed to
   the app, one or several chosen by the keys and a press, Enter opening, scrolling (proposal c52).
   The gallery's `assets` sheet.
+- `DockLayout` (parts/dock-layout, in preview): panes around the documents with tab strips,
+  resize edges, folded strips, the add and pane menus, maximize, a tab carried from the keyboard,
+  drop edges and the phone's form; the layout as data (`DockValue`, `DockAction`,
+  `DockValue::reduce`) (proposal c53). The gallery's `dock` sheet.
 
 - `Button::href`, a link drawn as a button: Enter alone presses it, `Button::follows` gives the app
   the address, its tip says the address, and with a reason or busy it is the shut button
