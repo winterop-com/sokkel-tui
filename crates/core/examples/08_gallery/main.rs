@@ -10,7 +10,7 @@
 //! 80 columns, for `make specimens`.
 //!
 //! With arguments it writes one sheet out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|dashboard|kiosk|work|inspector|panes|tree> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
+//! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|dashboard|kiosk|work|inspector|form|panes|tree> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
 //!
 //! `controls` is Button and TextField; `page` is PageState, PageHeader and Section; `table` is the
 //! table; `overlays` the dialog, the dropdown menu and the select; `palette` the command palette
@@ -31,7 +31,8 @@
 //! camera wall, the detection gallery and the clip timeline; `charts` the chart's kinds beyond the
 //! time series (bars, a waterfall, gauges, a bar gauge, heatmaps, a donut, a funnel); `dashboard`
 //! the stat tile's change and a panel's headline figure; `kiosk` the wall's frame; `work` the board
-//! and the toasts; `inspector` the scene editor's form parts, in preview; `panes` a workspace
+//! and the toasts; `inspector` the scene editor's form parts, in preview; `form` the switch, the
+//! bare text field and the schema form in both layouts, in preview; `panes` a workspace
 //! pane's tab strip and the swatch picker, in preview; `tree` the tree, in preview.
 
 use ratatui::{
@@ -54,6 +55,7 @@ mod content;
 mod dashboard;
 mod fields;
 mod filters;
+mod form;
 mod inspector;
 mod kiosk;
 mod map;
@@ -397,7 +399,7 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 
 /// The sheets, and the rows each takes at 120 and at 80 columns: the one list of them, which
 /// `make specimens` reads from `08_gallery sheets`.
-const SHEETS: [(&str, u16, u16); 23] = [
+const SHEETS: [(&str, u16, u16); 24] = [
     ("controls", 51, 73),
     ("page", 131, 182),
     ("table", 320, 320),
@@ -419,6 +421,7 @@ const SHEETS: [(&str, u16, u16); 23] = [
     ("kiosk", 80, 80),
     ("work", 118, 118),
     ("inspector", 68, 130),
+    ("form", 66, 94),
     ("panes", 52, 92),
     ("tree", 67, 109),
 ];
@@ -462,6 +465,7 @@ fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {
         "dashboard" => dashboard::draw(f, look),
         "kiosk" => kiosk::draw(f, look),
         "inspector" => inspector::draw(f, look),
+        "form" => form::draw(f, look),
         "panes" => panes::draw(f, look),
         "tree" => tree::draw(f, look),
         _ => draw_controls(f, look),
@@ -624,7 +628,7 @@ fn main() {
     }
     if args.len() < 7 {
         eprintln!(
-            "usage: cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|dashboard|kiosk|work|inspector|panes|tree> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
+            "usage: cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|dashboard|kiosk|work|inspector|form|panes|tree> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
         );
         std::process::exit(2);
     }

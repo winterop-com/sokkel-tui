@@ -2575,6 +2575,82 @@ note.
    the header while folded. Off: the title in its off ink and the body's inks in `faint`, a cell
    having no opacity. Asked for: `faint` as the off body's cells form.
 
+## (c46) A switch, and bare fields, in cells
+
+The schema form (parts/schema-form, preview) draws a boolean as a switch: sokkel-ui's `Switch`
+(`ui/switch`) and `SwitchField`. The contract has no part for either yet, only the lengths
+`spacing-switch-width` and `spacing-switch-height` (and `-sm`), and no paints. sokkel-tui draws
+them (`switch`, `Switch`, `SwitchField`) by this reading and asks for a part, or two, with a
+`cells` note saying it, or a better one.
+
+1. **The track.** `spacing-switch-width` in columns: 4 (32 px), 3 at `sm` (24 px). One row, every
+   cell on `primary` while on and `input` while off. The dark scheme's `input` at 80 percent is a
+   mix a cell cannot draw: the token is drawn whole. Asked for: switch paints (track on and off,
+   thumb on and off, each with a `faded.disabled` form), so the renderer does not pick tokens.
+2. **The thumb.** `status-dot` in the thumb's ink (`background` in light; `primary-foreground` on,
+   `foreground` off in dark) on the track's ground, in its first column while off and its last
+   while on. The web's thumb is half the track, but a thumb drawn as a ground of its own loses its
+   edge where it meets the page in its own color (light's white thumb at the track's end): the dot
+   keeps the whole track drawn. Asked for: the status dot named as the switch's thumb, or a
+   `thumb` glyph (as c44 asks for the slider).
+3. **Without color.** The dot at its place and `rule` in the other cells, the track in reverse
+   video while on. Focus is `focus-ring-start` and `focus-ring-end` in `ring` beside it, without
+   color too, since reverse video is the on track's. Asked for: whether the ring glyphs stand in
+   for reverse video here.
+4. **Shut.** The track on `muted` and the dot in `faint`, its place still saying on or off.
+   Where `muted` falls to the page's ground (sixteen colors) the track is drawn as without color,
+   the dot and `rule`, in `faint`. Asked for: that form, or a sixteen-color role for `muted`.
+5. **Keys.** Enter or Space turns it, as a button is pressed; a press on it too.
+6. **The switch field.** One row: the label in the body role, a note after it a column on in
+   `faint` (`default`), the switch at the row's end; a press anywhere on the row turns it. What it
+   does (`explain`) is said in the status line while it has focus, in place of the help mark's
+   tooltip; a `reason` shuts it and is said on a row under the label in `muted-foreground`. A
+   schema form's issue on it is the issue mark two columns from the end, the switch a column
+   before it.
+7. **Bare fields.** A property row draws its own label, so the schema form's inline rows need a
+   text field and a color field without their frame, as the number field's `bare` is
+   (`TextField::bare`, `ColorField::bare`): the control's one row alone, its issue mark at its
+   end, its label naming it in the status line. Asked for: `bare` on parts/text-field and
+   parts/color-field.
+
+## (c47) The schema form in cells
+
+parts/schema-form (preview, sokkel-design 38132e8) has no `cells` note. sokkel-tui draws it
+(`schema_form`, `SchemaForm`) by this reading and asks for it, or a better one, as the part's note.
+
+1. **The grid.** Fields a blank row apart at regular (16 px), none at compact. From 64 columns
+   (512 px) two columns 3 apart (20 px): short fields (numbers, choices, switches, dates, short
+   text, the widgets) take one each, row by row in the schema's order, the rest span both and
+   start a row. Each field is its part's frame: the label row (a star or `required`, the key
+   beside a title that does not say it in the hint's ink), the control, the description as help
+   under it, then with `fallbacks` `Default is {value}`. A boolean is a switch field (c46).
+2. **A nested object in the grid.** A box in the section's `border` edge, the surface's corners,
+   its title as the legend in its top edge two columns in with a blank either side, the
+   description under the edge, the fields two columns in (12 px), a blank row inside the top and
+   the bottom at regular. Asked for: the legend's place in cells.
+3. **Inline.** Property rows (parts/property-row, c45) with no row between (8 px), each control at
+   `sm` and drawn bare: a text field's control, a number field scrubbed by its row's label, a
+   select's trigger, a bare switch at `md`, the widgets. A nested object is a component section
+   (c45), open at the start. Long text and JSON keep their block (label row and text area) across
+   the row.
+4. **Issues and marks.** Said once a field is left with a value, or every one once the form is
+   submitted (a missing required field then too). The control's edge in its tone, and the mark at
+   its end as its part draws it; a control with no mark of its own (a select, a bare number, a
+   switch, the vector, slider and reference widgets) keeps two columns at its end for it, its
+   words in the status line while it has focus (the mark is not a stop there yet). A bound passed
+   carries `Use {fix}`, pressed by Enter on a number field's open mark. Asked for: whether the
+   mark of a control without one should be a stop of its own in cells.
+5. **The marks' strip.** The form's last column, a column before it kept clear: each issue shown
+   is its tone's mark at the strip's row that stands for its field's place in the whole form, as a
+   scroller's marks do; a press on one goes to its field. Asked for: the strip's place in cells.
+6. **Fold.** One ghost `sm` button, `{count} more fields` with `chevron-down` at its end, then
+   `Fewer fields` with `chevron-up`, after the fields shown, the folded fields after it.
+7. **Scrolling.** Taller than its room, the form scrolls by the wheel and keeps the focused field
+   in view; a field the top edge cuts is left out until scrolled in (a cell cannot be half drawn).
+8. **What a terminal leaves to the app.** The checker is the renderer's own: `pattern` needs a
+   regular expression engine sokkel-tui does not carry yet. Asked for: whether the cells note
+   should name the keywords a renderer must check, and the formats.
+
 ## (c48) The tree in cells
 
 parts/tree (preview, sokkel-design 38132e8) has no `cells` note. sokkel-tui draws it (`tree`,

@@ -168,8 +168,7 @@ pub struct Glyphs {
     /// Add (`plus`): a composer's attach, a message composer's add; also the letter's attachment
     /// mark until glyphs.json has a paperclip.
     pub plus: &'static str,
-    /// Take away (`minus` on the web): a number field's stepper. glyphs.json has none yet:
-    /// sokkel-tui's own (`−`, ASCII `-`), asked for in proposal c43.
+    /// Take away (`minus`): a number field's stepper.
     pub minus: &'static str,
     /// The filter bar's Add before its word (`list-filter`), left out in ASCII as an icon beside
     /// its own word is.
@@ -424,7 +423,7 @@ impl Glyphs {
             bell: icon("bell"),
             bell_off: icon("bell-off"),
             plus: icon("plus"),
-            minus: own("\u{2212}", "-"),
+            minus: icon("minus"),
             list_filter: icon("list-filter"),
             grip: icon("grip-vertical"),
             stretch: icon("stretch-horizontal"),

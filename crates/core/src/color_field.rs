@@ -219,6 +219,7 @@ pub struct ColorField<'a> {
     value: Option<Rgba>,
     swatches: Vec<(String, Rgba)>,
     words: ColorWords,
+    bare: bool,
 }
 
 impl<'a> ColorField<'a> {
@@ -229,7 +230,16 @@ impl<'a> ColorField<'a> {
             value: value.and_then(read_color),
             swatches: Vec::new(),
             words: ColorWords::default(),
+            bare: false,
         }
+    }
+
+    /// The control alone, with no label row, description or help: for a row that names it (a
+    /// schema form's inline row). sokkel-tui's reading (proposal c46), as the number field's
+    /// `bare`.
+    pub fn bare(mut self, on: bool) -> Self {
+        self.bare = on;
+        self
     }
 
     /// Colors to pick with one press, each with its name and `#rrggbb`.
@@ -332,6 +342,9 @@ impl<'a> ColorField<'a> {
     }
 
     pub fn height(&self, width: u16) -> u16 {
+        if self.bare {
+            return 1;
+        }
         self.frame.head_rows(width) + 1 + self.frame.foot_rows(width)
     }
 
@@ -624,7 +637,7 @@ impl StatefulWidget for &ColorField<'_> {
         let look = frame.look;
         let glyphs = look.glyphs();
         let t = |c: Rgba| look.terminal(c);
-        let y = frame.draw_head(buf, area);
+        let y = if self.bare { area.y } else { frame.draw_head(buf, area) };
         if y >= area.bottom() {
             return;
         }
@@ -704,7 +717,9 @@ impl StatefulWidget for &ColorField<'_> {
         if focus {
             state.cursor_at = Some(at);
         }
-        frame.draw_foot(buf, area, y + 1);
+        if !self.bare {
+            frame.draw_foot(buf, area, y + 1);
+        }
     }
 }
 
