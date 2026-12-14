@@ -33,8 +33,8 @@ use ratatui::style::{Modifier, Style};
 use ratatui::widgets::{StatefulWidget, Widget};
 use std::collections::{HashMap, HashSet};
 
-/// One node of the tree.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// One node of a hierarchy: a tree select's and a [`crate::Tree`]'s.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TreeNode {
     pub id: String,
     pub label: String,
@@ -44,6 +44,27 @@ pub struct TreeNode {
     pub children: Option<Vec<TreeNode>>,
     /// Children to load when it is first opened.
     pub has_children: bool,
+    /// A glyph before the label (a tree's rows).
+    pub icon: Option<String>,
+    /// The glyph an open branch shows in place of `icon`.
+    pub open_icon: Option<String>,
+    /// Whether a tree may rename it in place; `renamable: false` keeps it from it.
+    pub renamable: bool,
+}
+
+impl Default for TreeNode {
+    fn default() -> TreeNode {
+        TreeNode {
+            id: String::new(),
+            label: String::new(),
+            meta: None,
+            children: None,
+            has_children: false,
+            icon: None,
+            open_icon: None,
+            renamable: true,
+        }
+    }
 }
 
 impl TreeNode {
@@ -76,6 +97,22 @@ impl TreeNode {
 
     pub fn meta(mut self, meta: impl Into<String>) -> TreeNode {
         self.meta = Some(meta.into());
+        self
+    }
+
+    pub fn icon(mut self, glyph: impl Into<String>) -> TreeNode {
+        self.icon = Some(glyph.into());
+        self
+    }
+
+    /// The glyph while the branch is open.
+    pub fn open_icon(mut self, glyph: impl Into<String>) -> TreeNode {
+        self.open_icon = Some(glyph.into());
+        self
+    }
+
+    pub fn renamable(mut self, on: bool) -> TreeNode {
+        self.renamable = on;
         self
     }
 
