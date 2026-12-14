@@ -1,11 +1,12 @@
 //! The page sheet: PageState in each read, PageHeader at its widths, Section in its variants and
-//! tones, the Banner in its tones with its actions and dismiss, and a side panel's head over a
-//! DetailPane.
+//! tones, the Banner in its tones with its actions and dismiss, a side panel's head over a
+//! DetailPane, and the TopBar with controls in its middle, wide and below md.
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
     Banner, BannerHit, BannerTone, Button, ButtonVariant, DetailPane, IconPlace, Look, Outcome, PageHeader, PageState,
-    PaneSection, PanelTab, Section, SectionTone, SectionVariant, SidePanel, StateTone, TextRole,
+    PaneSection, PanelTab, Section, SectionTone, SectionVariant, SidePanel, StateTone, TextRole, TopBar, TopBarFocus,
+    cells::Width,
 };
 
 fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -325,5 +326,38 @@ pub fn draw(f: &mut Frame, look: &Look) {
         head.render(inner, f.buffer_mut(), true);
         let room = head.layout(inner).content;
         f.render_widget(&pane, room);
+    }
+    y = panel.bottom() + 1;
+
+    // The top bar with controls in its middle (`center`): centered on the bar whatever its start
+    // and end hold; below md on a row of their own under them, the bar a row taller.
+    heading(f, look, x0, y, "TopBar");
+    y += 2;
+    let g = look.glyphs();
+    let controls = || {
+        [
+            Button::icon(look, g.step_back, "Step back"),
+            Button::icon(look, g.play, "Play"),
+            Button::icon(look, g.step_forward, "Step forward"),
+        ]
+    };
+    for (name, width, focus) in [
+        (
+            "center: play controls, Play focused",
+            Width::Medium,
+            TopBarFocus::Center(1),
+        ),
+        ("center below md: a row of its own", Width::Narrow, TopBarFocus::None),
+    ] {
+        let bar = TopBar::new(look)
+            .trail(["Tidevann", "Runs", "nightly-export"])
+            .window(width)
+            .center(controls())
+            .focus(focus);
+        let bw = if width == Width::Narrow { w.min(60) } else { w };
+        note(f, look, x0, y, name);
+        let r = Rect::new(x0, y + 1, bw, bar.rows()).intersection(area);
+        f.render_widget(&bar, r);
+        y += bar.rows() + 2;
     }
 }

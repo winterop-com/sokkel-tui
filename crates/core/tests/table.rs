@@ -1321,3 +1321,122 @@ fn the_date_calendar_is_a_popup_that_leaves_the_frame_and_flips_above() {
     let hit = table.hit(Rect::new(0, 22, 80, 6), ratatui::layout::Position::new(x, y), &s);
     assert!(matches!(hit, Some(sokkel_tui::TableHit::Calendar(Some(_)))), "{hit:?}");
 }
+
+#[test]
+fn row_actions_stand_at_the_row_end_shut_ones_saying_why() {
+    use ratatui::layout::Position;
+    use sokkel_tui::{InlineAction, InlineActions, KeyPress, PopupRow, RowAction, TableHit};
+    let look = look();
+    let c = columns();
+    let acts = |shut: bool| {
+        vec![
+            RowAction::new("Retry")
+                .icon("R")
+                .inline(InlineAction::Label)
+                .reason(shut.then_some("Only a run that has ended can be retried.")),
+            RowAction::new("Show log"),
+            RowAction::separator(),
+            RowAction::new("Delete").destructive(),
+        ]
+    };
+    let r: Vec<Row> = rows()
+        .into_iter()
+        .enumerate()
+        .map(|(i, r)| r.actions(acts(i == 0)))
+        .collect();
+    let table = Table::new(&look, &c, &r).inline_actions(InlineActions::Always);
+    let mut s = TableState::default();
+    let (_, lines) = draw(&table, 80, 7, &mut s);
+    // The end column: the label button, then the menu button, a column in from the frame.
+    assert!(lines[3].trim_end().ends_with("R Retry  …  │"), "{lines:?}");
+    assert!(lines[4].trim_end().ends_with("R Retry  …  │"), "{lines:?}");
+    let area = Rect::new(0, 0, 80, 7);
+    let retry_x = lines[4].find("R Retry").unwrap() as u16;
+    let hit = table.hit(area, Position::new(retry_x + 2, 4), &s);
+    assert_eq!(hit, Some(TableHit::Action(1, 0)));
+    assert_eq!(
+        table.press(&mut s, hit.unwrap()),
+        TableEvent::Action { row: 1, action: 0 }
+    );
+    // A shut one is not taken: its press says why.
+    let hit = table.hit(area, Position::new(retry_x + 2, 3), &s).unwrap();
+    assert_eq!(table.press(&mut s, hit), TableEvent::Moved);
+    assert_eq!(
+        table.tip(&s).as_deref(),
+        Some("Only a run that has ended can be retried.")
+    );
+    let hit = table.hit(area, Position::new(76, 3), &s);
+    assert_eq!(hit, Some(TableHit::Actions(0)));
+    // The menu holds every action, the reason under a shut one's label.
+    let menu = table.actions_menu(0);
+    assert!(matches!(&menu[0], PopupRow::Item(i) if i.disabled && i.label == "Retry"));
+    assert_eq!(
+        menu[1],
+        PopupRow::Note("Only a run that has ended can be retried.".into())
+    );
+    assert_eq!(menu[3], PopupRow::Separator);
+    assert_eq!(table.menu_action(0, 0), None, "shut");
+    assert_eq!(table.menu_action(0, 2), Some(1));
+    assert_eq!(table.menu_action(0, 4), Some(3));
+    // Shift+F10 opens the active row's menu.
+    let mut s = TableState::default();
+    let focused = Table::new(&look, &c, &r).focused(true);
+    draw(&focused, 80, 7, &mut s);
+    s.handle(&focused, Key::Down.into());
+    assert_eq!(s.handle(&focused, KeyPress::shift(Key::F(10))), TableEvent::Actions(1));
+}
+
+#[test]
+fn inline_actions_on_hover_show_on_the_active_row_alone() {
+    use sokkel_tui::{ActionButton, InlineAction, RowAction};
+    let look = look();
+    let c = columns();
+    let r: Vec<Row> = rows()
+        .into_iter()
+        .map(|r| r.actions([RowAction::new("Retry").icon("R").inline(InlineAction::Icon)]))
+        .collect();
+    let table = Table::new(&look, &c, &r)
+        .focused(true)
+        .action_button(ActionButton::Hover);
+    let mut s = TableState::default();
+    let (_, lines) = draw(&table, 80, 7, &mut s);
+    assert!(lines[3].trim_end().ends_with(" R  …  │"), "{lines:?}");
+    assert!(!lines[4].contains('…'), "the menu button on hover too: {lines:?}");
+    assert!(!lines[4].contains(" R "), "{lines:?}");
+}
+
+#[test]
+fn a_server_in_the_status_line_says_its_state_only_when_wrong() {
+    use ratatui::widgets::Widget;
+    use sokkel_tui::{Fact, OwnState, ServerState, StatusLine, StatusTone};
+    let look = look();
+    let line = |state: ServerState, w: u16| {
+        let foot = StatusLine::new(&look).facts([
+            Fact::server("harbor.example.org", state).code().states([OwnState::new(
+                "degraded",
+                "Degraded",
+                StatusTone::Warning,
+            )]),
+            Fact::labeled("?", "Shortcuts"),
+        ]);
+        let mut buf = Buffer::empty(Rect::new(0, 0, w, 2));
+        (&foot).render(buf.area, &mut buf);
+        snapshot::text(&buf).lines().nth(1).unwrap().to_string()
+    };
+    assert!(line(ServerState::Up, 80).ends_with("● harbor.example.org  ? Shortcuts "));
+    assert!(line(ServerState::Checking, 80).ends_with("● harbor.example.org  ? Shortcuts "));
+    assert!(line(ServerState::Down, 80).ends_with("● harbor.example.org Not answering  ? Shortcuts "));
+    assert!(line(ServerState::Own("degraded".into()), 80).ends_with("● harbor.example.org Degraded  ? Shortcuts "));
+    // Narrow, the facts drop whole from the end; alone, the name gives way and the words stay.
+    assert!(line(ServerState::Down, 60).ends_with("● harbor.example.org Not answering "));
+    let alone = StatusLine::new(&look).facts([Fact::server("harbor.example.org", ServerState::Down)]);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 30, 2));
+    (&alone).render(buf.area, &mut buf);
+    assert!(
+        snapshot::text(&buf)
+            .lines()
+            .nth(1)
+            .unwrap()
+            .ends_with("● ha… Not answering ")
+    );
+}

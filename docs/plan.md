@@ -272,8 +272,12 @@ the contract say so that it does?
   cards below 69 columns of its own box; the bar (a search and the count, the selection bar with
   Clear); the list variant (wider padding, cards as soon as its heads no longer fit); unframed. Groups
   (`TableState::grouped_by`: a head naming each group with its count, in the column heads' role,
-  the groups as they first come, sorted within). Row actions (`row_actions`: a menu button at
-  each row's end, `TableEvent::Actions`, `actions_area` for the app's menu). Paging (`paging(page, pages)`: a pager on the foot's start,
+  the groups as they first come, sorted within). Row actions (`Row::actions`, `RowAction`:
+  the end column of inline actions, an icon alone or the label beside its icon, then the menu
+  button, `inline_actions` and `action_button` hover or always; a shut action faded, its press and
+  the pointer saying its reason in the status line, its menu row disabled with the reason under
+  it, `actions_menu` and `menu_action`; Shift+F10 opens the active row's menu;
+  `TableEvent::Actions` and `TableEvent::Action`, `actions_area` for the menu; proposal c57). Paging (`paging(page, pages)`: a pager on the foot's start,
   `TableEvent::Page`; `starting_at` counts the range from the page; `load_more` a button). Details (`Row::detail`: labeled lines
   opened under the row by Enter, Right or a press, closed by Left, `TableEvent::Detail`; a quiet
   disclosure chevron before such rows). Trees (`Row::child`/`depth`: a
@@ -314,9 +318,12 @@ the contract say so that it does?
   label, count, unread dot, the active bar, a description under it, parents folding their
   children under their labels, a status dot in a tone; collapsed, a parent's children in a flyout beside the rail, which
   the runtime opens), collapsed form, foot cell and edge; the top bar's
-  search field, trail, palette button with its keys and actions, and below md the menu button, the
-  last crumb and the search icon; the status line's note with its live dot and tones, its facts
-  (each whole, dropping whole from the end, the one left alone cut in its own box),
+  search field, trail, palette button with its keys and actions, the controls in its middle
+  (`TopBar::center`, centered; below md a row of their own, proposal c59), and below md the menu
+  button, the last crumb and the search icon; the status line's note with its live dot and tones, its facts
+  (each whole, dropping whole from the end, the one left alone cut in its own box), a server among
+  them (`Fact::server`: the dot in its state's color and the name, the state's words after it
+  while not well, the server menu's words; proposal c58),
   and a focused control's tip in the note's place (principle 23); `ShellLayout` placing them, the
   drawer below md. The rail fits its longest label (`Rail::fit`, up to `maxSize`) or takes the app's
   `Rail::size`; a focused entry cut short says its whole label in the status line; a width the

@@ -65,6 +65,15 @@ impl ShellLayout {
         }
     }
 
+    /// The top bar grown by `rows` (its middle's row below md), the content shrunk by them.
+    pub fn top_grown(mut self, rows: u16) -> ShellLayout {
+        let rows = rows.min(self.content.height);
+        self.top.height += rows;
+        self.content.y += rows;
+        self.content.height -= rows;
+        self
+    }
+
     /// The drawer below md: from the window's start, the rail's expanded width, at most the
     /// window less four columns.
     pub fn drawer(window: Rect, rail_width: u16) -> Rect {
@@ -445,7 +454,15 @@ impl<'a> Shell<'a> {
                 width: Width::of(window),
             }
         } else {
-            ShellLayout::new(look, window, rail.width())
+            // A top bar with a middle below md takes a second row for it.
+            let l = ShellLayout::new(look, window, rail.width());
+            let more = self
+                .top
+                .clone()
+                .window(l.width)
+                .rows()
+                .saturating_sub(TopBar::height(look));
+            l.top_grown(more)
         };
         state.window = window;
         state.narrow = shell.width == Width::Narrow;

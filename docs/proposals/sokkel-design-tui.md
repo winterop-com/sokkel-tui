@@ -3003,6 +3003,58 @@ reading, and the part's cells note could say:
    and `antialias`: they are the scene's, the app's. Asked for: the note saying which props a cells
    renderer passes to the app and which it draws.
 
+## (c57) The table's row actions in cells
+
+parts/table's `rowActions` (`actionButton`, `inline`, `inline label`, `inlineActions`, a
+`reason`) has no piece in its `cells` note. sokkel-tui draws them (`Row::actions`, `RowAction`,
+`Table::inline_actions`, `Table::action_button`, `Table::actions_menu`) by this reading:
+
+1. **The end column.** A row's inline actions, then its menu button (`ellipsis`, three columns: the
+   square `xs` button read as the Columns button is), a column after the last cell and inside the
+   row's padding. An icon action is three columns, its icon alone; a labeled one is an `xs` ghost
+   button, a column of padding at each end, its icon and a column before the label. The buttons
+   touch: their own padding sets them apart (the web's 2 px is no cell). The column is as wide as
+   the widest row's actions.
+2. **When they show.** `inlineActions` hover: on the row under the pointer, and on the active row
+   while the table has keyboard focus (the web's focus-within); their columns kept on every row,
+   and a press on one where it is not drawn still takes it, as an unseen web button does.
+   Always: on every row, and on a card's title line before its menu button, the title giving way.
+   `actionButton` hover and none do the same for the menu button; a card draws its menu button.
+3. **A shut action.** Faded (the button's `faded` paints) and never taken. Its tooltip has no box:
+   a press on it, or the pointer on it, says its reason in the status line (principle 23). In the
+   menu its row is disabled with the reason on the row under its label, stepped in to the label,
+   in the help role in `muted-foreground` (a dropdown menu row of quiet words, not a stop). Asked
+   for: that row as a piece of parts/dropdown-menu, since a menu item has no second line in cells.
+4. **Destructive.** The button's ink in `critical-ink`, the web's `text-destructive`.
+5. **The keyboard.** The row buttons are no stops, as on the web. Shift+F10 opens the active row's
+   menu, the web's right click (a terminal does not report the menu key); the menu holds every
+   action, the inline ones too. Asked for: Shift+F10 (and the menu key) in the table's `keyboard`
+   list.
+
+## (c58) The status line's server in cells
+
+parts/status-line's `server` (sokkel-ui's `StatusServer`) has no piece in its `cells` note.
+sokkel-tui draws it (`Fact::server`) by this reading: a fact whose lead is `status-dot` in the
+state's color and a column (in place of a label), then the name, in the code item's ink with
+`code`; while the server is neither well nor being asked, the state's words follow a column after
+the name in the state's ink (the server menu's words and colors, its own states with their tones,
+read as parts/server-menu's are, c15). The pulse while asked is not drawn, as the server menu's is
+not. As any fact it keeps its whole width or drops from the end; alone and too wide, its name is
+cut short while the dot and the state's words stay. The web's `font-medium` on the words has no
+role of its own in the help line: they stay in the help role. Asked for: whether the words take a
+weight, and this as the note's `server` piece.
+
+## (c59) The top bar's middle in cells
+
+parts/top-bar's `center` has no piece in its `cells` note. sokkel-tui draws it
+(`TopBar::center`) by this reading: from md the controls stand on the bar's row a column apart (6
+px), centered on the bar whatever its start and end hold, and the trail gives way before them, two
+columns kept; below md they take a row of their own under the start and the end, centered, the bar
+a row taller (`TopBar::rows`) and its rule under both. The 4 px between and around the two rows is
+no row. Each control is a stop in the bar's order, after the trail and before the palette's
+button. Asked for: the piece in the note, and what gives way first when the middle and the end
+meet at md (sokkel-tui keeps the middle centered and lets the start give way).
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
