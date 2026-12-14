@@ -3,9 +3,9 @@ use ratatui::layout::{Position, Rect};
 use ratatui::style::{Color, Modifier};
 use ratatui::widgets::Widget;
 use sokkel_tui::{
-    BoardSize, Charset, ChipHue, Departure, DepartureBoard, DepartureStatus, Depth, Key, KeyPress, Kind, LineBadge,
-    LineSize, Look, NoticeEvent, NoticeKind, NoticeLink, NoticePart, Pointer, PointerKind, Rgba, Scheme, ServiceNotice,
-    TransitLine, snapshot,
+    BoardSize, Charset, ChipHue, Departure, DepartureBoard, DepartureStatus, DepartureTone, Depth, Key, KeyPress, Kind,
+    LineBadge, LineSize, Look, NoticeEvent, NoticeKind, NoticeLink, NoticePart, Pointer, PointerKind, Rgba, Scheme,
+    ServiceNotice, TransitLine, snapshot,
 };
 
 fn look() -> Look {
@@ -392,4 +392,84 @@ fn a_focused_link_takes_the_ring_glyphs_in_ring() {
     assert_eq!((start.symbol(), end.symbol()), (g.ring_start, g.ring_end));
     assert_eq!(start.fg, look.terminal(look.color("ring")));
     assert_eq!(end.fg, look.terminal(look.color("ring")));
+}
+
+#[test]
+fn a_departures_tone_inks_its_time_mark_word_and_note() {
+    let look = look();
+    let g = look.glyphs();
+    let ds = vec![
+        Departure::new("12:05", "Larkspur")
+            .track("2")
+            .tone(DepartureTone::Warning)
+            .status_word("Boarding")
+            .note("Board at the front"),
+        Departure::new("12:07", "Juniper")
+            .track("4")
+            .tone(DepartureTone::Critical)
+            .status_word("Last call")
+            .note("Doors close in one minute"),
+    ];
+    let board = DepartureBoard::new(&look, ds.clone());
+    assert_eq!(board.status_text(&ds[0]).as_deref(), Some("Boarding"), "its own word");
+    assert_eq!(
+        board.aside_text(&ds[0]),
+        Some(("Board at the front".to_string(), true)),
+        "an on-time departure with a tone says its note"
+    );
+    let buf = draw(100, board.height(100), |a, buf| (&board).render(a, buf));
+    let warning = row(&buf, 2);
+    assert!(warning.contains(&format!("Boarding {}", g.info)), "{warning}");
+    let critical = row(&buf, 4);
+    assert!(
+        critical.contains(&format!("Last call {}", g.issue_warning)),
+        "{critical}"
+    );
+    let x_of = |line: &str, needle: &str| line[..line.find(needle).unwrap()].chars().count() as u16;
+    let warn = look.fill("departure-board.base.rest.status", "ink");
+    let crit = look.fill("departure-board.base.critical.status", "ink");
+    assert_eq!(buf[(2, 2)].fg, warn, "the time in the tone's ink");
+    assert_eq!(buf[(2, 4)].fg, crit);
+    assert_eq!(buf[(x_of(&warning, "Boarding"), 2)].fg, warn);
+    assert_eq!(buf[(x_of(&critical, "Last call"), 4)].fg, crit);
+    assert_eq!(buf[(x_of(&critical, "Doors"), 4)].fg, crit, "the note");
+    let mark = x_of(&critical, g.issue_warning);
+    assert_eq!(
+        buf[(mark, 4)].bg,
+        look.fill("departure-board.base.critical.mark", "ground")
+    );
+    assert_eq!(
+        buf[(x_of(&warning, "Boarding") + 9, 2)].bg,
+        look.fill("departure-board.base.rest.mark", "ground")
+    );
+    // Without a tone an on-time departure has no mark and no note.
+    let plain = Departure::new("12:05", "Larkspur").note("Board at the front");
+    assert_eq!(board.aside_text(&plain), None);
+}
+
+#[test]
+fn a_fitted_board_draws_the_rows_that_fit_then_says_how_many_more() {
+    let look = look();
+    let board = DepartureBoard::new(&look, departures()).fit(true);
+    // Box and head 3, then 1, rule and 2, rule and 1: all fit in 9.
+    assert_eq!(board.shown(100, 9), 3);
+    assert_eq!(board.hidden(100, 9), 0);
+    // In 8 the last does not, and the rule and the more row take two.
+    assert_eq!(board.shown(100, 8), 1);
+    assert_eq!(board.hidden(100, 8), 2);
+    let buf = draw(100, 8, |a, buf| (&board).render(a, buf));
+    assert!(row(&buf, 2).contains("12:05"));
+    assert!(row(&buf, 3).starts_with("\u{251c}"), "a rule over the more row");
+    let more = row(&buf, 4);
+    assert!(more.starts_with("\u{2502} and 2 more"), "{more}");
+    assert_eq!(buf[(2, 4)].fg, look.fill("departure-board.base.rest.more", "ink"));
+    assert!(row(&buf, 7).starts_with("\u{2570}"), "the box fills the height given");
+    // The app's own more counts, and says the row without fit too.
+    let with_more = DepartureBoard::new(&look, departures()).fit(true).more(4);
+    assert_eq!(with_more.shown(100, 12), 3);
+    assert_eq!(with_more.hidden(100, 12), 4);
+    let unfitted = DepartureBoard::new(&look, departures()).more(4);
+    assert_eq!(unfitted.height(100), 2 + 1 + 4 + 2 + 2);
+    let buf = draw(100, unfitted.height(100), |a, buf| (&unfitted).render(a, buf));
+    assert!(row(&buf, 9).contains("and 4 more"), "{}", snapshot::text(&buf));
 }

@@ -159,10 +159,12 @@ impl Overview {
         ]
     }
 
-    /// The tiles, then the panels under them, by their spans and rows.
-    fn spans(&self, look: &Look) -> Vec<(Span, u16)> {
+    /// The tiles, then the panels under them, by their spans and rows, in a grid `width` wide: a
+    /// row of tiles as tall as its tallest, a change that drops under its title counted.
+    fn spans(&self, look: &Look, width: u16) -> Vec<(Span, u16)> {
         let tiles = self.tiles(look);
-        let th = tiles.iter().map(StatPanel::height).max().unwrap_or(6);
+        let tile_w = ((width + 1) * Span::Sixth.columns(width) / 12).saturating_sub(1);
+        let th = tiles.iter().map(|t| t.height_at(tile_w)).max().unwrap_or(6);
         let mut spans: Vec<(Span, u16)> = tiles.iter().map(|_| (Span::Sixth, th)).collect();
         spans.extend(self.layout.iter().map(|(id, span)| (*span, rows(id))));
         spans
@@ -506,7 +508,7 @@ impl ShellApp for Overview {
         };
 
         let tiles = self.tiles(look);
-        let rects = grid(look, area, &self.spans(look));
+        let rects = grid(look, area, &self.spans(look, area.width));
         for (tile, r) in tiles.iter().zip(&rects) {
             tile.render(r.intersection(area), f.buffer_mut());
         }
@@ -561,7 +563,10 @@ impl ShellApp for Overview {
     fn page_rows(&self, look: &Look, width: u16) -> Option<u16> {
         let hh = self.header(look).height(width);
         let area = Rect::new(0, hh + 1, width, 0);
-        grid(look, area, &self.spans(look)).iter().map(|r| r.bottom()).max()
+        grid(look, area, &self.spans(look, area.width))
+            .iter()
+            .map(|r| r.bottom())
+            .max()
     }
 
     fn commands(&self) -> Vec<CommandGroup> {

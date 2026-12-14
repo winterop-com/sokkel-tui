@@ -200,6 +200,21 @@ pub enum KioskEvent {
     Action(usize),
 }
 
+/// How the page's type is sized while the kiosk is shown (`scale`).
+///
+/// On the web `room` sizes the root type to the screen (20 px at 1920 by 1080, 40 at 3840 by
+/// 2160). A cell's size is the terminal's own: the reader's terminal sets the type, and a wall's
+/// terminal takes a larger font for its distance, as the clock's cells note reads it. So `Room` is
+/// taken and drawn as `Page`, every piece in the same cells (proposal c41).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KioskScale {
+    /// The type as the page has it.
+    #[default]
+    Page,
+    /// The type sized to the screen: the terminal's font in a cell.
+    Room,
+}
+
 /// The frame. Build it each frame and draw it with [`Kiosk::render`].
 pub struct Kiosk<'a> {
     look: &'a Look,
@@ -212,6 +227,7 @@ pub struct Kiosk<'a> {
     aside: Option<Box<dyn Fn(u16) -> u16 + 'a>>,
     aside_width: AsideWidth,
     foot: Option<u16>,
+    scale: KioskScale,
 }
 
 impl<'a> Kiosk<'a> {
@@ -228,6 +244,7 @@ impl<'a> Kiosk<'a> {
             aside: None,
             aside_width: AsideWidth::Md,
             foot: None,
+            scale: KioskScale::Page,
         }
     }
 
@@ -285,6 +302,18 @@ impl<'a> Kiosk<'a> {
     pub fn foot(mut self, rows: u16) -> Self {
         self.foot = Some(rows);
         self
+    }
+
+    /// How the type is sized while it is shown: `Room` is the terminal's own font in a cell, so it
+    /// draws as `Page` ([`KioskScale`]).
+    pub fn scale(mut self, scale: KioskScale) -> Self {
+        self.scale = scale;
+        self
+    }
+
+    /// The scale it was given.
+    pub fn scale_of(&self) -> KioskScale {
+        self.scale
     }
 
     /// Whether a room `width` wide stacks it.
@@ -647,6 +676,27 @@ mod tests {
         assert_eq!(aside.width, 38);
         assert_eq!(aside.x, wide.stage.right() + 2);
         assert_eq!(aside.right(), 88);
+    }
+
+    #[test]
+    fn room_scale_is_the_terminals_font_and_draws_as_page() {
+        let look = look();
+        let k = || {
+            Kiosk::new(&look, "Tidevann operations")
+                .clock("14:30")
+                .figures(tiles(&look, 3))
+                .foot(1)
+        };
+        assert_eq!(k().scale_of(), KioskScale::Page);
+        let room = k().scale(KioskScale::Room);
+        assert_eq!(room.scale_of(), KioskScale::Room);
+        let area = Rect::new(0, 0, 120, 30);
+        let draw = |k: Kiosk| {
+            let mut buf = Buffer::empty(area);
+            k.render(area, &mut buf, &mut KioskState::default(), |_, _, _| {});
+            buf
+        };
+        assert_eq!(draw(room), draw(k()), "the same cells: a cell's size is the terminal's");
     }
 
     #[test]

@@ -4,7 +4,10 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
 use sokkel_tui::dashboard::{format_value, grid, sparkline, threshold_color};
-use sokkel_tui::{ColorMode, DashboardPanel, Look, PanelRead, Scheme, Span, StatPanel, Threshold, snapshot};
+use sokkel_tui::{
+    Arranged, ColorMode, DashboardPanel, Direction, Look, PanelFigure, PanelRead, Scheme, Span, StatPanel, Threshold,
+    snapshot,
+};
 
 fn look() -> Look {
     Look::new("tidevann", Scheme::Dark).unwrap()
@@ -176,4 +179,155 @@ fn stacked_series_share_a_column_and_a_step_holds_its_value() {
         .legend(sokkel_tui::Legend::None);
     let text = draw(40, 14, &step);
     assert!(text.chars().any(|c| ('\u{2801}'..='\u{28ff}').contains(&c)));
+}
+
+#[test]
+fn a_stat_tiles_change_takes_its_direction_and_a_locales_minus() {
+    let look = look();
+    let g = look.glyphs();
+    let flat = StatPanel::new(&look, "Retries", Some(4.0))
+        .change("0", "vs yesterday", None)
+        .direction(Direction::Flat);
+    let text = draw(40, flat.height_at(40), &flat);
+    assert!(text.contains(&format!("{} 0 vs yesterday", g.arrow_right)), "{text}");
+    let minus = StatPanel::new(&look, "Disk free", Some(61.0)).change("\u{2212}4 %", "", Some(false));
+    let text = draw(40, minus.height_at(40), &minus);
+    assert!(text.contains(&format!("{} \u{2212}4 %", g.arrow_down)), "{text}");
+    let mut buf = Buffer::empty(Rect::new(0, 0, 40, minus.height_at(40)));
+    (&minus).render(buf.area, &mut buf);
+    let x = snapshot::text(&buf)
+        .lines()
+        .nth(1)
+        .unwrap()
+        .chars()
+        .position(|c| c == '\u{2212}')
+        .unwrap();
+    assert_eq!(buf[(x as u16, 1)].fg, look.fill("stat-panel.base.bad.delta", "ink"));
+    // The figure form: a fall drawn down, a zero given flat.
+    let fell = StatPanel::new(&look, "Queued", Some(12.0)).delta(-3.0, "vs yesterday", false);
+    assert!(draw(40, 6, &fell).contains(g.arrow_down));
+    let held = StatPanel::new(&look, "Queued", Some(12.0))
+        .delta(0.0, "vs yesterday", false)
+        .direction(Direction::Flat);
+    assert!(draw(40, 6, &held).contains(g.arrow_right));
+}
+
+#[test]
+fn a_narrow_stat_tile_puts_the_change_under_its_title() {
+    let look = look();
+    let tile = StatPanel::new(&look, "Median duration of nightly-export", Some(41.0))
+        .unit("s")
+        .change("-3s", "vs last week", Some(true));
+    assert!(!tile.head_wraps(60), "both fit whole on one row");
+    assert_eq!(tile.height_at(60), tile.height());
+    assert!(tile.head_wraps(36));
+    assert_eq!(tile.height_at(36), tile.height() + 1, "a row more");
+    let text = draw(36, tile.height_at(36), &tile);
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[1].contains("Median duration of nightly-expo"), "{text}");
+    assert!(!lines[1].contains("-3s"), "{text}");
+    assert!(
+        lines[2].contains("-3s vs last week"),
+        "the change with what it is against: {text}"
+    );
+    assert!(lines[3].contains("41 s"), "the value under them: {text}");
+    let wide = draw(60, tile.height(), &tile);
+    assert!(wide.lines().nth(1).unwrap().contains("nightly-export"));
+    assert!(wide.lines().nth(1).unwrap().contains("-3s vs last week"));
+}
+
+fn runs(look: &Look) -> DashboardPanel<'_> {
+    DashboardPanel::new(look, "Runs per hour").subtitle("today").figure(
+        PanelFigure::new("81")
+            .unit("runs")
+            .change("+40%")
+            .good(true)
+            .compared("vs. yesterday at this time"),
+    )
+}
+
+#[test]
+fn a_panels_figure_stands_beside_the_title_or_drops_under_it() {
+    let look = look();
+    let g = look.glyphs();
+    let p = runs(&look).menu(true);
+    let wide = Rect::new(0, 0, 90, 8);
+    assert!(!p.figure_drops(wide));
+    assert_eq!(p.head_rows(wide), 1);
+    let text = draw(90, 8, &p);
+    let head = text.lines().nth(1).unwrap();
+    assert!(
+        head.contains(&format!(
+            "Runs per hour today 81 runs {} +40% vs. yesterday at this time",
+            g.arrow_up
+        )),
+        "{text}"
+    );
+    let mut buf = Buffer::empty(wide);
+    (&p).render(wide, &mut buf);
+    let at = |needle: &str| head.find(needle).map(|b| head[..b].chars().count() as u16).unwrap();
+    assert_eq!(
+        buf[(at("+40%"), 1)].fg,
+        look.fill("dashboard-panel.base.rest.figureChange", "ink")
+    );
+    assert_eq!(buf[(at("runs"), 1)].fg, look.token("muted-foreground"));
+
+    let narrow = Rect::new(0, 0, 44, 8);
+    assert!(p.figure_drops(narrow));
+    assert_eq!(p.head_rows(narrow), 2);
+    assert_eq!(
+        p.layout(narrow).body.y,
+        p.layout(wide).body.y + 1,
+        "the body a row lower"
+    );
+    assert_eq!(p.layout(narrow).menu.unwrap().y, 1, "the tools stay on the title's row");
+    let text = draw(44, 8, &p);
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(
+        lines[1].contains("Runs per hour today") && !lines[1].contains("81"),
+        "{text}"
+    );
+    assert!(
+        lines[2].contains("81 runs") && lines[2].contains(g.ellipsis),
+        "cut at the end: {text}"
+    );
+    assert!(
+        lines[3].starts_with(look.box_glyphs("radius-surface").tee_start),
+        "{text}"
+    );
+
+    // Not good: critical-ink; flat by direction.
+    let bad = DashboardPanel::new(&look, "Failed runs")
+        .figure(PanelFigure::new("7").change("0").direction(Direction::Flat).good(false));
+    let mut buf = Buffer::empty(Rect::new(0, 0, 60, 6));
+    (&bad).render(buf.area, &mut buf);
+    let head = snapshot::text(&buf).lines().nth(1).unwrap().to_string();
+    assert!(head.contains(&format!("7 {} 0", g.arrow_right)), "{head}");
+    let x = head.chars().position(|c| c.to_string() == g.arrow_right).unwrap() as u16;
+    assert_eq!(buf[(x, 1)].fg, look.token("critical-ink"));
+}
+
+#[test]
+fn an_arranged_narrow_head_gives_the_figure_then_the_tools_a_row() {
+    let look = look();
+    let p = DashboardPanel::new(&look, "Failed runs")
+        .figure(PanelFigure::new("7").change("+3").good(false).compared("vs. yesterday"))
+        .stale("since 11:58")
+        .arranged(Arranged::new(Span::Third));
+    let area = Rect::new(0, 0, 30, 10);
+    assert!(p.head_wraps(area) && p.figure_drops(area));
+    assert_eq!(p.head_rows(area), 3);
+    assert_eq!(p.layout(area).grip.unwrap().y, 3, "the tools on the head's last row");
+    let text = draw(30, 10, &p);
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[1].contains("Failed runs"), "{text}");
+    assert!(lines[2].contains("7 ") && lines[2].contains("+3"), "{text}");
+    assert!(
+        lines[3].contains(look.glyphs().stale) && lines[3].contains(look.glyphs().grip),
+        "{text}"
+    );
+    assert!(
+        lines[4].starts_with(look.box_glyphs("radius-surface").tee_start),
+        "{text}"
+    );
 }

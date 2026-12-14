@@ -179,6 +179,23 @@ fn the_slide_steps_the_words_in_by_columns() {
 }
 
 #[test]
+fn where_motion_is_reduced_it_moves_on_and_swaps_in_place() {
+    let look = look();
+    let t = AlertTicker::new(&look, alerts()).interval(5000).reduced_motion(true);
+    let mut st = TickerState::default();
+    assert_eq!(t.tick(&mut st, 1000), TickerEvent::Ignored);
+    assert_eq!(t.tick(&mut st, 6000), TickerEvent::Moved(1), "it still moves on");
+    let slide = look.duration_ms("motion-base");
+    let drawn = t.clone().now(6000 + slide / 2);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 60, 1));
+    (&drawn).render(Rect::new(0, 0, 60, 1), &mut buf, &mut st);
+    assert!(row(&buf, 0).contains("sync-inventory is slow"), "whole, with no step");
+    // It holds only as it always does: here, under the pointer.
+    st.hovered = true;
+    assert_eq!(t.tick(&mut st, 20_000), TickerEvent::Ignored);
+}
+
+#[test]
 fn a_selectable_alert_takes_enter_and_says_itself() {
     let look = look();
     let g = look.glyphs();
@@ -403,6 +420,25 @@ fn the_wall_fills_its_rows_and_wraps() {
         9,
         "the box, caption, name, status, figure, detail, freshness and series"
     );
+}
+
+#[test]
+fn a_short_row_keeps_its_places_unless_fill_and_columns_caps_it() {
+    let look = look();
+    let two = || StatusWall::new(&look, tiles().into_iter().take(2)).tile_size(TileSize::Md);
+    assert_eq!(two().columns(120), 4, "the empty places kept");
+    let kept = two().layout(Rect::new(0, 0, 120, 40));
+    assert_eq!(kept[0].width, 29);
+    assert_eq!(two().fill(true).columns(120), 2, "the two share the row");
+    let filled = two().fill(true).layout(Rect::new(0, 0, 120, 40));
+    assert_eq!(filled[0].width, 59);
+    assert_eq!(filled[1].right(), 119);
+    let capped = StatusWall::new(&look, tiles()).tile_size(TileSize::Md).max_columns(3);
+    assert_eq!(capped.columns(120), 3, "at most three");
+    assert_eq!(capped.columns(80), 2, "fewer where narrow");
+    let rects = capped.layout(Rect::new(0, 0, 120, 60));
+    assert_eq!(rects[3].x, 0, "the fourth on the next row");
+    assert_eq!(rects[0].width, 39);
 }
 
 #[test]

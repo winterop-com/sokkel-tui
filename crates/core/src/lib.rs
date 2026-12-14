@@ -212,11 +212,11 @@ pub use composer::{
 pub use computed_field::{ComputedField, ComputedWords};
 pub use dashboard::{
     ArrangeWords, Arranged, BarGauge, ChartKind, ChartLine, ChartPanel, ChartWords, ColorMode, DashboardPanel, Fill,
-    GaugeBar, Legend, PanelEvent, PanelLayout, PanelRead, PanelTool, PanelWords, Series, Span, StatPanel, Threshold,
-    TimeSeriesPanel,
+    GaugeBar, Legend, PanelEvent, PanelFigure, PanelLayout, PanelRead, PanelTool, PanelWords, Series, Span, StatPanel,
+    Threshold, TimeSeriesPanel,
 };
 pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, DateState, DateWords, Day};
-pub use departure_board::{BoardSize, Departure, DepartureBoard, DepartureBoardWords, DepartureStatus};
+pub use departure_board::{BoardSize, Departure, DepartureBoard, DepartureBoardWords, DepartureStatus, DepartureTone};
 pub use description_list::{DescriptionItem, DescriptionList, ListLayout, ListSize, TermWidth};
 pub use detail_pane::{DetailLayout, DetailPane, PaneSection};
 pub use detection_gallery::{
@@ -243,7 +243,7 @@ pub use issue_count::{IssueCount, IssueCountEvent, IssueCountState, IssueCountWo
 pub use item_card::{CardEvent, CardFocus, CardLayout, CardStatus, ItemCard, ItemCardWords};
 pub use json_tree::{JsonPath, JsonTree, JsonTreeEvent, JsonTreeState, JsonTreeWords};
 pub use keys::{Key, KeyPress, Pointer, PointerKind};
-pub use kiosk::{AsideWidth, Kiosk, KioskEvent, KioskLayout, KioskPiece, KioskState};
+pub use kiosk::{AsideWidth, Kiosk, KioskEvent, KioskLayout, KioskPiece, KioskScale, KioskState};
 pub use letter::{Letter, LetterLayout, LetterWords};
 pub use line_badge::{LineBadge, LineSize, TransitLine};
 pub use look::{Depth, Look, Rgba};
@@ -327,7 +327,7 @@ pub use side_panel::{PanelStrip, PanelTab, SidePanel, SidePanelEvent, SidePanelL
 pub use sortable_grid::{
     SortCell, SortEvent, SortState, SortableGrid, SortableWords, move_item, move_span, moved_index,
 };
-pub use stat::{Stat, StatSize, StatVariant};
+pub use stat::{Direction, Stat, StatSize, StatVariant};
 pub use status::Status;
 pub use status_line::{Fact, NoteTone, StatusLine};
 pub use status_wall::{StatusTile, StatusWall, TileSize, WallEvent, WallState, WallStatus, WallWords};

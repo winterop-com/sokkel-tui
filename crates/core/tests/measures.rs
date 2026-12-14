@@ -102,8 +102,9 @@ fn a_shown_fraction_rounds_to_a_whole_star_and_keeps_its_figure_in_words() {
     assert_eq!(r.given(), 4);
     assert_eq!(r.rated(), "Rated 3.6 of 5");
     assert_eq!(Rating::new(&look, "x", 3.0).rated(), "Rated 3 of 5");
-    assert_eq!(r.star_words(1), "1 of 5 star");
+    assert_eq!(r.star_words(1), "1 of 5 stars", "the plural on the total");
     assert_eq!(r.star_words(3), "3 of 5 stars");
+    assert_eq!(Rating::new(&look, "x", 1.0).max(1).star_words(1), "1 of 1 star");
 }
 
 #[test]
@@ -154,7 +155,7 @@ fn focus_rings_the_star_given_and_the_status_line_names_it() {
     assert_eq!(buf[(2, 0)].fg, look.terminal(ring));
     // With nothing given, focus stands on the first star.
     let none = Rating::new(&look, "x", 0.0).choice(true).focused(true);
-    assert_eq!(none.tip().as_deref(), Some("x, 1 of 5 star"));
+    assert_eq!(none.tip().as_deref(), Some("x, 1 of 5 stars"));
 }
 
 #[test]

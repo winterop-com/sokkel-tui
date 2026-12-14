@@ -23,7 +23,7 @@ use ratatui::widgets::Widget;
 /// rating's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RatingWords {
-    /// `{count}` and `{total}` written in.
+    /// `{count}` and `{total}` written in, its form by the total (`1 of 5 stars`, `1 of 1 star`).
     pub star: Plural,
     /// `{stars}` and `{total}` written in.
     pub rated: String,
@@ -127,11 +127,11 @@ impl<'a> Rating<'a> {
         self.given().max(1)
     }
 
-    /// A star's name: `3 of 5 stars`.
+    /// A star's name: `3 of 5 stars`, the plural on the total (`1 of 5 stars`, `1 of 1 star`).
     pub fn star_words(&self, count: u32) -> String {
-        self.words
-            .star
-            .say(count as usize)
+        let star = &self.words.star;
+        let form = if self.max == 1 { &star.one } else { &star.other };
+        form.replace("{count}", &count.to_string())
             .replace("{total}", &self.max.to_string())
     }
 

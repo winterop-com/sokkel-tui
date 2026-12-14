@@ -13,7 +13,9 @@
 //! surface's corners (`radius-surface`), its edge `border-strong` on `card`, padded 2 columns
 //! across (16 px) and a blank row down at regular, none at compact; its label in the label role.
 //! Emphasis edges the tile in the dot's own color, opaque: 55 percent is a blend no cell draws. The
-//! change's arrows are `arrow-up` and `arrow-down`, since glyphs.json has no arrow up and right. A
+//! change's arrows are `arrow-up` and `arrow-down`, since glyphs.json has no arrow up and right, and
+//! `arrow-right` for a flat change ([`Direction`]); without a direction the arrow is down for a
+//! change written with a leading `-` or the minus sign U+2212, else up. A
 //! tile that is a control washes under the pointer (`stat.tile.hover.container`), and keyboard
 //! focus draws its edge in `ring` (reverse video on the label without color). A number is never
 //! cut.
@@ -36,6 +38,35 @@ pub enum StatVariant {
     Tile,
 }
 
+/// Which way a change goes, for its arrow (`direction`): up, down, or flat (an arrow across).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Direction {
+    Up,
+    Down,
+    Flat,
+}
+
+impl Direction {
+    /// The way a written change goes when the app gives none: down when it starts with a minus,
+    /// `-` or the minus sign U+2212 a locale writes, else up.
+    pub fn of(change: &str) -> Direction {
+        if change.starts_with('-') || change.starts_with('\u{2212}') {
+            Direction::Down
+        } else {
+            Direction::Up
+        }
+    }
+
+    /// Its arrow: `arrow-up`, `arrow-down`, `arrow-right` when flat (the cells notes').
+    pub fn arrow(self, glyphs: &crate::glyphs::Glyphs) -> &'static str {
+        match self {
+            Direction::Up => glyphs.arrow_up,
+            Direction::Down => glyphs.arrow_down,
+            Direction::Flat => glyphs.arrow_right,
+        }
+    }
+}
+
 /// md, or lg for the one hero figure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StatSize {
@@ -52,6 +83,7 @@ pub struct Stat<'a> {
     value: String,
     unit: Option<String>,
     change: Option<String>,
+    direction: Option<Direction>,
     good: Option<bool>,
     note: Option<String>,
     trend: Vec<f64>,
@@ -73,6 +105,7 @@ impl<'a> Stat<'a> {
             value: value.into(),
             unit: None,
             change: None,
+            direction: None,
             good: None,
             note: None,
             trend: Vec::new(),
@@ -92,9 +125,17 @@ impl<'a> Stat<'a> {
         self
     }
 
-    /// The change written for a reader (`+12%`, `-0.4s`); a minus turns the arrow down.
+    /// The change written for a reader (`+12%`, `-0.4s`, or as a locale writes it, `−0.4`); its
+    /// arrow by [`Stat::direction`], else down for a leading minus.
     pub fn change(mut self, change: impl Into<String>) -> Self {
         self.change = Some(change.into());
+        self
+    }
+
+    /// Which way the change goes, for its arrow: given where the written change does not say,
+    /// such as `(3)` or a sign after the figure, and for a flat one.
+    pub fn direction(mut self, direction: Direction) -> Self {
+        self.direction = Some(direction);
         self
     }
 
@@ -359,8 +400,7 @@ impl Widget for &Stat<'_> {
             );
         }
         if let Some(c) = &self.change {
-            let down = c.starts_with('-') || c.starts_with('\u{2212}');
-            let arrow = if down { glyphs.arrow_down } else { glyphs.arrow_up };
+            let arrow = self.direction.unwrap_or_else(|| Direction::of(c)).arrow(glyphs);
             let key = format!("stat.base.{}.change", self.change_state());
             let cink = look.paint(&key, "ink").unwrap_or(quiet);
             let st = TextRole::Body.style(look).patch(base).fg(t(cink));

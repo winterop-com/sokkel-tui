@@ -9,7 +9,10 @@
 //! - The wall: as many equal columns as fit with no tile narrower than its size (160, 224 or
 //!   288 px: 19, 27 or 34 columns), one where the room is narrower; a column between tiles (12 px)
 //!   and a blank row between rows of tiles at regular, none at compact. The tiles of a row are as
-//!   tall as the tallest.
+//!   tall as the tallest. A row keeps its empty places at its end where there are fewer tiles than
+//!   fit; with `fill` the tiles given share the row instead. `columns` caps a row at that many
+//!   (each then at least its share of the row less the gaps), fewer where the room is narrow
+//!   (contract 0.41.5).
 //! - A tile is a box by `radius-surface` in its status's edge (the paint's own opaque mix), padded a
 //!   column across (12 px); its 12 px down is the box's own rows, and the 8 px between pieces no
 //!   row. Its top side is the status rule (2 px): `rule-heavy` in the rule's color between the
@@ -245,6 +248,8 @@ pub struct StatusWall<'a> {
     size: TileSize,
     now: u64,
     selectable: bool,
+    fill: bool,
+    max_columns: Option<usize>,
     words: WallWords,
 }
 
@@ -256,6 +261,8 @@ impl<'a> StatusWall<'a> {
             size: TileSize::Md,
             now: 0,
             selectable: false,
+            fill: false,
+            max_columns: None,
             words: WallWords::default(),
         }
     }
@@ -282,14 +289,39 @@ impl<'a> StatusWall<'a> {
         self
     }
 
+    /// The tiles given share the row, where a few in a wide room would leave empty places at its
+    /// end (`fill`).
+    pub fn fill(mut self, on: bool) -> Self {
+        self.fill = on;
+        self
+    }
+
+    /// At most this many tiles in a row (`columns`), fewer where the room is narrow; 0 is none.
+    pub fn max_columns(mut self, columns: usize) -> Self {
+        self.max_columns = Some(columns).filter(|&c| c >= 1);
+        self
+    }
+
     pub fn tiles(&self) -> &[StatusTile] {
         &self.tiles
     }
 
-    /// The columns of tiles a wall `width` wide holds.
-    pub fn columns(&self, width: u16) -> usize {
+    /// The places in a row of a wall `width` wide: as many as fit at the tile's size, at most
+    /// `max_columns`; with `fill`, no more than there are tiles.
+    pub fn places(&self, width: u16) -> usize {
         let min = self.size.cols();
-        (((width + 1) / (min + 1)).max(1) as usize).min(self.tiles.len().max(1))
+        let mut n = ((width + 1) / (min + 1)).max(1) as usize;
+        if let Some(c) = self.max_columns {
+            n = n.min(c);
+        }
+        n
+    }
+
+    /// The columns of tiles a wall `width` wide draws: its places, or with `fill` no more than
+    /// the tiles given.
+    pub fn columns(&self, width: u16) -> usize {
+        let n = self.places(width);
+        if self.fill { n.min(self.tiles.len().max(1)) } else { n }
     }
 
     /// Where each tile stands in a wall at `area`.
