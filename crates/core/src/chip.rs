@@ -18,10 +18,19 @@
 //! remove button, the ring in the cells beside the `x`, inside the chip. The pointer over a
 //! pressable face underlines its words; over the remove button, the remove's hover paint. Without
 //! color the ends are typed brackets and focus is reverse video. A tooltip (`title`) is the status
-//! line's tip ([`Chip::tip`]). The menu is the app's [`crate::DropdownMenu`] under the chip.
+//! line's tip ([`Chip::tip`]).
+//!
+//! The menu ([`Chip::menu`]): the face is its trigger, the chevron after the words. Enter, Space,
+//! Down or a press opens parts/dropdown-menu's popup under the chip, lined up with its start,
+//! center or end (`menuAlign`), at least as wide as the chip; the chip keeps it
+//! ([`Chip::menu_key`], [`Chip::menu_pointer`], [`Chip::render_menu`], its open state a
+//! [`MenuState`]), and a row chosen is [`MenuEvent::Action`] for the app to act on. Escape closes it
+//! onto the face.
 
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
+use crate::menu::{DropdownMenu, MenuEvent, MenuState};
+use crate::popup::{MenuAlign, PopupRow};
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
@@ -256,6 +265,8 @@ pub struct Chip<'a> {
     focused: Option<ChipPart>,
     hovered: Option<ChipPart>,
     chip_words: ChipWords,
+    menu: Vec<PopupRow>,
+    menu_align: MenuAlign,
 }
 
 impl<'a> Chip<'a> {
@@ -278,7 +289,61 @@ impl<'a> Chip<'a> {
             focused: None,
             hovered: None,
             chip_words: ChipWords::default(),
+            menu: Vec::new(),
+            menu_align: MenuAlign::Start,
         }
+    }
+
+    /// The face opens these rows (`menu`): parts/dropdown-menu's popup under the chip, the chevron
+    /// after the words. It takes the place of a button's or a link's face.
+    pub fn menu(mut self, rows: impl IntoIterator<Item = PopupRow>) -> Self {
+        self.menu = rows.into_iter().collect();
+        self.face = ChipFace::Menu;
+        self
+    }
+
+    /// Where the menu lines up under the chip (`menuAlign`): its start (the default), center or end.
+    pub fn menu_align(mut self, align: MenuAlign) -> Self {
+        self.menu_align = align;
+        self
+    }
+
+    /// The chip's menu, as parts/dropdown-menu draws it, at least as wide as the chip.
+    pub fn dropdown(&self) -> DropdownMenu<'a> {
+        DropdownMenu::new(self.look, self.menu.clone())
+            .align(self.menu_align)
+            .min_width(self.width().max(crate::cells::cols(128.0)))
+    }
+
+    /// A key while the face has focus or its menu is open: Enter, Space or Down opens it (Up opens
+    /// it on its last row); open, the keys move through it, Enter or Space chooses a row
+    /// ([`MenuEvent::Action`]) and Escape closes it onto the face.
+    pub fn menu_key(&self, state: &mut MenuState, key: KeyPress) -> MenuEvent {
+        if self.face != ChipFace::Menu {
+            return MenuEvent::Ignored;
+        }
+        self.dropdown().handle(state, key)
+    }
+
+    /// A pointer event on the chip drawn in `area` and its menu, in `window`: a press on the face
+    /// opens the menu; open, a press on a row chooses it and one elsewhere closes it.
+    pub fn menu_pointer(&self, state: &mut MenuState, window: Rect, area: Rect, p: Pointer) -> MenuEvent {
+        if self.face != ChipFace::Menu {
+            return MenuEvent::Ignored;
+        }
+        self.dropdown().pointer(state, window, self.face_area(area), p)
+    }
+
+    /// Draw the open menu under the chip drawn in `area`, in `window`; draw it last, over the page.
+    pub fn render_menu(&self, window: Rect, area: Rect, buf: &mut Buffer, state: &MenuState) {
+        if self.face == ChipFace::Menu {
+            self.dropdown().render(window, self.face_area(area), buf, state);
+        }
+    }
+
+    /// The chip's own row in `area`: as wide as its words.
+    fn face_area(&self, area: Rect) -> Rect {
+        Rect::new(area.x, area.y, self.width().min(area.width), 1)
     }
 
     pub fn tone(mut self, tone: ChipTone) -> Self {

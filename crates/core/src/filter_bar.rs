@@ -30,7 +30,7 @@
 //! value's field, Escape or Tab closes it, and a filter closed with nothing said goes away.
 
 use crate::cells::{cols, flow};
-use crate::chip::{ends, put, ring};
+use crate::chip::{put, ring};
 use crate::date_field::Day;
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
@@ -1472,125 +1472,38 @@ impl<'a> FilterBar<'a> {
 
     /// Draw a filter's chip into `rect` (one row, its width); its remove button's cell when set.
     fn draw_chip(&self, buf: &mut Buffer, rect: Rect, state: &FilterBarState, i: usize) -> Option<Rect> {
-        let look = self.look;
-        let g = look.glyphs();
-        let t = |c: Rgba| look.terminal(c);
         let filter = &state.filters[i];
         let (facet, said) = self.chip_parts(filter);
-        let fg = look.color("foreground");
-        let quiet = look.color("muted-foreground");
-        let variant = if said.is_some() { "set" } else { "unset" };
-        let container = format!("filter-chip.{variant}.rest.container");
-        let ground = self
-            .surface_paint(&container, "ground")
-            .unwrap_or_else(|| look.color(if said.is_some() { "accent" } else { "field" }));
-        let edge = self
-            .surface_paint(&container, "edge")
-            .unwrap_or_else(|| look.color("input"));
-        let ink = look.paint(&container, "ink").unwrap_or(fg);
-        let piece = |name: &str, state: &str, field: &str, or: Rgba| {
-            look.paint(&format!("filter-chip.base.{state}.{name}"), field)
-                .unwrap_or(or)
+        let remove = said.is_some();
+        let face = crate::filter_chip::Face {
+            facet,
+            icon: None,
+            said,
+            remove,
         };
-        ends(look, buf, rect, Some(ground), Some(edge));
-
         // The face: washed while its editor is open, and under the pointer.
-        let face_state = if state.open == Some(FilterMenu::Editor(i)) {
+        let lit = if state.open == Some(FilterMenu::Editor(i)) {
             Some("open")
         } else if state.hover == Some(FilterStop::Chip(i)) {
             Some("hover")
         } else {
             None
         };
-        let y = rect.y;
-        let end = rect.right().saturating_sub(1);
-        // The face runs to the column before the remove's (shared by both) when set.
-        let face_end = if said.is_some() {
-            end.saturating_sub(2)
-        } else {
-            rect.right()
+        let focus = match state.focus {
+            Some(FilterStop::Chip(k)) if k == i => Some(crate::filter_chip::FilterChipPart::Face),
+            Some(FilterStop::Remove(k)) if k == i => Some(crate::filter_chip::FilterChipPart::Remove),
+            _ => None,
         };
-        let face_ground = face_state
-            .and_then(|s| self.surface_paint(&format!("filter-chip.{variant}.{s}.face"), "ground"))
-            .unwrap_or(ground);
-        for x in rect.x..face_end.min(rect.right()) {
-            buf[(x, y)].set_bg(t(face_ground));
-        }
-        let base = Style::new().bg(t(face_ground));
-        let body = TextRole::Body.style(look).patch(base);
-        let mut x = rect.x + 1;
-        let facet_ink = if said.is_some() {
-            piece("facet", "rest", "ink", quiet)
-        } else {
-            ink
-        };
-        x = put(buf, x, y, end, &facet, body.fg(t(facet_ink)));
-        let mut remove = None;
-        match said {
-            Some((op, v)) => {
-                if !op.is_empty() {
-                    let op_ink = piece("operator", "rest", "ink", quiet);
-                    x = put(buf, x + 1, y, end, &op, body.fg(t(op_ink)));
-                }
-                let value_end = end.saturating_sub(2);
-                put(
-                    buf,
-                    x + 1,
-                    y,
-                    value_end,
-                    &v,
-                    TextRole::Label
-                        .style(look)
-                        .patch(base)
-                        .fg(t(piece("value", "rest", "ink", fg))),
-                );
-                let r = Rect::new(end.saturating_sub(1), y, 1, 1);
-                let hovered = state.hover == Some(FilterStop::Remove(i));
-                let (rs, ri) = if hovered { ("hover", fg) } else { ("rest", quiet) };
-                let remove_ink = piece("remove", rs, "ink", ri);
-                let remove_ground = if hovered {
-                    self.surface_paint("filter-chip.base.hover.remove", "ground")
-                        .unwrap_or(ground)
-                } else {
-                    ground
-                };
-                buf[(r.x - 1, y)].set_bg(t(remove_ground));
-                buf[(r.x, y)]
-                    .set_symbol(g.close)
-                    .set_style(Style::new().bg(t(remove_ground)).fg(t(remove_ink)));
-                remove = Some(r);
-            }
-            None => {
-                let chevron = piece("chevron", "rest", "ink", quiet);
-                put(buf, x + 1, y, end, g.chevron_down, base.fg(t(chevron)));
-            }
-        }
-        let ring_c = look.color("ring");
-        let bare = look.depth() == Depth::None;
-        match state.focus {
-            Some(FilterStop::Chip(k)) if k == i => {
-                if bare {
-                    // Without color, the face in reverse video.
-                    for x in rect.x..face_end.min(rect.right()) {
-                        buf[(x, y)].modifier.insert(Modifier::REVERSED);
-                    }
-                } else {
-                    ring(look, buf, rect, ring_c);
-                }
-            }
-            Some(FilterStop::Remove(k)) if k == i => {
-                if let Some(r) = remove {
-                    if bare {
-                        buf[(r.x, y)].modifier.insert(Modifier::REVERSED);
-                    } else {
-                        buf[(r.x - 1, y)].set_symbol(g.ring_start).set_fg(t(ring_c));
-                        buf[(r.x + 1, y)].set_symbol(g.ring_end).set_fg(t(ring_c));
-                    }
-                }
-            }
-            _ => {}
-        }
-        remove
+        crate::filter_chip::draw_face(
+            self.look,
+            self.surface,
+            buf,
+            rect,
+            &face,
+            lit,
+            state.hover == Some(FilterStop::Remove(i)),
+            focus,
+        )
     }
 
     /// Draw Add or Clear all, a ghost button in `filter-bar.base.<state>.<piece>`: no ground at

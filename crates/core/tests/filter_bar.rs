@@ -303,3 +303,87 @@ fn number_date_and_text_editors() {
     assert!(st.filters.is_empty());
     assert_eq!(st.focus, Some(FilterStop::Add));
 }
+
+#[test]
+fn a_filter_chip_on_its_own_owns_its_menu() {
+    use sokkel_tui::{FilterChip, FilterChipEvent, FilterChipPart, FilterChipState};
+    let look = look();
+    let states = ["queued", "running", "failed"].map(|s| FilterOption::new(s, s));
+    let chip = FilterChip::new(&look, "State").options(states.clone()).clearable(true);
+    let mut st = FilterChipState::new().focused(Some(FilterChipPart::Face));
+    // Unset: the facet and the chevron.
+    let mut buf = Buffer::empty(Rect::new(0, 0, 40, 8));
+    chip.render(Rect::new(0, 0, 40, 1), &mut buf, &st);
+    assert!(snapshot::text(&buf).lines().next().unwrap().contains("State ▾"));
+    // Down opens Any, a separator and the values; Down Down Enter picks running and closes.
+    assert_eq!(chip.handle(&mut st, KeyPress::new(Key::Down)), FilterChipEvent::Opened);
+    chip.handle(&mut st, KeyPress::new(Key::Down));
+    chip.handle(&mut st, KeyPress::new(Key::Down));
+    assert_eq!(
+        chip.handle(&mut st, KeyPress::new(Key::Enter)),
+        FilterChipEvent::Changed
+    );
+    assert_eq!(st.selected, vec!["running".to_string()]);
+    assert!(!st.open);
+    assert_eq!(chip.said(&st).as_deref(), Some("running"));
+    assert_eq!(chip.stops(&st), vec![FilterChipPart::Face, FilterChipPart::Remove]);
+    // The remove clears it.
+    st.focus = Some(FilterChipPart::Remove);
+    assert_eq!(
+        chip.handle(&mut st, KeyPress::new(Key::Enter)),
+        FilterChipEvent::Cleared
+    );
+    assert!(st.selected.is_empty());
+    // Several: ticks keep the menu open; the first and +{count} on the chip.
+    let many = FilterChip::new(&look, "State").options(states).multiple(true);
+    let mut st = FilterChipState::new().focused(Some(FilterChipPart::Face));
+    many.handle(&mut st, KeyPress::new(Key::Enter));
+    for _ in 0..3 {
+        many.handle(&mut st, KeyPress::new(Key::Enter));
+        many.handle(&mut st, KeyPress::new(Key::Down));
+    }
+    assert!(st.open);
+    assert_eq!(many.said(&st).as_deref(), Some("queued +2"));
+    // Past eight values a search leads the menu; typing narrows it.
+    let hosts = (1..=10).map(|n| FilterOption::new(format!("node-{n}"), format!("node-{n}")));
+    let host = FilterChip::new(&look, "Host").options(hosts);
+    let mut st = FilterChipState::new().focused(Some(FilterChipPart::Face));
+    host.handle(&mut st, KeyPress::new(Key::Enter));
+    host.handle(&mut st, KeyPress::new(Key::Char('1')));
+    host.handle(&mut st, KeyPress::new(Key::Char('0')));
+    assert_eq!(
+        host.handle(&mut st, KeyPress::new(Key::Enter)),
+        FilterChipEvent::Changed
+    );
+    assert_eq!(st.selected, vec!["node-10".to_string()]);
+    // With neither options nor an editor a press is the app's.
+    let plain = FilterChip::new(&look, "Took");
+    let mut st = FilterChipState::new().focused(Some(FilterChipPart::Face));
+    assert_eq!(plain.handle(&mut st, KeyPress::new(Key::Enter)), FilterChipEvent::Open);
+}
+
+#[test]
+fn a_chip_with_a_menu_opens_it_under_itself() {
+    use sokkel_tui::{Chip, ChipPart, Item, MenuEvent, MenuState, PopupRow};
+    let look = look();
+    let chip = Chip::new(&look, "ada")
+        .menu([
+            PopupRow::Item(Item::new("Assign to grace")),
+            PopupRow::Item(Item::new("Unassign")),
+        ])
+        .focused(Some(ChipPart::Face));
+    let mut st = MenuState::default();
+    assert_eq!(chip.menu_key(&mut st, KeyPress::new(Key::Down)), MenuEvent::Opened);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 40, 8));
+    let at = Rect::new(2, 0, chip.width(), 1);
+    ratatui::widgets::Widget::render(&chip, at, &mut buf);
+    chip.render_menu(buf.area, at, &mut buf, &st);
+    let text = snapshot::text(&buf);
+    assert!(text.lines().next().unwrap().contains("ada ▾"), "{text}");
+    assert!(text.lines().nth(2).unwrap().contains("Assign to grace"), "{text}");
+    chip.menu_key(&mut st, KeyPress::new(Key::Down));
+    assert_eq!(
+        chip.menu_key(&mut st, KeyPress::new(Key::Enter)),
+        MenuEvent::Action(1, None)
+    );
+}

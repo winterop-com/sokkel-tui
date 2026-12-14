@@ -3055,6 +3055,36 @@ no row. Each control is a stop in the bar's order, after the trail and before th
 button. Asked for: the piece in the note, and what gives way first when the middle and the end
 meet at md (sokkel-tui keeps the middle centered and lets the start give way).
 
+## (c60) The side panel's closable tabs, add, more and side in cells
+
+parts/side-panel's `cells` note has its tabs but no piece for `closable`, `onAdd`, `menu` or
+`side`. sokkel-tui draws them by pane tabs' reading (c49): a closable tab keeps the `x` a column
+after its label, inside the tab's end pad, in `pane-tabs.base.rest.close`'s ink and on its hover
+ground under the pointer; a press on it, or Delete or Backspace on the tab, is `onRemove`. The add
+(`plus`) and more (`ellipsis`) buttons are ghost icon buttons three columns wide at the head's end
+before the toggle's 6 columns, a column apart, in `pane-tabs.base.rest.<add|more>`'s ink; the app
+opens the panel's menu under the more button. In the sheet below lg neither is drawn. With `side`
+left the edge stands in the panel's end column and the rule meets it in `tee-end`; the toggle's
+room shrinks to the one column, the toggle standing at the window's other end. One tab with
+`soleTab` title still heads the panel with tabs when it has add or a menu. Asked for: the pieces in
+the note, and whether the more button and add should stay drawn in the sheet.
+
+## (c61) A chip's menu, and the filter chip on its own, in cells
+
+parts/chip's `menu` and parts/filter-chip's `options`, `editor` and `onOpen` have no piece in
+their `cells` notes. sokkel-tui draws them so: a chip's menu is parts/dropdown-menu's popup under
+the chip, lined up with its start, at least the chip's width and 128 px (16 columns). A filter
+chip's menu is the same popup, as wide as the chip at least (288 px, 36 columns, when it has a
+search) and 320 px (38 columns) at most: one value to pick leads with words.any and a separator
+before radio rows, and a pick closes it; `multiple` has check rows and stays open. Past eight
+values, or with `search`, a search row leads it as the filter bar's does (c31): the magnifier, then
+what is typed or words.search; what is typed narrows the values and Space types, so Enter alone
+picks there; words.empty stands alone when nothing matches. The app's editor stands in 320 px (38
+columns) under the chip, over it where there is no room below. On the chip one or two labels are
+joined with a comma, and past two the first and words.more. The value's whole is said in the status
+line under the pointer or on focus. Asked for: the pieces in the notes, and whether the comma (or
+the first and the count from two values) is the contract's reading.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
