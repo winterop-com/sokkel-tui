@@ -81,9 +81,15 @@ fn tools_keys_move_focus_wrapping_and_pick() {
     assert_eq!(st.focus, Some(0));
     assert_eq!(tools.handle(&mut st, key(Key::Up)), ToolsEvent::Moved);
     assert_eq!(st.focus, Some(4));
-    assert_eq!(tools.handle(&mut st, key(Key::Enter)), ToolsEvent::Pick(SceneTool::Rect));
+    assert_eq!(
+        tools.handle(&mut st, key(Key::Enter)),
+        ToolsEvent::Pick(SceneTool::Rect)
+    );
     assert_eq!(tools.handle(&mut st, key(Key::Left)), ToolsEvent::Moved);
-    assert_eq!(tools.handle(&mut st, key(Key::Char(' '))), ToolsEvent::Pick(SceneTool::Scale));
+    assert_eq!(
+        tools.handle(&mut st, key(Key::Char(' '))),
+        ToolsEvent::Pick(SceneTool::Scale)
+    );
     // The tip says the word and its key; rect has none.
     assert_eq!(tools.tip(&st).unwrap().words, "Scale");
     assert_eq!(tools.tip(&st).unwrap().shortcut.as_deref(), Some("R"));
@@ -104,10 +110,15 @@ fn tools_press_picks_and_fewer_tools_are_offered() {
         .value(SceneTool::Rect);
     assert_eq!(tools.entry(), 2);
     let mut st = ToolsState::new();
-    buffer(12, 1, |f| f.render_stateful_widget(&tools, Rect::new(0, 0, 11, 1), &mut st));
+    buffer(12, 1, |f| {
+        f.render_stateful_widget(&tools, Rect::new(0, 0, 11, 1), &mut st)
+    });
     assert_eq!(tools.pointer(&mut st, at(PointerKind::Move, 5, 0)), ToolsEvent::Hovered);
     assert_eq!(tools.tip(&st).unwrap().words, "Move");
-    assert_eq!(tools.pointer(&mut st, at(PointerKind::Press, 3, 0)), ToolsEvent::Ignored);
+    assert_eq!(
+        tools.pointer(&mut st, at(PointerKind::Press, 3, 0)),
+        ToolsEvent::Ignored
+    );
     assert_eq!(
         tools.pointer(&mut st, at(PointerKind::Press, 9, 0)),
         ToolsEvent::Pick(SceneTool::Rect)
@@ -121,13 +132,17 @@ fn tools_focus_ring_beside_or_reverse_without_color() {
     let look = look();
     let tools = TransformTools::new(&look).orientation(Orientation::Horizontal);
     let mut st = ToolsState::new().focused(Some(2));
-    let buf = buffer(21, 1, |f| f.render_stateful_widget(&tools, Rect::new(1, 0, 19, 1), &mut st));
+    let buf = buffer(21, 1, |f| {
+        f.render_stateful_widget(&tools, Rect::new(1, 0, 19, 1), &mut st)
+    });
     let g = look.glyphs();
     assert_eq!(buf[(8, 0)].symbol(), g.ring_start);
     assert_eq!(buf[(12, 0)].symbol(), g.ring_end);
     let bare = look.clone().with_depth(Depth::None);
     let tools = TransformTools::new(&bare).orientation(Orientation::Horizontal);
-    let buf = buffer(21, 1, |f| f.render_stateful_widget(&tools, Rect::new(1, 0, 19, 1), &mut st));
+    let buf = buffer(21, 1, |f| {
+        f.render_stateful_widget(&tools, Rect::new(1, 0, 19, 1), &mut st)
+    });
     assert!(buf[(10, 0)].modifier.contains(Modifier::REVERSED));
     // The pressed tool, move, is bold without color.
     assert!(buf[(6, 0)].modifier.contains(Modifier::BOLD));
