@@ -2461,6 +2461,55 @@ link; with `reason` or `busy` the shut button. sokkel-tui draws it as follows.
    often the terminal's own: paste, its menu), and a terminal app has no tab to open. Asked for: a
    cells note on `href` saying the middle click and the new tab are not a terminal's.
 
+## (c43) Segmented and the number field in cells
+
+parts/segmented and parts/number-field (preview, sokkel-design 38132e8) have no `cells` note.
+sokkel-tui draws them (`segmented`, `Segmented`; `number_field`, `NumberField`) by this reading and
+asks for it, or a better one, as each part's note.
+
+1. **Segmented, the row.** One row a line at `sm` and `md` alike. A cell at each end of the frame
+   and one between two options: `track` draws `edge-start` and `edge-end` in the frame's edge on
+   its ground, the cells between blank on it; `outline` the ends and the box's `down` between
+   options in `border-strong` on no ground; `solid` the ends in `border`, the cells between blank;
+   `tint` no ends, a blank column between options (its 2 px). An option is its face with a column
+   each side (10 and 12 px, and an icon alone's 6 px): the dot (`status-dot` in the option's own
+   color, data drawn as given), the icon, the label and the count a column apart (6 px). Labelled
+   options are as wide as the widest labelled face; an icon alone as wide as its icon.
+2. **Segmented, the states.** The chosen option on its variant's chosen ground and ink, in
+   reverse video without color; 450 is not bold in a cell, so the ground alone marks it. Hover on
+   its ground; an off option in its `faint` ink; disabled draws the frame in its faded paint and
+   every option in the text field's disabled ink, the chosen one keeping its chosen ground (the
+   option paints have no faded form). Asked for: a `faded.disabled` form for each variant's
+   `chosen` container.
+3. **Segmented, focus.** `focus-ring-start` and `focus-ring-end` in `ring` in the cells either side
+   of the focused option, over the frame's end or the cell it shares with a neighbor, as a button
+   group's divider takes it; without color the option in reverse video.
+4. **Segmented, the hint.** No floating tooltip: the status line says the group's label, the
+   focused option's label and its hint (principle 23), which also names an icon-only option.
+5. **Segmented, wrapping and md's phone grid.** Where the width given is narrower than the
+   options they wrap onto the fewest rows that hold them, each row an even share of them and
+   stretched to the width (each row its own frame). `fill` stretches one row the same way, an icon
+   alone keeping its width. md's two-wide grid below breakpoint-md is not drawn: a part in a
+   terminal does not know the window's width. Asked for: whether the wrap alone is the cells form.
+6. **Number field, the control.** The text field's frame and one-row control at `xs`, `sm` and
+   `md` alike. The prefix and a column, the number, then the suffix a column before the stepper,
+   both in `muted-foreground`. The stepper is the minus and the plus at the control's end, a column
+   each with a column before it, as the time field's frame buttons stand; shut at the bound it
+   reaches (drawn in the stepper's faded ink, no press). Never a stop; its words are the status
+   line's while the pointer is on a button. glyphs.json has no minus: sokkel-tui's own (`−`, ASCII
+   `-`). Asked for: a `minus` icon.
+7. **Number field, scrub.** The label is the handle, underlined while it scrubs (the cell's
+   underline; the web's cursor has no cell form). A press on it and a drag sideways moves the
+   number a step a column (a pixel is less than a column); the drag starts once the pointer leaves
+   the column it pressed, so a press and a release in place focuses the input. A terminal's pointer
+   carries no Shift, so the tenth of a step is not reached by a drag. Asked for: a step a column as
+   the cells reading of a step a pixel, and the underline for the handle.
+8. **Number field, the issue's action.** The mark's popover is the text field's; its action
+   (`Use {bound}`) is Enter on the mark while the popover is open, Space opening and closing it.
+   Asked for: a cells word on how an issue's action is pressed from the keyboard (the time and date
+   fields' `Use {bound}` have none yet in sokkel-tui).
+9. **Number field, mono.** A terminal has one face: `mono` draws as the rest do.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

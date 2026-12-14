@@ -638,7 +638,7 @@ impl<'a> TextField<'a> {
     /// The issue popover, while it is open: draw it after everything else.
     pub fn popover<'f>(&'f self, state: &FieldState) -> Option<IssuePopover<'f, 'a>> {
         let anchor = state.mark_at?;
-        (state.issue_open && self.has_issues()).then_some(IssuePopover { field: self, anchor })
+        (state.issue_open && self.has_issues()).then(|| IssuePopover::new(self.look, &self.issues[..], anchor))
     }
 
     fn control_state(&self, focus: bool) -> &'static str {
@@ -942,11 +942,21 @@ impl StatefulWidget for &TextField<'_> {
 /// no room below.
 #[derive(Debug, Clone)]
 pub struct IssuePopover<'f, 'a> {
-    field: &'f TextField<'a>,
+    look: &'a Look,
+    issues: std::borrow::Cow<'f, [Issue]>,
     anchor: Rect,
 }
 
-impl IssuePopover<'_, '_> {
+impl<'f, 'a> IssuePopover<'f, 'a> {
+    /// The popover of `issues` for a mark drawn at `anchor`: any field's issue mark.
+    pub fn new(look: &'a Look, issues: impl Into<std::borrow::Cow<'f, [Issue]>>, anchor: Rect) -> IssuePopover<'f, 'a> {
+        IssuePopover {
+            look,
+            issues: issues.into(),
+            anchor,
+        }
+    }
+
     /// Where it lands on a screen of `screen`.
     pub fn area(&self, screen: Rect) -> Rect {
         let w = crate::cells::cols(320.0)
@@ -964,8 +974,7 @@ impl IssuePopover<'_, '_> {
     }
 
     fn lines(&self, width: u16) -> Vec<Line<'static>> {
-        let field = self.field;
-        let look = field.look;
+        let look = self.look;
         let glyphs = look.glyphs();
         let t = |c: Rgba| look.terminal(c);
         let pop = "text-field.base.rest.issuePopover";
@@ -975,7 +984,7 @@ impl IssuePopover<'_, '_> {
         let quiet = look.color("muted-foreground");
         let room = width.saturating_sub(4) as usize;
         let mut out = Vec::new();
-        for (n, issue) in field.issues.iter().enumerate() {
+        for (n, issue) in self.issues.iter().enumerate() {
             if n > 0 {
                 out.push(Line::raw(""));
             }
@@ -1022,7 +1031,7 @@ impl Widget for IssuePopover<'_, '_> {
         if area.width < 4 || area.height < 3 {
             return;
         }
-        let look = self.field.look;
+        let look = self.look;
         let t = |c: Rgba| look.terminal(c);
         let pop = "text-field.base.rest.issuePopover";
         let ground = look.paint(pop, "ground").unwrap_or_else(|| look.color("popover"));
