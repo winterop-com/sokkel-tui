@@ -10,7 +10,7 @@
 //! 80 columns, for `make specimens`.
 //!
 //! With arguments it writes one sheet out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|kiosk> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
+//! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|dashboard|kiosk> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
 //!
 //! `controls` is Button and TextField; `page` is PageState, PageHeader and Section; `table` is the
 //! table; `overlays` the dialog, the dropdown menu and the select; `palette` the command palette
@@ -29,8 +29,8 @@
 //! scope dialog, in preview; `video` the detection timeline, the camera control, the detection
 //! overlay, the video follow and the picture zones over a stand-in for the app's picture, the
 //! camera wall, the detection gallery and the clip timeline; `charts` the chart's kinds beyond the
-//! time series (bars, a waterfall, gauges, a bar gauge, heatmaps, a donut, a funnel); `kiosk` the
-//! wall's frame.
+//! time series (bars, a waterfall, gauges, a bar gauge, heatmaps, a donut, a funnel); `dashboard`
+//! the stat tile's change and a panel's headline figure; `kiosk` the wall's frame.
 
 use ratatui::{
     Frame, Terminal,
@@ -49,6 +49,7 @@ mod calendar;
 mod charts;
 mod chat;
 mod content;
+mod dashboard;
 mod fields;
 mod filters;
 mod kiosk;
@@ -345,24 +346,25 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 
 /// The sheets, and the rows each takes at 120 and at 80 columns: the one list of them, which
 /// `make specimens` reads from `08_gallery sheets`.
-const SHEETS: [(&str, u16, u16); 19] = [
+const SHEETS: [(&str, u16, u16); 20] = [
     ("controls", 48, 70),
     ("page", 131, 182),
     ("table", 320, 320),
     ("overlays", 68, 104),
     ("palette", 98, 168),
     ("values", 58, 102),
-    ("simple", 135, 189),
+    ("simple", 137, 195),
     ("fields", 190, 302),
     ("content", 103, 174),
-    ("ops", 96, 129),
+    ("ops", 127, 163),
     ("chat", 230, 294),
     ("map", 92, 136),
     ("filters", 77, 78),
-    ("transit", 89, 98),
+    ("transit", 115, 127),
     ("calendar", 74, 126),
     ("video", 192, 175),
     ("charts", 131, 211),
+    ("dashboard", 46, 46),
     ("kiosk", 80, 80),
     ("work", 118, 118),
 ];
@@ -403,6 +405,7 @@ fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {
         "work" => work::draw(f, look),
         "video" => video::draw(f, look),
         "charts" => charts::draw(f, look),
+        "dashboard" => dashboard::draw(f, look),
         "kiosk" => kiosk::draw(f, look),
         _ => draw_controls(f, look),
     }
@@ -564,7 +567,7 @@ fn main() {
     }
     if args.len() < 7 {
         eprintln!(
-            "usage: cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|kiosk> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
+            "usage: cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|dashboard|kiosk> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
         );
         std::process::exit(2);
     }

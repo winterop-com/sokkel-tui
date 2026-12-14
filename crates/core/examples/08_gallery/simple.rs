@@ -5,9 +5,9 @@
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
     ApiLink, ApiPart, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Chip, ChipFace, ChipHue, ChipPart,
-    ChipSize, ChipTone, ChoiceList, ChoiceOption, DescriptionItem, DescriptionList, GroupLabel, IconPlace, IssueCount,
-    IssueCountState, IssueEntry, Kind, ListLayout, Look, Problem, ProblemTone, Stat, StatSize, StatVariant, TermWidth,
-    TextRole, Unfoldable,
+    ChipSize, ChipTone, ChoiceList, ChoiceOption, DescriptionItem, DescriptionList, Direction, GroupLabel, IconPlace,
+    IssueCount, IssueCountState, IssueEntry, Kind, ListLayout, Look, Problem, ProblemTone, Stat, StatSize, StatVariant,
+    TermWidth, TextRole, Unfoldable,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -242,6 +242,20 @@ fn stats(f: &mut Frame, look: &Look, x0: u16, y0: u16) -> u16 {
             .dot("status-running")
             .trend([42.0, 44.0, 47.0, 43.0, 41.0, 45.0, 40.0, 38.0, 41.0]),
         Stat::new(look, "Queued", "7").size(StatSize::Lg).dot("status-queued"),
+        Stat::new(look, "Retries", "4")
+            .change("0")
+            .direction(Direction::Flat)
+            .note("flat: the arrow across"),
+        Stat::new(look, "Disk free", "61")
+            .unit("%")
+            .change("\u{2212}4%")
+            .good(false)
+            .note("a minus sign: down"),
+        Stat::new(look, "Backlog", "12")
+            .change("(3)")
+            .direction(Direction::Down)
+            .good(true)
+            .note("down as the app says"),
     ];
     let mut y = y0 + 2;
     let mut bottom = y;

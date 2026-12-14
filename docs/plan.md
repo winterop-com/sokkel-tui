@@ -502,6 +502,17 @@ the contract say so that it does?
   repeat field's dates and lists (`Every year on December 3`, `March 3, 2027`, `Monday, Wednesday,
   and Friday`). The text field's `busy` as 287e8ca specifies it: its spinner in
   `text-field.base.rest.spinner`, Enter and Escape calling nothing while busy.
+- sokkel-design 3a36cb9 (contract 0.41.5): the 0.41.4 and 0.41.5 rounds. A change's `direction`
+  (`Direction`: up, down, flat as `arrow-right`), else down for a leading `-` or U+2212, on `Stat`,
+  `StatPanel` (and its written change, `StatPanel::change`) and the panel's figure; a stat tile's
+  change under its title where the two do not fit one row whole (`StatPanel::height_at`); a
+  dashboard panel's headline figure in the head (`PanelFigure`, `DashboardPanel::figure`), dropping
+  to a row of its own under the title; a departure's `tone` and `statusWord` and the board's `fit`
+  and `more` (`DepartureTone`, `DepartureBoard::fit`, `more`, `shown`, `hidden`); the alert ticker
+  moving on where motion is reduced (`AlertTicker::reduced_motion`); the status wall's `fill` and
+  `columns` (`StatusWall::fill`, `max_columns`), a short row keeping its empty places otherwise;
+  the kiosk's `scale` taken and drawn as `page` (`KioskScale`, proposal c41); `rating.star`'s
+  plural on the total. On the `simple`, `ops`, `transit` and new `dashboard` sheets.
 - `crates/core/examples/07_runs.rs` (step 7, `cargo run --example 07_runs`): Tidevann's runs in a real
   terminal: the shell, the runs and jobs pages, the table sorting and selecting by keys, a filter
   menu, a New run dialog whose confirm stays busy a moment, the palette (Ctrl+K), the shortcuts
@@ -518,7 +529,7 @@ the contract say so that it does?
   transcript at the caret, every second one refused), a video's dialog.
 - `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
   the kiosk frame, full screen from the start; `--frame` draws one frame.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `kiosk`, `work`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `dashboard`, `kiosk`, `work`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

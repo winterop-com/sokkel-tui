@@ -91,7 +91,8 @@ fn ticker_state(index: usize, since: Option<u64>, focused: bool, hovered: bool) 
     st
 }
 
-/// The alert ticker: at rest, mid-slide, with focus, quiet, and empty. The rows it took.
+/// The alert ticker: at rest, mid-slide, moved on where motion is reduced, with focus, quiet, and
+/// empty. The rows it took.
 fn ticker(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     let mut y = y0;
     heading(f, look, x, y, "Alert ticker");
@@ -103,6 +104,11 @@ fn ticker(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
         (
             "moved on: the words stepping in, half way".into(),
             t.clone(),
+            ticker_state(1, Some(NOW - slide_ms / 2), false, false),
+        ),
+        (
+            "motion reduced: moved on, swapped in place whole".into(),
+            t.clone().reduced_motion(true),
             ticker_state(1, Some(NOW - slide_ms / 2), false, false),
         ),
         {
@@ -250,7 +256,9 @@ fn tiles() -> Vec<StatusTile> {
     ]
 }
 
-/// The status wall: five sources, keyboard focus on the second. The rows it took.
+/// The status wall: five sources, keyboard focus on the second (a short last row keeps its empty
+/// places); two sources with `fill`, sharing the row; the five at most three to a row. The rows
+/// it took.
 fn wall(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     let mut y = y0;
     heading(f, look, x, y, "Status wall");
@@ -273,6 +281,34 @@ fn wall(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     let h = wall.height(w);
     if y + h <= f.area().bottom() {
         f.render_stateful_widget(&wall, Rect::new(x, y, w, h), &mut st);
+    }
+    y += h + 1;
+    let fill = StatusWall::new(look, tiles().into_iter().take(2))
+        .tile_size(TileSize::Sm)
+        .now(NOW)
+        .fill(true);
+    note(f, look, x, y, "fill: two small tiles share the row");
+    y += 1;
+    let h = fill.height(w);
+    if y + h <= f.area().bottom() {
+        f.render_stateful_widget(&fill, Rect::new(x, y, w, h), &mut WallState::default());
+    }
+    y += h + 1;
+    let capped = StatusWall::new(look, tiles())
+        .tile_size(TileSize::Sm)
+        .now(NOW)
+        .max_columns(3);
+    note(
+        f,
+        look,
+        x,
+        y,
+        "columns 3: at most three small tiles to a row, fewer when narrow",
+    );
+    y += 1;
+    let h = capped.height(w);
+    if y + h <= f.area().bottom() {
+        f.render_stateful_widget(&capped, Rect::new(x, y, w, h), &mut WallState::default());
     }
     y + h - y0
 }

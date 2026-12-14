@@ -10,6 +10,30 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- `Direction` (up, down, flat) for a change's arrow: `Stat::direction`, `StatPanel::direction`,
+  `PanelFigure::direction`; flat draws `arrow-right`.
+- `StatPanel::change`, the change as the app writes it (`+12%`, `−12 %`) with `good` as an
+  option; `StatPanel::height_at` and `head_wraps` for a change that drops under a narrow title.
+- `PanelFigure` and `DashboardPanel::figure`: a headline figure in the panel's head, dropping
+  under the title where the two do not fit; `DashboardPanel::figure_drops` and `head_rows`.
+- `DepartureTone`, `Departure::tone` and `Departure::status_word`; `DepartureBoard::fit`, `more`,
+  `shown`, `hidden` and the word `more` (`departureBoard.more`).
+- `AlertTicker::reduced_motion`: it still moves on every interval, swapped in place.
+- `StatusWall::fill` and `StatusWall::max_columns` (`columns`); `StatusWall::places`.
+- `KioskScale` and `Kiosk::scale`: `Room` is the terminal's own font in a cell, drawn as `Page`.
+- The gallery's `dashboard` sheet.
+
+### Changed
+
+- The contract pinned at sokkel-design 3a36cb9, contract 0.41.5 (from 59fa30c).
+- A status wall keeps the empty places at the end of a short row, as the spec's wall does without
+  `fill` (it shared the row before).
+- A stat tile's change with what it is against goes under the title where both do not fit one
+  row, in place of dropping what it is against.
+- `rating.star` plurals on the total: `1 of 5 stars`, `1 of 1 star`.
+
 ## 0.19.0 (2026-12-13)
 
 ### Added

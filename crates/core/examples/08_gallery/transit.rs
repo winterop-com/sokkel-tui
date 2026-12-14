@@ -1,10 +1,12 @@
 //! The transit sheet, in preview: the line badge in every hue and size, the departure board wide,
-//! narrow, at `lg` and empty, and service notices folded, unfolded, with focus and hovered.
+//! narrow, at `lg` and empty, departures given a tone and their own word, a board fitted to its
+//! height with the row saying how many more, and service notices folded, unfolded, with focus and
+//! hovered.
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
-    BoardSize, ChipHue, Departure, DepartureBoard, DepartureStatus, Kind, LineBadge, LineSize, Look, NoticeKind,
-    NoticeLink, NoticePart, Rgba, ServiceNotice, TextRole, TransitLine, text,
+    BoardSize, ChipHue, Departure, DepartureBoard, DepartureStatus, DepartureTone, Kind, LineBadge, LineSize, Look,
+    NoticeKind, NoticeLink, NoticePart, Rgba, ServiceNotice, TextRole, TransitLine, text,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -131,6 +133,35 @@ fn departures() -> Vec<Departure> {
     ]
 }
 
+/// Departures given a tone: one on time with the warning tone and its own word, one critical with
+/// its own word, one late and critical, and one cancelled in the board's own words.
+fn toned() -> Vec<Departure> {
+    vec![
+        Departure::new("12:05", "Larkspur")
+            .line(TransitLine::new("R10").hue(ChipHue::Chart(1)))
+            .track("2")
+            .tone(DepartureTone::Warning)
+            .status_word("Boarding")
+            .note("Board at the front, the rear is closed"),
+        Departure::new("12:07", "Juniper")
+            .line(TransitLine::new("L2").hue(ChipHue::Kind(Kind::Teal)))
+            .track("4")
+            .tone(DepartureTone::Critical)
+            .status_word("Last call")
+            .note("Doors close in one minute"),
+        Departure::new("12:09", "Harbor Quay")
+            .expected("12:16")
+            .line(TransitLine::new("F4").hue(ChipHue::Kind(Kind::Jade)))
+            .track("1")
+            .tone(DepartureTone::Critical)
+            .note("Misses the 12:30 ferry"),
+        Departure::new("12:12", "North Pier")
+            .line(TransitLine::new("B12").hue(ChipHue::Kind(Kind::Violet)))
+            .status(DepartureStatus::Cancelled)
+            .note("Cancelled between Juniper and North Pier"),
+    ]
+}
+
 /// The departure board: at the sheet's width, narrow, at `lg`, and empty. The rows it took.
 fn boards(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     let mut y = y0;
@@ -176,7 +207,22 @@ fn boards(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     let empty = DepartureBoard::new(look, Vec::new()).clock("23:58");
     let eh = empty.height(nw);
     f.render_widget(&empty, Rect::new(x, y + 1, nw, eh));
-    y + 1 + eh - y0
+    y += 1 + eh + 1;
+    note(
+        f,
+        look,
+        x,
+        y,
+        "a tone and a word of its own: warning, critical, late and critical",
+    );
+    let toned = DepartureBoard::new(look, toned()).clock("12:04");
+    let th = toned.height(w);
+    f.render_widget(&toned, Rect::new(x, y + 1, w, th));
+    y += 1 + th + 1;
+    note(f, look, x, y, "fit to 13 rows, 9 more the app did not send");
+    let fitted = DepartureBoard::new(look, departures()).clock("12:04").fit(true).more(9);
+    f.render_widget(&fitted, Rect::new(x, y + 1, w, 13));
+    y + 1 + 13 - y0
 }
 
 /// The service notices: folded in each kind, one unfolded with a link focused and one hovered.

@@ -24,6 +24,16 @@
 //! centered between two blank rows. Stops are joined by `middle-dot`. `lg` sets the time,
 //! destination and head in the page-title role and the badges at `lg`; a cell has one row height,
 //! so it is otherwise `md`.
+//!
+//! A departure given a tone ([`DepartureTone`], contract 0.41.5) draws its time, its mark, its word
+//! and its note in that tone's ink, `warning-ink` or `critical-ink`, its mark on that ink: `info` for
+//! warning, `triangle-alert` for critical (a replacement bus keeps the bus), and an on-time
+//! departure given a tone has the mark and its note too. The critical mark pulses on the web; a
+//! cell's ink is held still (principle 21), so it is drawn at rest. A departure's `statusWord`
+//! takes the board's word's place. With `fit` the board fills the height it is given and draws
+//! only the departures that fit it, then, under a rule, a last row saying how many more in
+//! `muted-foreground` (`departureBoard.more`): those that did not fit and the app's `more`, the
+//! rows it did not send. A `more` above 0 says the row without `fit` too, as sokkel-ui's does.
 
 use crate::chip::put;
 use crate::line_badge::{LineSize, TransitLine};
@@ -51,6 +61,15 @@ pub enum DepartureStatus {
     Changed,
 }
 
+/// A departure's own ink in place of the status's warning (`tone`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DepartureTone {
+    /// One to watch: its time, mark, word and note in `warning-ink`.
+    Warning,
+    /// One about to be lost: in `critical-ink`, its mark a triangle.
+    Critical,
+}
+
 /// One departure on the board.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Departure {
@@ -63,6 +82,8 @@ pub struct Departure {
     pub status: DepartureStatus,
     pub note: Option<String>,
     pub operator: Option<String>,
+    pub tone: Option<DepartureTone>,
+    pub status_word: Option<String>,
 }
 
 impl Departure {
@@ -78,7 +99,22 @@ impl Departure {
             status: DepartureStatus::OnTime,
             note: None,
             operator: None,
+            tone: None,
+            status_word: None,
         }
+    }
+
+    /// Its own ink in place of the status's warning: its time, mark, word and note in it. Given to
+    /// an on-time departure, it draws the mark and the note too.
+    pub fn tone(mut self, tone: DepartureTone) -> Self {
+        self.tone = Some(tone);
+        self
+    }
+
+    /// Its own word for the status column, in place of the board's (`statusWord`).
+    pub fn status_word(mut self, word: impl Into<String>) -> Self {
+        self.status_word = Some(word.into());
+        self
     }
 
     /// Late: the new time, and the status delayed.
@@ -137,6 +173,8 @@ pub struct DepartureBoardWords {
     pub delayed: String,
     pub via: String,
     pub empty: String,
+    /// The last row's words where rows are left out; `{count}` written in.
+    pub more: String,
 }
 
 impl Default for DepartureBoardWords {
@@ -150,6 +188,7 @@ impl Default for DepartureBoardWords {
             delayed: "New time {time}".into(),
             via: "via".into(),
             empty: "No departures".into(),
+            more: "and {count} more".into(),
         }
     }
 }
@@ -171,6 +210,8 @@ pub struct DepartureBoard<'a> {
     clock: Option<String>,
     show_via: bool,
     size: BoardSize,
+    fit: bool,
+    more: usize,
     words: DepartureBoardWords,
 }
 
@@ -195,6 +236,8 @@ impl<'a> DepartureBoard<'a> {
             clock: None,
             show_via: true,
             size: BoardSize::Md,
+            fit: false,
+            more: 0,
             words: DepartureBoardWords::default(),
         }
     }
@@ -222,6 +265,56 @@ impl<'a> DepartureBoard<'a> {
         self
     }
 
+    /// Fills the height it is given and draws only the departures that fit it, then the row
+    /// saying how many more, as a board on a wall that never scrolls.
+    pub fn fit(mut self, on: bool) -> Self {
+        self.fit = on;
+        self
+    }
+
+    /// Departures the app leaves out beyond those given, counted in the last row.
+    pub fn more(mut self, count: usize) -> Self {
+        self.more = count;
+        self
+    }
+
+    /// The last row's words: `and 4 more`.
+    pub fn more_text(&self, count: usize) -> String {
+        self.words
+            .more
+            .replace("{count}", &crate::chat::thousands(count as u64))
+    }
+
+    /// How many departures it draws, from the first, in `rows` rows of the board's own height
+    /// (its edge included) at `width`: every one without `fit` or where all fit and the app left
+    /// none out; else as many as fit above the rule and the row saying how many more.
+    pub fn shown(&self, width: u16, rows: u16) -> usize {
+        let all = self.departures.len();
+        if !self.fit {
+            return all;
+        }
+        let narrow = Self::narrow(width);
+        // Inside the edge, less the head.
+        let room = rows.saturating_sub(3);
+        let bottoms: Vec<u16> = self
+            .departures
+            .iter()
+            .scan(0u16, |used, d| {
+                *used += u16::from(*used > 0) + self.rows_of(d, narrow);
+                Some(*used)
+            })
+            .collect();
+        if self.more == 0 && bottoms.last().is_none_or(|&b| b <= room) {
+            return all;
+        }
+        bottoms.iter().take_while(|&&b| b + 2 <= room).count()
+    }
+
+    /// How many the last row counts at `width` in `rows` rows: those not drawn and the app's.
+    pub fn hidden(&self, width: u16, rows: u16) -> usize {
+        self.departures.len() - self.shown(width, rows) + self.more
+    }
+
     pub fn words(mut self, words: DepartureBoardWords) -> Self {
         self.words = words;
         self
@@ -232,8 +325,12 @@ impl<'a> DepartureBoard<'a> {
         width < NARROW_COLS
     }
 
-    /// The status said in its column: none while on time, or late with no new time.
+    /// The status said in its column: its own word, else none while on time, or late with no
+    /// new time.
     pub fn status_text(&self, d: &Departure) -> Option<String> {
+        if let Some(word) = &d.status_word {
+            return Some(word.clone());
+        }
         let w = &self.words;
         match d.status {
             DepartureStatus::OnTime => None,
@@ -246,7 +343,11 @@ impl<'a> DepartureBoard<'a> {
 
     /// The stops or the note it shows, and whether it is the note.
     pub fn aside_text(&self, d: &Departure) -> Option<(String, bool)> {
-        if let Some(n) = d.note.as_ref().filter(|_| d.status != DepartureStatus::OnTime) {
+        if let Some(n) = d
+            .note
+            .as_ref()
+            .filter(|_| d.status != DepartureStatus::OnTime || d.tone.is_some())
+        {
             return Some((n.clone(), true));
         }
         if self.show_via && !d.via.is_empty() {
@@ -256,13 +357,15 @@ impl<'a> DepartureBoard<'a> {
         None
     }
 
+    /// The mark beside a status that changes the journey, or beside any departure given a tone:
+    /// the bus when replaced, the triangle when cancelled or critical, else `info`.
     fn mark(&self, d: &Departure) -> Option<&'static str> {
         let g = self.look.glyphs();
-        match d.status {
-            DepartureStatus::Cancelled => Some(g.issue_warning),
-            DepartureStatus::Replaced => Some(g.bus),
-            DepartureStatus::Changed => Some(g.info),
-            _ => None,
+        match (d.status, d.tone) {
+            (DepartureStatus::OnTime | DepartureStatus::Delayed, None) => None,
+            (DepartureStatus::Replaced, _) => Some(g.bus),
+            (DepartureStatus::Cancelled, _) | (_, Some(DepartureTone::Critical)) => Some(g.issue_warning),
+            _ => Some(g.info),
         }
     }
 
@@ -288,14 +391,17 @@ impl<'a> DepartureBoard<'a> {
         1 + u16::from(second)
     }
 
-    /// The rows it takes at `width`: the box, the head, each departure and the rules between.
+    /// The rows it takes at `width` with every departure drawn: the box, the head, each departure
+    /// and the rules between, and the rule and the row saying how many more when the app left
+    /// some out. With `fit` it fills the height it is given instead.
     pub fn height(&self, width: u16) -> u16 {
         if self.departures.is_empty() {
             return 2 + 1 + 3;
         }
         let narrow = Self::narrow(width);
         let rows: u16 = self.departures.iter().map(|d| self.rows_of(d, narrow)).sum();
-        2 + 1 + rows + self.departures.len() as u16 - 1
+        let more = if self.more > 0 { 2 } else { 0 };
+        2 + 1 + rows + self.departures.len() as u16 - 1 + more
     }
 
     fn columns(&self, inner: Rect) -> Columns {
@@ -423,7 +529,11 @@ impl Widget for &DepartureBoard<'_> {
         let ink = paint("departure-board.base.rest.container", "ink", "card-foreground");
         let edge = look.color("border");
         let page = look.color("background");
-        let height = self.height(area.width).min(area.height);
+        let height = if self.fit && !self.departures.is_empty() {
+            area.height
+        } else {
+            self.height(area.width).min(area.height)
+        };
         let area = Rect::new(area.x, area.y, area.width, height);
         let block = Block::new()
             .borders(Borders::ALL)
@@ -505,24 +615,46 @@ impl Widget for &DepartureBoard<'_> {
             return;
         }
 
-        let warn = paint("departure-board.base.rest.status", "ink", "warning-ink");
+        // A tone's ink for its words and its mark's ground: warning is the status's own.
+        let tone_ink = |tone: Option<DepartureTone>| match tone {
+            Some(DepartureTone::Critical) => paint("departure-board.base.critical.status", "ink", "critical-ink"),
+            _ => paint("departure-board.base.rest.status", "ink", "warning-ink"),
+        };
+        let mark_style = |tone: Option<DepartureTone>| {
+            let state = if tone == Some(DepartureTone::Critical) {
+                "critical"
+            } else {
+                "rest"
+            };
+            let key = format!("departure-board.base.{state}.mark");
+            let or = if state == "critical" {
+                "critical-ink"
+            } else {
+                "warning-ink"
+            };
+            Style::new()
+                .bg(t(paint(&key, "ground", or)))
+                .fg(t(paint(&key, "ink", "background")))
+        };
         let rule = paint("departure-board.base.rest.row", "rule", "border");
-        let mark_g = paint("departure-board.base.rest.mark", "ground", "warning-ink");
-        let mark_i = paint("departure-board.base.rest.mark", "ink", "background");
         let bx = look.box_glyphs("radius-surface");
+        let rule_row = |buf: &mut Buffer, y: u16| {
+            let rs = Style::new().bg(t(page)).fg(t(edge));
+            buf[(area.x, y)].set_symbol(bx.tee_start).set_style(rs);
+            buf[(area.right() - 1, y)].set_symbol(bx.tee_end).set_style(rs);
+            for x in inner.x..inner.right() {
+                buf[(x, y)].set_symbol(bx.across).set_style(base.fg(t(rule)));
+            }
+        };
         let badge_w = self.badge_width();
+        let shown = self.shown(area.width, area.height);
         let mut y = inner.y + 1;
-        for (k, d) in self.departures.iter().enumerate() {
+        for (k, d) in self.departures.iter().take(shown).enumerate() {
             if k > 0 {
                 if y >= inner.bottom() {
                     break;
                 }
-                let rs = Style::new().bg(t(page)).fg(t(edge));
-                buf[(area.x, y)].set_symbol(bx.tee_start).set_style(rs);
-                buf[(area.right() - 1, y)].set_symbol(bx.tee_end).set_style(rs);
-                for x in inner.x..inner.right() {
-                    buf[(x, y)].set_symbol(bx.across).set_style(base.fg(t(rule)));
-                }
+                rule_row(buf, y);
                 y += 1;
             }
             if y >= inner.bottom() {
@@ -533,8 +665,11 @@ impl Widget for &DepartureBoard<'_> {
             let has_second = rows > 1 && second < inner.bottom();
             let main = main_role.style(look).patch(base);
             let cut = |s: &str, w: u16| text::truncate(s, w as usize, glyphs.ellipsis);
+            let warn = tone_ink(d.tone);
+            let mark_st = mark_style(d.tone);
 
-            // The time; a late one struck through over its new time.
+            // The time, in its tone's ink when it has one; a late one struck through over its new
+            // time.
             let (tx, tw) = cols.time;
             if d.late() {
                 let st = main.fg(t(quiet)).add_modifier(Modifier::CROSSED_OUT);
@@ -542,6 +677,8 @@ impl Widget for &DepartureBoard<'_> {
                 if has_second && let Some(e) = &d.expected {
                     put(buf, tx, second, tx + tw, e, main.fg(t(warn)));
                 }
+            } else if d.tone.is_some() {
+                put(buf, tx, y, tx + tw, &d.time, main.fg(t(warn)));
             } else {
                 put(buf, tx, y, tx + tw, &d.time, main);
             }
@@ -588,7 +725,6 @@ impl Widget for &DepartureBoard<'_> {
                 } else {
                     ink
                 }));
-            let mark_st = Style::new().bg(t(mark_g)).fg(t(mark_i));
             if cols.narrow {
                 let (ex, ew) = cols.track;
                 let end = ex + ew;
@@ -628,6 +764,23 @@ impl Widget for &DepartureBoard<'_> {
                 }
             }
             y += rows;
+        }
+
+        // Where rows are left out, a rule and the row saying how many more.
+        let hidden = self.hidden(area.width, area.height);
+        if hidden > 0 && y + 1 < inner.bottom() {
+            rule_row(buf, y);
+            let ink = paint("departure-board.base.rest.more", "ink", "muted-foreground");
+            let room = inner.width.saturating_sub(2) as usize;
+            let words = text::truncate(&self.more_text(hidden), room, glyphs.ellipsis);
+            put(
+                buf,
+                inner.x + 1,
+                y + 1,
+                inner.right().saturating_sub(1),
+                &words,
+                aside_role.style(look).patch(base).fg(t(ink)),
+            );
         }
     }
 }

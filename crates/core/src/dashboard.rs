@@ -11,7 +11,14 @@
 //! - A stat tile is a box: its head (the title, the change at its end), the value in the statistic
 //!   role with its unit a column after it, a note, a sparkline across its foot rows in the eight
 //!   levels, and a meter toward a target (a track of rules, the tick at the target, Target and its
-//!   figure under it). Text is one size, so "large" is the statistic role's weight.
+//!   figure under it). Text is one size, so "large" is the statistic role's weight. The change's
+//!   arrow is `arrow-up`, `arrow-down`, or `arrow-right` when flat ([`Direction`]); where the title
+//!   and the change with what it is against do not fit one row whole, the change takes a row of
+//!   its own under the title (contract 0.41.4, proposal c41).
+//! - A panel's headline figure ([`PanelFigure`]) stands after the title and the subtitle a column
+//!   apart: the value, its unit, the change with its arrow in good or critical ink, what it is
+//!   against; where it does not fit whole before the tools it takes a row under the title
+//!   (proposal c41).
 //! - Loading draws the spinner and the word where the content goes: a cell has no half strength.
 //! - An arranged grid's tools (the grip, configure where the app gives it, the size menu's button,
 //!   remove) follow the panel's own at the head's end, three columns each; the grip moves its panel
@@ -23,6 +30,7 @@
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::cells::{by_density, cols};
 use crate::look::{Look, Rgba};
+use crate::stat::Direction;
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -498,6 +506,79 @@ pub struct DashboardPanel<'a> {
     technical: Option<String>,
     expanded: bool,
     arranged: Option<Arranged>,
+    figure: Option<PanelFigure>,
+}
+
+/// A headline figure in a panel's head beside the title (`figure`, sokkel-ui's `PanelFigure`):
+/// the value, its unit, the change with its arrow in good or critical ink, then what the change is
+/// against, quiet and cut short, such as `81 runs ↑ +40% vs. yesterday at this time`.
+#[derive(Debug, Clone, Default)]
+pub struct PanelFigure {
+    value: String,
+    unit: Option<String>,
+    change: Option<String>,
+    direction: Option<Direction>,
+    good: Option<bool>,
+    compared: Option<String>,
+}
+
+impl PanelFigure {
+    pub fn new(value: impl Into<String>) -> PanelFigure {
+        PanelFigure {
+            value: value.into(),
+            ..PanelFigure::default()
+        }
+    }
+
+    pub fn unit(mut self, unit: impl Into<String>) -> Self {
+        self.unit = Some(unit.into());
+        self
+    }
+
+    /// The change written for a reader: `+40%`, `-3`, or as a locale writes it (`−3`); its arrow
+    /// by [`PanelFigure::direction`], else down for a leading minus.
+    pub fn change(mut self, change: impl Into<String>) -> Self {
+        self.change = Some(change.into());
+        self
+    }
+
+    /// Which way the change goes, for its arrow: up, down, or flat (`arrow-right`).
+    pub fn direction(mut self, direction: Direction) -> Self {
+        self.direction = Some(direction);
+        self
+    }
+
+    /// Whether the change is good news (good-ink) or bad (critical-ink); muted when not given.
+    pub fn good(mut self, good: bool) -> Self {
+        self.good = Some(good);
+        self
+    }
+
+    /// What the change is against, such as `vs. yesterday at this time`.
+    pub fn compared(mut self, words: impl Into<String>) -> Self {
+        self.compared = Some(words.into());
+        self
+    }
+
+    /// Its change with the arrow: `↑ +40%`.
+    fn change_words(&self, look: &Look) -> Option<String> {
+        let c = self.change.as_ref()?;
+        let arrow = self.direction.unwrap_or_else(|| Direction::of(c)).arrow(look.glyphs());
+        Some(format!("{arrow} {c}"))
+    }
+
+    /// Its whole width: the value, the unit a column after it, the change and what it is against,
+    /// each a column apart.
+    fn width(&self, look: &Look) -> u16 {
+        let mut w = text::width(&self.value);
+        for piece in [self.unit.clone(), self.change_words(look), self.compared.clone()]
+            .into_iter()
+            .flatten()
+        {
+            w += 1 + text::width(&piece);
+        }
+        w as u16
+    }
 }
 
 /// A panel's own tools, for keyboard focus.
@@ -535,6 +616,104 @@ impl<'a> DashboardPanel<'a> {
             technical: None,
             expanded: false,
             arranged: None,
+            figure: None,
+        }
+    }
+
+    /// A headline figure in the head after the title and the subtitle; it drops to a row of its
+    /// own under the title where the two do not fit one row whole.
+    pub fn figure(mut self, figure: PanelFigure) -> Self {
+        self.figure = Some(figure);
+        self
+    }
+
+    /// Where the tools stand on their row, from the end: remove, size, configure, the grip, the
+    /// menu's button, expand. A tool with no room left in the head is not drawn, so in a panel too
+    /// narrow for them all the panel's own tools give way before the arranged grid's.
+    fn tool_spots(&self, area: Rect) -> [Option<u16>; 6] {
+        let inner_x = area.x + 1;
+        let pad = by_density(self.look, 1, 1);
+        let mut x = area.right().saturating_sub(1 + pad);
+        let mut tool = |on: bool| {
+            if !on || x < inner_x + pad + 3 {
+                return None;
+            }
+            x -= 3;
+            let at = x;
+            x = x.saturating_sub(1);
+            Some(at)
+        };
+        let a = self.arranging();
+        [
+            tool(a.is_some_and(|a| a.removable)),
+            tool(a.is_some_and(|a| a.sizes_offered())),
+            tool(a.is_some_and(|a| a.configurable)),
+            tool(a.is_some()),
+            tool(self.menu),
+            tool(self.expandable && !self.expanded),
+        ]
+    }
+
+    /// Where the app's actions start on the tools' row: before the tools, a column apart.
+    fn actions_x(&self, area: Rect) -> Vec<u16> {
+        let inner_right = area.right().saturating_sub(1);
+        let mut end = self
+            .tool_spots(area)
+            .iter()
+            .flatten()
+            .map(|x| x.saturating_sub(1))
+            .min()
+            .unwrap_or(inner_right.saturating_sub(by_density(self.look, 1, 1)));
+        let mut out = Vec::new();
+        for k in (0..self.actions.len()).rev() {
+            end = end.saturating_sub(self.action_button(k).width());
+            out.push(end);
+            end = end.saturating_sub(1);
+        }
+        out.reverse();
+        out
+    }
+
+    /// Whether the figure takes a row of its own under the title: where the title, the subtitle
+    /// and the figure do not fit whole before the actions and the tools (or the head's end, when
+    /// these take a row of their own).
+    pub fn figure_drops(&self, area: Rect) -> bool {
+        let Some(f) = &self.figure else {
+            return false;
+        };
+        let pad = by_density(self.look, 1, 1);
+        let inner = area.x + 1;
+        let end = if self.head_wraps(area) {
+            area.right().saturating_sub(1 + pad.saturating_sub(1))
+        } else {
+            self.tool_spots(area)
+                .iter()
+                .flatten()
+                .chain(self.actions_x(area).iter())
+                .copied()
+                .min()
+                .unwrap_or(area.right().saturating_sub(1))
+        };
+        let mut need = text::width(&self.title) as u16 + 1;
+        if let Some(sub) = &self.subtitle {
+            need += text::width(sub) as u16 + 1;
+        }
+        need += f.width(self.look) + 1;
+        inner + pad + need > end
+    }
+
+    /// The rows of the head before its rule in a panel drawn at `area`: the title's, the
+    /// figure's where it drops, the tools' where the head wraps.
+    pub fn head_rows(&self, area: Rect) -> u16 {
+        1 + u16::from(self.figure_drops(area)) + u16::from(self.head_wraps(area))
+    }
+
+    /// The row the tools, the actions (and, wrapped, the stale mark) stand on, from the head's top.
+    fn tools_row(&self, area: Rect) -> u16 {
+        if self.head_wraps(area) {
+            self.head_rows(area) - 1
+        } else {
+            0
         }
     }
 
@@ -668,24 +847,12 @@ impl<'a> DashboardPanel<'a> {
     /// Where the app's actions stand in the head of a panel drawn at `area`, by their place: after
     /// the title, the subtitle and the stale mark, before the tools.
     pub fn action_areas(&self, area: Rect) -> Vec<(usize, Rect)> {
-        let l = self.layout(area);
-        let inner_right = area.right().saturating_sub(1);
-        let y = area.y + 1 + u16::from(self.head_wraps(area));
-        let mut end = [l.expand, l.menu, l.grip, l.configure, l.size, l.remove]
-            .iter()
-            .flatten()
-            .map(|r| r.x.saturating_sub(1))
-            .min()
-            .unwrap_or(inner_right.saturating_sub(by_density(self.look, 1, 1)));
-        let mut out = Vec::new();
-        for k in (0..self.actions.len()).rev() {
-            let w = self.action_button(k).width();
-            end = end.saturating_sub(w);
-            out.push((k, Rect::new(end, y, w, 1)));
-            end = end.saturating_sub(1);
-        }
-        out.reverse();
-        out
+        let y = area.y + 1 + self.tools_row(area);
+        self.actions_x(area)
+            .into_iter()
+            .enumerate()
+            .map(|(k, x)| (k, Rect::new(x, y, self.action_button(k).width(), 1)))
+            .collect()
     }
 
     /// A key on the tool with focus: Enter or Space on expand opens the expanded dialog; Enter,
@@ -858,39 +1025,22 @@ impl<'a> DashboardPanel<'a> {
             area.height.saturating_sub(2),
         );
         let foot = if self.foot.is_some() { 2 } else { 0 };
-        let wraps = u16::from(self.head_wraps(area));
+        let head = self.head_rows(area);
         let (px, py) = if self.flush {
             (0, 0)
         } else {
             (by_density(self.look, 2, 1), by_density(self.look, 1, 0))
         };
-        let body_y = inner.y + 2 + wraps + py;
+        let body_y = inner.y + 1 + head + py;
         let body = Rect::new(
             inner.x + px,
             body_y,
             inner.width.saturating_sub(2 * px),
             inner.bottom().saturating_sub(body_y + py + foot),
         );
-        let pad = by_density(self.look, 1, 1);
-        let mut x = inner.right().saturating_sub(pad);
-        // From the end: a tool with no room left in the head is not drawn, so in a panel too
-        // narrow for them all the panel's own tools give way before the arranged grid's.
-        let mut tool = |on: bool| {
-            if !on || x < inner.x + pad + 3 {
-                return None;
-            }
-            x -= 3;
-            let r = Rect::new(x, inner.y + wraps, 3, 1);
-            x = x.saturating_sub(1);
-            Some(r)
-        };
-        let a = self.arranging();
-        let remove = tool(a.is_some_and(|a| a.removable));
-        let size = tool(a.is_some_and(|a| a.sizes_offered()));
-        let configure = tool(a.is_some_and(|a| a.configurable));
-        let grip = tool(a.is_some());
-        let menu = tool(self.menu);
-        let expand = tool(self.expandable && !self.expanded);
+        let ty = inner.y + self.tools_row(area);
+        let [remove, size, configure, grip, menu, expand] =
+            self.tool_spots(area).map(|x| x.map(|x| Rect::new(x, ty, 3, 1)));
         let retry = matches!(self.read, PanelRead::Failed(_)).then(|| {
             let w = Button::new(self.look, self.words.retry.clone())
                 .size(ButtonSize::Sm)
@@ -1002,11 +1152,9 @@ impl Widget for &DashboardPanel<'_> {
             buf.set_string(*x, y, &s, style);
             *x += text::width(&s) as u16 + 1;
         };
-        let title_end = if wraps {
-            inner.right().saturating_sub(pad.saturating_sub(1))
-        } else {
-            tools_x
-        };
+        let drops = self.figure_drops(area);
+        let row_end = inner.right().saturating_sub(pad.saturating_sub(1));
+        let title_end = if wraps { row_end } else { tools_x };
         let mut x = inner.x + pad;
         put(
             buf,
@@ -1027,21 +1175,55 @@ impl Widget for &DashboardPanel<'_> {
                 TextRole::Help.style(look).fg(t(ink)),
             );
         }
+        // The figure after them, or on a row of its own under the title; the stale mark follows
+        // it there unless the tools' row takes it.
+        let (mut row, mut end) = (inner.y, title_end);
+        if let Some(f) = &self.figure {
+            if drops {
+                (x, row, end) = (inner.x + pad, inner.y + 1, row_end);
+            }
+            let value_ink = self.paint("rest.figureValue", "ink").unwrap_or(ink);
+            put(
+                buf,
+                &mut x,
+                row,
+                end,
+                &f.value,
+                TextRole::Label.style(look).fg(t(value_ink)),
+            );
+            if let Some(unit) = &f.unit {
+                let ink = self.paint("rest.figureUnit", "ink").unwrap_or(quiet);
+                put(buf, &mut x, row, end, unit, TextRole::Help.style(look).fg(t(ink)));
+            }
+            if let Some(change) = f.change_words(look) {
+                let ink = match f.good {
+                    Some(true) => self
+                        .paint("rest.figureChange", "ink")
+                        .unwrap_or_else(|| look.color("good-ink")),
+                    Some(false) => look.color("critical-ink"),
+                    None => quiet,
+                };
+                put(buf, &mut x, row, end, &change, TextRole::Help.style(look).fg(t(ink)));
+            }
+            if let Some(compared) = &f.compared {
+                let ink = self.paint("rest.figureCompared", "ink").unwrap_or(quiet);
+                put(buf, &mut x, row, end, compared, TextRole::Help.style(look).fg(t(ink)));
+            }
+        }
         if let (Some(since), false) = (&self.stale, matches!(self.read, PanelRead::Failed(_))) {
             let ink = self
                 .paint("rest.stale", "ink")
                 .unwrap_or_else(|| look.color("warning-ink"));
-            let y = if wraps {
-                x = inner.x + pad;
-                inner.y + 1
-            } else {
-                inner.y
-            };
+            if wraps {
+                (x, row, end) = (inner.x + pad, inner.y + self.tools_row(area), tools_x);
+            } else if !drops {
+                end = tools_x;
+            }
             put(
                 buf,
                 &mut x,
-                y,
-                tools_x,
+                row,
+                end,
                 &format!("{} {since}", glyphs.stale),
                 TextRole::Help.style(look).fg(t(ink)),
             );
@@ -1100,7 +1282,7 @@ impl Widget for &DashboardPanel<'_> {
                 .set_symbol(bx.tee_end)
                 .set_style(Style::new().fg(t(edge)).bg(t(page)));
         };
-        tees(buf, inner.y + 1 + u16::from(wraps), rule);
+        tees(buf, inner.y + self.head_rows(area), rule);
 
         // The content's place, in its state.
         let body = l.body;
@@ -1176,6 +1358,13 @@ pub enum ColorMode {
     None,
 }
 
+/// A stat tile's change: a figure written by its sign, or as the app writes it.
+#[derive(Debug, Clone)]
+enum Delta {
+    Figure(f64, String, bool),
+    Written(String, String, Option<bool>),
+}
+
 /// One reading as a dashboard tile.
 #[derive(Debug, Clone)]
 pub struct StatPanel<'a> {
@@ -1188,7 +1377,8 @@ pub struct StatPanel<'a> {
     color: Option<String>,
     mode: ColorMode,
     spark: Vec<f64>,
-    delta: Option<(f64, String, bool)>,
+    delta: Option<Delta>,
+    direction: Option<Direction>,
     target: Option<(f64, Option<(f64, f64)>)>,
     note: Option<String>,
     stale: Option<String>,
@@ -1210,6 +1400,7 @@ impl<'a> StatPanel<'a> {
             mode: ColorMode::Value,
             spark: Vec::new(),
             delta: None,
+            direction: None,
             target: None,
             note: None,
             stale: None,
@@ -1252,9 +1443,26 @@ impl<'a> StatPanel<'a> {
         self
     }
 
-    /// The change against an earlier period, what it is against, and whether up is good.
+    /// The change against an earlier period, what it is against, and whether up is good: written
+    /// as its size after the arrow, the arrow by its sign (or [`StatPanel::direction`]).
     pub fn delta(mut self, change: f64, compared: impl Into<String>, up_is_good: bool) -> Self {
-        self.delta = Some((change, compared.into(), up_is_good));
+        self.delta = Some(Delta::Figure(change, compared.into(), up_is_good));
+        self
+    }
+
+    /// The change written for a reader (`+12%`, `-0.4s`, or as a locale writes it, `−12 %`), what
+    /// it is against (empty for nothing), and whether it is good (`None` neutral): sokkel-ui's
+    /// `delta`, `compared` and `good`. Its arrow by [`StatPanel::direction`], else down for a
+    /// leading `-` or U+2212, else up.
+    pub fn change(mut self, written: impl Into<String>, compared: impl Into<String>, good: Option<bool>) -> Self {
+        self.delta = Some(Delta::Written(written.into(), compared.into(), good));
+        self
+    }
+
+    /// Which way the change goes, for its arrow: up, down, or flat (`arrow-right`); given where
+    /// the change does not say, such as `(3)`, or for a change that held.
+    pub fn direction(mut self, direction: Direction) -> Self {
+        self.direction = Some(direction);
         self
     }
 
@@ -1290,12 +1498,64 @@ impl<'a> StatPanel<'a> {
         self
     }
 
-    /// The rows it takes: its edge, the head, the value, a note, the sparkline, a meter.
+    /// The rows it takes with its head on one row: its edge, the head, the value, a note, the
+    /// sparkline, a meter. [`StatPanel::height_at`] counts the change dropped under the title.
     pub fn height(&self) -> u16 {
         let note = u16::from(self.note.is_some() || self.stale.is_some());
         let spark = if self.spark.is_empty() { 0 } else { 1 };
         let meter = if self.target.is_some() { 2 } else { 0 };
         2 + 1 + 1 + 1 + note + spark + meter
+    }
+
+    /// The rows it takes `width` columns wide: a row more where the change drops under the title.
+    pub fn height_at(&self, width: u16) -> u16 {
+        self.height() + u16::from(self.head_wraps(width))
+    }
+
+    /// The change as drawn: its arrow and words, what it is against, and its paint state (`good`,
+    /// `bad` or `rest`). None without a change or a value.
+    fn change_words(&self) -> Option<(String, &str, &'static str)> {
+        self.value?;
+        let glyphs = self.look.glyphs();
+        let (words, compared, key, way) = match self.delta.as_ref()? {
+            Delta::Figure(change, compared, up_good) => {
+                let up = *change >= 0.0;
+                let key = if *change == 0.0 {
+                    "rest"
+                } else if up == *up_good {
+                    "good"
+                } else {
+                    "bad"
+                };
+                let way = if up { Direction::Up } else { Direction::Down };
+                (format_value(change.abs(), self.decimals.max(1)), compared, key, way)
+            }
+            Delta::Written(written, compared, good) => {
+                let key = match good {
+                    Some(true) => "good",
+                    Some(false) => "bad",
+                    None => "rest",
+                };
+                (written.clone(), compared, key, Direction::of(written))
+            }
+        };
+        let arrow = self.direction.unwrap_or(way).arrow(glyphs);
+        Some((format!("{arrow} {words}"), compared.as_str(), key))
+    }
+
+    /// Whether the change drops under the title, `width` columns wide: the title and the change
+    /// with what it is against share the head's row only while both fit whole.
+    pub fn head_wraps(&self, width: u16) -> bool {
+        let Some((figure, compared, _)) = self.change_words() else {
+            return false;
+        };
+        let pad = by_density(self.look, 1, 1);
+        let room = width.saturating_sub(2 + 2 * pad);
+        let mut w = text::width(&self.title) + 1 + text::width(&figure);
+        if !compared.is_empty() {
+            w += 1 + text::width(compared);
+        }
+        w > room as usize
     }
 
     fn paint(&self, key: &str, field: &str) -> Option<Rgba> {
@@ -1365,49 +1625,41 @@ impl Widget for &StatPanel<'_> {
         let x = inner.x + pad;
         let mut y = inner.y;
 
-        // The head: the title, the change at its end.
-        let mut delta_w = 0;
-        if let Some((change, compared, up_good)) = &self.delta {
-            let up = *change >= 0.0;
-            let good = up == *up_good;
-            let key = if *change == 0.0 {
-                "rest"
-            } else if good {
-                "good"
-            } else {
-                "bad"
-            };
+        // The head: the title, the change with what it is against at its end while both fit
+        // whole; else the change under the title, what it is against cut.
+        let wraps = self.head_wraps(area.width);
+        let title_ink = piece("title", "ink").unwrap_or(quiet);
+        let mut title_room = room as usize;
+        if let Some((figure, compared, key)) = self.change_words() {
             let d_ink = if filled {
                 piece("delta", "ink").unwrap_or(ink)
             } else {
                 self.paint(&format!("{key}.delta"), "ink").unwrap_or(quiet)
             };
-            let arrow = if up { glyphs.arrow_up } else { glyphs.arrow_down };
-            let figure = format!("{arrow} {}", format_value(change.abs(), self.decimals.max(1)));
-            // The title first: the change says what it is against only while both fit.
-            let title_w = text::width(&self.title) as u16;
-            let long = format!("{figure} {compared}");
-            let words = if title_w + 2 + text::width(&long) as u16 <= room {
-                long
+            let style = TextRole::Help.style(look).fg(t(d_ink));
+            let fw = text::width(&figure) as u16;
+            let (cx, cy) = if wraps {
+                (x, y + 1)
             } else {
-                figure
+                let cw = if compared.is_empty() {
+                    0
+                } else {
+                    text::width(compared) as u16 + 1
+                };
+                title_room = room.saturating_sub(fw + cw + 1) as usize;
+                (x + room - fw - cw, y)
             };
-            delta_w = text::width(&words) as u16;
-            if title_w.min(8) + 2 + delta_w <= room {
-                buf.set_string(
-                    inner.right() - pad - delta_w,
-                    y,
-                    &words,
-                    TextRole::Help.style(look).fg(t(d_ink)),
-                );
-            } else {
-                delta_w = 0;
+            let figure = text::truncate(&figure, room as usize, glyphs.ellipsis);
+            buf.set_string(cx, cy, &figure, style);
+            let left = room.saturating_sub(cx - x + fw + 1) as usize;
+            if !compared.is_empty() && left > 0 {
+                let c = text::truncate(compared, left, glyphs.ellipsis);
+                buf.set_string(cx + fw + 1, cy, c, style);
             }
         }
-        let title_ink = piece("title", "ink").unwrap_or(quiet);
-        let title_room = room.saturating_sub(if delta_w > 0 { delta_w + 1 } else { 0 }) as usize;
         let title = text::truncate(&self.title, title_room, glyphs.ellipsis);
         buf.set_string(x, y, title, TextRole::Label.style(look).fg(t(title_ink)));
+        y += u16::from(wraps);
         y += 1;
         if self.focused {
             let ring = look.color("ring");

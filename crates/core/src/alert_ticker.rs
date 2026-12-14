@@ -17,7 +17,9 @@
 //!   critical pulse is not drawn: a cell does not breathe without a blend.
 //! - The slide: the next alert does not rise 8 px (a row cannot hold part of a row). For
 //!   `motion-base` after it takes the place, its words step in from the start a column at a
-//!   time, never blended, as the app's clock moves; the first frame is always at rest.
+//!   time, never blended, as the app's clock moves; the first frame is always at rest. Where
+//!   motion is reduced ([`AlertTicker::reduced_motion`]) it still moves on every interval, the
+//!   next alert swapped in place whole, with no step (contract 0.41.5).
 //! - With an alert that acts ([`AlertTicker::selectable`]), keyboard focus is `focus-ring-start`
 //!   and `focus-ring-end` in `ring` in the pad cell before the dot and the cell after the words
 //!   (T4), inside the strip; hover inks the words in `foreground`. The whole alert is said in the
@@ -135,6 +137,7 @@ pub struct AlertTicker<'a> {
     interval: i64,
     paused: bool,
     selectable: bool,
+    reduced_motion: bool,
     now: u64,
     words: TickerWords,
 }
@@ -149,6 +152,7 @@ impl<'a> AlertTicker<'a> {
             interval: 5000,
             paused: false,
             selectable: false,
+            reduced_motion: false,
             now: 0,
             words: TickerWords::default(),
         }
@@ -174,6 +178,14 @@ impl<'a> AlertTicker<'a> {
     /// The alert shown acts (`onSelect`): a stop, Enter and Space press it.
     pub fn selectable(mut self, on: bool) -> Self {
         self.selectable = on;
+        self
+    }
+
+    /// Motion reduced, as the app's setting or the reader's says: it still moves on every
+    /// interval, the next alert swapped in place without the stepped slide. It holds still only
+    /// while paused, under the pointer, with focus in it, or with fewer than two alerts.
+    pub fn reduced_motion(mut self, on: bool) -> Self {
+        self.reduced_motion = on;
         self
     }
 
@@ -290,7 +302,7 @@ impl<'a> AlertTicker<'a> {
         };
         let slide = self.look.duration_ms("motion-base").max(1);
         let gone = self.now.saturating_sub(since);
-        if gone >= slide || self.held(state) {
+        if gone >= slide || self.held(state) || self.reduced_motion {
             return words;
         }
         ((words as u64 * gone) / slide) as usize

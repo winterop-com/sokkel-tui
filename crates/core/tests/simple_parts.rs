@@ -8,7 +8,7 @@ use ratatui::layout::{Position, Rect};
 use ratatui::style::Modifier;
 use sokkel_tui::{
     ApiLink, ApiLinkEvent, ApiPart, Badge, BadgeVariant, Button, Charset, Chip, ChipEvent, ChipFace, ChipHue, ChipPart,
-    ChipTone, ChoiceList, ChoiceOption, Depth, DescriptionItem, DescriptionList, GroupLabel, IssueCount,
+    ChipTone, ChoiceList, ChoiceOption, Depth, DescriptionItem, DescriptionList, Direction, GroupLabel, IssueCount,
     IssueCountEvent, IssueCountState, IssueEntry, Key, KeyPress, Kind, ListLayout, Look, Pointer, PointerKind, Problem,
     ProblemTone, Scheme, Stat, StatVariant, TermWidth, Unfoldable, snapshot,
 };
@@ -172,6 +172,32 @@ fn a_plain_stat_is_its_label_value_and_change() {
     let buf = draw(20, 2, |f| f.render_widget(&good, f.area()));
     assert!(row(&buf, 1).contains(look.glyphs().arrow_down));
     assert_eq!(buf[(3, 1)].fg, look.fill("stat.base.good.change", "ink"));
+}
+
+#[test]
+fn a_stats_arrow_follows_its_direction_else_a_leading_minus() {
+    let look = look();
+    let g = look.glyphs();
+    let arrow = |s: Stat| {
+        let buf = draw(30, 2, |f| f.render_widget(&s, f.area()));
+        row(&buf, 1)
+    };
+    let s = |change: &str| Stat::new(&look, "Disk free", "61").change(change);
+    assert!(arrow(s("\u{2212}4%")).contains(g.arrow_down), "a locale's minus sign");
+    assert!(arrow(s("-4%")).contains(g.arrow_down));
+    assert!(arrow(s("+4%")).contains(g.arrow_up));
+    assert_eq!(
+        arrow(s("0").direction(Direction::Flat)).trim_end(),
+        format!("61 {} 0", g.arrow_right),
+        "flat: the arrow across"
+    );
+    assert!(arrow(s("(3)").direction(Direction::Down)).contains(g.arrow_down));
+    assert!(
+        arrow(s("-4%").direction(Direction::Up)).contains(g.arrow_up),
+        "the app's way wins"
+    );
+    assert_eq!(Direction::of("\u{2212}1"), Direction::Down);
+    assert_eq!(Direction::of("4"), Direction::Up);
 }
 
 #[test]

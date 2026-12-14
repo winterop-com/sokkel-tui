@@ -2391,6 +2391,53 @@ parts/toast's `cells` note is drawn as written, with two readings asked for: the
 (the toast's edge in the focus outline's color, as a focused card's), and the region taking no
 stop of its own (F6 lands on the newest toast).
 
+## (c41) Contract 0.41.4 and 0.41.5 in cells
+
+sokkel-design 3a36cb9 (contract 0.41.5) marks seven parts partial for sokkel-tui. Each is drawn
+here as follows; three points the cells notes do not settle are asked for.
+
+1. **A change's direction** (stat, stat-panel, dashboard-panel's figure). `arrow-up`,
+   `arrow-down`, and `arrow-right` for `flat`, as stat-panel's cells note says; without a
+   direction, down for a leading `-` or U+2212, else up. stat has no cells note; it takes the same
+   glyphs.
+2. **A stat tile's narrow head.** stat-panel's anatomy (0.41.4) puts the change, with what it is
+   against, under the title when the two do not fit one row whole; its cells note's head still
+   reads one row that drops what the change is against before the title is cut. sokkel-tui draws
+   the anatomy: the head takes a second row, the change at its start with what it is against cut,
+   the tile a row taller (`StatPanel::height_at`). Asked for: the head's cells note to say one or
+   two rows, as the anatomy now does.
+3. **A panel's headline figure** (dashboard-panel `figure`; no cells words yet). After the title
+   and the subtitle, a column apart: the value in the label role in the card's ink (500 is not
+   bold in a cell), the unit a column after it in `muted-foreground` (2 px), the change with its
+   arrow a column after that in `good-ink`, `critical-ink` or `muted-foreground`, then what it is
+   against in `muted-foreground`, cut with the ellipsis (6 px between pieces rounds to a column).
+   Where the title, the subtitle and the whole figure do not fit before the actions and the tools,
+   the figure takes a row of its own under the title, from the head's start, the stale mark after
+   it; the tools stay on the title's row. With an arranged grid's tools in a narrow head, the rows
+   are the title's, the figure's, then the tools' (the web's flex-wrap order); the rule under all.
+   Asked for: these words in the head's cells note.
+4. **The departure board's tone, statusWord, fit and more.** A tone draws the time, the status
+   word, the mark's ground and the note in `warning-ink` or `critical-ink` (the board's `critical`
+   paints); the mark is `info` for warning and `triangle-alert` for critical (a replacement bus
+   keeps `replacement-bus`); an on-time departure with a tone has the mark and its note. The
+   critical mark's pulse is held still, as principle 21 has a terminal's motion. With `fit` the
+   board's box fills the rows it is given, draws only the departures that fit whole, then a rule
+   and one row in `muted-foreground`, padded a column, in the stops' role: `and N more`, counting
+   those left out and `more`. A `more` above 0 says that row without `fit` too, as sokkel-ui's
+   board does. Asked for: the more row in the board's cells note.
+5. **The alert ticker where motion is reduced.** A terminal has no `prefers-reduced-motion`; the
+   app says it (`AlertTicker::reduced_motion`, its setting or the reader's). It still moves on
+   every interval, the next alert drawn whole at once, with no column-by-column step.
+6. **The status wall's fill and columns.** Without `fill` a short row keeps its empty places, as
+   the web's `auto-fill` does (sokkel-tui shared the row before, which was drift of its own);
+   with `fill` the tiles given share it. `columns` caps a row at that many, each then at least its
+   share of the row less the column gaps, fewer where the tile's size does not fit.
+7. **The kiosk's scale.** `room` sizes the page's root type to the screen. A cell's size is the
+   terminal's own: kiosk's clock note already says the reader's terminal sets the text's size and a
+   wall's terminal takes a larger font for its distance. sokkel-tui takes `scale` (`KioskScale`)
+   and draws `Room` as `Page`, every piece in the same cells. Asked for: the pattern's cells note
+   to say so, that `scale` is the terminal's font in cells.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
