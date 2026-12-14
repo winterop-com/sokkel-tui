@@ -172,6 +172,17 @@ the contract say so that it does?
   their drop line and ring, `order`'s bands, `onDrop`, `accepts` and `nodeOf`; a double-click and
   a right-click (the pointer reports neither time nor its other buttons), Shift and Mod with a
   press (no modifiers on a terminal's pointer).
+- `asset_grid`: `AssetGrid` and `AssetTile`, in preview (proposal c52 reads them in cells): tiles
+  as many to a row as fit at `tileSize`, a column apart, the row's rest shared, each its square
+  thumb (the picture's cells handed to the app, `AssetGrid::pictures`, else the kind's icon in its
+  kind's ink, sokkel-tui's own) over its name; hover, the selected wash with the edge glyphs down
+  both sides, the focus ring beside the current tile; the bar with the app's toolbar columns and
+  the view switch (a `Segmented` of two icons); the list view (box, icon, name, kind); one chosen
+  alone by a press, Space adding or taking away, Shift with the arrows, Home or End a run, Ctrl+A
+  all, Enter opening (in the list a press on a row, its box toggling); scrolling to the current
+  tile; the empty words. On the `assets` sheet. Not yet: `draggable` (the grip, an asset carried
+  out to a target); a double click and Mod or Shift with a press (the terminal's pointer reports
+  neither).
 - The scene add-on, `crates/scene` (`sokkel-tui-scene`), in preview (proposal c51 reads it in
   cells): the bars over a 3D viewport the app draws, as sokkel-ui's scene package and
   sokkel-egui's `sokkel-egui-scene` hold them. The core never depends on it.

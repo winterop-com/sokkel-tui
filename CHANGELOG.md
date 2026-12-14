@@ -58,6 +58,10 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   said once a field is left or the form submitted, the marks' strip, the fold, scrolling
   (proposal c47). `schema_form` reads and checks a schema (`kind_of`, `widget_of`,
   `schema_issues`). The gallery's `form` sheet and `examples/11_form.rs`.
+- `AssetGrid` and `AssetTile` (parts/asset-grid, in preview): tiles or a list, the view switch and
+  the app's toolbar in the bar, the kinds' icons (`AssetKind`) and the pictures' cells handed to
+  the app, one or several chosen by the keys and a press, Enter opening, scrolling (proposal c52).
+  The gallery's `assets` sheet.
 
 - `Button::href`, a link drawn as a button: Enter alone presses it, `Button::follows` gives the app
   the address, its tip says the address, and with a reason or busy it is the shut button

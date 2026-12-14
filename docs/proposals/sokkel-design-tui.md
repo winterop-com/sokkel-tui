@@ -2811,6 +2811,58 @@ by this reading, and asks for it, or a better one, as each part's note.
    column (4 px), the word in the help role at `sm` and the body role at `md` (500 is not bold in a
    cell); pressed (local) on its flat `muted`, bold without color; focus as a tool's.
 
+## (c52) The asset grid in cells
+
+parts/asset-grid (preview, sokkel-design 1c4d96d) has no `cells` note. sokkel-tui draws it
+(`asset_grid`, `AssetGrid`, `AssetTile`) by this reading and asks for it, or a better one, as the
+part's note.
+
+1. **The bar.** One row over the assets while it has something: the app's toolbar at its start (the
+   columns are handed to the app), the view switch at its end, a column in, as parts/segmented's
+   two icons alone (`layout-grid` and `list`), their words in the status line on focus. 6 px over
+   the assets is no row. Asked for: `list` in glyphs.json (sokkel-tui draws `☰`, ASCII `=`).
+2. **The grid.** A column in from each side, which holds the ring of the tiles at the ends. As many
+   tiles to a row as fit at `tileSize` (88 px: 10 columns), a column apart (6 px), the row's rest
+   shared evenly, the first tiles a column wider where it does not divide. Rows of tiles with no
+   blank row between them (6 px). Taller than its room it scrolls, the scroller in its last
+   column; never sideways.
+3. **A tile.** A column of padding at each side and no padding row (4 px): the thumb, then the name
+   on the next row (4 px is no row), cut with the ellipsis, in the help role. Its paint's flat
+   ground (none at rest, hover, the selected wash) and ink (`foreground`, selected `primary-ink`).
+   Every tile in a row is as tall as the widest's, so the names stand level.
+4. **The edge while chosen.** `edge-start` and `edge-end` in the selected edge's flat color
+   (`primary/50`) in the tile's padding columns, on every row: in ASCII `[` and `]` down both
+   sides, so a chosen tile reads without color. Asked for: the one-row edge's glyphs, repeated
+   down a tile, as the chosen edge.
+5. **The thumb.** Square by the cell's shape (`round(w / 2)` rows at `w` columns), on `muted`; its
+   1 px `border` edge has no cell of its own (the muted ground marks the thumb). A picture has no
+   cell form (the cells rule on pictures): the grid hands the thumb's cells to the app for an
+   asset with a thumbnail, as the swatch picker does (c50, 4). Without one the kind's icon stands
+   in the thumb's middle in its kind's ink (sokkel-ui's FileTypeIcon tones). Asked for: the
+   kinds' icons in glyphs.json (`folder`, `file-image`, `file-spreadsheet`, `file-braces`,
+   `file-text`, `file-code`, `file-archive`, `blend`, `file-music`, `file-terminal`, `boxes`,
+   `package`, `cloud-sun`, `file`); sokkel-tui draws its own, one column each: `▭` `D`, `◩` `I`,
+   `▦` `T`, `{` `{`, `≣` `=`, `‹` `<`, `¶` `P`, `▥` `Z`, `◐` `M`, `♪` `~`, `›` `>`, `◈` `S`, `◇`
+   `#`, `☼` `*`, `▯` `-` (Unicode, ASCII).
+6. **Focus.** `focus-ring-start` and `focus-ring-end` in `ring` in the column beside each side of
+   the current tile, on each of its rows (the gap holds them); without color its name in reverse
+   video. The status line says the label, the name and the kind (`Harbor: beam.lua, Script`).
+7. **The list.** parts/table's list variant: a head row (Name, Kind) in the column head role, then
+   a row an asset, a pad in (2 columns, 1 at compact): its box (`checkbox-on`, `checkbox-off`, on
+   in `primary`), a column, the kind's icon, a column, the name in the body role, and the kind's
+   word in `muted-foreground` in a column as wide as the widest. A chosen row on the selected
+   wash, its name in `primary-ink` (bold without color); the current row's ring in its end
+   columns.
+8. **The keys and the pointer.** The spec's list, Mod as Ctrl (Ctrl+A chooses every tile). A
+   terminal's pointer reports neither a double click nor a modifier with a press (c48 says the
+   same of the tree): a press chooses a tile alone; in the list a press on a row opens it and a
+   press on its box adds it or takes it away; Enter opens, Space adds or takes away, Shift with
+   the arrows, Home or End chooses the run. The grid is one stop after the switch's.
+9. **Not drawn yet.** `draggable`: the grip and an asset carried out to a target. A terminal could
+   carry it from the keyboard as the tree's moves and the board's cards are; asked for: whether
+   the grip's keys (sokkel-egui's Space or Enter, the arrows between targets) join the spec's
+   list.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

@@ -48,6 +48,8 @@
 //!   [`secret_field`], [`color_field`], [`repeated_group`], [`period_picker`], [`tree_select`] and
 //!   [`code_editor`].
 //! - [`tree`] ([`Tree`]), a hierarchy opened a level at a time, in preview.
+//! - [`asset_grid`] ([`AssetGrid`], [`AssetTile`]), a project's assets as tiles or a list, in
+//!   preview.
 //! - Content: [`markdown_view`] ([`MarkdownView`], over a [`markdown_tree`] [`MarkdownTree`]),
 //!   [`json_tree`] ([`JsonTree`]), [`letter`] ([`Letter`]), [`item_card`] ([`ItemCard`]),
 //!   [`task_card`] ([`TaskCard`]), [`sortable_grid`] ([`SortableGrid`]) and [`board_item_panel`]
@@ -74,6 +76,7 @@ pub mod agenda;
 pub mod alert_ticker;
 pub mod api_link;
 pub mod app;
+pub mod asset_grid;
 pub mod badge;
 pub mod banner;
 pub mod board;
@@ -192,6 +195,10 @@ pub mod yes_no_field;
 pub use agenda::{Agenda, AgendaEvent, AgendaItem, AgendaState, AgendaTime, AgendaWords, EmptyDays};
 pub use alert_ticker::{Alert, AlertTicker, TickerEvent, TickerState, TickerWords};
 pub use api_link::{ApiLink, ApiLinkEvent, ApiLinkWords, ApiPart};
+pub use asset_grid::{
+    Asset, AssetEvent, AssetFocus, AssetGrid, AssetGridLayout, AssetGridState, AssetKind, AssetTile, AssetView,
+    AssetWords,
+};
 pub use badge::{Badge, BadgeVariant};
 pub use banner::{Banner, BannerHit, BannerLayout, BannerTone, BannerWords};
 pub use board::{
