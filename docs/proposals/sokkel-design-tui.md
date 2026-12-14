@@ -2575,6 +2575,73 @@ note.
    the header while folded. Off: the title in its off ink and the body's inks in `faint`, a cell
    having no opacity. Asked for: `faint` as the off body's cells form.
 
+## (c49) Pane tabs in cells
+
+parts/pane-tabs (preview, sokkel-design 38132e8) has no `cells` note. sokkel-tui draws it
+(`pane_tabs`, `PaneTabs`) by this reading and asks for it, or a better one, as the part's note.
+
+1. **The strip.** Two rows at `xs`, `sm` and `md` alike (28 to 36 px is one row): the tabs' row,
+   then a row of `rule` in the strip's rule color. No ground of its own. A column in at each end
+   (4 px). The panel is the rows under the rule.
+2. **A tab.** A column of padding at each end (6 to 10 px), the label in upper case in the help
+   role (450 is not bold in a cell; the wide tracking has no cell form), then a column and the
+   count, tabs a column apart (2 px). Rest `muted-foreground`, hover and shown `foreground`,
+   disabled `faint`. The count is drawn in the tab's own ink: 70 percent of it has no cell form.
+   Asked for: a count paint per state (as segmented's `count`), or the tab's ink as its cells form.
+3. **The line.** In the rule's row under the shown tab, `rule-heavy` in the line's primary, a
+   column in from each side (6 px), so it spans the tab's words; in ASCII `=` beside the rule's
+   `-`, so it reads without color. Asked for: `rule-heavy` as the line's glyph.
+4. **Close.** A closable tab keeps three columns at its end (24 px): a column, `x` in the close
+   ink, its end column; the hover ground under the `x`. Out of the tab order; Delete or Backspace
+   on the tab closes it. The middle click is not read: the parts read the main button alone (as
+   c42, 4 says). Asked for: a cells word that a terminal closes by the button and the keys only.
+5. **Focus.** The ring is inset (`inset all`), so `focus-ring-start` and `focus-ring-end` stand in
+   the tab's own end columns, its padding; without color the tab in reverse video.
+6. **As icons.** Where the labels do not fit and every tab has an icon, each tab is its icon (and
+   its count), its label said in the status line on focus or under the pointer, with a disabled
+   tab's hint after it; otherwise the labels scroll sideways to the focused tab, else the shown
+   one, with no scroll bar.
+7. **The end.** A column apart: the shown tab's actions, add (`plus`) and more (`ellipsis`) as
+   ghost icon buttons (`xs` at `xs` and `sm`, `sm` at `md`, three columns either way), then the
+   columns the app keeps for its own controls. The menus are parts/dropdown-menu, at least 23
+   columns (192 px), down from a side pane and up from a bottom one, at the strip's start on a
+   left pane and its end otherwise. Asked for: the menu's least width, which the spec does not
+   give.
+8. **Tooltips.** No floating box: a disabled tab's hint, an icon tab's label and the close
+   button's words (`Close {label}`, with Delete) are the status line's (principle 23).
+
+## (c50) The swatch picker in cells
+
+parts/swatch-picker (preview, sokkel-design 38132e8) has no `cells` note. sokkel-tui draws it
+(`swatch_picker`, `SwatchPicker`) by this reading and asks for it, or a better one, as the part's
+note.
+
+1. **The grid.** As many tiles to a row as fit at the size's least width (`sm` 64, `md` 88, `lg`
+   128 px: 8, 10 and 15 columns), a column apart (6 px), the row's rest shared evenly with the
+   first tiles a column wider where it does not divide; a row with fewer pictures keeps its empty
+   places (`auto-fill`). Rows of tiles with no blank row between them (6 px).
+2. **A tile.** A column of padding at each side and no padding row (4 px); the picture's ring, the
+   picture inside it, then the name on the next row (4 px is no row), cut with the ellipsis, in
+   the help role, `muted-foreground`, chosen `foreground` (500 is not bold in a cell).
+3. **The ring.** A box round the picture in the box glyphs (`radius-mini` is above 0: rounded
+   corners) in the image's rest ring (`foreground/15`, its flat form); chosen, the heavy box in
+   `primary`, for its 2 px. In ASCII the heavy box is the plain one, so without color the chosen
+   name is bold: nothing else marks it there. Asked for: the heavy box as the chosen ring, and the
+   bold name as its no-color form.
+4. **The picture.** A picture has no cell form (the cells rule on pictures): the picker leaves the
+   inside of the ring to the app, handing it the cells, 4 by 3 by the cell's shape (`round(w * 3 /
+   8)` rows at `w` columns), `terminal`'s ground until the app draws it. An image's address is not
+   drawn: a renderer without a graphics protocol has nothing to draw it with. Asked for: the
+   picture's cells handed to the app as the video parts' are.
+5. **States.** Hover lays the tile's hover paint's flat ground under its cells, the picture's
+   aside. Keyboard focus is `focus-ring-start` and `focus-ring-end` in `ring` in the column beside
+   each side of the tile, on each of its rows (the gap holds them, as the panel strip's two-row
+   tabs take it); without color the name in reverse video. Disabled: a cell has no opacity, so
+   the names and the rings are `faint`, and no key or press acts.
+6. **The keys and the words.** Right and Down choose the next picture, Left and Up the one before,
+   wrapping; Space chooses the focused one while none is chosen. The status line says the group's
+   label and the focused picture's (`Sky: Larkspur dusk`), as a screen reader would.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

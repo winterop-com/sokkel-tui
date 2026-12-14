@@ -125,6 +125,20 @@ the contract say so that it does?
   - `component_section`: `ComponentSection`, the header (chevron, enabled box, icon, title, more
     menu), folding by the chevron or a press on the header, the body a column in, the rule, off
     with its title muted and its body in `faint`, Tab across the header's stops.
+- A workspace's parts, in preview (proposals c49 and c50 read them in cells):
+  - `pane_tabs`: `PaneTabs`, a pane's own tab strip on two rows (the tabs, then the rule with
+    `rule-heavy` in primary under the shown tab's words), the labels in upper case, counts,
+    closable tabs (their `x`, Delete and Backspace), disabled tabs that take focus and say their
+    hint, the tabs as their icons where the labels do not fit and every tab has one (else
+    scrolled to the shown or focused tab), the inset focus ring in the tab's own end columns, the
+    shown tab's actions, add (or its add menu) and more as ghost icon buttons, the menus down from
+    a side pane and up from a bottom one, columns kept for the app's end controls
+    (`PaneTabs::end`), the panel under the strip (`PaneTabsLayout::content`). Not yet: a middle
+    click (the parts read the main button alone), `renderTab` (a drag in a dock layout).
+  - `swatch_picker`: `SwatchPicker`, tiles at the size's least width sharing the row's rest, the
+    picture's ring a box round it (heavy and in primary once chosen), the name cut with the
+    ellipsis, the picture's cells the app's (`SwatchPicker::pictures`), hover, the focus ring
+    beside the tile's rows, the arrows choosing with wrapping, a press, disabled.
 - `prompt`: `Prompt`, a dialog asking for one value (a masked field for a token), Enter submits,
   Escape cancels, Tab between the field and the verbs, paste, the pointer.
 - `app` passes a paste (bracketed) to what types: the palette, the settings' search, the top bar's
@@ -564,7 +578,7 @@ the contract say so that it does?
   transcript at the caret, every second one refused), a video's dialog.
 - `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
   the kiosk frame, full screen from the start; `--frame` draws one frame.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `dashboard`, `kiosk`, `work`, `inspector`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `dashboard`, `kiosk`, `work`, `inspector`, `panes`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

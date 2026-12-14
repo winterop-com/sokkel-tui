@@ -131,6 +131,7 @@ pub mod number_field;
 pub mod page_header;
 pub mod page_state;
 pub mod palette;
+pub mod pane_tabs;
 pub mod period_picker;
 pub mod picture_zones;
 pub mod playback_timeline;
@@ -164,6 +165,7 @@ pub mod stat;
 pub mod status;
 pub mod status_line;
 pub mod status_wall;
+pub mod swatch_picker;
 pub mod table;
 pub mod tags_field;
 pub mod task_card;
@@ -294,6 +296,10 @@ pub use palette::{
     Command, CommandGroup, CommandPalette, CommandTone, PaletteEvent, PaletteFilter, PaletteHit, PaletteState,
     PaletteWidth, PaletteWords,
 };
+pub use pane_tabs::{
+    PaneAction, PaneEvent, PaneFocus, PaneHit, PaneSide, PaneSize, PaneTab, PaneTabs, PaneTabsLayout, PaneTabsState,
+    PaneTabsWords,
+};
 pub use period_picker::{
     Period, PeriodEvent, PeriodFocus, PeriodList, PeriodPicker, PeriodState, PeriodType, PeriodWords,
 };
@@ -351,6 +357,7 @@ pub use stat::{Direction, Stat, StatSize, StatVariant};
 pub use status::Status;
 pub use status_line::{Fact, NoteTone, StatusLine};
 pub use status_wall::{StatusTile, StatusWall, TileSize, WallEvent, WallState, WallStatus, WallWords};
+pub use swatch_picker::{Swatch, SwatchEvent, SwatchPicker, SwatchSize, SwatchState};
 pub use table::{
     Align, BarStop, Cell, CellValue, Column, ColumnWidth, Row, RowTone, SortDir, StatusTone, Table, TableBar,
     TableEvent, TableHit, TableState, TableVariant, TableView, TableWords,
