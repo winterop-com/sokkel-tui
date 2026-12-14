@@ -1231,3 +1231,24 @@ fn a_videos_chip_is_named_play_and_its_file() {
     c.render(Rect::new(0, 0, 60, 5), &mut buf, &mut st);
     assert!(row(&buf, 1).contains(&format!("{} harbor-dock.mp4", look.glyphs().play)));
 }
+
+#[test]
+fn a_composers_note_stands_under_its_controls_and_opens_the_pill() {
+    let look = look();
+    let mut st = ComposerState::new("Retry send-digest");
+    let plain = Composer::new(&look).layout(ComposerLayout::Inline);
+    assert_eq!(plain.height(60, &st), 3);
+    let noted = plain.clone().note("Changes apply to the harbor project only.");
+    // The box's edges, the text, the controls' row and the note's.
+    assert_eq!(noted.height(60, &st), 5);
+    let mut buf = Buffer::empty(Rect::new(0, 0, 60, 5));
+    noted.render(Rect::new(0, 0, 60, 5), &mut buf, &mut st);
+    let text = snapshot::text(&buf);
+    assert!(
+        text.lines()
+            .nth(3)
+            .unwrap()
+            .contains("Changes apply to the harbor project only."),
+        "{text}"
+    );
+}

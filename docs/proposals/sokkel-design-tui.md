@@ -3085,6 +3085,28 @@ joined with a comma, and past two the first and words.more. The value's whole is
 line under the pointer or on focus. Asked for: the pieces in the notes, and whether the comma (or
 the first and the count from two values) is the contract's reading.
 
+## (c62) The color field's alpha and size in cells
+
+parts/color-field's `alpha` and `size` have no piece in its `cells` note. sokkel-tui draws them
+so: with `alpha` the input writes the hex alone and the alpha's percent (`50%`) stands after it in
+`muted-foreground`, a column before Clear or the swatch; the swatch is the color whole, since a
+checkerboard under a color that lets it through is a mix a cell cannot draw without mixing
+(principle 20), and the percent says what the checkerboard shows. The picker gains the alpha's row
+after the hue's, as the area's and the hue's are rows of words (c12): a swatch of the color,
+words.alpha and the percent; Left and Down a percent less, Right and Up more, PageUp and PageDown
+ten. A swatch picked keeps the alpha the value had, and the value's swatch is ringed whatever its
+alpha. `size` is the number field's: one row at xs, sm and md. Asked for: the pieces in the note.
+
+## (c63) The composer's note in cells
+
+parts/composer's `note` has no piece in its `cells` note. sokkel-tui draws it under the controls'
+row, inside the box, a column in as the text is: the help role in `muted-foreground`, wrapping at
+the box's inner width, the box as many rows taller. Inline it opens the pill into the box, as the
+spec says. The pad between the controls and the note is no row. Asked for: the piece in the note,
+and the context chips' (`context`, `onRemoveContext`), which sokkel-tui has not drawn yet; it would
+read them as the files' one-row chips in a row over the text, each a Tab stop with its remove
+where `onRemoveContext` is given.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

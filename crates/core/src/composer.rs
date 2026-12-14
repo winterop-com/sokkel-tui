@@ -33,6 +33,9 @@
 //!   would be a control that does nothing. The remove shows always, as on a touch screen: a terminal reports hover rarely.
 //!   Files wrap a column apart (8 px), with no blank row between rows.
 //!
+//! - A note (`note`, proposal c63) is the help role in `muted-foreground` under the controls'
+//!   row, inside the box, wrapping at its width; inline it opens the pill.
+//!
 //! Keys (the spec's `keyboard`): Enter sends while the composer is ready, and does nothing
 //! otherwise. A terminal does not report Shift with Enter (only the kitty keyboard protocol does),
 //! so the line feed breaks the line: Ctrl+J, the key a terminal sends it by, or a pasted newline.
@@ -551,6 +554,7 @@ struct Placed {
     failure: Option<Rect>,
     dictate: Option<Rect>,
     send: Rect,
+    note: Option<Rect>,
 }
 
 /// A composer. Build it each frame; draw it with its [`ComposerState`].
@@ -571,6 +575,7 @@ pub struct Composer<'a> {
     mentions: Option<Mentions>,
     accept: String,
     dictation: Option<Dictation>,
+    note: Option<String>,
 }
 
 impl<'a> Composer<'a> {
@@ -591,7 +596,21 @@ impl<'a> Composer<'a> {
             mentions: None,
             accept: String::new(),
             dictation: None,
+            note: None,
         }
+    }
+
+    /// A short line under the controls (`note`), such as where the message's changes apply: in
+    /// the help role in `muted-foreground`, wrapping, inside the box. Inline, it opens the pill.
+    pub fn note(mut self, words: impl Into<String>) -> Self {
+        self.note = Some(words.into());
+        self
+    }
+
+    fn note_rows(&self, inner_w: u16) -> u16 {
+        self.note
+            .as_ref()
+            .map_or(0, |n| text::wrap(n, inner_w as usize).len() as u16)
     }
 
     /// The file types a drop takes (`accept`), as an accept attribute: `.csv`, `image/*`,
@@ -804,6 +823,7 @@ impl<'a> Composer<'a> {
             || !self.attachments.is_empty()
             || self.hearing()
             || self.failure().is_some()
+            || self.note.is_some()
             || state.draft.value.contains('\n')
         {
             return false;
@@ -875,6 +895,10 @@ impl<'a> Composer<'a> {
         } else if self.tools > 0 {
             p.tools = Some(Rect::new(x, y, self.tools.min(inner_w), 1));
         }
+        let note = self.note_rows(inner_w);
+        if note > 0 {
+            p.note = Some(Rect::new(inner_x, y + 1, inner_w, note));
+        }
         p
     }
 
@@ -886,7 +910,11 @@ impl<'a> Composer<'a> {
         }
         let inner_w = width.saturating_sub(4);
         let files = self.place_files(inner_w).last().map_or(0, |&(r, _, _)| r + 1);
-        2 + files + state.draft.rows(inner_w, 1, TEXT_MAX_ROWS) + self.failure_rows(inner_w) + 1
+        2 + files
+            + state.draft.rows(inner_w, 1, TEXT_MAX_ROWS)
+            + self.failure_rows(inner_w)
+            + 1
+            + self.note_rows(inner_w)
     }
 
     /// The stops in Tab's order.
@@ -1567,6 +1595,15 @@ impl StatefulWidget for &Composer<'_> {
         }
         if let (Some(r), Some(d)) = (p.strip, &self.dictation) {
             self.render_strip(buf, r, d, field);
+        }
+        // The note under the controls.
+        if let (Some(r), Some(note)) = (p.note, &self.note) {
+            let st = TextRole::Help
+                .style(look)
+                .patch(legible(look, Some(field), look.color("muted-foreground")));
+            for (k, line) in text::wrap(note, r.width as usize).iter().enumerate() {
+                chat::put(buf, r.x, r.y + k as u16, line, r.width, st);
+            }
         }
 
         // The controls.

@@ -15,6 +15,15 @@
 //! to a row, each a column with its pad columns, which hold its ring: the value's in `foreground`,
 //! keyboard focus's in `ring`. A swatch's name is said in the status line ([`ColorField::tip`]).
 //!
+//! With `alpha` (proposal c62) the value is `#rrggbbaa`: the input writes the hex alone and the
+//! alpha's percent stands after it in `muted-foreground`, a column before Clear or the swatch; a
+//! color typed with an alpha (`#rgba`, `#rrggbbaa`, `rgba()`, `rgb(r g b / a)`) sets both and one
+//! typed without keeps the alpha it had. The swatch is the color whole: a checkerboard under a
+//! color that lets it through would be a mix, so the percent says what the web's checkerboard
+//! shows. The picker gains the alpha's row after the hue's, its words and percent with a swatch
+//! of the color, the arrows a percent, PageUp and PageDown ten. `size` (xs, sm, md) is the number
+//! field's: one row at each.
+//!
 //! The spec opens the picker with Alt+Down and takes a tenth with Shift; a terminal part answers
 //! no Alt chord and a key press carries no Shift, so Down in the input opens it and PageUp and
 //! PageDown step a tenth.
@@ -22,6 +31,7 @@
 use crate::field_frame::{self, ButtonLook, Frame, LineEdit, LineInput};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
+use crate::number_field::FieldSize;
 use crate::text::{self, TextRole};
 use crate::text_field::{FieldWords, Issue, RequiredMark};
 use ratatui::buffer::Buffer;
@@ -41,6 +51,7 @@ pub struct ColorWords {
     pub area_value: String,
     pub hue: String,
     pub swatches: String,
+    pub alpha: String,
 }
 
 impl Default for ColorWords {
@@ -54,6 +65,7 @@ impl Default for ColorWords {
             area_value: "Saturation {saturation}%, brightness {brightness}%".into(),
             hue: "Hue".into(),
             swatches: "Swatches".into(),
+            alpha: "Alpha".into(),
         }
     }
 }
@@ -71,6 +83,8 @@ pub enum ColorFocus {
     /// The picker's saturation and brightness.
     Area,
     Hue,
+    /// The picker's alpha, with `alpha`.
+    Alpha,
     /// One of the picker's swatches, by its place.
     Swatches(usize),
 }
@@ -82,7 +96,8 @@ pub enum ColorEvent {
     Moved,
     Hovered,
     Edited,
-    /// The color to keep (`onValueChange`): `#rrggbb`, or none once emptied.
+    /// The color to keep (`onValueChange`): `#rrggbb` (`#rrggbbaa` with alpha), or none once
+    /// emptied.
     ValueChange(Option<String>),
     Opened,
     Closed,
@@ -93,29 +108,90 @@ pub enum ColorEvent {
 
 /// A color read from `#rgb`, `#rrggbb` or `rgb(r, g, b)`.
 pub fn read_color(typed: &str) -> Option<Rgba> {
+    read_color_alpha(typed).and_then(|(c, alpha)| (!alpha).then_some(c))
+}
+
+/// A color read with its alpha, if it was written with one: `#rgb`, `#rgba`, `#rrggbb`,
+/// `#rrggbbaa`, `rgb(r, g, b)`, `rgba(r, g, b, a)` or `rgb(r g b / a)`, the alpha a fraction or a
+/// percent. Without one the alpha is whole (255) and the flag false.
+pub fn read_color_alpha(typed: &str) -> Option<(Rgba, bool)> {
     let s = typed.trim().to_lowercase();
     if let Some(hex) = s.strip_prefix('#') {
         if !hex.chars().all(|c| c.is_ascii_hexdigit()) {
             return None;
         }
         let v = |h: &str| u8::from_str_radix(h, 16).ok();
+        let twice = |k: usize| v(&hex[k..k + 1].repeat(2));
         return match hex.len() {
-            3 => {
-                let d: Vec<String> = hex.chars().map(|c| format!("{c}{c}")).collect();
-                Some(Rgba(v(&d[0])?, v(&d[1])?, v(&d[2])?, 255))
-            }
-            6 => Some(Rgba(v(&hex[0..2])?, v(&hex[2..4])?, v(&hex[4..6])?, 255)),
+            3 => Some((Rgba(twice(0)?, twice(1)?, twice(2)?, 255), false)),
+            4 => Some((Rgba(twice(0)?, twice(1)?, twice(2)?, twice(3)?), true)),
+            6 => Some((Rgba(v(&hex[0..2])?, v(&hex[2..4])?, v(&hex[4..6])?, 255), false)),
+            8 => Some((
+                Rgba(v(&hex[0..2])?, v(&hex[2..4])?, v(&hex[4..6])?, v(&hex[6..8])?),
+                true,
+            )),
             _ => None,
         };
     }
-    let inner = s.strip_prefix("rgb(")?.strip_suffix(')')?;
-    let n: Vec<u8> = inner.split(',').map(|p| p.trim().parse().ok()).collect::<Option<_>>()?;
-    (n.len() == 3).then(|| Rgba(n[0], n[1], n[2], 255))
+    let inner = s
+        .strip_prefix("rgba(")
+        .or_else(|| s.strip_prefix("rgb("))?
+        .strip_suffix(')')?;
+    // `r, g, b[, a]` or `r g b[ / a]`.
+    let (rgb, a) = match inner.split_once('/') {
+        Some((rgb, a)) => (rgb.replace(',', " "), Some(a.trim().to_string())),
+        None => {
+            let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
+            match parts.len() {
+                4 => (parts[..3].join(" "), Some(parts[3].to_string())),
+                1 => (inner.to_string(), None),
+                _ => (parts.join(" "), None),
+            }
+        }
+    };
+    let n: Vec<u8> = rgb.split_whitespace().map(|p| p.parse().ok()).collect::<Option<_>>()?;
+    if n.len() != 3 {
+        return None;
+    }
+    let alpha = match a {
+        None => None,
+        Some(a) => {
+            let f = match a.strip_suffix('%') {
+                Some(p) => p.trim().parse::<f64>().ok()? / 100.0,
+                None => a.parse::<f64>().ok()?,
+            };
+            if !(0.0..=1.0).contains(&f) {
+                return None;
+            }
+            Some((f * 255.0).round() as u8)
+        }
+    };
+    Some((Rgba(n[0], n[1], n[2], alpha.unwrap_or(255)), alpha.is_some()))
 }
 
 /// A color as the value is kept: `#rrggbb`.
 pub fn hex_of(c: Rgba) -> String {
     format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2)
+}
+
+/// A color with its alpha as the value is kept with `alpha`: `#rrggbbaa`.
+pub fn hex_alpha_of(c: Rgba) -> String {
+    format!("#{:02x}{:02x}{:02x}{:02x}", c.0, c.1, c.2, c.3)
+}
+
+/// Whether two colors are one, their alphas aside: a swatch is the value's whatever its alpha.
+fn same_color(a: Rgba, b: Rgba) -> bool {
+    (a.0, a.1, a.2) == (b.0, b.1, b.2)
+}
+
+/// An alpha (0 to 255) as a percent.
+fn percent_of(a: u8) -> u32 {
+    (f64::from(a) * 100.0 / 255.0).round() as u32
+}
+
+/// A percent (0 to 100) as an alpha.
+fn alpha_of(p: u32) -> u8 {
+    (f64::from(p.min(100)) * 255.0 / 100.0).round() as u8
 }
 
 /// Hue (0 to 359), saturation and brightness (0 to 100) of a color.
@@ -169,6 +245,8 @@ pub struct ColorState {
     pub open: bool,
     pub issue_open: bool,
     hsv: (u32, u32, u32),
+    /// The picker's alpha in percent, with `alpha`.
+    alpha: u32,
     unreadable: bool,
     cursor_at: Option<Position>,
     control_at: Option<Rect>,
@@ -202,6 +280,11 @@ impl ColorState {
         self.hsv
     }
 
+    /// The picker's alpha in percent, with `alpha`.
+    pub fn alpha(&self) -> u32 {
+        self.alpha
+    }
+
     pub fn cursor_position(&self) -> Option<Position> {
         self.cursor_at
     }
@@ -220,17 +303,64 @@ pub struct ColorField<'a> {
     swatches: Vec<(String, Rgba)>,
     words: ColorWords,
     bare: bool,
+    alpha: bool,
+    size: FieldSize,
 }
 
 impl<'a> ColorField<'a> {
-    /// `value` as `#rrggbb`; one that does not read is none.
+    /// `value` as `#rrggbb` (or `#rrggbbaa`, its alpha kept with [`ColorField::alpha`]); one that
+    /// does not read is none.
     pub fn new(look: &'a Look, label: impl Into<String>, value: Option<&str>) -> ColorField<'a> {
         ColorField {
             frame: Frame::new(look, label),
-            value: value.and_then(read_color),
+            value: value.and_then(read_color_alpha).map(|(c, _)| c),
             swatches: Vec::new(),
             words: ColorWords::default(),
             bare: false,
+            alpha: false,
+            size: FieldSize::Md,
+        }
+    }
+
+    /// The color carries its alpha (`alpha`): kept as `#rrggbbaa`, its percent after the hex, the
+    /// picker's alpha row.
+    pub fn alpha(mut self, on: bool) -> Self {
+        self.alpha = on;
+        self
+    }
+
+    /// The frame's size (`size`): one row at each, as the number field's.
+    pub fn size(mut self, size: FieldSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn field_size(&self) -> FieldSize {
+        self.size
+    }
+
+    /// The color as the value is kept: `#rrggbbaa` with alpha, else `#rrggbb`.
+    fn out(&self, c: Rgba) -> String {
+        if self.alpha { hex_alpha_of(c) } else { hex_of(c) }
+    }
+
+    /// The alpha the value has, whole without one.
+    fn value_alpha(&self) -> u8 {
+        self.value.map_or(255, |c| c.3)
+    }
+
+    /// What the input reads as, its alpha kept from the value when it is written without one.
+    fn read(&self, typed: &str) -> Option<Rgba> {
+        if self.alpha {
+            read_color_alpha(typed).map(|(c, had)| {
+                if had {
+                    c
+                } else {
+                    Rgba(c.0, c.1, c.2, self.value_alpha())
+                }
+            })
+        } else {
+            read_color(typed)
         }
     }
 
@@ -295,7 +425,7 @@ impl<'a> ColorField<'a> {
     }
 
     pub fn value(&self) -> Option<String> {
-        self.value.map(hex_of)
+        self.value.map(|c| self.out(c))
     }
 
     fn has_clear(&self, state: &ColorState) -> bool {
@@ -321,10 +451,13 @@ impl<'a> ColorField<'a> {
         }
         if state.open {
             let mut out = vec![ColorFocus::Area, ColorFocus::Hue];
+            if self.alpha {
+                out.push(ColorFocus::Alpha);
+            }
             if !self.swatches.is_empty() {
                 let at = self
                     .value
-                    .and_then(|v| self.swatches.iter().position(|(_, c)| *c == v))
+                    .and_then(|v| self.swatches.iter().position(|(_, c)| same_color(*c, v)))
                     .unwrap_or(0);
                 out.push(ColorFocus::Swatches(at));
             }
@@ -363,6 +496,7 @@ impl<'a> ColorField<'a> {
             ColorFocus::Swatch => Some(self.words.pick.clone()),
             ColorFocus::Area => Some(format!("{}, {}", self.words.area, self.area_words(state))),
             ColorFocus::Hue => Some(format!("{} {}", self.words.hue, state.hsv.0)),
+            ColorFocus::Alpha => Some(format!("{} {}%", self.words.alpha, state.alpha)),
             ColorFocus::Swatches(k) => self
                 .swatches
                 .get(k)
@@ -371,6 +505,7 @@ impl<'a> ColorField<'a> {
         }
     }
 
+    /// What the input shows: what is typed, else the value's hex alone (its alpha stands after it).
     pub fn shown(&self, state: &ColorState) -> String {
         match &state.typed {
             Some(t) => t.value().to_string(),
@@ -392,11 +527,11 @@ impl<'a> ColorField<'a> {
                 ColorEvent::Ignored
             };
         }
-        match read_color(&typed) {
+        match self.read(&typed) {
             Some(c) => {
                 state.typed = None;
                 state.unreadable = false;
-                ColorEvent::ValueChange(Some(hex_of(c)))
+                ColorEvent::ValueChange(Some(self.out(c)))
             }
             None => {
                 state.unreadable = true;
@@ -408,6 +543,7 @@ impl<'a> ColorField<'a> {
     fn open(&self, state: &mut ColorState) -> ColorEvent {
         state.open = true;
         state.hsv = self.value.map_or((0, 0, 100), hsv_of);
+        state.alpha = percent_of(self.value_alpha());
         state.focus = ColorFocus::Area;
         ColorEvent::Opened
     }
@@ -465,9 +601,25 @@ impl<'a> ColorField<'a> {
         }
         let (h, s, v) = state.hsv;
         let step = |n: u32, by: i32, top: u32| (n as i32 + by).clamp(0, top as i32) as u32;
+        let alpha = state.alpha;
+        let made = |hsv: (u32, u32, u32), alpha: u32| {
+            let c = color_of(hsv.0, hsv.1, hsv.2);
+            self.out(Rgba(c.0, c.1, c.2, alpha_of(alpha)))
+        };
         let change = |state: &mut ColorState, hsv: (u32, u32, u32)| {
             state.hsv = hsv;
-            ColorEvent::ValueChange(Some(hex_of(color_of(hsv.0, hsv.1, hsv.2))))
+            ColorEvent::ValueChange(Some(made(hsv, state.alpha)))
+        };
+        // The alpha alone changing keeps the value's color exact, which hue, saturation and
+        // brightness in whole numbers would round.
+        let value = self.value;
+        let change_alpha = |state: &mut ColorState, by: i32| {
+            state.alpha = (alpha as i32 + by).clamp(0, 100) as u32;
+            let a = alpha_of(state.alpha);
+            ColorEvent::ValueChange(Some(match value.filter(|v| hsv_of(*v) == state.hsv) {
+                Some(v) => self.out(Rgba(v.0, v.1, v.2, a)),
+                None => made(state.hsv, state.alpha),
+            }))
         };
         match state.focus {
             ColorFocus::Input => match key.key {
@@ -502,6 +654,13 @@ impl<'a> ColorField<'a> {
                 Key::PageUp => change(state, ((h + 10) % 360, s, v)),
                 _ => ColorEvent::Ignored,
             },
+            ColorFocus::Alpha => match key.key {
+                Key::Left | Key::Down => change_alpha(state, -1),
+                Key::Right | Key::Up => change_alpha(state, 1),
+                Key::PageDown => change_alpha(state, -10),
+                Key::PageUp => change_alpha(state, 10),
+                _ => ColorEvent::Ignored,
+            },
             ColorFocus::Swatches(k) => {
                 let n = self.swatches.len();
                 let to = match key.key {
@@ -528,7 +687,8 @@ impl<'a> ColorField<'a> {
         state.unreadable = false;
         state.hsv = hsv_of(*c);
         Self::close(state);
-        ColorEvent::ValueChange(Some(hex_of(*c)))
+        // A swatch is `#rrggbb`: the alpha the value had stays.
+        ColorEvent::ValueChange(Some(self.out(Rgba(c.0, c.1, c.2, self.value_alpha()))))
     }
 
     fn press(&self, state: &mut ColorState, on: ColorFocus) -> ColorEvent {
@@ -607,15 +767,19 @@ impl<'a> ColorField<'a> {
             field: self,
             anchor,
             hsv: state.hsv,
+            alpha: self.alpha.then_some(state.alpha),
             focus: state.focus,
         })
     }
 
     /// Where the picker put its stops, for the pointer: call after drawing it.
     pub fn place_picker(&self, state: &mut ColorState, window: Rect) {
-        state
-            .areas
-            .retain(|(s, _)| !matches!(s, ColorFocus::Area | ColorFocus::Hue | ColorFocus::Swatches(_)));
+        state.areas.retain(|(s, _)| {
+            !matches!(
+                s,
+                ColorFocus::Area | ColorFocus::Hue | ColorFocus::Alpha | ColorFocus::Swatches(_)
+            )
+        });
         if let Some(pk) = self.picker(state) {
             state.areas.extend(pk.stops(window));
         }
@@ -659,7 +823,7 @@ impl StatefulWidget for &ColorField<'_> {
 
         // The swatch: the picker's button, in the value's color; the empty box while there is none.
         let sx = end - 1;
-        let shown_color = state.typed.as_ref().and_then(|t| read_color(t.value())).or(self.value);
+        let shown_color = state.typed.as_ref().and_then(|t| self.read(t.value())).or(self.value);
         // The value is the app's color: no index in sixteen colors (`colorDepth.ansi16.appColor`).
         let (glyph, ink) = match shown_color {
             Some(col) => (glyphs.swatch, look.app_ink(col)),
@@ -700,6 +864,18 @@ impl StatefulWidget for &ColorField<'_> {
             state.areas.push((ColorFocus::Clear, Rect::new(x, y, 1, 1)));
             end = x - 1;
         }
+        // With alpha, its percent after the hex, a column before Clear or the swatch.
+        if self.alpha
+            && let Some(col) = shown_color
+        {
+            let pct = format!("{}%", percent_of(col.3));
+            let w = text::width(&pct) as u16;
+            if end > row.x + w + 4 {
+                let x = end - w;
+                buf.set_string(x, y, &pct, body.fg(t(c.quiet)));
+                end = x - 1;
+            }
+        }
         let start = row.x + 1;
         let room = end.saturating_sub(start) as usize;
         state
@@ -729,6 +905,8 @@ pub struct ColorPicker<'f, 'a> {
     field: &'f ColorField<'a>,
     anchor: Rect,
     hsv: (u32, u32, u32),
+    /// The alpha in percent, with `alpha`.
+    alpha: Option<u32>,
     focus: ColorFocus,
 }
 
@@ -740,12 +918,18 @@ impl ColorPicker<'_, '_> {
         self.field.swatches.len().div_ceil(8) as u16
     }
 
+    /// The rows of words: the area, the hue and with alpha its row.
+    fn word_rows(&self) -> u16 {
+        2 + u16::from(self.alpha.is_some())
+    }
+
     pub fn area(&self, window: Rect) -> Rect {
-        let rows = 2 + if self.swatch_rows() > 0 {
-            1 + self.swatch_rows()
-        } else {
-            0
-        };
+        let rows = self.word_rows()
+            + if self.swatch_rows() > 0 {
+                1 + self.swatch_rows()
+            } else {
+                0
+            };
         // At least the swatches' 224 px; wider, up to the control's width, so the area's words fit.
         let words = self
             .field
@@ -770,12 +954,13 @@ impl ColorPicker<'_, '_> {
             (ColorFocus::Area, Rect::new(inner.x, inner.y, inner.width, 1)),
             (ColorFocus::Hue, Rect::new(inner.x, inner.y + 1, inner.width, 1)),
         ];
+        if self.alpha.is_some() {
+            out.push((ColorFocus::Alpha, Rect::new(inner.x, inner.y + 2, inner.width, 1)));
+        }
+        let top = inner.y + self.word_rows() + 1;
         for k in 0..self.field.swatches.len() {
             let (r, col) = ((k / 8) as u16, (k % 8) as u16);
-            out.push((
-                ColorFocus::Swatches(k),
-                Rect::new(inner.x + 1 + col * 3, inner.y + 3 + r, 3, 1),
-            ));
+            out.push((ColorFocus::Swatches(k), Rect::new(inner.x + 1 + col * 3, top + r, 3, 1)));
         }
         out
     }
@@ -835,13 +1020,23 @@ impl Widget for ColorPicker<'_, '_> {
             Some(color_of(h, 100, 100)),
             format!("{} {h}", field.words.hue),
         );
+        if let Some(a) = self.alpha {
+            line(
+                buf,
+                inner.y + 2,
+                self.focus == ColorFocus::Alpha,
+                Some(now),
+                format!("{} {a}%", field.words.alpha),
+            );
+        }
         if field.swatches.is_empty() {
             return;
         }
-        if inner.y + 2 < inner.bottom() {
+        let head = inner.y + self.word_rows();
+        if head < inner.bottom() {
             buf.set_stringn(
                 inner.x + 1,
-                inner.y + 2,
+                head,
                 &field.words.swatches,
                 room,
                 TextRole::Help.style(look).patch(base).fg(t(quiet)),
@@ -850,13 +1045,13 @@ impl Widget for ColorPicker<'_, '_> {
         let fg = look.color("foreground");
         for (k, (_, c)) in field.swatches.iter().enumerate() {
             let (r, col) = ((k / 8) as u16, (k % 8) as u16);
-            let (x, y) = (inner.x + 1 + col * 3, inner.y + 3 + r);
+            let (x, y) = (inner.x + 1 + col * 3, head + 1 + r);
             if y >= inner.bottom() {
                 break;
             }
             buf.set_string(x + 1, y, glyphs.swatch, base.fg(look.app_ink(*c)));
             let focused = self.focus == ColorFocus::Swatches(k);
-            let is_value = field.value == Some(*c);
+            let is_value = field.value.is_some_and(|v| same_color(v, *c));
             if focused || is_value {
                 let rc = if focused { ring } else { fg };
                 let rs = if bare { base } else { base.fg(t(rc)) };

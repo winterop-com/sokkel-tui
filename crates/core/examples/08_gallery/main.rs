@@ -410,7 +410,7 @@ const SHEETS: [(&str, u16, u16); 26] = [
     ("palette", 98, 168),
     ("values", 58, 102),
     ("simple", 148, 206),
-    ("fields", 190, 302),
+    ("fields", 191, 309),
     ("content", 103, 174),
     ("ops", 138, 174),
     ("chat", 230, 294),

@@ -1068,3 +1068,42 @@ fn an_editable_editor_says_how_to_leave_it_unless_a_mark_speaks() {
         Some("Escape, then Tab")
     );
 }
+
+#[test]
+fn color_with_alpha_keeps_it_and_says_its_percent() {
+    use sokkel_tui::color_field::read_color_alpha;
+    let read = |s: &str| read_color_alpha(s).map(|(c, had)| (sokkel_tui::color_field::hex_alpha_of(c), had));
+    assert_eq!(read("#1f6f8b80"), Some(("#1f6f8b80".into(), true)));
+    assert_eq!(read("#abc8"), Some(("#aabbcc88".into(), true)));
+    assert_eq!(read("rgba(31, 111, 139, 0.5)"), Some(("#1f6f8b80".into(), true)));
+    assert_eq!(read("rgb(31 111 139 / 50%)"), Some(("#1f6f8b80".into(), true)));
+    assert_eq!(read("#1f6f8b"), Some(("#1f6f8bff".into(), false)));
+    // Without alpha an alpha does not read.
+    assert_eq!(sokkel_tui::color_field::read_color("#1f6f8b80"), None);
+    let look = look();
+    let f = ColorField::new(&look, "Accent", Some("#1f6f8b80")).alpha(true);
+    assert_eq!(f.value().as_deref(), Some("#1f6f8b80"));
+    let mut st = ColorState::new().focused(ColorFocus::Input);
+    let buf = buffer(30, 2, |fr| {
+        fr.render_stateful_widget(&f, Rect::new(1, 0, 28, 2), &mut st)
+    });
+    let row: String = (0..30).map(|x| buf[(x, 1)].symbol().to_string()).collect();
+    assert!(
+        row.contains("#1f6f8b") && row.contains("50%") && !row.contains("#1f6f8b80"),
+        "{row}"
+    );
+    // Typed without an alpha, it keeps the one it had.
+    st.set_typed("#d9534f");
+    assert_eq!(f.leave(&mut st), ColorEvent::ValueChange(Some("#d9534f80".into())));
+    // The picker's alpha row after the hue's.
+    st.focus = ColorFocus::Swatch;
+    f.handle(&mut st, key(Key::Enter));
+    f.handle(&mut st, key(Key::Tab));
+    f.handle(&mut st, key(Key::Tab));
+    assert_eq!(st.focus, ColorFocus::Alpha);
+    assert_eq!(f.tip(&st).as_deref(), Some("Alpha 50%"));
+    assert_eq!(
+        f.handle(&mut st, key(Key::PageUp)),
+        ColorEvent::ValueChange(Some("#1f6f8b99".into()))
+    );
+}
