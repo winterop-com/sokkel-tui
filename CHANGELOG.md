@@ -30,6 +30,13 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   the label as a number field's scrub handle (proposal c45).
 - `ComponentSection` (parts/component-section, in preview): the header's chevron, enabled box,
   icon, title and more menu, the body, off (proposal c45).
+- `PaneTabs` (parts/pane-tabs, in preview): a pane's own tab strip, the tabs in small capitals over
+  the shown tab's line, counts, close, disabled tabs with their hints, tabs standing as their icons,
+  the shown tab's actions, add (or its menu), the more menu opening toward the workspace's middle,
+  room for the app's end controls (proposal c49).
+- `SwatchPicker` (parts/swatch-picker, in preview): one of a few pictures, a tile each, the chosen
+  one's ring heavy in primary, its pictures' cells left to the app (proposal c50).
+- The gallery's `panes` sheet.
 
 - `Button::href`, a link drawn as a button: Enter alone presses it, `Button::follows` gives the app
   the address, its tip says the address, and with a reason or busy it is the shut button
