@@ -39,6 +39,8 @@
 //!   ([`ApiLink`]) and [`problem`] ([`Problem`]): simple parts, read in cells as proposal c11 says.
 //! - In preview: [`meter`] ([`Meter`]), [`rating`] ([`Rating`]), [`tags_field`] ([`TagsField`]) and
 //!   [`notification_inbox`] ([`NotificationInbox`]).
+//! - The inspector's, in preview: [`segmented`] ([`Segmented`]), [`number_field`]
+//!   ([`NumberField`]).
 //! - More fields: [`yes_no_field`], [`time_field`], [`date_field`], [`computed_field`],
 //!   [`secret_field`], [`color_field`], [`repeated_group`], [`period_picker`], [`tree_select`] and
 //!   [`code_editor`].
@@ -122,6 +124,7 @@ pub mod menu;
 pub mod message_composer;
 pub mod meter;
 pub mod notification_inbox;
+pub mod number_field;
 pub mod page_header;
 pub mod page_state;
 pub mod palette;
@@ -140,6 +143,7 @@ pub mod run_timeline;
 pub mod scroll;
 pub mod secret_field;
 pub mod section;
+pub mod segmented;
 pub mod select;
 pub mod series_scope_dialog;
 pub mod server_menu;
@@ -272,6 +276,10 @@ pub use message_composer::{
 };
 pub use meter::{Meter, MeterState, Optimum};
 pub use notification_inbox::{InboxEvent, InboxFocus, InboxState, InboxWords, Notice, NotificationInbox};
+pub use number_field::{
+    FieldSize, NumberEvent, NumberField, NumberFocus, NumberFormat, NumberHit, NumberState, NumberWords, read_number,
+    step_number, write_number,
+};
 pub use page_header::{HeaderLayout, PageHeader, PageHeaderWords};
 pub use page_state::{Outcome, PageState, PageStateWords, StateTone};
 pub use palette::{
@@ -308,6 +316,7 @@ pub use run_timeline::{
 pub use scroll::Scroll;
 pub use secret_field::{SecretEvent, SecretField, SecretFocus, SecretState, SecretWords};
 pub use section::{Section, SectionTone, SectionVariant};
+pub use segmented::{Segment, Segmented, SegmentedEvent, SegmentedSize, SegmentedState, SegmentedVariant};
 pub use select::{Select, SelectEvent, SelectOption, SelectState, SelectVariant};
 pub use series_scope_dialog::{
     SeriesAction, SeriesScope, SeriesScopeDialog, SeriesScopeEvent, SeriesScopeFocus, SeriesScopeState,

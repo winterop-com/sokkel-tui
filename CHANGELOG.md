@@ -12,6 +12,15 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- `Segmented` (parts/segmented, in preview): the track, tint, outline and solid looks, dots,
+  icons, counts, an icon alone, off options, fill and wrapping, read in cells as proposal c43 asks.
+- `NumberField` (parts/number-field, in preview): prefix and suffix, the stepper, the keys' steps,
+  bounds with `Use {bound}`, `integer`, `NumberFormat`, scrub by the label, bare; `FieldSize`,
+  `read_number`, `write_number` and `step_number`. `Glyphs::minus`, sokkel-tui's own until
+  glyphs.json holds one.
+- `IssuePopover::new`: any field's issue popover, from its issues and its mark.
+- The gallery's `inspector` sheet.
+
 - `Button::href`, a link drawn as a button: Enter alone presses it, `Button::follows` gives the app
   the address, its tip says the address, and with a reason or busy it is the shut button
   (proposal c42). The gallery's `controls` sheet shows it.
@@ -30,8 +39,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Changed
 
-- The contract pinned at sokkel-design a6ab7bd, contract 0.41.6 (from 59fa30c, by way of 3a36cb9,
-  contract 0.41.5).
+- The contract pinned at sokkel-design 38132e8, button's `href` in cells (from 59fa30c, by way of
+  3a36cb9, contract 0.41.5, and a6ab7bd, contract 0.41.6).
 - A status wall keeps the empty places at the end of a short row, as the spec's wall does without
   `fill` (it shared the row before).
 - A stat tile's change with what it is against goes under the title where both do not fit one

@@ -95,6 +95,19 @@ the contract say so that it does?
   was; columns by their grip. The arrows move focus between cards when nothing is carried. The
   board scrolls across to the focused column and down to the focused card. Not yet: the column's
   foot (Add item), pointer drag, carrying a card into another lane.
+- The inspector's parts, in preview (proposal c43 reads them in cells):
+  - `segmented`: `Segmented`, the four looks (track, tint, outline, solid) on one row a line, the
+    options as wide as the widest labelled face, dots, icons, counts, an icon alone, an off option
+    still a stop, the chosen one on its ground (reverse video without color), the focus ring in
+    the cells either side, `fill`, wrapping onto even rows where the room is narrower, disabled out
+    of the tab order, the hint in the status line. Not yet: md's two-wide grid below
+    breakpoint-md.
+  - `number_field`: `NumberField`, the labeled field or bare, the prefix and suffix, the stepper
+    shut at its bound, Up and Down (ten steps with Shift), PageUp and PageDown, what is typed read
+    at once and said once left (`unreadable`, `whole`), the bounds said with `Use {bound}` (Enter
+    on the open mark), `integer`, `format` and parse (`NumberFormat`), `scrub` by the label (a step
+    a column) or by a property row's (`NumberState::handle`), the sizes, read only and disabled;
+    `own_issue` for a bare field.
 - `prompt`: `Prompt`, a dialog asking for one value (a masked field for a token), Enter submits,
   Escape cancels, Tab between the field and the verbs, paste, the pointer.
 - `app` passes a paste (bracketed) to what types: the palette, the settings' search, the top bar's
@@ -534,7 +547,7 @@ the contract say so that it does?
   transcript at the caret, every second one refused), a video's dialog.
 - `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
   the kiosk frame, full screen from the start; `--frame` draws one frame.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `dashboard`, `kiosk`, `work`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `dashboard`, `kiosk`, `work`, `inspector`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order
