@@ -12,6 +12,9 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- `Button::href`, a link drawn as a button: Enter alone presses it, `Button::follows` gives the app
+  the address, its tip says the address, and with a reason or busy it is the shut button
+  (proposal c42). The gallery's `controls` sheet shows it.
 - `Direction` (up, down, flat) for a change's arrow: `Stat::direction`, `StatPanel::direction`,
   `PanelFigure::direction`; flat draws `arrow-right`.
 - `StatPanel::change`, the change as the app writes it (`+12%`, `−12 %`) with `good` as an
@@ -27,7 +30,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Changed
 
-- The contract pinned at sokkel-design 3a36cb9, contract 0.41.5 (from 59fa30c).
+- The contract pinned at sokkel-design a6ab7bd, contract 0.41.6 (from 59fa30c, by way of 3a36cb9,
+  contract 0.41.5).
 - A status wall keeps the empty places at the end of a short row, as the spec's wall does without
   `fill` (it shared the row before).
 - A stat tile's change with what it is against goes under the title where both do not fit one

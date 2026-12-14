@@ -209,6 +209,52 @@ fn draw_controls(f: &mut Frame, look: &Look) {
         f.render_widget(b, Rect::new(x, y + 1, b.width(), 1));
         x += w + 1;
     }
+    y += 3;
+
+    // A link drawn as a button (href): the button's own face; shut with a reason or busy.
+    let to = "https://example.org/jobs/nightly-export";
+    let row: Vec<(&str, Button)> = vec![
+        (
+            "href",
+            Button::new(look, "Open the job")
+                .variant(ButtonVariant::Outline)
+                .href(to),
+        ),
+        (
+            "focus",
+            Button::new(look, "Open the job")
+                .variant(ButtonVariant::Outline)
+                .href(to)
+                .focused(true),
+        ),
+        ("link", Button::new(look, "Logs").variant(ButtonVariant::Link).href(to)),
+        (
+            "reason",
+            Button::new(look, "Open the job")
+                .variant(ButtonVariant::Outline)
+                .href(to)
+                .reason(Some("The job has not run yet")),
+        ),
+        (
+            "busy",
+            Button::new(look, "Open the job")
+                .variant(ButtonVariant::Outline)
+                .href(to)
+                .busy(true, 300),
+        ),
+    ];
+    let mut x = x0;
+    for (name, b) in &row {
+        let w = b.width().max(name.len() as u16 + 2);
+        if x + w > area.right() {
+            x = x0;
+            y += 3;
+        }
+        f.buffer_mut().set_string(x + 1, y, *name, quiet(look));
+        f.render_widget(b, Rect::new(x, y + 1, b.width(), 1));
+        // Two columns apart: room for a focus ring between two links.
+        x += w + 2;
+    }
     y += 4;
 
     // Buttons in a group: touching, one divider between neighbors.
@@ -347,7 +393,7 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 /// The sheets, and the rows each takes at 120 and at 80 columns: the one list of them, which
 /// `make specimens` reads from `08_gallery sheets`.
 const SHEETS: [(&str, u16, u16); 20] = [
-    ("controls", 48, 70),
+    ("controls", 51, 73),
     ("page", 131, 182),
     ("table", 320, 320),
     ("overlays", 68, 104),

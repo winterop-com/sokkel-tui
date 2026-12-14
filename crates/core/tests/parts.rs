@@ -115,6 +115,64 @@ fn enter_and_space_press_an_enabled_button() {
 }
 
 #[test]
+fn a_link_is_drawn_as_the_button_and_enter_alone_follows_it() {
+    let look = look();
+    let to = "https://example.org/jobs/nightly-export";
+    for variant in [ButtonVariant::Default, ButtonVariant::Outline, ButtonVariant::Link] {
+        for focused in [false, true] {
+            let plain = Button::new(&look, "Open the job").variant(variant).focused(focused);
+            let link = plain.clone().href(to);
+            assert_eq!(link.width(), plain.width());
+            let w = plain.width() + 2;
+            let a = draw(w, 1, |f| f.render_widget(&plain, Rect::new(1, 0, plain.width(), 1)));
+            let b = draw(w, 1, |f| f.render_widget(&link, Rect::new(1, 0, link.width(), 1)));
+            assert_eq!(a, b, "a link is drawn cell for cell as the button");
+        }
+    }
+    let link = Button::new(&look, "Open the job").href(to);
+    assert!(link.focusable());
+    assert_eq!(link.follows(Key::Enter.into()), Some(to));
+    assert!(link.presses(Key::Enter.into()));
+    assert_eq!(
+        link.follows(Key::Char(' ').into()),
+        None,
+        "Space does not follow a link"
+    );
+    assert!(!link.presses(Key::Char(' ').into()));
+    assert_eq!(link.follows(KeyPress::ctrl(Key::Enter)), None);
+    assert_eq!(link.tip().unwrap().words, to, "the status line says where it goes");
+    assert_eq!(Button::new(&look, "Open the job").follows(Key::Enter.into()), None);
+
+    let icon = Button::icon(&look, "⋯", "Open the job").href(to);
+    assert_eq!(icon.tip().unwrap().words, format!("Open the job, {to}"));
+}
+
+#[test]
+fn a_link_with_a_reason_or_busy_is_the_shut_button() {
+    let look = look();
+    let to = "https://example.org/jobs/nightly-export";
+    fn shut<'a>(b: Button<'a>, to: &str) -> Button<'a> {
+        let w = b.width() + 2;
+        let plain = draw(w, 1, |f| f.render_widget(&b, Rect::new(1, 0, b.width(), 1)));
+        let link = b.clone().href(to);
+        let drawn = draw(w, 1, |f| f.render_widget(&link, Rect::new(1, 0, link.width(), 1)));
+        assert_eq!(plain, drawn, "drawn as the shut button");
+        assert_eq!(link.follows(Key::Enter.into()), None, "a shut link is not followed");
+        assert!(link.focusable());
+        link
+    }
+    let reasoned = shut(
+        Button::new(&look, "Open the job")
+            .reason(Some("The job has not run yet"))
+            .focused(true),
+        to,
+    );
+    assert_eq!(reasoned.tip().unwrap().words, "The job has not run yet");
+    let busy = shut(Button::new(&look, "Open the job").busy(true, 0).focused(true), to);
+    assert_eq!(busy.tip(), None, "no address while it cannot be followed");
+}
+
+#[test]
 fn an_icon_button_is_named_by_its_label() {
     let look = look();
     let b = Button::icon(&look, "⋯", "More actions").shortcut("Ctrl K");

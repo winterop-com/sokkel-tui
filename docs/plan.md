@@ -114,7 +114,10 @@ the contract say so that it does?
   edge in the pad cells; the focus ring in the cell beside each end; the tip for the status line.
   Disabled in its `faded` paint; a transparent ground draws none, keeping the cell's own.
   `ButtonGroup` (`inGroup`): the buttons touch, one divider in the cell two neighbors share (the
-  squared inner corners), the focus ring on the focused button's own dividers.
+  squared inner corners), the focus ring on the focused button's own dividers. `href`
+  (`Button::href`): a link drawn cell for cell as the button; Enter alone presses it and
+  `Button::follows` gives the app the address, the status line says it while the link has focus,
+  and a reason or busy keeps it the shut button (proposal c42).
 - `text_field` (step 1): the frame (label, required star or word, hint or key hint, description,
   control, help, fallback), the issue mark in the control's end with critical and warning tones,
   its popover drawn last, editing with a cursor that scrolls the value, wide glyphs measured, read
@@ -513,6 +516,8 @@ the contract say so that it does?
   `columns` (`StatusWall::fill`, `max_columns`), a short row keeping its empty places otherwise;
   the kiosk's `scale` taken and drawn as `page` (`KioskScale`, proposal c41); `rating.star`'s
   plural on the total. On the `simple`, `ops`, `transit` and new `dashboard` sheets.
+- sokkel-design a6ab7bd (contract 0.41.6): button's `href`, a link drawn as a button
+  (`Button::href`, `Button::follows`; proposal c42). On the `controls` sheet.
 - `crates/core/examples/07_runs.rs` (step 7, `cargo run --example 07_runs`): Tidevann's runs in a real
   terminal: the shell, the runs and jobs pages, the table sorting and selecting by keys, a filter
   menu, a New run dialog whose confirm stays busy a moment, the palette (Ctrl+K), the shortcuts
