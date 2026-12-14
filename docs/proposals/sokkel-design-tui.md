@@ -2915,6 +2915,94 @@ reading and asks for it, or a better one, as the part's note.
    look. Asked for: a cells word that a renderer without browser storage leaves remembering to
    the app.
 
+## (c54) The viewport overlay in cells
+
+parts/viewport-overlay (preview, sokkel-design 27b8c41) has no `cells` note. sokkel-tui draws it
+(`sokkel_tui_scene::viewport_overlay`, `ViewportOverlay`, which places pieces of given sizes and
+draws the bar under them) by this reading and asks for it, or a better one, as the part's note.
+
+1. **The inset.** A column from the box's start and end edges (8 px) and no row from its top and
+   foot (8 px is under half a row): a corner's overlay stands in the box's first or last row,
+   never wider than the box less those columns.
+2. **The bar.** A box in the box glyphs (`radius-control` above 0: rounded corners) in the bar's
+   `edge` (`border`), its inside on the bar's flat ground (`popover`; the 95 percent has no cell
+   form), a column of padding at each side inside the edge, which holds a piece's focus ring (2 px
+   is less than a column, but the ring has an offset), and no padding row. The surface shadow has
+   no cell form.
+3. **The gaps.** In a bar, pieces with no row between them down it and a column apart across it
+   (2 px); bare, a column apart across (6 px), no row apart down.
+4. **The way they run and line up.** Down in a corner and on a side edge, across on the top and
+   the foot, as the spec's. Across, pieces wrap onto further rows where the room is narrower. They
+   line up with the edge they stand at: at the start on the left, at the end on the right,
+   centered on the top and the foot.
+5. **The label.** It names the toolbar for a screen reader; a terminal has none, so it is kept as
+   a field and a piece's tip says what is needed. Asked for: a cells word that the label is not
+   drawn.
+
+## (c55) The axis gizmo in cells
+
+parts/axis-gizmo (preview, sokkel-design 27b8c41) has no `cells` note. sokkel-tui draws it
+(`sokkel_tui_scene::axis_gizmo`, `AxisGizmo`, with the spec's projection: the ends turned by the
+camera's inverse turn, farthest first, and `look_orientation` for a view's turn) by this reading.
+
+1. **The face.** A disc square by the cell's shape: `md` (72 px) 9 columns by 5 rows, `sm` (56 px)
+   7 by 4, its cells on the face's flat ground (`popover`; 70 percent has no cell form), each row's
+   ends cut as a disc's are. Its 1 px `border` has no cell of its own.
+2. **An end.** One cell, `reach` (26 of 35) out from the middle as the camera sees it, rounded to
+   the cell. A positive end is its letter in `on-fill` on its axis color (bold without color); a
+   negative end the hollow dot (`dot-hollow`) in its axis color, since 40 percent has no cell form;
+   under the pointer the filled `status-dot` (70 percent). Ends drawn farthest first, so the
+   nearest wins a shared cell; a press finds the nearest.
+3. **An axis.** The cells from the middle toward each positive end in its axis color: `rule`
+   across, the square box's `down` (ASCII `|`) down, `line-rising` and `line-falling` on a slant.
+   Its 2 px width has no cell form.
+4. **The label.** The row under the face (4 px is no row): the view's word in the help role in
+   `muted-foreground`, a column of padding each side on the label's flat ground with `edge-start`
+   and `edge-end` in its `border` (the one-row edge, T3). It keeps its size: `Perspective` is wider
+   than the face, so the gizmo widens to it and the face is centered over it. Hidden with
+   `hideLabel`.
+5. **Focus.** Tab moves through the six ends farthest first, Shift+Tab back; past the last it is
+   the app's. `focus-ring-start` and `focus-ring-end` in `ring` in the cells beside the focused end,
+   over the face (its ring has an offset); without color the end in reverse video. Enter or Space
+   looks down its axis (`onViewChange`). The status line says the view's word, for the title.
+6. **The turn.** A terminal draws no camera, so the app gives the turn (`orientation`) or the view
+   alone, whose turn is the spec's direction for it. Asked for: those directions (top and bottom's
+   lean included) in the spec, so a renderer with no camera draws the same faces.
+
+## (c56) The scene canvas in cells
+
+parts/scene-canvas (preview, sokkel-design 27b8c41) has no `cells` note, and a terminal cannot
+draw its three.js scene. Rasterizing a scene into block glyphs in the part would not be the
+contract's scene (its lights, fog, grid and handles), so sokkel-tui draws the part's frame, its
+states and its keys, and hands the scene's cells to the app, as the picture parts leave a picture
+to the app (principle 21). It is drawn (`sokkel_tui_scene::scene_canvas`, `SceneCanvas`) by this
+reading, and the part's cells note could say:
+
+1. **The viewport.** It fills its box on the viewport's `canvas` ground, corners square. Ready, the
+   whole box is the app's scene (`scene_area`): a terminal app draws what it has (a still from a
+   graphics protocol, a plan, a list), and the overlays (c54) stand over it. One stop; keyboard
+   focus draws `focus-ring-start` and `focus-ring-end` in `ring` in its first and last columns on
+   every row (the ring is inset), over the scene and the overlays; without color those columns in
+   reverse video. Focus by a press draws no ring.
+2. **Loading.** The spinner and the loading word centered, in `muted-foreground`, the help role.
+3. **Unavailable.** The unavailable words wrapped and centered in the message's
+   `muted-foreground`, the help role. The default names a browser and WebGL, which is not what a
+   terminal lacks. Asked for: a default that names no technology (`This view cannot draw the
+   scene.`), or a cells word that the app sets it.
+4. **Failed.** The failed words centered, a blank row, then Try again (parts/button, outline, with
+   `rotate-cw`), which takes the canvas's stop while it shows; Enter, Space or a press retries.
+5. **No overlays** while it is not ready.
+6. **The keys,** as the spec's list, on the focused viewport: Q, W, E and R pick a tool (by the
+   character typed, either case), F frames the selection, Escape clears it, the arrows pick the
+   next or the one before through the app's objects (wrapping; the first or the last with none),
+   the picked object's name said once in the status line (the polite announcer), Enter hands the
+   selected object to the inspector. The pointer's presses, drags and wheel in the scene are the
+   app's, which knows where its objects stand; so are the transform handles, the grid, the
+   outline and the camera.
+7. **Not drawn:** the grid, the selection outline, the handles, the shadows, `fog`, `background`
+   and `antialias`: they are the scene's, the app's. Asked for: the note saying which props a cells
+   renderer passes to the app and which it draws.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

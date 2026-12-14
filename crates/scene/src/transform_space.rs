@@ -4,7 +4,7 @@
 //! is in use, World with a globe or Local with a box, switching to the other when pressed; drawn
 //! pressed while local. The app keeps the space and hears it switched ([`SpaceEvent::Switch`]).
 //!
-//! The spec has no `cells` note yet; this is sokkel-tui's reading (proposal c51):
+//! Drawn by the spec's `cells` note (sokkel-design 19b1571, from proposal c51):
 //!
 //! - **The button.** One row at `sm` and `md` alike: a column of padding each side (10 px), the
 //!   icon, a column (4 px), the word in the help role at `sm` and the body role at `md` (500 is
@@ -12,11 +12,10 @@
 //!   flat hover ground, pressed (local) on `muted`. Without color, local in bold.
 //! - **Focus.** `focus-ring-start` and `focus-ring-end` in `ring` beside its ends (its ring has an
 //!   offset); without color reverse video.
-//! - **The icons.** glyphs.json has neither (Lucide's `globe`, `box`): sokkel-tui's own, each with
-//!   an ASCII form.
+//! - **The icons.** glyphs.json's `globe` and `box`, in Unicode or ASCII.
 //! - **The tooltip.** The status line says the label word and the space (`Space: World`).
 
-use crate::glyph;
+use crate::icon;
 use crate::transform_tools::{ToolSize, draw_toggle};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -44,8 +43,8 @@ impl Space {
     /// Its icon in `look`'s character set: a globe for world, a box for local.
     pub fn icon(self, look: &Look) -> &'static str {
         match self {
-            Space::World => glyph(look, "⊕", "o"),
-            Space::Local => glyph(look, "⬡", "#"),
+            Space::World => icon(look, "globe"),
+            Space::Local => icon(look, "box"),
         }
     }
 }

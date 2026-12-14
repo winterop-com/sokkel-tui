@@ -6,23 +6,38 @@
 //!
 //! - [`transform_tools`]: [`TransformTools`], select, move, rotate, scale and rect, one pressed.
 //! - [`transform_space`]: [`TransformSpace`], world or local axes for the handles.
+//! - [`viewport_overlay`]: [`ViewportOverlay`], the bars pinned to a corner or an edge's middle.
+//! - [`axis_gizmo`]: [`AxisGizmo`], the axes as the camera sees them, an end looking down its axis.
+//! - [`scene_canvas`]: [`SceneCanvas`], the viewport's frame, its states and its keys, the scene
+//!   itself the app's.
 //!
 //! It stands on the core (`sokkel-tui`), which never depends on it.
 
+pub mod axis_gizmo;
+pub mod scene_canvas;
 pub mod transform_space;
 pub mod transform_tools;
+pub mod viewport_overlay;
 
+pub use axis_gizmo::{
+    Axis, AxisGizmo, GizmoEnd, GizmoEvent, GizmoSize, GizmoState, GizmoWords, Quaternion, SceneView, gizmo_ends,
+    look_orientation,
+};
+pub use scene_canvas::{CanvasEvent, CanvasState, CanvasStatus, CanvasWords, SceneCanvas, SceneObject};
 pub use transform_space::{Space, SpaceEvent, SpaceWords, TransformSpace};
 pub use transform_tools::{Orientation, SceneTool, ToolSize, ToolsEvent, ToolsState, ToolsWords, TransformTools};
+pub use viewport_overlay::{OverlayLayout, Placement, ViewportOverlay};
 
 use sokkel_tui::Charset;
 use sokkel_tui::Look;
 
-/// One of the add-on's own glyphs, in `look`'s character set. glyphs.json has none of the scene's
-/// icons yet (proposal c51), so each is sokkel-tui's own, with an ASCII form.
-pub(crate) fn glyph(look: &Look, unicode: &'static str, ascii: &'static str) -> &'static str {
-    match look.charset() {
-        Charset::Unicode => unicode,
-        Charset::Ascii => ascii,
-    }
+/// An icon from glyphs.json by its Lucide name, in `look`'s character set.
+pub(crate) fn icon(look: &Look, name: &str) -> &'static str {
+    let form = match look.charset() {
+        Charset::Unicode => "unicode",
+        Charset::Ascii => "ascii",
+    };
+    sokkel_tui::tokens::glyphs()["icons"][name][form]
+        .as_str()
+        .unwrap_or_else(|| panic!("glyphs.json has no {form} form for the icon {name}"))
 }

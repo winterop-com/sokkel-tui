@@ -5,7 +5,7 @@
 //! picked ([`ToolsEvent::Pick`]); [`SceneTool::of_key`] reads the canvas's keys (Q, W, E, R) for an
 //! app whose viewport takes them.
 //!
-//! The spec has no `cells` note yet; this is sokkel-tui's reading (proposal c51):
+//! Drawn by the spec's `cells` note (sokkel-design 19b1571, from proposal c51):
 //!
 //! - **A tool.** Three columns on one row at `sm` and `md` alike: a column of padding each side
 //!   (10 px) and its icon, at least square. Its paint's flat ground and ink: rest with no ground of
@@ -17,12 +17,12 @@
 //! - **Focus.** The ring has an offset: `focus-ring-start` and `focus-ring-end` in `ring` in the
 //!   cell beside each end of the tool, outside it; without color the tool in reverse video. Tab
 //!   reaches the pressed tool; the arrows move focus among them, wrapping.
-//! - **The icons.** glyphs.json has none of the five (Lucide's `mouse-pointer-2`, `move`,
-//!   `rotate-3d`, `scaling`, `square-dashed`): sokkel-tui's own, each with an ASCII form.
+//! - **The icons.** glyphs.json's `mouse-pointer-2`, `move`, `rotate-3d`, `scaling` and
+//!   `square-dashed`, in Unicode or ASCII.
 //! - **The tooltip.** The status line says the tool's word and its key (none for rect), as a
 //!   tooltip with a key cap would (principle 23).
 
-use crate::glyph;
+use crate::icon;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -81,11 +81,11 @@ impl SceneTool {
     /// Its icon in `look`'s character set.
     pub fn icon(self, look: &Look) -> &'static str {
         match self {
-            SceneTool::Select => glyph(look, "↖", "^"),
-            SceneTool::Move => glyph(look, "✥", "+"),
-            SceneTool::Rotate => glyph(look, "⟳", "@"),
-            SceneTool::Scale => glyph(look, "⤡", "/"),
-            SceneTool::Rect => glyph(look, "⬚", "#"),
+            SceneTool::Select => icon(look, "mouse-pointer-2"),
+            SceneTool::Move => icon(look, "move"),
+            SceneTool::Rotate => icon(look, "rotate-3d"),
+            SceneTool::Scale => icon(look, "scaling"),
+            SceneTool::Rect => icon(look, "square-dashed"),
         }
     }
 }
