@@ -315,6 +315,11 @@ fn color(f: &mut Frame, look: &Look, c: &mut Column) {
             ColorField::new(look, "Accent for juniper", None).required(RequiredMark::Star),
             ColorState::new(),
         ),
+        (
+            "with alpha: the hex, then its percent",
+            ColorField::new(look, "Highlight for harbor", Some("#1f6f8b80")).alpha(true),
+            ColorState::new(),
+        ),
     ];
     for (what, field, mut st) in rows {
         c.note(f, look, what);
@@ -323,10 +328,13 @@ fn color(f: &mut Frame, look: &Look, c: &mut Column) {
             f.render_stateful_widget(&field, r, &mut st);
         }
     }
-    c.note(f, look, "the picker open, focus on a swatch");
-    let field = ColorField::new(look, "Accent for larkspur", Some("#6c5ce7")).swatches(SWATCHES);
+    c.note(f, look, "the picker open with its alpha row, focus on a swatch");
+    let field = ColorField::new(look, "Accent for larkspur", Some("#6c5ce7cc"))
+        .alpha(true)
+        .swatches(SWATCHES);
     let mut st = ColorState::new().focused(ColorFocus::Swatch);
     field.handle(&mut st, KeyPress::new(Key::Enter));
+    field.handle(&mut st, KeyPress::new(Key::Tab));
     field.handle(&mut st, KeyPress::new(Key::Tab));
     field.handle(&mut st, KeyPress::new(Key::Tab));
     field.handle(&mut st, KeyPress::new(Key::Right));

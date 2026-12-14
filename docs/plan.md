@@ -420,7 +420,9 @@ the contract say so that it does?
   field's popup where the web uses Alt+Down. The repeated group's drag grip (`RepeatedGroup::drags`,
   `RepeatedDrag`): Up and Down on the grip, Space or Enter to pick up and put down, Escape back, a
   press and a drag on the grip, the moves said in the status line as the sortable grid says them
-  (proposal c13). The code editor's selection (Shift with the moving keys, Ctrl+A, Ctrl+L, the
+  (proposal c13). The color field's `alpha` (`#rrggbbaa`, the percent after the hex, the picker's
+  alpha row; the swatch the color whole) and `size` (one row at each; proposal c62). The code
+  editor's selection (Shift with the moving keys, Ctrl+A, Ctrl+L, the
   clipboard keys within the editor), the bracket matching the one at the caret and the find and
   replace bar (`search`), as its `cells` note reads them since sokkel-design 47b3025 (C33: the
   pair on `matchingBracket`, the matches on `searchMatch`, the bar's fields and buttons in
@@ -485,7 +487,9 @@ the contract say so that it does?
   video (`Composer::render_player`), named `player.play` and the file; a recording a file's row
   with its duration (`Attachment::duration`) and no waveform, as sokkel-design 47b3025 (C37)
   reads it. `10_composer` runs it in a terminal. The mention list's
-  avatar is left out, as its `cells` note reads (the picture is the app's).
+  avatar is left out, as its `cells` note reads (the picture is the app's). The composer's note
+  (`Composer::note`, under the controls in the help role, opening the pill; proposal c63). Not
+  yet: the composer's context chips.
 - The map's parts, from their specs at contract e2ecabf, none with a `cells` note yet (proposal
   c17 is sokkel-tui's reading): `map` (`MapView`, the projection over the app's own map, the
   corners, affiliations, kinds and the measures), `map_controls` (compass, coordinates with the

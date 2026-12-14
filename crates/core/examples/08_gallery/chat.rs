@@ -244,7 +244,11 @@ fn composers(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     f.render_stateful_widget(&stacked, Rect::new(x0, y, w, h), &mut st);
     y += h + 1;
 
-    let ready = Composer::new(look).attach(true).tools(12).focused(true);
+    let ready = Composer::new(look)
+        .attach(true)
+        .tools(12)
+        .focused(true)
+        .note("Changes apply to the harbor project only.");
     let mut st = ComposerState::new("Summarize the last run of send-digest");
     st.focus = ComposerFocus::Send;
     st.keyboard = true;
@@ -253,7 +257,10 @@ fn composers(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
         look,
         x0,
         y,
-        &format!("ready, a tools room, focus: {}", ready.tip(&st).unwrap_or_default()),
+        &format!(
+            "ready, a tools room, a note, focus: {}",
+            ready.tip(&st).unwrap_or_default()
+        ),
     );
     y += 1;
     let h = ready.height(w, &st);
