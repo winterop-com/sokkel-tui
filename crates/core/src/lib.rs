@@ -46,6 +46,7 @@
 //! - More fields: [`yes_no_field`], [`time_field`], [`date_field`], [`computed_field`],
 //!   [`secret_field`], [`color_field`], [`repeated_group`], [`period_picker`], [`tree_select`] and
 //!   [`code_editor`].
+//! - [`tree`] ([`Tree`]), a hierarchy opened a level at a time, in preview.
 //! - Content: [`markdown_view`] ([`MarkdownView`], over a [`markdown_tree`] [`MarkdownTree`]),
 //!   [`json_tree`] ([`JsonTree`]), [`letter`] ([`Letter`]), [`item_card`] ([`ItemCard`]),
 //!   [`task_card`] ([`TaskCard`]), [`sortable_grid`] ([`SortableGrid`]) and [`board_item_panel`]
@@ -178,6 +179,7 @@ pub mod tokens;
 pub mod top_bar;
 pub mod tour;
 pub mod track;
+pub mod tree;
 pub mod tree_select;
 pub mod unfoldable;
 pub mod vector_field;
@@ -375,6 +377,10 @@ pub use tour::{Tour, TourEvent, TourFocus, TourSide, TourState, TourStep, TourWo
 pub use track::{
     RosterEvent, RosterFocus, RosterLine, RosterSort, RosterState, RosterWords, TrackCard, TrackCardEvent,
     TrackCardFocus, TrackCardWords, TrackEntry, TrackFlag, TrackGlyph, TrackRoster,
+};
+pub use tree::{
+    RowToggle, Tree, TreeChoosing, TreeSearch, TreeSelection, TreeViewEvent, TreeViewFocus, TreeViewState,
+    TreeViewWords, cut_label, label_tail, move_tree_node,
 };
 pub use tree_select::{LevelLoad, TreeEvent, TreeFocus, TreeNode, TreePopup, TreeSelect, TreeState, TreeWords};
 pub use unfoldable::Unfoldable;

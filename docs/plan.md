@@ -139,6 +139,23 @@ the contract say so that it does?
     picture's ring a box round it (heavy and in primary once chosen), the name cut with the
     ellipsis, the picture's cells the app's (`SwatchPicker::pictures`), hover, the focus ring
     beside the tile's rows, the arrows choosing with wrapping, a press, disabled.
+- `tree`: `Tree`, in preview (proposal c48 reads it in cells, the tree select's rows as a part of
+  their own): a row a visible node, two columns of indent a level, the toggle, the icon (its
+  `open_icon` while open), the checkbox, the label cut at its end or before its tail, the shut
+  row's reason and the meta at the end; one choice (washed, reverse video without color), several
+  with checkboxes and the dash on a branch holding choices (or `trail`s), several replacing (Space
+  adds, Shift with the arrows chooses a run), or none; a single choice made outside opening the
+  tree down to it; a query keeping the matches under their ancestors, marked; the app's search
+  (`TreeSearch`: searching, failed with Try again, each answer with its trail); lazy levels
+  (`Load`, the loading, failed and empty rows, `Retry`); `open_on_choose`; row toggles and the
+  actions button, Tab from the focused row reaching them, the row menu; rename in place by F2 or
+  `start_rename`, Enter keeping, Escape dropping, the refusal in a box under the row
+  (`TreeViewState::refuse`); moves from the keyboard, `,` and `.` a place, `>` into the branch
+  above, `<` out beside the parent, said once in the status line (`move_tree_node` applies them);
+  the wheel scrolls, only the rows in view drawn. On the `tree` sheet. Not yet: drag moves and
+  their drop line and ring, `order`'s bands, `onDrop`, `accepts` and `nodeOf`; a double-click and
+  a right-click (the pointer reports neither time nor its other buttons), Shift and Mod with a
+  press (no modifiers on a terminal's pointer).
 - `prompt`: `Prompt`, a dialog asking for one value (a masked field for a token), Enter submits,
   Escape cancels, Tab between the field and the verbs, paste, the pointer.
 - `app` passes a paste (bracketed) to what types: the palette, the settings' search, the top bar's
@@ -578,7 +595,7 @@ the contract say so that it does?
   transcript at the caret, every second one refused), a video's dialog.
 - `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
   the kiosk frame, full screen from the start; `--frame` draws one frame.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `dashboard`, `kiosk`, `work`, `inspector`, `panes`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `dashboard`, `kiosk`, `work`, `inspector`, `panes`, `tree`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

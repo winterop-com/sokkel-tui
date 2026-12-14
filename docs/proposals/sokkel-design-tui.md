@@ -2575,6 +2575,65 @@ note.
    the header while folded. Off: the title in its off ink and the body's inks in `faint`, a cell
    having no opacity. Asked for: `faint` as the off body's cells form.
 
+## (c48) The tree in cells
+
+parts/tree (preview, sokkel-design 38132e8) has no `cells` note. sokkel-tui draws it (`tree`,
+`Tree`) by this reading and asks for it, or a better one, as the part's note. It is the tree
+select's popup rows (that part's `cells` note) as a part of their own, with what the tree adds.
+
+1. **The row.** One row whatever its 32 px, as every row is. The first column is indentStart's
+   4 px and holds `focus-mark` in `ring` on the row with keyboard focus (the cell rule for a row of
+   a list; the inset ring needs two rows). A column at the end (8 px). Two columns of indent a
+   level (16 px); the toggle two columns (`chevron-right` closed, `chevron-down` open, blank on a
+   leaf); the icon and a column (the 6 px gap); the checkbox and a column in multiple choice with
+   toggle; the label; the shut row's reason (at most half the room left) and the meta at the end,
+   a column apart. Hover and the chosen wash ground the whole row; the chosen row in reverse
+   video without color, 450 not being bold in a cell. Asked for: the row's pieces in columns, and
+   whether the focus mark is the tree's form of the rowFocus ring.
+2. **The cut.** At the end with the ellipsis, or with `cut` middle before the tail as
+   `labelTail` finds it, keeping at least four characters of the head (else the end cut). The whole
+   label, the trail, the reason and the meta are the status line's while the row has focus
+   (principle 23): no floating tooltip. Asked for: the four characters as the cells head minimum.
+3. **The match.** On the match's flat wash; in sixteen colors and without color underlined too,
+   since the wash can fall to the row's own ground there. Asked for: the underline as the match's
+   form wherever its wash does not show.
+4. **Row toggles and actions.** Each an xs quiet square button, three columns (a column, the
+   glyph, a column), the focus ring in its two side columns. Every toggle keeps its room so the
+   meta lines up; a set one always shows, an unset one on hover or focus. The actions button
+   (`ellipsis`) stands in the last three columns while the row has hover, focus or its menu open,
+   over the row's words (the web's fade), the toggles stepping four columns left (24 px). Tab from
+   the focused row reaches the toggles, then the actions button, then leaves: a terminal has no
+   context-menu key, and the right button is the terminal's own (c42, 4), so the menu has no
+   other keyboard way. Asked for: the actions button as a tab stop in cells, and the right-click's
+   menu marked as not a terminal's.
+5. **Rename.** The label's room (up to the meta) becomes the text field's one-row control on the
+   renameField ground, `edge-start` and `edge-end` in its edge (`primary`, `critical` once
+   refused). The refusal is a box (radius-sm corners) under the row in the refusal's paints, from
+   the row's indent to the tree's end, over the rows below, or above the row where there is no
+   room under. A terminal's pointer reports no time, so a double-click is not read: F2 and the
+   menu's Rename open it. Asked for: the field and the refusal's box in cells, and F2 alone where
+   no double-click is reported.
+6. **Moves from the keyboard.** `,` and `.` move the row a place in its level, the cell rule for
+   Alt with an arrow. Alt with Right and Left (into the branch above, out beside the parent) has
+   no cell form yet: sokkel-tui takes `>` and `<`, the shifted `.` and `,` on an American keyboard
+   and the key beside Z on a Norwegian one, typed without Alt and without brackets. `moved` is said
+   once in the status line (the live region's place). Asked for: `>` and `<` (or another pair) as
+   the cells keys for into and out, added to the rule.
+7. **Status rows and the note.** The loading row (the spinner in the toggle's place, then
+   `loading`), the failed row (`failed` in the failed ink, `rotate-cw` and `retry` at the end, a row
+   the arrows reach and Enter retries, as the retry button is focusable on the web), the empty row
+   at the first child's label. The note in place of the rows: `searching` after the spinner, the
+   failed search with the retry, or `empty` centered with a blank row above and under at regular,
+   as the tree select's note. Asked for: the failed row as a stop of its own.
+8. **The pointer.** A press on the toggle opens or closes, on the checkbox adds or takes away (as
+   Cmd does), on the row chooses. A terminal's pointer carries no Shift or Cmd, so a run and one
+   more are Shift with the arrows and Space. Drag moves (the drop line and the drop ring) are not
+   drawn yet: a row is one cell tall, so the line along its top or bottom edge and the quarters
+   that tell before from inside need a cell form first. Asked for: the drop line as a row's
+   underline (or overline) in `primary`, and the drop ring as the box round the branch's row.
+9. **Windowing.** Only the rows in view are drawn, as a terminal always does; `virtualFrom` and
+   `overscan` have no cells meaning.
+
 ## (c49) Pane tabs in cells
 
 parts/pane-tabs (preview, sokkel-design 38132e8) has no `cells` note. sokkel-tui draws it

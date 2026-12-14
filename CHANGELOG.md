@@ -37,6 +37,14 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 - `SwatchPicker` (parts/swatch-picker, in preview): one of a few pictures, a tile each, the chosen
   one's ring heavy in primary, its pictures' cells left to the app (proposal c50).
 - The gallery's `panes` sheet.
+- `Tree` (parts/tree, in preview): one choice, several (checkboxes with the dash, or replacing)
+  or none, Shift runs, a query marked under its ancestors, the app's search with trails, lazy
+  levels with their loading, failed and empty rows, trails, shut rows, `open_on_choose`, the cut
+  at the end or before the tail, row toggles, the row menu, rename in place with its refusal, and
+  moves from the keyboard (`,` `.` `<` `>`) said in the status line, read in cells as proposal c48
+  asks. `TreeViewState`, `TreeViewEvent`, `TreeViewWords`, `RowToggle`, `TreeSearch`,
+  `move_tree_node`, `cut_label` and `label_tail`. The gallery's `tree` sheet.
+- `TreeNode::icon`, `open_icon` and `renamable`.
 
 - `Button::href`, a link drawn as a button: Enter alone presses it, `Button::follows` gives the app
   the address, its tip says the address, and with a reason or busy it is the shut button
