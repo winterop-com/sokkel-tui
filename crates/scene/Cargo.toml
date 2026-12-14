@@ -1,0 +1,17 @@
+[package]
+name = "sokkel-tui-scene"
+description = "sokkel-tui's scene add-on: the bars over a 3D viewport (the transform tools, the transform space), drawn in cells."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ratatui.workspace = true
+sokkel-tui = { path = "../core" }
+
+# The sheet's own test: it fits the rows it says it takes.
+[[example]]
+name = "01_sheet"
+test = true

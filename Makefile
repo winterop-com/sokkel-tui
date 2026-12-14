@@ -44,6 +44,7 @@ test:
 specimens:
 	mkdir -p specimens
 	cargo build -q -p sokkel-tui --examples
+	cargo build -q -p sokkel-tui-scene --examples
 	for s in "tidevann dark 120 30" "tidevann dark 80 24" "tidevann light 120 30" "tidevann light 80 24" \
 		"terminal dark 120 30" "tidevann dark 80 24 drawer" "tidevann light 120 30 collapsed compact" \
 		"tidevann dark 120 30 strip" "tidevann light 120 30 strip" "tidevann dark 120 30 body panel" \
@@ -114,6 +115,22 @@ specimens:
 		out=specimens/dashboard-$$1-$$2-prompt; \
 		target/debug/examples/09_dashboard $$1 --frame $$2 $$3 $$out t a b c || exit 1; \
 		if command -v rsvg-convert >/dev/null; then rsvg-convert -z 2 $$out.svg -o $$out.png; fi; \
+	done
+	# The scene add-on's sheet, from its own example.
+	target/debug/examples/01_sheet | while read -r sheet tall narrow; do \
+		for v in "tidevann dark 120 $$tall" "tidevann dark 80 $$narrow" "tidevann light 120 $$tall" "tidevann light 80 $$narrow" "terminal dark 120 $$tall"; do \
+			set -- $$v; \
+			target/debug/examples/01_sheet $$1 $$2 $$3 $$4 specimens/$$sheet-$$1-$$2-$$3 || exit 1; \
+			if command -v rsvg-convert >/dev/null; then rsvg-convert -z 2 specimens/$$sheet-$$1-$$2-$$3.svg -o specimens/$$sheet-$$1-$$2-$$3.png; fi; \
+		done; \
+		target/debug/examples/01_sheet tidevann dark 80 $$narrow specimens/$$sheet-ascii-nocolor-80 ascii nocolor || exit 1; \
+		for m in dark light; do \
+			for w in "80 $$narrow" "120 $$tall"; do \
+				set -- $$w; \
+				target/debug/examples/01_sheet tidevann $$m $$1 $$2 specimens/$$sheet-ansi16-$$m-$$1 ansi16 || exit 1; \
+				if command -v rsvg-convert >/dev/null; then rsvg-convert -z 2 specimens/$$sheet-ansi16-$$m-$$1.svg -o specimens/$$sheet-ansi16-$$m-$$1.png; fi; \
+			done; \
+		done; \
 	done
 
 release:

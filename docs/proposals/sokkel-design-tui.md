@@ -2701,6 +2701,40 @@ note.
    wrapping; Space chooses the focused one while none is chosen. The status line says the group's
    label and the focused picture's (`Sky: Larkspur dusk`), as a screen reader would.
 
+## (c51) The transform tools and the transform space in cells
+
+parts/transform-tools and parts/transform-space (preview, sokkel-design 38132e8) have no `cells`
+note. sokkel-tui draws them in an add-on crate of their own, `sokkel-tui-scene` (`TransformTools`,
+`TransformSpace`), as sokkel-ui's scene package and sokkel-egui's `sokkel-egui-scene` hold them,
+by this reading, and asks for it, or a better one, as each part's note.
+
+1. **A tool.** Three columns on one row at `sm` and `md` alike: a column of padding each side
+   (10 px) and the icon, at least square. Rest has no ground of its own (it stands on the bar's
+   `popover`); hover on its flat hover ground; pressed on its flat `primary/15` with
+   `primary-ink`, and bold without color, the icon being all a cell can mark. Asked for: the bold
+   as the pressed tool's no-color form.
+2. **The bar.** Down by default, a tool a row with no row between them (2 px); across, a column
+   between tools (2 px). The viewport overlay it stands in is the app's (its popover box).
+3. **Focus.** The ring has an offset, so `focus-ring-start` and `focus-ring-end` in `ring` stand in
+   the cell beside each end of the tool, outside it (the overlay's padding holds them down the
+   bar, the gap across it); without color the tool in reverse video. Tab enters at the pressed
+   tool; the arrows move focus with wrapping; Enter and Space pick.
+4. **The icons.** glyphs.json has none of the five tools' icons (Lucide's `mouse-pointer-2`,
+   `move`, `rotate-3d`, `scaling`, `square-dashed`) nor the space's (`globe`, `box`). sokkel-tui
+   draws its own, each one column: `↖` `^`, `✥` `+`, `⟳` `@`, `⤡` `/`, `⬚` `#`, and `⊕` `o`, `⬡`
+   `#` (Unicode, ASCII). Asked for: the seven icons in glyphs.json, with their Nerd Font, Unicode
+   and ASCII forms.
+5. **The tooltips.** No floating box: the status line says a tool's word and its key (`Scale`,
+   `R`; rect has none) and the space's label and word (`Space: World`), as a tooltip with a key
+   cap would (principle 23).
+6. **The keys of a viewport.** A terminal app draws no scene canvas, so the bar holds no canvas's
+   tool: the app keeps it and gives it as the value. Q, W, E and R are matched by the character
+   typed, in either case (`SceneTool::of_key`), for an app whose viewport takes them. Asked for: a
+   cells word that a renderer without a scene canvas holds the tool in the app.
+7. **The space's button.** One row at `sm` and `md`: a column of padding each side, the icon, a
+   column (4 px), the word in the help role at `sm` and the body role at `md` (500 is not bold in a
+   cell); pressed (local) on its flat `muted`, bold without color; focus as a tool's.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
