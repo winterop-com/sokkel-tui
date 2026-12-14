@@ -10,8 +10,15 @@
 //! `focus-ring-offset` keeps it off (T4, as decided); a row of buttons keeps a column between them.
 //! A tooltip has no floating box here: [`Button::tip`] gives its words for the status line
 //! (principle 23).
+//!
+//! With [`Button::href`] the button is a link drawn as a button, cell for cell as it would be
+//! without one: Enter follows it and Space does not ([`Button::follows`] gives the app the address
+//! to go to, as the chip's and the API link's links do), the status line says the address while it
+//! has focus, and with a reason or busy it is drawn and kept as the shut button, since a link
+//! cannot be shut. A terminal reports no middle click and has no screen reader's link role; both
+//! are asked about in proposal c42.
 
-use crate::keys::KeyPress;
+use crate::keys::{Key, KeyPress};
 use crate::look::{Depth, Look, Rgba};
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
@@ -99,6 +106,7 @@ pub struct Button<'a> {
     busy_ms: u64,
     reason: Option<String>,
     disabled: bool,
+    href: Option<String>,
     destructive_hover: bool,
     opens_menu: bool,
     open: bool,
@@ -125,6 +133,7 @@ impl<'a> Button<'a> {
             busy_ms: 0,
             reason: None,
             disabled: false,
+            href: None,
             destructive_hover: false,
             opens_menu: false,
             open: false,
@@ -191,6 +200,14 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// Where it goes (`href`): a link drawn as a button. Enter follows it and Space does not
+    /// ([`Button::follows`]); with a reason or busy it is the shut button, since a link cannot be
+    /// shut.
+    pub fn href(mut self, href: impl Into<String>) -> Self {
+        self.href = Some(href.into());
+        self
+    }
+
     /// The critical tint under the pointer, for a button that destroys but should not shout.
     pub fn destructive_hover(mut self, on: bool) -> Self {
         self.destructive_hover = on;
@@ -250,18 +267,42 @@ impl<'a> Button<'a> {
         !self.disabled || self.reason.is_some()
     }
 
-    /// Whether `key` presses it: Enter or Space, when it is enabled and not busy.
+    /// Whether `key` presses it: Enter or Space, when it is enabled and not busy. A link
+    /// ([`Button::href`]) takes Enter alone, as any link does.
     pub fn presses(&self, key: KeyPress) -> bool {
-        key.is_press() && !self.is_disabled() && !self.busy
+        let key_presses = if self.href.is_some() {
+            key.is(Key::Enter)
+        } else {
+            key.is_press()
+        };
+        key_presses && !self.is_disabled() && !self.busy
+    }
+
+    /// Where `key` follows it to: the address, when it is a link ([`Button::href`]) and `key`
+    /// presses it (Enter, enabled and not busy). The app goes there; a terminal has no anchor to follow.
+    pub fn follows(&self, key: KeyPress) -> Option<&str> {
+        self.href.as_deref().filter(|_| self.presses(key))
+    }
+
+    /// The address, when it can be followed now: a link, enabled and not busy.
+    fn live_link(&self) -> Option<&str> {
+        self.href.as_deref().filter(|_| !self.is_disabled() && !self.busy)
     }
 
     /// What its tooltip says, for the status line while it has focus: a reason, else an icon
-    /// button's tooltip or label; with the shortcut.
+    /// button's tooltip or label, then a link's address while it can be followed (as a link in
+    /// the markdown view says its address); with the shortcut.
     pub fn tip(&self) -> Option<Tip> {
-        let words = self.reason.clone().or_else(|| {
-            self.icon_only
-                .then(|| self.tooltip.clone().unwrap_or_else(|| self.label.clone()))
-        })?;
+        let named = self
+            .icon_only
+            .then(|| self.tooltip.clone().unwrap_or_else(|| self.label.clone()));
+        let words = match (self.reason.clone(), named, self.live_link()) {
+            (Some(reason), _, _) => reason,
+            (None, Some(name), Some(to)) => format!("{name}, {to}"),
+            (None, Some(name), None) => name,
+            (None, None, Some(to)) => to.to_string(),
+            (None, None, None) => return None,
+        };
         Some(Tip {
             words,
             shortcut: self.shortcut.clone(),

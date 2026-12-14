@@ -2438,6 +2438,29 @@ here as follows; three points the cells notes do not settle are asked for.
    and draws `Room` as `Page`, every piece in the same cells. Asked for: the pattern's cells note
    to say so, that `scale` is the terminal's font in cells.
 
+## (c42) Button's href in cells
+
+sokkel-design 751dd45 gives the button `href`: a link drawn as a button, a real anchor that Enter
+follows and Space does not, that a middle click opens in a new tab and a screen reader names a
+link; with `reason` or `busy` the shut button. sokkel-tui draws it as follows.
+
+1. **Drawn as the button.** Cell for cell what the button without `href` draws, in every variant
+   and state; with `reason` or `busy` the shut button, kept in the tab order and never followed.
+2. **Followed, not opened.** A terminal has no anchor. Enter alone presses it (`Button::presses`)
+   and `Button::follows` gives the app the address to go to, as the chip's link (`Follow`), the API
+   link (`Open`) and the markdown view's links (`Link`) report theirs; the app decides where it
+   goes, so sokkel-ui's `target` and `rel` have no counterpart. OSC 8 (a terminal's own hyperlink)
+   is not drawn: ratatui's cells do not carry it, and the terminal would then open the address
+   itself, past the app.
+3. **Named in the status line.** No screen reader names a link in a terminal. While the link has
+   focus and can be followed, its tip (`Button::tip`, for the status line, principle 23) says the
+   address, after an icon button's label; a reason says the reason, as on any shut button; busy
+   says nothing. Asked for: whether the cells note should say what the status line says for a
+   link, as the chip's says `opens in a new tab`.
+4. **No middle click.** The parts read the main button alone (a terminal's other buttons are
+   often the terminal's own: paste, its menu), and a terminal app has no tab to open. Asked for: a
+   cells note on `href` saying the middle click and the new tab are not a terminal's.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
