@@ -46,6 +46,18 @@
 //! that sort, then the two orders. The bar's controls are Tab stops of their own before the
 //! table's ([`TableState::bar_stop`]), in their order along it (open questions, C32).
 //!
+//! Row actions (`rowActions`, [`Row::actions`]): the end column holds a row's inline actions
+//! (extra-small ghost buttons: an icon alone, three columns, or the label beside its icon) and then
+//! its menu button (`ellipsis`, three columns), as wide as the widest row's, a column after the
+//! last cell. `inlineActions` hover draws them on the row under the pointer and on the active row
+//! while the table has focus, their columns kept on every row; always draws them on every row and
+//! on a card's title line before its menu button. `actionButton` hover or none does the same for
+//! the menu button. A shut action (a `reason`) is drawn faded and is not taken: a press on it says
+//! its reason in the status line, as the pointer on it does (the web's tooltip), and its menu row
+//! is disabled with the reason under its label in the help role ([`Table::actions_menu`]).
+//! Shift+F10 opens the active row's menu, the web's right click. A destructive one is in the
+//! critical ink.
+//!
 //! The date editor ([`Column::date`]): the date field's input in the cell and its pick at the end;
 //! Down opens its calendar as the date field's popup, under the cell lined up with its start, past
 //! the table's frame where it must and above the cell where the window has no room below (C32).
@@ -319,6 +331,127 @@ pub enum RowTone {
     Muted,
 }
 
+/// How a row action is drawn on its row besides its menu (`inline`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InlineAction {
+    /// In the row's menu only.
+    #[default]
+    Menu,
+    /// Also an icon button on the row (`inline: true`): its icon alone, three columns, its label
+    /// its name. An action without an icon is not drawn so.
+    Icon,
+    /// Also its label beside its icon on the row (`inline: label`): an extra-small ghost button.
+    Label,
+}
+
+/// One thing a row's menu offers (`rowActions`, a `DataAction`), or a rule between groups of them
+/// ([`RowAction::separator`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RowAction {
+    pub label: String,
+    /// A glyph before the label, in the look's character set; an icon button needs one.
+    pub icon: Option<String>,
+    /// Drawn in the critical ink, on the row and in the menu.
+    pub destructive: bool,
+    pub disabled: bool,
+    /// Why it cannot be taken now: given, it is shut and says why, under its label in the menu
+    /// and in the status line for its button on the row (the web's tooltip).
+    pub reason: Option<String>,
+    pub inline: InlineAction,
+    /// A rule between groups of actions in the menu; nothing else of it is read.
+    pub separator: bool,
+}
+
+impl RowAction {
+    pub fn new(label: impl Into<String>) -> RowAction {
+        RowAction {
+            label: label.into(),
+            ..RowAction::default()
+        }
+    }
+
+    /// A rule between groups of actions in the row's menu.
+    pub fn separator() -> RowAction {
+        RowAction {
+            separator: true,
+            ..RowAction::default()
+        }
+    }
+
+    pub fn icon(mut self, glyph: impl Into<String>) -> Self {
+        self.icon = Some(glyph.into());
+        self
+    }
+
+    pub fn destructive(mut self) -> Self {
+        self.destructive = true;
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Shut, saying why (`reason`); `None` leaves it open.
+    pub fn reason(mut self, reason: Option<impl Into<String>>) -> Self {
+        self.reason = reason.map(Into::into);
+        self
+    }
+
+    /// Also drawn on the row (`inline`): an icon button, or its label beside its icon.
+    pub fn inline(mut self, inline: InlineAction) -> Self {
+        self.inline = inline;
+        self
+    }
+
+    /// It cannot be taken: disabled, or shut with a reason.
+    pub fn is_shut(&self) -> bool {
+        self.disabled || self.reason.is_some()
+    }
+
+    /// Drawn as a button on its row: inline, and an icon button only with its icon.
+    fn on_row(&self) -> bool {
+        !self.separator
+            && match self.inline {
+                InlineAction::Menu => false,
+                InlineAction::Icon => self.icon.is_some(),
+                InlineAction::Label => true,
+            }
+    }
+}
+
+/// When a row's menu button is drawn (`actionButton`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ActionButton {
+    /// On every row with actions.
+    #[default]
+    Always,
+    /// On the row under the pointer, and on the active row while the table has keyboard focus.
+    Hover,
+    /// Never: the row's menu opens by Shift+F10 alone (the web's right click).
+    None,
+}
+
+/// When a row's inline actions are drawn (`inlineActions`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InlineActions {
+    /// On the row under the pointer, and on the active row while the table has keyboard focus;
+    /// their columns kept on every row.
+    #[default]
+    Hover,
+    /// On every row, and on a card's title line before its menu button.
+    Always,
+}
+
+/// A piece at a row's end: an inline action by its index among the row's actions, or the menu
+/// button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EndPiece {
+    Inline(usize),
+    Menu,
+}
+
 #[derive(Debug, Clone)]
 pub struct Row {
     pub cells: Vec<Cell>,
@@ -327,6 +460,8 @@ pub struct Row {
     pub detail: Vec<(String, String)>,
     /// Its depth in a tree (`childRows`): a row deeper than the one before it is that row's child.
     pub depth: u8,
+    /// What its menu offers (`rowActions`), some also drawn on the row ([`RowAction::inline`]).
+    pub actions: Vec<RowAction>,
 }
 
 impl Row {
@@ -336,7 +471,15 @@ impl Row {
             tone: RowTone::Plain,
             detail: Vec::new(),
             depth: 0,
+            actions: Vec::new(),
         }
+    }
+
+    /// What the row's menu offers (`rowActions`): its menu button at the row's end, and the
+    /// actions drawn inline before it.
+    pub fn actions(mut self, actions: impl IntoIterator<Item = RowAction>) -> Self {
+        self.actions = actions.into_iter().collect();
+        self
     }
 
     /// A child of the row before it at a lesser depth (`childRows`): shown while that row is open,
@@ -400,6 +543,8 @@ pub struct TableWords {
     /// The view switch's two buttons.
     pub table_view: String,
     pub grid_view: String,
+    /// A row's menu button.
+    pub actions: String,
 }
 
 impl Default for TableWords {
@@ -426,6 +571,7 @@ impl Default for TableWords {
             sort: "Sort".into(),
             table_view: "Table".into(),
             grid_view: "Grid".into(),
+            actions: "Actions".into(),
         }
     }
 }
@@ -456,6 +602,7 @@ impl TableWords {
             "dataTable.sort" => &self.sort,
             "dataTable.tableView" => &self.table_view,
             "dataTable.gridView" => &self.grid_view,
+            "dataTable.actions" => &self.actions,
             _ => return None,
         })
     }
@@ -500,9 +647,16 @@ pub enum TableEvent {
         row: usize,
         column: usize,
     },
-    /// A row's actions were asked for (its menu button pressed): its index among the rows. The
-    /// app opens its menu at [`Table::actions_area`].
+    /// A row's actions were asked for (its menu button pressed, or Shift+F10 on the active row):
+    /// its index among the rows. The app opens its menu at [`Table::actions_area`], its rows
+    /// [`Table::actions_menu`].
     Actions(usize),
+    /// An action drawn on a row was pressed: the row's index among the rows, and the action's
+    /// among its actions. A shut one is never taken: its press says its reason.
+    Action {
+        row: usize,
+        action: usize,
+    },
     /// A row's detail opened (true) or closed: its index among the rows.
     Detail(usize, bool),
     /// The pager asked for this page (counted from 1): the app loads it and gives its rows.
@@ -1257,6 +1411,16 @@ impl TableState {
                 _ => TableEvent::Ignored,
             };
         }
+        // Shift+F10 opens the active row's menu, the web's right click (the menu key is not
+        // reported).
+        if key.key == Key::F(10)
+            && key.shift
+            && !self.is_editing()
+            && table.has_actions()
+            && let Some(row) = self.active_row(table.rows)
+        {
+            return TableEvent::Actions(row);
+        }
         // `,` and `.` move the active row a place while the rows reorder (Alt with ArrowUp and
         // ArrowDown in the spec), before an editor's typed character.
         if table.gripped
@@ -1416,6 +1580,13 @@ pub struct Table<'a> {
     variant: TableVariant,
     framed: bool,
     row_actions: bool,
+    /// When a row's menu button is drawn (`actionButton`).
+    action_button: ActionButton,
+    /// When a row's inline actions are drawn (`inlineActions`).
+    inline_actions: InlineActions,
+    /// The row piece under the pointer: a row's place and its inline action, or its menu button
+    /// (`None`).
+    action_hover: Option<(usize, Option<usize>)>,
     editing: bool,
     /// The pager: this page and how many there are (counted from 1).
     paging: Option<(usize, usize)>,
@@ -1537,6 +1708,9 @@ impl<'a> Table<'a> {
             variant: TableVariant::Table,
             framed: true,
             row_actions: false,
+            action_button: ActionButton::Always,
+            inline_actions: InlineActions::Hover,
+            action_hover: None,
             editing: false,
             paging: None,
             load_more: false,
@@ -2067,11 +2241,149 @@ impl<'a> Table<'a> {
         self
     }
 
-    /// A menu button at each row's end (`rowActions`): a press on it is [`TableEvent::Actions`],
-    /// where the app opens the row's menu.
+    /// A menu button at each row's end (`rowActions`) though the rows carry no actions of their
+    /// own ([`Row::actions`]): a press on it is [`TableEvent::Actions`], where the app opens the
+    /// row's menu. Rows with actions draw it without this.
     pub fn row_actions(mut self, on: bool) -> Self {
         self.row_actions = on;
         self
+    }
+
+    /// When a row's menu button is drawn (`actionButton`): always (the default), on the row under
+    /// the pointer and the active one, or never.
+    pub fn action_button(mut self, when: ActionButton) -> Self {
+        self.action_button = when;
+        self
+    }
+
+    /// When a row's inline actions are drawn (`inlineActions`): on the row under the pointer and
+    /// the active one (the default), or always, a card's too.
+    pub fn inline_actions(mut self, when: InlineActions) -> Self {
+        self.inline_actions = when;
+        self
+    }
+
+    /// The row piece under the pointer ([`TableHit::Action`], [`TableHit::Actions`]): a row's place
+    /// and its inline action, or its menu button (`None`). The status line names it, or says why a
+    /// shut one is shut ([`Table::tip`]).
+    pub fn action_hovered(mut self, piece: Option<(usize, Option<usize>)>) -> Self {
+        self.action_hover = piece;
+        self
+    }
+
+    /// Whether any row has actions, or the table draws the app's menu button.
+    fn has_actions(&self) -> bool {
+        self.row_actions || self.rows.iter().any(|r| !r.actions.is_empty())
+    }
+
+    /// A row's inline action as the button it is drawn as: an extra-small ghost, its icon alone
+    /// or its label beside its icon, shut with its reason.
+    fn action_button_of(&self, row: usize, i: usize, hovered: bool) -> Option<Button<'a>> {
+        let rows: &'a [Row] = self.rows;
+        let a = rows.get(row)?.actions.get(i)?;
+        let b = match (a.inline, &a.icon) {
+            (InlineAction::Icon, Some(g)) => {
+                Button::icon(self.look, g, a.label.clone()).size(crate::button::ButtonSize::Xs)
+            }
+            _ => {
+                let b = Button::new(self.look, a.label.clone())
+                    .variant(ButtonVariant::Ghost)
+                    .size(crate::button::ButtonSize::Xs);
+                match &a.icon {
+                    Some(g) => b.with_icon(g, crate::button::IconPlace::Start),
+                    None => b,
+                }
+            }
+        };
+        Some(b.reason(a.reason.clone()).disabled(a.disabled).hovered(hovered))
+    }
+
+    /// The pieces at a row's end, from its start: the inline actions (a card's only where they
+    /// show always), then the menu button; with their widths.
+    fn end_pieces(&self, row: usize, carded: bool) -> Vec<(EndPiece, u16)> {
+        let mut out = Vec::new();
+        let Some(r) = self.rows.get(row) else {
+            return out;
+        };
+        if !carded || self.inline_actions == InlineActions::Always {
+            for (i, a) in r.actions.iter().enumerate() {
+                if a.on_row()
+                    && let Some(b) = self.action_button_of(row, i, false)
+                {
+                    out.push((EndPiece::Inline(i), b.width()));
+                }
+            }
+        }
+        if self.action_button != ActionButton::None && (self.row_actions || !r.actions.is_empty()) {
+            out.push((EndPiece::Menu, 3));
+        }
+        out
+    }
+
+    /// Where a row's end pieces stand, ending at `right` (exclusive) on row `y`.
+    fn end_rects(&self, row: usize, carded: bool, right: u16, y: u16) -> Vec<(EndPiece, Rect)> {
+        let pieces = self.end_pieces(row, carded);
+        let total: u16 = pieces.iter().map(|(_, w)| w).sum();
+        let mut x = right.saturating_sub(total);
+        pieces
+            .into_iter()
+            .map(|(p, w)| {
+                let r = Rect::new(x, y, w, 1);
+                x += w;
+                (p, r)
+            })
+            .collect()
+    }
+
+    /// Whether a row's end piece shows now: always, or (hover) on the row under the pointer and
+    /// the active one while the table has keyboard focus.
+    fn end_shows(&self, piece: EndPiece, row: usize, place: usize, state: &TableState) -> bool {
+        let lit = self.hovered == Some(row)
+            || self.action_hover.is_some_and(|(p, _)| p == place)
+            || (self.focused && state.bar_stop.is_none() && place == state.active);
+        match piece {
+            EndPiece::Inline(_) => self.inline_actions == InlineActions::Always || lit,
+            EndPiece::Menu => self.action_button == ActionButton::Always || lit,
+        }
+    }
+
+    /// A row's actions as a dropdown menu's rows, every action in order (the inline ones too): a
+    /// shut one disabled with its reason under its label. [`Table::menu_action`] reads a chosen
+    /// row back.
+    pub fn actions_menu(&self, row: usize) -> Vec<crate::popup::PopupRow> {
+        use crate::popup::{Item, PopupRow};
+        let mut out = Vec::new();
+        for a in self.rows.get(row).map_or(&[][..], |r| &r.actions[..]) {
+            if a.separator {
+                out.push(PopupRow::Separator);
+                continue;
+            }
+            let mut item = Item::new(a.label.clone()).disabled(a.is_shut());
+            if let Some(g) = &a.icon {
+                item = item.icon(g.clone());
+            }
+            if a.destructive {
+                item = item.destructive();
+            }
+            out.push(PopupRow::Item(item));
+            if let Some(why) = &a.reason {
+                out.push(PopupRow::Note(why.clone()));
+            }
+        }
+        out
+    }
+
+    /// The action a row of [`Table::actions_menu`] stands for: its index among the row's actions.
+    pub fn menu_action(&self, row: usize, menu_row: usize) -> Option<usize> {
+        let r = self.rows.get(row)?;
+        let mut k = 0;
+        for (i, a) in r.actions.iter().enumerate() {
+            if k == menu_row {
+                return (!a.separator && !a.is_shut()).then_some(i);
+            }
+            k += 1 + usize::from(!a.separator && a.reason.is_some());
+        }
+        None
     }
 
     /// Its cells edit (`editing`): Left and Right move the active cell across the columns; Enter
@@ -2129,9 +2441,14 @@ impl<'a> Table<'a> {
         (None, None, None, String::new())
     }
 
-    /// The columns the row actions' button takes at a row's end, and the gap before it.
+    /// The end column a row's actions take, and the gap before it: as wide as the widest row's
+    /// inline actions and menu button.
     fn actions_w(&self) -> u16 {
-        if self.row_actions { 3 + 1 } else { 0 }
+        let w = (0..self.rows.len())
+            .map(|r| self.end_pieces(r, false).iter().map(|(_, w)| w).sum::<u16>())
+            .max()
+            .unwrap_or(0);
+        if w > 0 { w + 1 } else { 0 }
     }
 
     /// In a box of its own (default), or unframed where something else frames it.
@@ -2462,6 +2779,8 @@ pub enum TableHit {
     Clear,
     /// A row's menu button, by its place.
     Actions(usize),
+    /// An action drawn on a row: the row's place, and the action's index among its actions.
+    Action(usize, usize),
     /// A cell, by its row's place and its column, in a table with [`Table::editing`].
     Cell(usize, usize),
     /// A resizable column's edge in the head row, by the column.
@@ -2590,6 +2909,16 @@ impl Table<'_> {
             if self.selectable && box_row && (x..x + 4).contains(&at.x) {
                 return Some(TableHit::SelectBox(place));
             }
+            if box_row && let Some(row) = state.row_at(self.rows, place) {
+                for (piece, r) in self.end_rects(row, true, card.right().saturating_sub(2), at.y) {
+                    if r.contains(at) {
+                        return Some(match piece {
+                            EndPiece::Inline(i) => TableHit::Action(place, i),
+                            EndPiece::Menu => TableHit::Actions(place),
+                        });
+                    }
+                }
+            }
             return Some(TableHit::Card(place));
         }
         if on(prev) {
@@ -2640,8 +2969,17 @@ impl Table<'_> {
         if place >= n {
             return None;
         }
-        if self.row_actions && at.x + 3 + g.pad > inner.right() {
-            return Some(TableHit::Actions(place));
+        // The row's end: an inline action or the menu button takes a press shown or not, as the
+        // web's unseen buttons on a row the pointer has not reached still do.
+        if let Some(row) = state.row_at(self.rows, place) {
+            for (piece, r) in self.end_rects(row, false, inner.right().saturating_sub(g.pad), at.y) {
+                if r.contains(at) {
+                    return Some(match piece {
+                        EndPiece::Inline(i) => TableHit::Action(place, i),
+                        EndPiece::Menu => TableHit::Actions(place),
+                    });
+                }
+            }
         }
         // The row's grip, after the select column and before a detail's chevron.
         let grip_x = inner.x + g.pad + if self.selectable { 4 } else { 0 };
@@ -2877,6 +3215,20 @@ impl Table<'_> {
         if let Some(s) = &state.said {
             return Some(s.clone());
         }
+        // A row piece under the pointer: the menu button's name, an inline action's label (an
+        // icon alone), or why a shut one is shut (the web's tooltip).
+        if let Some((place, piece)) = self.action_hover
+            && let Some(row) = state.row_at(self.rows, place)
+        {
+            match piece {
+                None => return Some(self.words.actions.clone()),
+                Some(i) => {
+                    if let Some(a) = self.rows[row].actions.get(i) {
+                        return a.reason.clone().or_else(|| Some(a.label.clone()));
+                    }
+                }
+            }
+        }
         // The Columns button with focus says its name, an icon alone.
         if self.focused
             && state.bar_stop == Some(BarStop::Columns)
@@ -2917,13 +3269,45 @@ impl Table<'_> {
     /// Where a row's menu button stands, for a row at `place` drawn in `area` (its menu opens
     /// there), while it is in view.
     pub fn actions_area(&self, area: Rect, state: &TableState, place: usize) -> Option<Rect> {
-        if !self.row_actions || self.carded(state) {
+        let row = state.row_at(self.rows, place)?;
+        if !self.has_actions() {
             return None;
+        }
+        // The menu button, or where it would stand at the row's end (`actionButton` none).
+        let at = |right: u16, y: u16, carded: bool| {
+            self.end_rects(row, carded, right, y)
+                .into_iter()
+                .find(|(p, _)| *p == EndPiece::Menu)
+                .map_or(Rect::new(right.saturating_sub(3), y, 3, 1), |(_, r)| r)
+        };
+        if self.carded(state) {
+            let pad_y = by_density(self.look, 1, 0);
+            let (_, card) = self.cards_in_view(area, state).into_iter().find(|(p, _)| *p == place)?;
+            return Some(at(card.right().saturating_sub(2), card.y + 1 + pad_y, true));
         }
         let g = self.geom(area, state.head_rows);
         let line = state.lines(self.rows).iter().position(|l| *l == BodyLine::Row(place))?;
         let y = g.body.y + line.checked_sub(state.offset)? as u16;
-        (y < g.body.bottom()).then(|| Rect::new(g.inner.right().saturating_sub(g.pad + 3), y, 3, 1))
+        (y < g.body.bottom()).then(|| at(g.inner.right().saturating_sub(g.pad), y, false))
+    }
+
+    /// Draw a row's inline action, the row at `place`, as its button in `r`: a destructive one in
+    /// the critical ink.
+    fn draw_action(&self, row: usize, place: usize, i: usize, r: Rect, buf: &mut Buffer) {
+        let hovered = self.action_hover == Some((place, Some(i)));
+        let Some(b) = self.action_button_of(row, i, hovered) else {
+            return;
+        };
+        b.render(r, buf);
+        let a = &self.rows[row].actions[i];
+        if a.destructive && !a.is_shut() {
+            let critical = self.look.token("critical-ink");
+            for x in r.x..r.right().min(buf.area.right()) {
+                if buf[(x, r.y)].symbol() != " " {
+                    buf[(x, r.y)].set_fg(critical);
+                }
+            }
+        }
     }
 
     /// A press on what [`Table::hit`] found: a row becomes active (and is picked where the table
@@ -3055,6 +3439,21 @@ impl Table<'_> {
                 state.active = p;
                 match state.row_at(self.rows, p) {
                     Some(r) => TableEvent::Actions(r),
+                    None => TableEvent::Ignored,
+                }
+            }
+            // A shut action is not taken: its press says why in the status line.
+            TableHit::Action(p, i) => {
+                state.active = p;
+                let Some(r) = state.row_at(self.rows, p) else {
+                    return TableEvent::Ignored;
+                };
+                match self.rows[r].actions.get(i) {
+                    Some(a) if a.is_shut() => {
+                        state.said = a.reason.clone();
+                        TableEvent::Moved
+                    }
+                    Some(_) => TableEvent::Action { row: r, action: i },
                     None => TableEvent::Ignored,
                 }
             }
@@ -3481,12 +3880,26 @@ fn draw_table(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             }
             x += widths[i] + 2;
         }
-        // The row's menu button at its end: quiet, in the row's ink while the row is active.
-        if table.row_actions {
-            let bx = body.right().saturating_sub(geo.pad + 2);
-            let quiet = look.color("muted-foreground");
-            let ink = if k == state.active && table.focused { ink } else { quiet };
-            buf.set_string(bx, y, glyphs.more, Style::new().fg(t(ink)).bg(t(ground)));
+        // The row's end: its inline actions, then its menu button, quiet, in the row's ink while
+        // the row is active or the pointer is on it.
+        for (piece, r) in table.end_rects(row, false, body.right().saturating_sub(geo.pad), y) {
+            if !table.end_shows(piece, row, k, state) {
+                continue;
+            }
+            match piece {
+                EndPiece::Menu => {
+                    let quiet = look.color("muted-foreground");
+                    let lit = (k == state.active && table.focused) || table.action_hover == Some((k, None));
+                    let ink = if lit { ink } else { quiet };
+                    buf.set_string(
+                        r.x + 3u16.saturating_sub(text::width(glyphs.more) as u16) / 2,
+                        y,
+                        glyphs.more,
+                        Style::new().fg(t(ink)).bg(t(ground)),
+                    );
+                }
+                EndPiece::Inline(i) => table.draw_action(row, k, i, r, buf),
+            }
         }
     }
 
@@ -3983,8 +4396,28 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             buf.set_string(tx, ly, g, Style::new().fg(t(ink)).bg(t(ground)));
             tx += 4;
         }
+        // The title line's end: the inline actions where they show always, then the menu button.
+        let ends = table.end_rects(row, true, x + w, ly);
+        let ends_w: u16 = ends.iter().map(|(_, r)| r.width).sum();
+        for (piece, er) in ends {
+            match piece {
+                EndPiece::Menu => {
+                    let lit = (marked && k == state.active) || table.action_hover == Some((k, None));
+                    let g = if lit { ink } else { quiet };
+                    buf.set_string(
+                        er.x + 3u16.saturating_sub(text::width(glyphs.more) as u16) / 2,
+                        ly,
+                        glyphs.more,
+                        Style::new().fg(t(g)).bg(t(ground)),
+                    );
+                }
+                EndPiece::Inline(i) => table.draw_action(row, k, i, er, buf),
+            }
+        }
         let title = r.cells.first().cloned().unwrap_or_else(Cell::missing);
-        let title_w = w.saturating_sub(tx - x);
+        let title_w = w
+            .saturating_sub(tx - x)
+            .saturating_sub(if ends_w > 0 { ends_w + 1 } else { 0 });
         let title_cut = table.columns.first().map_or(crate::text::Cut::End, |c| c.cut);
         for (s, style) in table.cell_spans(&title, title_w, ground, ink, title_cut) {
             buf.set_stringn(

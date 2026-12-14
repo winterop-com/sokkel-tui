@@ -376,13 +376,14 @@ pub use sortable_grid::{
 };
 pub use stat::{Direction, Stat, StatSize, StatVariant};
 pub use status::Status;
-pub use status_line::{Fact, NoteTone, StatusLine};
+pub use status_line::{Fact, NoteTone, ServerFact, StatusLine};
 pub use status_wall::{StatusTile, StatusWall, TileSize, WallEvent, WallState, WallStatus, WallWords};
 pub use swatch_picker::{Swatch, SwatchEvent, SwatchPicker, SwatchSize, SwatchState};
 pub use switch::{Switch, SwitchField, SwitchSize, SwitchWords};
 pub use table::{
-    Align, BarStop, Cell, CellValue, Column, ColumnWidth, Row, RowTone, SortDir, StatusTone, Table, TableBar,
-    TableEvent, TableHit, TableState, TableVariant, TableView, TableWords,
+    ActionButton, Align, BarStop, Cell, CellValue, Column, ColumnWidth, InlineAction, InlineActions, Row, RowAction,
+    RowTone, SortDir, StatusTone, Table, TableBar, TableEvent, TableHit, TableState, TableVariant, TableView,
+    TableWords,
 };
 pub use tags_field::{Refusal, SuggestionList, TagsEvent, TagsField, TagsState, TagsWords};
 pub use task_card::{TaskAction, TaskCard, TaskCardWords, TaskEvent, TaskState};

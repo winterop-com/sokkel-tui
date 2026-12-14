@@ -404,15 +404,15 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 /// `make specimens` reads from `08_gallery sheets`.
 const SHEETS: [(&str, u16, u16); 26] = [
     ("controls", 51, 73),
-    ("page", 131, 182),
-    ("table", 320, 320),
+    ("page", 142, 193),
+    ("table", 340, 340),
     ("overlays", 68, 104),
     ("palette", 98, 168),
     ("values", 58, 102),
     ("simple", 137, 195),
     ("fields", 190, 302),
     ("content", 103, 174),
-    ("ops", 127, 163),
+    ("ops", 138, 174),
     ("chat", 230, 294),
     ("map", 92, 136),
     ("filters", 77, 78),

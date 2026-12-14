@@ -1,12 +1,13 @@
 //! The table sheet: the one table selecting, sorting by keys, reordering its rows, its columns
 //! menu, its view switch and grid with the sort menu, the grid grouped and loading, rows without
-//! heads sorted from the bar, a date cell open on its calendar, loading, empty, failed, and
-//! stacked as cards under its bar below its stack width.
+//! heads sorted from the bar, a date cell open on its calendar, row actions with their labels shown
+//! always and one shut with its reason, loading, empty, failed, and stacked as cards under its bar
+//! below its stack width, a card's actions on its title line.
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
-    Align, BarStop, Cell, Column, ColumnWidth, Key, KeyPress, Look, Outcome, PageState, Row, RowTone, SortDir, Table,
-    TableState, TableView, TextRole,
+    Align, BarStop, Cell, Column, ColumnWidth, DropdownMenu, InlineAction, InlineActions, Key, KeyPress, Look,
+    MenuAlign, MenuState, Outcome, PageState, Row, RowAction, RowTone, SortDir, Table, TableState, TableView, TextRole,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -34,6 +35,22 @@ fn columns() -> Vec<Column> {
         Column::new("State").sortable(),
         Column::new("Started by").sortable(),
         Column::new("Took").align(Align::End).sortable(),
+    ]
+}
+
+/// A run's actions: Retry on the row with its label, shut with a reason while the run has not
+/// ended; Cancel and Delete in its menu.
+fn run_actions(look: &Look, state: &str) -> Vec<RowAction> {
+    let g = look.glyphs();
+    let ended = !matches!(state, "running" | "queued");
+    vec![
+        RowAction::new("Retry")
+            .icon(g.retry)
+            .inline(InlineAction::Label)
+            .reason((!ended).then_some("Only a run that has ended can be retried.")),
+        RowAction::new("Show log").icon(g.external),
+        RowAction::separator(),
+        RowAction::new("Delete").icon(g.close).destructive(),
     ]
 }
 
@@ -387,6 +404,52 @@ pub fn draw(f: &mut Frame, look: &Look) {
         &mut y,
     );
 
+    // Row actions: Retry with its label on every row (inlineActions always), shut with its reason
+    // while a run has not ended; the menu of the active row open, the reason under its label.
+    let acted: Vec<Row> = self::rows()
+        .into_iter()
+        .rev()
+        .map(|r| {
+            let state = r.cells[1].words().to_string();
+            r.actions(run_actions(look, &state))
+        })
+        .collect();
+    let table = Table::new(look, &columns, &acted)
+        .inline_actions(InlineActions::Always)
+        .focused(true)
+        .action_hovered(Some((2, Some(0))));
+    let mut state = TableState::default();
+    state.active = 5;
+    let at = Rect::new(x0, y + 1, w, 10).intersection(area);
+    place(
+        f,
+        "row actions: Retry with its label always, shut while a run has not ended; the last row's menu",
+        10,
+        &table,
+        &mut state,
+        &mut y,
+    );
+    if let (Some(row), Some(anchor)) = (state.active_row(&acted), table.actions_area(at, &state, 5)) {
+        let menu = DropdownMenu::new(look, table.actions_menu(row)).align(MenuAlign::End);
+        let open = MenuState {
+            open: true,
+            highlight: 2,
+            sub: None,
+        };
+        menu.render(area, anchor, f.buffer_mut(), &open);
+        y = menu.areas(area, anchor, &open).0.bottom() + 1;
+    }
+    if let Some(tip) = table.tip(&state) {
+        note(
+            f,
+            look,
+            x0,
+            y,
+            &format!("the status line, the pointer on send-digest's Retry: {tip}"),
+        );
+        y += 2;
+    }
+
     let table = Table::new(look, &columns, &empty).loading(true);
     place(f, "loading", 6, &table, &mut TableState::default(), &mut y);
     let table = Table::new(look, &columns, &empty);
@@ -400,8 +463,15 @@ pub fn draw(f: &mut Frame, look: &Look) {
     // Below its stack width (69 columns of its own box): cards under the bar, its sort menu's
     // button in place of the heads.
     let narrow = 48.min(w);
-    note(f, look, x0, y, "stacked: its own box 48 columns wide, under its bar");
-    let table = Table::new(look, &columns, &rows)
+    note(
+        f,
+        look,
+        x0,
+        y,
+        "stacked: its own box 48 columns wide, under its bar; each card's actions on its title line",
+    );
+    let table = Table::new(look, &columns, &acted)
+        .inline_actions(InlineActions::Always)
         .bar("", "Search runs", false)
         .grid(true)
         .selectable(true)

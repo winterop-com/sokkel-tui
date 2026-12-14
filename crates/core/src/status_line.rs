@@ -10,10 +10,19 @@
 //! whole, from the end, so only whole facts show, and a fact alone in a strip too narrow for it has
 //! its value cut short inside its own box. The rule over the strip is a row of the rule glyph at
 //! regular; at compact the strip's ground alone sets it apart.
+//!
+//! A server among the facts (`server`, [`Fact::server`]): `status-dot` in its state's color (the
+//! server menu's: up `status-succeeded`, down `status-failed`, checking `status-skipped`, an app's
+//! own state in its tone), a column, then its name (in the code item's ink with `code`); while the
+//! server is neither well nor being asked its state's words follow the name a column apart, in the
+//! state's ink, the server menu's words (`serverMenu.up`, `down`, `checking`), so the top bar and
+//! the foot say a state alike. The pulse while it is asked is not drawn, as the server menu's is
+//! not. Cut short alone, the name gives way; the dot and the state's words stay.
 
 use crate::button::Tip;
 use crate::cells::by_density;
 use crate::look::{Look, Rgba};
+use crate::server_menu::{OwnState, ServerMenu, ServerState, ServerWords};
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -30,12 +39,27 @@ pub enum NoteTone {
     Error,
 }
 
-/// One fact: an optional label and its value, the value in the code face's ink when it is a code.
+/// One fact: an optional label and its value, the value in the code face's ink when it is a code;
+/// or a server ([`Fact::server`]), its value the server's name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fact {
     pub label: Option<String>,
     pub value: String,
     pub code: bool,
+    /// A server's state, its own states and their words, for a server fact (`StatusServer`).
+    pub server: Option<ServerFact>,
+}
+
+/// What a server fact says beside its name: its state, the app's own states, and the words.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ServerFact {
+    /// `up`, `down`, `checking`, or a state named in `states`.
+    pub state: ServerState,
+    /// The app's own states with their words and tones (`degraded` in warning); one named `up`,
+    /// `down` or `checking` changes that state's words or tone.
+    pub states: Vec<OwnState>,
+    /// The states' words: a server menu's, so the two say a state alike.
+    pub words: ServerWords,
 }
 
 impl Fact {
@@ -44,7 +68,37 @@ impl Fact {
             label: None,
             value: value.into(),
             code: false,
+            server: None,
         }
+    }
+
+    /// The server an app talks to (`server`, sokkel-ui's `StatusServer`): a dot in its state's
+    /// color and its name, its state's words after the name while it is neither well nor being
+    /// asked.
+    pub fn server(name: impl Into<String>, state: ServerState) -> Fact {
+        Fact {
+            server: Some(ServerFact {
+                state,
+                ..ServerFact::default()
+            }),
+            ..Fact::new(name)
+        }
+    }
+
+    /// A server fact's own states (`states`). Nothing for any other fact.
+    pub fn states(mut self, states: impl IntoIterator<Item = OwnState>) -> Fact {
+        if let Some(s) = &mut self.server {
+            s.states = states.into_iter().collect();
+        }
+        self
+    }
+
+    /// A server fact's words (`words`), the server menu's. Nothing for any other fact.
+    pub fn server_words(mut self, words: ServerWords) -> Fact {
+        if let Some(s) = &mut self.server {
+            s.words = words;
+        }
+        self
     }
 
     pub fn labeled(label: impl Into<String>, value: impl Into<String>) -> Fact {
@@ -60,8 +114,34 @@ impl Fact {
         self
     }
 
-    fn width(&self) -> usize {
-        self.label.as_ref().map_or(0, |l| text::width(l) + 1) + text::width(&self.value)
+    /// A server fact read by the server menu: its dot's color, its words' ink, and the words that
+    /// follow its name while it is neither well nor being asked.
+    fn server_look(&self, look: &Look) -> Option<(Rgba, Rgba, Option<String>)> {
+        let s = self.server.as_ref()?;
+        let menu = ServerMenu::new(look, self.value.clone(), s.state.clone())
+            .states(s.states.clone())
+            .words(s.words.clone());
+        let (dot, ink) = menu.state_colors(&s.state);
+        Some((dot, ink, (!menu.well()).then(|| menu.state_words(&s.state))))
+    }
+
+    /// The columns before its value: its label and a column, or a server's dot and a column.
+    fn lead_width(&self) -> usize {
+        if self.server.is_some() {
+            return 2;
+        }
+        self.label.as_ref().map_or(0, |l| text::width(l) + 1)
+    }
+
+    /// The columns after its value: a column and a server's state words, while it is not well.
+    fn trail_width(&self, look: &Look) -> usize {
+        self.server_look(look)
+            .and_then(|(_, _, w)| w)
+            .map_or(0, |w| 1 + text::width(&w))
+    }
+
+    fn width(&self, look: &Look) -> usize {
+        self.lead_width() + text::width(&self.value) + self.trail_width(look)
     }
 }
 
@@ -161,11 +241,10 @@ impl Widget for &StatusLine<'_> {
         let inner_w = area.width.saturating_sub(2);
         let room = (inner_w as usize) * 7 / 10;
         let ellipsis_w = text::width(glyphs.ellipsis);
-        let label_w = |f: &Fact| f.label.as_ref().map_or(0, |l| text::width(l) + 1);
         let mut used = 0;
         let mut count = 0;
         for f in &self.facts {
-            let w = f.width() + if count > 0 { 2 } else { 0 };
+            let w = f.width(look) + if count > 0 { 2 } else { 0 };
             if used + w > room {
                 break;
             }
@@ -176,10 +255,10 @@ impl Widget for &StatusLine<'_> {
         if count == 0
             && let Some(alone) = self.facts.first()
         {
-            let value_room = room.saturating_sub(label_w(alone));
+            let value_room = room.saturating_sub(alone.lead_width() + alone.trail_width(look));
             if value_room > ellipsis_w {
                 let value = text::truncate(&alone.value, value_room, glyphs.ellipsis);
-                used = label_w(alone) + text::width(&value);
+                used = alone.lead_width() + text::width(&value) + alone.trail_width(look);
                 count = 1;
                 last_value = Some(value);
             }
@@ -190,7 +269,11 @@ impl Widget for &StatusLine<'_> {
             if i > 0 {
                 x += 2;
             }
-            if let Some(l) = &f.label {
+            let server = f.server_look(look);
+            if let Some((dot, _, _)) = server {
+                buf.set_string(x, y, glyphs.status_dot, help.fg(t(dot)));
+                x += 2;
+            } else if let Some(l) = &f.label {
                 buf.set_string(x, y, l, help.fg(t(ink("rest.itemLabel"))));
                 x += text::width(l) as u16 + 1;
             }
@@ -198,6 +281,10 @@ impl Widget for &StatusLine<'_> {
             let value = last_value.as_ref().unwrap_or(&f.value);
             buf.set_string(x, y, value, help.fg(t(value_ink)));
             x += text::width(value) as u16;
+            if let Some((_, state_ink, Some(words))) = server {
+                buf.set_string(x + 1, y, &words, help.fg(t(state_ink)));
+                x += 1 + text::width(&words) as u16;
+            }
         }
 
         // The note in the rest, or a focused control's tip in its place.

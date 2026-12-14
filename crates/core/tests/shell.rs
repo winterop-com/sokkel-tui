@@ -1179,3 +1179,42 @@ fn the_foot_items_stack_up_from_the_foot_row_under_its_rule() {
     assert!(l[14].contains("+ New project"), "{l:?}");
     assert_eq!(open.foot_tip(0), None);
 }
+
+#[test]
+fn the_top_bars_middle_stands_at_its_center_and_below_md_on_a_row_of_its_own() {
+    let look = look();
+    let g = look.glyphs();
+    let controls = || {
+        [
+            Button::icon(&look, g.play, "Play"),
+            Button::icon(&look, g.pause, "Pause"),
+        ]
+    };
+    let bar = TopBar::new(&look)
+        .trail(["Tidevann", "Runs", "nightly-export"])
+        .window(Width::Medium)
+        .center(controls());
+    let l = bar.layout(Rect::new(0, 0, 100, 1));
+    assert_eq!(
+        l.center,
+        vec![Rect::new(46, 0, 3, 1), Rect::new(50, 0, 3, 1)],
+        "centered, a column apart"
+    );
+    assert!(
+        l.crumbs.last().unwrap().right() <= 44,
+        "the trail gives way before the middle"
+    );
+    assert_eq!(bar.rows(), TopBar::height(&look));
+    let narrow = TopBar::new(&look)
+        .trail(["Tidevann", "Runs"])
+        .window(Width::Narrow)
+        .center(controls());
+    assert_eq!(narrow.rows(), TopBar::height(&look) + 1);
+    let l = narrow.layout(Rect::new(0, 0, 60, 1));
+    assert_eq!(l.center[0], Rect::new(26, 1, 3, 1), "the row under the bar's");
+    let drawn = draw(60, 3, &narrow);
+    assert!(
+        drawn[2].chars().all(|c| c == '─'),
+        "the rule under both rows: {drawn:?}"
+    );
+}

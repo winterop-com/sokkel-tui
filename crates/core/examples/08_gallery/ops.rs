@@ -1,13 +1,13 @@
 //! The ops sheet: the parts for watching a system (the freshness marks, the alert ticker, the
-//! server menu's faces and its open menu, the status wall, the run timeline) and the tour over a
-//! small page.
+//! server menu's faces and its open menu, the server in the status line, the status wall, the run
+//! timeline) and the tour over a small page.
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
-    Alert, AlertTicker, Button, ButtonVariant, Freshness, Item, Key, KeyPress, Look, OwnState, RunTimeline,
-    ServerCheck, ServerMenu, ServerMenuState, ServerState, StatusTile, StatusTone, StatusWall, TextRole, TickerState,
-    TileSize, TimelineFocus, TimelineLane, TimelineRun, TimelineState, Tour, TourState, TourStep, WallState,
-    WallStatus, text,
+    Alert, AlertTicker, Button, ButtonVariant, Fact, Freshness, Item, Key, KeyPress, Look, NoteTone, OwnState,
+    RunTimeline, ServerCheck, ServerMenu, ServerMenuState, ServerState, StatusLine, StatusTile, StatusTone, StatusWall,
+    TextRole, TickerState, TileSize, TimelineFocus, TimelineLane, TimelineRun, TimelineState, Tour, TourState,
+    TourStep, WallState, WallStatus, text,
 };
 
 /// The sheet's clock: Nov 17, 14:00 UTC.
@@ -215,7 +215,33 @@ fn server_menu(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     let window = Rect::new(x, f.area().y, w, f.area().height);
     let menu = open.menu_area(window, anchor);
     open.render_menu(window, anchor, f.buffer_mut(), &mut st);
-    menu.bottom() + 1 - y0
+    y = menu.bottom() + 1;
+
+    // The server among the status line's facts: the dot alone while well or asked, its state's
+    // words after the name while not; the last one cut short alone in a narrow strip.
+    note(f, look, x, y, "status line: up, down, checking, degraded, cut short");
+    y += 1;
+    let degraded = || [OwnState::new("degraded", "Degraded", StatusTone::Warning)];
+    for state in [
+        ServerState::Up,
+        ServerState::Down,
+        ServerState::Checking,
+        ServerState::Own("degraded".into()),
+    ] {
+        let foot = StatusLine::new(look).note("Live", NoteTone::Live).live(true).facts([
+            Fact::server("harbor.example.org", state).code().states(degraded()),
+            Fact::labeled("?", "Shortcuts"),
+        ]);
+        if y + 1 < f.area().bottom() {
+            f.render_widget(&foot, Rect::new(x, y, w, 2));
+        }
+        y += 2;
+    }
+    let alone = StatusLine::new(look).facts([Fact::server("harbor.example.org", ServerState::Down).code()]);
+    if y + 1 < f.area().bottom() {
+        f.render_widget(&alone, Rect::new(x, y, 30.min(w), 2));
+    }
+    y + 2 - y0
 }
 
 fn tiles() -> Vec<StatusTile> {

@@ -24,6 +24,9 @@ pub enum PopupRow {
     Label(String),
     /// A rule between groups; not a stop.
     Separator,
+    /// Quiet words under the item before it, lined up with its label, in the help role: why a
+    /// shut action cannot be taken (a table's row action with a reason). Not a stop.
+    Note(String),
 }
 
 /// An option in a popup.
@@ -299,6 +302,7 @@ impl<'a> Popup<'a> {
                 }
                 PopupRow::Label(l) => text::width(l),
                 PopupRow::Separator => 0,
+                PopupRow::Note(n) => text::width(n) + self.note_lead(r) as usize,
             })
             .max()
             .unwrap_or(0) as u16;
@@ -412,9 +416,36 @@ impl Widget for &Popup<'_> {
                         TextRole::Help.style(look).fg(t(li)),
                     );
                 }
+                PopupRow::Note(n) => {
+                    // Under its item's label: the gutter and the item's icon stepped past.
+                    let lead = gutter + self.note_lead(row);
+                    buf.set_stringn(
+                        inner.x + 1 + lead,
+                        y,
+                        n,
+                        inner.width.saturating_sub(2 + lead) as usize,
+                        TextRole::Help.style(look).fg(t(quiet)),
+                    );
+                }
                 PopupRow::Item(item) => self.draw_item(buf, inner, y, k, item, gutter, ground, ink),
             }
         }
+    }
+}
+
+impl Popup<'_> {
+    /// How far a note steps in past the gutter: to its item's label, past the item's icon.
+    fn note_lead(&self, note: &PopupRow) -> u16 {
+        let at = self.rows.iter().position(|r| std::ptr::eq(r, note)).unwrap_or(0);
+        self.rows[..at]
+            .iter()
+            .rev()
+            .find_map(|r| match r {
+                PopupRow::Item(i) => Some(i.icon.as_ref().map_or(0, |g| text::width(g) as u16 + 1)),
+                PopupRow::Note(_) => None,
+                _ => Some(0),
+            })
+            .unwrap_or(0)
     }
 }
 

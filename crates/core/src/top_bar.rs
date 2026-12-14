@@ -11,6 +11,13 @@
 //! carries its keys; below md it is the search icon alone. The rule under the bar is a row at
 //! regular and none at compact, as the status line's over the foot. With `panelToggle` the bar's
 //! end keeps 6 columns (48 px) for the shell's panel toggle, where it keeps 1 without.
+//!
+//! With `center` ([`TopBar::center`]) the app's controls stand in the bar's middle, a column apart
+//! (6 px), centered on the bar whatever its start and end hold; the trail gives way before them,
+//! two columns kept. Below md they take a row of their own under the start and the end, centered,
+//! and the bar grows by that row ([`TopBar::rows`]); the 4 px between and around the two rows is
+//! no row. Each is a focus stop after the trail's crumbs and before the palette's button, in the
+//! bar's order ([`TopBarFocus::Center`]).
 
 use crate::button::Button;
 use crate::cells::{by_density, cols};
@@ -51,6 +58,8 @@ pub enum TopBarFocus {
     Palette,
     /// An action, by its place.
     Action(usize),
+    /// A control in the bar's middle (`center`), by its place.
+    Center(usize),
 }
 
 /// Where the bar put its controls, for focus stops and presses.
@@ -61,6 +70,8 @@ pub struct TopBarLayout {
     pub crumbs: Vec<Rect>,
     pub palette: Option<Rect>,
     pub actions: Vec<Rect>,
+    /// The controls in the bar's middle (`center`); below md on the bar's second row.
+    pub center: Vec<Rect>,
 }
 
 /// The bar over the content.
@@ -74,6 +85,7 @@ pub struct TopBar<'a> {
     palette: bool,
     shortcut: String,
     actions: Vec<Button<'a>>,
+    center: Vec<Button<'a>>,
     focus: TopBarFocus,
     words: TopBarWords,
     panel_toggle: bool,
@@ -90,6 +102,7 @@ impl<'a> TopBar<'a> {
             palette: true,
             shortcut: "Ctrl K".into(),
             actions: Vec::new(),
+            center: Vec::new(),
             focus: TopBarFocus::None,
             words: TopBarWords::default(),
             panel_toggle: false,
@@ -125,6 +138,19 @@ impl<'a> TopBar<'a> {
     pub fn actions(mut self, actions: impl IntoIterator<Item = Button<'a>>) -> Self {
         self.actions = actions.into_iter().collect();
         self
+    }
+
+    /// Controls in the bar's middle (`center`: play controls, a mode switch), a column apart,
+    /// centered on the bar; below md a row of their own under the start and the end.
+    pub fn center(mut self, controls: impl IntoIterator<Item = Button<'a>>) -> Self {
+        self.center = controls.into_iter().collect();
+        self
+    }
+
+    /// The rows this bar takes: its row, below md a second for its `center`, and the rule at
+    /// regular.
+    pub fn rows(&self) -> u16 {
+        TopBar::height(self.look) + u16::from(self.narrow && !self.center.is_empty())
     }
 
     /// The shell's panel toggle stands over the bar's end (`panelToggle`): the bar keeps 6 columns
@@ -199,6 +225,17 @@ impl<'a> TopBar<'a> {
         }
         acts.reverse();
         out.actions = acts;
+        // The middle: centered on the bar, a column apart; below md on the row under it.
+        let center_w: u16 =
+            self.center.iter().map(Button::width).sum::<u16>() + self.center.len().saturating_sub(1) as u16;
+        if !self.center.is_empty() {
+            let cy = if self.narrow { y + 1 } else { y };
+            let mut cx = area.x + area.width.saturating_sub(center_w) / 2;
+            for b in &self.center {
+                out.center.push(Rect::new(cx, cy, b.width(), 1));
+                cx += b.width() + 1;
+            }
+        }
         if self.palette {
             let w = self.palette_w();
             out.palette = Some(Rect::new(end.saturating_sub(w), y, w, 1));
@@ -218,10 +255,15 @@ impl<'a> TopBar<'a> {
         if self.narrow && self.trail.len() > 1 {
             x += 2;
         }
-        let limit = out.palette.or(out.actions.first().copied()).map_or(
+        let mut limit = out.palette.or(out.actions.first().copied()).map_or(
             area.right().saturating_sub(if self.panel_toggle { 6 } else { 0 }),
             |r| r.x.saturating_sub(2),
         );
+        if !self.narrow
+            && let Some(c) = out.center.first()
+        {
+            limit = limit.min(c.x.saturating_sub(2));
+        }
         let gaps = 3 * shown.len().saturating_sub(1) as u16;
         let room = limit.saturating_sub(x).saturating_sub(gaps);
         let mut widths: Vec<u16> = shown.iter().map(|(_, c)| text::width(c) as u16).collect();
@@ -269,10 +311,12 @@ impl Widget for &TopBar<'_> {
         let bar = "top-bar.base.rest.bar";
         let ground = look.paint(bar, "ground").unwrap_or_else(|| look.color("sidebar"));
         buf.set_style(area, Style::new().bg(t(ground)));
-        if area.height >= 2 && by_density(look, 1, 0) == 1 {
+        // Below md the middle's row stands under the bar's, the rule under both.
+        let second = u16::from(self.narrow && !self.center.is_empty());
+        if area.height >= 2 + second && by_density(look, 1, 0) == 1 {
             let rule = look.paint(bar, "rule").unwrap_or(ground);
             for x in area.x..area.right() {
-                buf[(x, area.y + 1)].set_symbol(glyphs.rule).set_fg(t(rule));
+                buf[(x, area.y + 1 + second)].set_symbol(glyphs.rule).set_fg(t(rule));
             }
         }
         let row = Rect { height: 1, ..area };
@@ -383,6 +427,11 @@ impl Widget for &TopBar<'_> {
         }
         for (i, (b, r)) in self.actions.iter().zip(layout.actions.iter()).enumerate() {
             b.clone().focused(self.focus == TopBarFocus::Action(i)).render(*r, buf);
+        }
+        for (i, (b, r)) in self.center.iter().zip(layout.center.iter()).enumerate() {
+            if r.y < area.bottom() {
+                b.clone().focused(self.focus == TopBarFocus::Center(i)).render(*r, buf);
+            }
         }
     }
 }
