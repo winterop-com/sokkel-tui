@@ -1,26 +1,27 @@
-//! The scene sheet: the bars over a 3D viewport, in preview. The transform tools down the side of
-//! a stand-in viewport and across it, each tool's state (pressed, focus, hover), fewer tools, the
-//! md size; the transform space world and local, focused and hovered; the status line's words for
-//! each.
+//! The scene sheet: the scene add-on's parts, in preview. The scene canvas's frame, focused, with
+//! the app's stand-in scene in it and the bars over it in viewport overlays (the transform tools
+//! down the top-left corner in a bar, the transform space across the top in a bar, the axis gizmo
+//! bare in the top-right corner); the canvas loading, unavailable and failed with Try again; the
+//! axis gizmo in several views and turns, focused, hovered and small; the transform tools across,
+//! fewer and at md, and the transform space's states; the status line's words for each.
 //!
 //! `cargo run -p sokkel-tui-scene --example 01_sheet` prints the rows the sheet takes at 120 and
 //! 80 columns; with arguments it writes the sheet out as SVG and text, cell for cell, for
 //! `make specimens`:
 //! cargo run -p sokkel-tui-scene --example 01_sheet -- <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor] [ansi16]
 
-use ratatui::{
-    Frame, Terminal,
-    backend::TestBackend,
-    buffer::Buffer,
-    layout::Rect,
-    style::Style,
-    widgets::{Block, Borders, Widget},
+use ratatui::{Frame, Terminal, backend::TestBackend, buffer::Buffer, layout::Rect, style::Style};
+use sokkel_tui::{Charset, Depth, Key, KeyPress, Look, Scheme, TextRole, Tip, snapshot};
+use sokkel_tui_scene::{
+    Axis, AxisGizmo, CanvasState, CanvasStatus, GizmoSize, GizmoState, Orientation, Placement, SceneCanvas,
+    SceneObject, SceneTool, SceneView, Space, ToolSize, ToolsState, TransformSpace, TransformTools, ViewportOverlay,
+    look_orientation,
 };
-use sokkel_tui::{Charset, Depth, Look, Scheme, TextRole, Tip, snapshot};
-use sokkel_tui_scene::{Orientation, SceneTool, Space, ToolSize, ToolsState, TransformSpace, TransformTools};
 
 /// The rows the sheet takes at 120 and at 80 columns.
-const ROWS: (u16, u16) = (27, 37);
+const ROWS: (u16, u16) = (ROWS_WIDE, ROWS_NARROW);
+const ROWS_WIDE: u16 = 50;
+const ROWS_NARROW: u16 = 95;
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
     if y < f.area().bottom() {
@@ -47,73 +48,164 @@ fn said(tip: Option<Tip>) -> String {
     }
 }
 
-/// The app's viewport, as a plain stand-in: `terminal`'s ground with a floor of faint dots.
-fn viewport(f: &mut Frame, look: &Look, r: Rect) {
+/// The app's scene, as a plain stand-in: a floor of faint dots under a horizon, and two shapes.
+fn scene(f: &mut Frame, look: &Look, r: Rect) {
     let buf = f.buffer_mut();
-    let ground = Style::new().bg(look.token("terminal"));
     let dot = look.glyphs().dot;
     let floor = r.y + r.height / 2;
-    for y in r.y..r.bottom() {
+    for y in floor..r.bottom() {
         for x in r.x..r.right() {
-            let cell = &mut buf[(x, y)];
-            cell.set_symbol(" ").set_style(ground);
-            if y >= floor && (x - r.x) % 4 == (y - floor) % 4 {
-                cell.set_symbol(dot).set_fg(look.token("terminal-faint"));
+            if (x - r.x) % 4 == (y - floor) % 4 {
+                buf[(x, y)].set_symbol(dot).set_fg(look.token("terminal-faint"));
+            }
+        }
+    }
+    let block = look.glyphs().swatch;
+    let mid = r.x + r.width / 2;
+    for (dx, dy, w, h, token) in [(-6i32, 1u16, 4u16, 2u16, "muted-foreground"), (3, 0, 6, 3, "primary")] {
+        for y in floor.saturating_sub(dy + h)..floor.saturating_sub(dy) {
+            for x in 0..w {
+                let x = (mid as i32 + dx) as u16 + x;
+                if r.contains(ratatui::layout::Position::new(x, y)) {
+                    buf[(x, y)].set_symbol(block).set_fg(look.token(token));
+                }
             }
         }
     }
 }
 
-/// A viewport overlay's box: the popover's ground inside its edge, the bar a column in.
-fn overlay(f: &mut Frame, look: &Look, inner: Rect) -> Rect {
-    let outer = Rect::new(inner.x - 2, inner.y - 1, inner.width + 4, inner.height + 2);
-    let buf = f.buffer_mut();
-    let ground = look.token("popover");
-    for y in outer.y + 1..outer.bottom() - 1 {
-        for x in outer.x + 1..outer.right() - 1 {
-            buf[(x, y)].set_symbol(" ").set_bg(ground);
-        }
-    }
-    // The edge on whatever the overlay stands over.
-    Block::new()
-        .borders(Borders::ALL)
-        .border_set(look.border_set("radius-surface"))
-        .border_style(Style::new().fg(look.token("border")))
-        .render(outer, buf);
-    inner
+/// A bit of a viewport for a part to stand over: the canvas's ground.
+fn ground(f: &mut Frame, look: &Look, r: Rect) {
+    f.buffer_mut().set_style(r, Style::new().bg(look.token("canvas")));
 }
 
-fn draw(f: &mut Frame, look: &Look) {
-    let area = f.area();
-    f.buffer_mut().set_style(
-        area,
-        Style::new().bg(look.token("background")).fg(look.token("foreground")),
-    );
-    let x0 = area.x + 2;
-    let wide = area.width >= 100;
-    heading(f, look, x0, area.y + 1, "Transform tools and space over a viewport");
+/// Pieces in an overlay in `area`: placed, the bar drawn, each piece drawn by `piece`.
+fn overlaid(
+    f: &mut Frame,
+    o: &ViewportOverlay,
+    area: Rect,
+    sizes: &[(u16, u16)],
+    mut piece: impl FnMut(&mut Frame, usize, Rect),
+) -> Rect {
+    let l = o.layout(area, sizes);
+    o.render(&l, f.buffer_mut());
+    for (k, r) in l.pieces.iter().enumerate() {
+        piece(f, k, *r);
+    }
+    l.frame
+}
 
-    // The viewport with the tools down its start and the space at its top end.
-    let vw = if wide { 54 } else { area.width - 4 };
-    let view = Rect::new(x0, area.y + 3, vw, 9);
-    viewport(f, look, view);
+fn objects() -> Vec<SceneObject> {
+    vec![
+        SceneObject::new("pier", "Pier"),
+        SceneObject::new("skiff", "Skiff"),
+        SceneObject::new("buoy", "Buoy"),
+    ]
+}
+
+/// The canvas with its bars: the app's scene, then the overlays, then the focus ring.
+fn canvas(f: &mut Frame, look: &Look, x: u16, y: &mut u16, w: u16) {
+    note(f, look, x, *y, "focused, the bars over the app's scene");
+    let area = Rect::new(x, *y + 1, w, 13);
+    *y = area.bottom() + 2;
+    let c = SceneCanvas::new(look).objects(objects());
+    let mut st = CanvasState::new().focused(true);
+    f.render_stateful_widget(&c, area, &mut st);
+    let picked = c.handle(&mut st, KeyPress::new(Key::Right));
+    let c = c.selected(match &picked {
+        sokkel_tui_scene::CanvasEvent::Select(id) => id.as_deref(),
+        _ => None,
+    });
+    if let Some(r) = c.scene_area(area) {
+        scene(f, look, r);
+    }
     let tools = TransformTools::new(look).value(SceneTool::Rotate);
-    let (tw, th) = tools.size_cells();
-    let bar = overlay(f, look, Rect::new(view.x + 3, view.y + 2, tw, th));
-    let mut st = ToolsState::new().focused(Some(2));
-    f.render_stateful_widget(&tools, bar, &mut st);
-    let space = TransformSpace::new(look);
-    let sw = space.width();
-    let at = overlay(f, look, Rect::new(view.right() - sw - 3, view.y + 2, sw, 1));
-    f.render_widget(&space, at);
-    note(f, look, x0, view.bottom() + 1, &said(tools.tip(&st)));
+    let mut ts = ToolsState::new();
+    let left = ViewportOverlay::new(look).bar(true).label("Tools");
+    overlaid(f, &left, area, &[tools.size_cells()], |f, _, r| {
+        f.render_stateful_widget(&tools, r, &mut ts);
+    });
+    let space = TransformSpace::new(look).value(Space::Local);
+    let top = ViewportOverlay::new(look).placement(Placement::Top).bar(true);
+    overlaid(f, &top, area, &[(space.width(), 1)], |f, _, r| {
+        f.render_widget(&space, r)
+    });
+    let gizmo = AxisGizmo::new(look).view(SceneView::Persp);
+    let corner = ViewportOverlay::new(look).placement(Placement::TopRight);
+    let mut gs = GizmoState::new();
+    overlaid(f, &corner, area, &[gizmo.size_cells()], |f, _, r| {
+        f.render_stateful_widget(&gizmo, r, &mut gs);
+    });
+    c.render_focus(f.buffer_mut(), &st);
+    note(f, look, x, area.bottom(), &said(c.tip(&st)));
+}
 
-    // The states, beside the viewport or under it.
-    let (mut x, mut y) = if wide {
-        (view.right() + 4, area.y + 3)
-    } else {
-        (x0, view.bottom() + 3)
-    };
+fn states(f: &mut Frame, look: &Look, x: u16, y: &mut u16, w: u16) {
+    let rows: Vec<(&str, CanvasStatus, bool)> = vec![
+        ("loading", CanvasStatus::Loading(240), false),
+        ("unavailable: the spec's words", CanvasStatus::Unavailable, false),
+        ("failed, Try again focused", CanvasStatus::Failed, true),
+    ];
+    for (what, status, focused) in rows {
+        note(f, look, x, *y, what);
+        let area = Rect::new(x, *y + 1, w, 6);
+        *y = area.bottom() + 2;
+        let c = SceneCanvas::new(look).status(status);
+        let mut st = CanvasState::new().focused(focused);
+        f.render_stateful_widget(&c, area, &mut st);
+        c.render_focus(f.buffer_mut(), &st);
+        if focused {
+            note(f, look, x, area.bottom(), &said(c.tip(&st)));
+        }
+    }
+}
+
+fn gizmos(f: &mut Frame, look: &Look, x0: u16, y: &mut u16, w: u16) {
+    let turned = look_orientation([-0.5, 0.7, -0.4]);
+    let rows: Vec<(&str, AxisGizmo, GizmoState)> = vec![
+        ("persp", AxisGizmo::new(look), GizmoState::new()),
+        (
+            "top, Z focused",
+            AxisGizmo::new(look).view(SceneView::Top),
+            GizmoState::new().focused(Some((Axis::Z, true))),
+        ),
+        ("front", AxisGizmo::new(look).view(SceneView::Front), GizmoState::new()),
+        (
+            "turned, -X hover",
+            AxisGizmo::new(look).orientation(turned),
+            GizmoState::new().hovered(Some((Axis::X, false))),
+        ),
+        (
+            "sm, no label",
+            AxisGizmo::new(look)
+                .view(SceneView::Right)
+                .size(GizmoSize::Sm)
+                .hide_label(true),
+            GizmoState::new(),
+        ),
+    ];
+    let mut x = x0;
+    let cell = 18;
+    for (what, g, mut st) in rows {
+        if x + cell > x0 + w {
+            x = x0;
+            *y += 11;
+        }
+        note(f, look, x, *y, what);
+        let patch = Rect::new(x, *y + 1, 16, 8);
+        ground(f, look, patch);
+        let o = ViewportOverlay::new(look).placement(Placement::TopRight);
+        overlaid(f, &o, patch, &[g.size_cells()], |f, _, r| {
+            f.render_stateful_widget(&g, r, &mut st);
+        });
+        let tip = said(g.tip(&st));
+        note(f, look, x, patch.bottom(), &tip);
+        x += cell;
+    }
+    *y += 11;
+}
+
+fn tools(f: &mut Frame, look: &Look, x: u16, y: &mut u16) {
     let rows: Vec<(&str, TransformTools, ToolsState)> = vec![
         (
             "across, move pressed, focus on scale",
@@ -138,19 +230,16 @@ fn draw(f: &mut Frame, look: &Look) {
         ),
     ];
     for (what, bar, mut st) in rows {
-        note(f, look, x, y, what);
-        let (w, h) = bar.size_cells();
-        let r = overlay(f, look, Rect::new(x + 2, y + 2, w, h));
-        f.render_stateful_widget(&bar, r, &mut st);
-        note(f, look, r.right() + 4, r.y, &said(bar.tip(&st)));
-        y += 5;
+        note(f, look, x, *y, what);
+        let o = ViewportOverlay::new(look).bar(true);
+        let room = Rect::new(x, *y + 1, 40, 3);
+        let frame = overlaid(f, &o, room, &[bar.size_cells()], |f, _, r| {
+            f.render_stateful_widget(&bar, r, &mut st);
+        });
+        note(f, look, frame.right() + 2, frame.y + 1, &said(bar.tip(&st)));
+        *y += 5;
     }
-    if !wide {
-        y += 1;
-    } else {
-        x = view.right() + 4;
-    }
-    note(f, look, x, y, "space: world, local (pressed), focused, hovered, md");
+    note(f, look, x, *y, "space: world, local (pressed), focused, hovered, md");
     let buttons = [
         TransformSpace::new(look),
         TransformSpace::new(look).value(Space::Local),
@@ -158,18 +247,44 @@ fn draw(f: &mut Frame, look: &Look) {
         TransformSpace::new(look).hovered(true),
         TransformSpace::new(look).size(ToolSize::Md),
     ];
-    let mut bx = x + 2;
+    let o = ViewportOverlay::new(look).placement(Placement::TopLeft).bar(true);
+    let mut bx = x;
     for b in &buttons {
-        let w = b.width();
-        if bx + w + 2 > area.right() {
-            bx = x + 2;
-            y += 3;
+        let w = b.width() + 6;
+        if bx + w > f.area().right() {
+            bx = x;
+            *y += 3;
         }
-        let r = overlay(f, look, Rect::new(bx, y + 2, w, 1));
-        f.render_widget(b, r);
-        bx += w + 5;
+        overlaid(f, &o, Rect::new(bx, *y + 1, w, 3), &[(b.width(), 1)], |f, _, r| {
+            f.render_widget(b, r)
+        });
+        bx += w + 1;
     }
-    note(f, look, x, y + 4, &said(Some(buttons[2].tip())));
+    note(f, look, x, *y + 4, &said(Some(buttons[2].tip())));
+    *y += 6;
+}
+
+fn draw(f: &mut Frame, look: &Look) {
+    let area = f.area();
+    f.buffer_mut().set_style(
+        area,
+        Style::new().bg(look.token("background")).fg(look.token("foreground")),
+    );
+    let x0 = area.x + 2;
+    let wide = area.width >= 100;
+    let col = if wide { (area.width - 6) / 2 } else { area.width - 4 };
+    let mut y = area.y + 1;
+    heading(f, look, x0, y, "Scene canvas and the bars over it");
+    y += 2;
+    canvas(f, look, x0, &mut y, col);
+    states(f, look, x0, &mut y, col);
+    let (x1, mut y1) = if wide { (x0 + col + 2, area.y + 1) } else { (x0, y) };
+    heading(f, look, x1, y1, "Axis gizmo");
+    y1 += 2;
+    gizmos(f, look, x1, &mut y1, col);
+    heading(f, look, x1, y1, "Transform tools and space");
+    y1 += 2;
+    tools(f, look, x1, &mut y1);
 }
 
 fn render(look: &Look, cols: u16, rows: u16) -> Buffer {

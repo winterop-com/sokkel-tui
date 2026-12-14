@@ -66,6 +66,9 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   resize edges, folded strips, the add and pane menus, maximize, a tab carried from the keyboard,
   drop edges and the phone's form; the layout as data (`DockValue`, `DockAction`,
   `DockValue::reduce`) (proposal c53). The gallery's `dock` sheet.
+- The scene add-on's `ViewportOverlay` (parts/viewport-overlay, proposal c54), `AxisGizmo`
+  (parts/axis-gizmo, proposal c55) and `SceneCanvas` (parts/scene-canvas: the frame, its states
+  and keys, the scene the app's; proposal c56), in preview, on the `scene` sheet.
 
 - `Button::href`, a link drawn as a button: Enter alone presses it, `Button::follows` gives the app
   the address, its tip says the address, and with a reason or busy it is the shut button
@@ -85,6 +88,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Changed
 
+- The contract pinned at sokkel-design 27b8c41, the editor parts' cells (from 1c4d96d): the
+  transform tools' and the transform space's icons are glyphs.json's now.
 - The contract pinned at sokkel-design 38132e8, button's `href` in cells (from 59fa30c, by way of
   3a36cb9, contract 0.41.5, and a6ab7bd, contract 0.41.6).
 - A status wall keeps the empty places at the end of a short row, as the spec's wall does without

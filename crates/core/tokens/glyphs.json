@@ -35,7 +35,7 @@
         "status-dot": {
             "unicode": "●",
             "ascii": "*",
-            "means": "A state's dot before its word, the status line's live dot, an unread dot, a slider's thumb (slider-field, c44)."
+            "means": "A state's dot before its word, the status line's live dot, an unread dot, a slider's thumb (slider-field, c44), a switch's thumb (schema-form, c46)."
         },
         "bullet": {"unicode": "•", "ascii": "-", "means": "Before each item of a list of problems."},
         "missing": {"unicode": "—", "ascii": "-", "means": "A value that is not there, in a quiet ink (principle 10)."},
@@ -53,7 +53,7 @@
         "rule-heavy": {
             "unicode": "━",
             "ascii": "=",
-            "means": "A heavy rule across: a critical section's top line, which the web draws as a 2px critical rule over the box; a slider's track filled up to its thumb, in primary (slider-field, c44)."
+            "means": "A heavy rule across: a critical section's top line, which the web draws as a 2px critical rule over the box; a slider's track filled up to its thumb, in primary (slider-field, c44); the line under a pane's shown tab, in primary (pane-tabs, c49)."
         },
         "grid-dot": {
             "unicode": "·",
@@ -190,7 +190,7 @@
         }
     },
     "box": {
-        "$description": "Box corners and sides. The radius ladder is one bit in cells: a corner role above 0 draws rounded, 0 square. heavy is a chosen outline (a selected detection's box), square whatever its corner role, as heavy box glyphs have no rounded corners; in ASCII it takes ascii's. teeTop and teeBottom are a rule meeting the box's top or foot from inside (a column's rule, a ruler's tick on a rule row), cross a rule crossing another (clip-timeline's rule rows at the headers' rule, the playhead and a tick).",
+        "$description": "Box corners and sides. The radius ladder is one bit in cells: a corner role above 0 draws rounded, 0 square. heavy is a chosen outline (a selected detection's box, a swatch picker's chosen picture, c50), square whatever its corner role, as heavy box glyphs have no rounded corners; in ASCII it takes ascii's. teeTop and teeBottom are a rule meeting the box's top or foot from inside (a column's rule, a ruler's tick on a rule row), cross a rule crossing another (clip-timeline's rule rows at the headers' rule, the playhead and a tick).",
         "rounded": {
             "topStart": "╭",
             "topEnd": "╮",
@@ -411,6 +411,55 @@
             "unicode": "►",
             "ascii": ">",
             "note": "A video's chip in the composer, before its name in the spinner's place (player.play and the name in the status line on focus), and a Play button's glyph wherever a part draws one in cells. Not ▶, which an emoji font may draw (parts/composer, C37)."
+        },
+        "mouse-pointer-2": {
+            "nerdFont": "U+EC5C",
+            "nerdFontName": "nf-cod-cursor",
+            "unicode": "↖",
+            "ascii": "^",
+            "note": "The transform tools' select tool (parts/transform-tools, c51)."
+        },
+        "move": {
+            "nerdFont": "U+EB22",
+            "nerdFontName": "nf-cod-move",
+            "unicode": "✥",
+            "ascii": "+",
+            "note": "The transform tools' move tool (parts/transform-tools, c51)."
+        },
+        "rotate-3d": {
+            "nerdFont": "U+EA77",
+            "nerdFontName": "nf-cod-sync",
+            "unicode": "⟳",
+            "ascii": "@",
+            "note": "The transform tools' rotate tool (parts/transform-tools, c51); no codicon turns in three dimensions, the turning arrows stand for it."
+        },
+        "scaling": {
+            "nerdFont": "U+EB4C",
+            "nerdFontName": "nf-cod-screen_full",
+            "unicode": "⤡",
+            "ascii": "/",
+            "note": "The transform tools' scale tool (parts/transform-tools, c51); the codicon is maximize's, the corners pulled out."
+        },
+        "square-dashed": {
+            "nerdFont": "U+EA72",
+            "nerdFontName": "nf-cod-primitive_square",
+            "unicode": "⬚",
+            "ascii": "#",
+            "note": "The transform tools' rect tool (parts/transform-tools, c51); no codicon draws a dashed square, the plain square stands for it."
+        },
+        "globe": {
+            "nerdFont": "U+EB01",
+            "nerdFontName": "nf-cod-globe",
+            "unicode": "⊕",
+            "ascii": "o",
+            "note": "The transform space's world (parts/transform-space, c51)."
+        },
+        "box": {
+            "nerdFont": "U+EB29",
+            "nerdFontName": "nf-cod-package",
+            "unicode": "⬡",
+            "ascii": "#",
+            "note": "The transform space's local (parts/transform-space, c51). Not the box glyphs (box, the corners and sides), which share the name in a part's cells.glyphs."
         }
     }
 }
