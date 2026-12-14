@@ -6,8 +6,8 @@ use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
     ApiLink, ApiPart, Badge, BadgeVariant, Button, ButtonSize, ButtonVariant, Chip, ChipFace, ChipHue, ChipPart,
     ChipSize, ChipTone, ChoiceList, ChoiceOption, DescriptionItem, DescriptionList, Direction, GroupLabel, IconPlace,
-    IssueCount, IssueCountState, IssueEntry, Kind, ListLayout, Look, Problem, ProblemTone, Stat, StatSize, StatVariant,
-    TermWidth, TextRole, Unfoldable,
+    IssueCount, IssueCountState, IssueEntry, Item, Key, KeyPress, Kind, ListLayout, Look, MenuState, PopupRow, Problem,
+    ProblemTone, Stat, StatSize, StatVariant, TermWidth, TextRole, Unfoldable,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -209,7 +209,24 @@ fn chips(f: &mut Frame, look: &Look, x0: u16, y: u16) -> u16 {
         note(f, look, x, y, label);
         f.render_widget(&c, Rect::new(x, y + 1, c.width(), 1));
     }
-    flow.end()
+    // A menu's trigger with its menu open under it, the chip holding it.
+    let y = flow.end();
+    note(f, look, x0 + 1, y, "menu, open: the chip's own dropdown menu");
+    let c = Chip::new(look, "ada")
+        .menu([
+            PopupRow::Item(Item::new("Assign to grace")),
+            PopupRow::Item(Item::new("Assign to linus")),
+            PopupRow::Separator,
+            PopupRow::Item(Item::new("Unassign").destructive()),
+        ])
+        .focused(Some(ChipPart::Face));
+    let at = Rect::new(x0 + 1, y + 1, c.width(), 1);
+    f.render_widget(&c, at);
+    let mut open = MenuState::default();
+    c.menu_key(&mut open, KeyPress::new(Key::Down));
+    c.menu_key(&mut open, KeyPress::new(Key::Down));
+    c.render_menu(f.area(), at, f.buffer_mut(), &open);
+    y + 2 + 6 + 1
 }
 
 fn group_labels(f: &mut Frame, look: &Look, x0: u16, y: u16) -> u16 {

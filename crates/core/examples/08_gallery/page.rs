@@ -4,9 +4,9 @@
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
-    Banner, BannerHit, BannerTone, Button, ButtonVariant, DetailPane, IconPlace, Look, Outcome, PageHeader, PageState,
-    PaneSection, PanelTab, Section, SectionTone, SectionVariant, SidePanel, StateTone, TextRole, TopBar, TopBarFocus,
-    cells::Width,
+    Banner, BannerHit, BannerTone, Button, ButtonVariant, DetailPane, IconPlace, Item, Look, Outcome, PageHeader,
+    PageState, PaneSection, PanelSide, PanelTab, PopupRow, Section, SectionTone, SectionVariant, SidePanel,
+    SidePanelHit, StateTone, TextRole, TopBar, TopBarFocus, cells::Width,
 };
 
 fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -326,6 +326,46 @@ pub fn draw(f: &mut Frame, look: &Look) {
         head.render(inner, f.buffer_mut(), true);
         let room = head.layout(inner).content;
         f.render_widget(&pane, room);
+    }
+    y = panel.bottom() + 1;
+
+    // A left panel: closable tabs, the pointer on Log's close, add and the panel's menu at its end.
+    note(f, look, x0, y, "side left: closable tabs, add and more");
+    y += 1;
+    let panel = Rect::new(x0, y, pw, 4).intersection(area);
+    if panel.height > 2 {
+        let ground = look
+            .paint("side-panel.base.rest.panel", "ground")
+            .unwrap_or_else(|| look.color("sidebar"));
+        let edge = look
+            .paint("side-panel.base.rest.panel", "edge")
+            .unwrap_or_else(|| look.color("border-strong"));
+        f.buffer_mut().set_style(panel, Style::new().bg(look.terminal(ground)));
+        let down = look.box_glyphs("radius-surface").down;
+        let end = panel.right() - 1;
+        for py in panel.y..panel.bottom() {
+            f.buffer_mut()[(end, py)].set_symbol(down).set_fg(look.terminal(edge));
+        }
+        let inner = Rect {
+            width: panel.width - 1,
+            ..panel
+        };
+        let head = SidePanel::new(
+            look,
+            [
+                PanelTab::new("detail", "Detail"),
+                PanelTab::new("log", "Log").closable(true),
+                PanelTab::new("runs", "Runs").closable(true),
+            ],
+        )
+        .side(PanelSide::Left)
+        .add_button(true)
+        .menu([PopupRow::Item(Item::new("Close all"))])
+        .hit_hovered(Some(SidePanelHit::Close(1)));
+        head.render(inner, f.buffer_mut(), true);
+        let room = head.layout(inner).content;
+        let body = TextRole::Body.style(look).fg(look.token("muted-foreground"));
+        f.buffer_mut().set_string(room.x + 1, room.y, "No run chosen.", body);
     }
     y = panel.bottom() + 1;
 

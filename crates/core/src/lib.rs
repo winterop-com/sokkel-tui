@@ -112,6 +112,7 @@ pub mod dock_layout;
 pub mod emoji_picker;
 mod field_frame;
 pub mod filter_bar;
+pub mod filter_chip;
 pub mod focus;
 pub mod freshness;
 pub mod glyphs;
@@ -267,6 +268,7 @@ pub use filter_bar::{
     Filter, FilterBar, FilterBarEvent, FilterBarState, FilterBarWords, FilterField, FilterKind, FilterMenu,
     FilterOperator, FilterOption, FilterStop,
 };
+pub use filter_chip::{ChipOrder, FilterChip, FilterChipEvent, FilterChipPart, FilterChipState, FilterChipWords};
 pub use focus::{Focus, FocusId, InputKind};
 pub use freshness::{Freshness, FreshnessState, FreshnessWords};
 pub use glyphs::Charset;
@@ -369,7 +371,9 @@ pub use settings::{
 };
 pub use shell::{Shell, ShellEvent, ShellLayout, ShellState, ShellWords};
 pub use shortcuts::{Binding, KeyContext, Keys, ShortcutWords, Shortcuts};
-pub use side_panel::{PanelStrip, PanelTab, SidePanel, SidePanelEvent, SidePanelLayout, SidePanelWords, SoleTab};
+pub use side_panel::{
+    PanelSide, PanelStrip, PanelTab, SidePanel, SidePanelEvent, SidePanelHit, SidePanelLayout, SidePanelWords, SoleTab,
+};
 pub use slider_field::{SliderEvent, SliderField, SliderFocus, SliderState};
 pub use sortable_grid::{
     SortCell, SortEvent, SortState, SortableGrid, SortableWords, move_item, move_span, moved_index,

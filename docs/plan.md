@@ -338,7 +338,10 @@ the contract say so that it does?
   the route by `ShellApp::go`). A side panel (`ShellApp::panel_width`/`panel`, `Shell::panel`: from lg a
   column at the window's end on the `sidebar` ground behind an edge, level with the top bar, a
   sheet over the page under the scrim below it), its head (`SidePanel`: tabs or a title,
-  `ShellApp::panel_tabs`; its end keeping 6 columns for the toggle, 1 in the sheet), the panel
+  `ShellApp::panel_tabs`; its end keeping 6 columns for the toggle, 1 in the sheet; tabs as pane
+  tabs' in upper case, the shown one underlined in primary; closable tabs with their `x`, Delete
+  or Backspace, `ShellApp::remove_panel_tab`; the add and more buttons and a left side on the part,
+  proposal c60), the panel
   toggle (`Shell::panel_toggle`, `ShellApp::panel_toggle`/`open_panel`: three columns in the
   window's top-right corner, over the top bar's end or in the head's corner, glyphs.json's
   `panel-right`, a stop after the top bar's, its name by message id in `ShellWords`; proposal c25,
@@ -407,7 +410,8 @@ the contract say so that it does?
   parts share one row with the edge in their pad cells and the ring beside their ends; the chip's
   remove button, the choice list's one stop and arrows, the unfoldable's content laid out for the
   app, the issue count's list above its face, the API link's copy and links as events for the app.
-  On the `simple` sheet. Not yet: the chip's menu drawn by the part itself (the app's dropdown).
+  On the `simple` sheet. The chip's menu (`Chip::menu`): a dropdown menu under the chip, at least
+  its width and 16 columns, opened by a press, Enter, Space or Down (proposal c61).
 - The second batch of fields (contract e2ecabf), each in the text field's frame, on the `fields`
   sheet: `yes_no_field`, `time_field`, `date_field`, `computed_field`, `secret_field` (the masked
   input finished to its spec: the reveal, sealed, Replace and Cancel), `color_field`,
@@ -500,9 +504,12 @@ the contract say so that it does?
   stands in: the operators as radio rows, then a set's values ticked, or the value's field (a
   range's From and To, a number's unit after it, a date typed as YYYY-MM-DD); a list past eight
   rows leads with a search row. The track roster holds one under its bar, on the affiliation, the
-  kinds there are and the states. On the `filters` sheet, the roster's on `map`. Not yet: a chip
-  of its own (`FilterChip` with options, Any and its own menu, or onOpen), a date picked from a
-  calendar.
+  kinds there are and the states. On the `filters` sheet, the roster's on `map`. A chip of its own
+  (`filter_chip`, `FilterChip`), drawn as the bar's: its options in its own menu, Any and radio
+  rows or `multiple` check rows, a search row past eight, the app's editor under it
+  (`FilterChip::editor_area`) or `onOpen` (`FilterChipEvent::Open`), the remove clearing it, the
+  chosen in the options' order or as ticked, one or two labels or the first and `+{count}`
+  (proposal c61). Not yet: a date picked from a calendar.
 - `line_badge`, `departure_board`, `service_notice`: the transit parts in preview from contract
   0.38.0 (7fd955e), as proposal c19 reads them, which 0.38.5's `cells` notes now say. The line badge in a hue, the
   foreground or the line's own color, a least width by size so a column lines up; the departure

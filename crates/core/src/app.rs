@@ -361,6 +361,9 @@ pub trait ShellApp {
     }
     /// A tab was chosen (a press, or Enter or Space on it): the app shows it.
     fn show_panel_tab(&mut self, _tab: usize) {}
+    /// A closable tab ([`crate::side_panel::PanelTab::closable`]) was closed: its close button
+    /// pressed, or Delete or Backspace on it (`onRemove`). The app drops it from its tabs.
+    fn remove_panel_tab(&mut self, _tab: usize) {}
     /// The side panel's sheet (below lg) was closed by Escape or a press outside it, or the panel
     /// toggle hid the panel: the app stops asking for the panel ([`ShellApp::panel_width`] answers
     /// None).
@@ -1458,7 +1461,11 @@ impl<A: ShellApp> Host<A> {
                     self.app.show_panel_tab(k);
                     return true;
                 }
-                crate::side_panel::SidePanelEvent::Ignored => {}
+                crate::side_panel::SidePanelEvent::Remove(k) => {
+                    self.app.remove_panel_tab(k);
+                    return true;
+                }
+                _ => {}
             }
         }
         let strip = self
@@ -1479,7 +1486,7 @@ impl<A: ShellApp> Host<A> {
                     self.press_strip_tab(k);
                     return true;
                 }
-                crate::side_panel::SidePanelEvent::Ignored => {}
+                _ => {}
             }
         }
         if key.is_press()
@@ -2396,7 +2403,19 @@ impl<A: ShellApp> Program for Host<A> {
                         .map(|(k, _)| *k)
                     {
                         self.focus.press(p.at);
-                        self.app.show_panel_tab(k);
+                        let closes = panel_head_of(&self.app, &self.look)
+                            .is_some_and(|h| h.tabs().get(k).is_some_and(|t| t.closable))
+                            && self
+                                .shell
+                                .panel_tabs()
+                                .iter()
+                                .find(|(j, _)| *j == k)
+                                .is_some_and(|(_, r)| p.at.x + 2 >= r.right());
+                        if closes {
+                            self.app.remove_panel_tab(k);
+                        } else {
+                            self.app.show_panel_tab(k);
+                        }
                         return;
                     }
                     // A press on a tab of the panel's strip raises, switches or lowers the sheet.

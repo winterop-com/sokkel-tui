@@ -1218,3 +1218,52 @@ fn the_top_bars_middle_stands_at_its_center_and_below_md_on_a_row_of_its_own() {
         "the rule under both rows: {drawn:?}"
     );
 }
+
+#[test]
+fn the_side_panels_head_closes_tabs_and_ends_in_add_and_more() {
+    use ratatui::layout::Position;
+    use sokkel_tui::{
+        Item, KeyPress, PanelSide, PanelTab, PopupRow, SidePanel, SidePanelEvent, SidePanelHit, snapshot,
+    };
+    let look = look();
+    let head = SidePanel::new(
+        &look,
+        [
+            PanelTab::new("detail", "Detail"),
+            PanelTab::new("log", "Log").closable(true),
+        ],
+    )
+    .side(PanelSide::Left)
+    .add_button(true)
+    .menu([PopupRow::Item(Item::new("Close all"))]);
+    let area = Rect::new(0, 0, 40, 4);
+    let mut buf = Buffer::empty(area);
+    head.render(area, &mut buf, true);
+    let text = snapshot::text(&buf);
+    let first = text.lines().next().unwrap();
+    // Upper case, the closable tab's x; add and more three columns each, a column apart, before
+    // the column kept at a left panel's end.
+    assert!(first.starts_with("  DETAIL   LOG ×"), "{text}");
+    assert!(first.ends_with(" +   …  "), "{text}");
+    let l = head.layout(area);
+    assert_eq!(l.more, Some(Rect::new(36, 0, 3, 1)));
+    assert_eq!(l.add, Some(Rect::new(32, 0, 3, 1)));
+    let (_, log) = l.tabs[1];
+    assert_eq!(
+        head.hit_piece(area, Position::new(log.right() - 2, 0)),
+        Some(SidePanelHit::Close(1))
+    );
+    assert_eq!(
+        head.hit_piece(area, Position::new(log.x + 1, 0)),
+        Some(SidePanelHit::Tab(1))
+    );
+    assert_eq!(head.press(SidePanelHit::More), SidePanelEvent::More);
+    assert_eq!(
+        head.key(1, KeyPress::new(sokkel_tui::Key::Delete)),
+        SidePanelEvent::Remove(1)
+    );
+    assert_eq!(
+        head.key(0, KeyPress::new(sokkel_tui::Key::Delete)),
+        SidePanelEvent::Ignored
+    );
+}

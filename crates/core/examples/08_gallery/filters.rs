@@ -1,12 +1,13 @@
 //! The filters sheet: the filter bar and its chips (`parts/filter-bar`, `parts/filter-chip`) on a
 //! listing of Tidevann's runs, with nothing filtered, set and unset, wrapped, and each kind of
 //! editor open: the fields with their search, a long set with its search, a number's range, a
-//! date and a text.
+//! date and a text; then the filter chip on its own: unset, set with its remove, several values,
+//! its own menu with Any, and a long one's search.
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
-    Filter, FilterBar, FilterBarState, FilterField, FilterOperator, FilterOption, FilterStop, Key, KeyPress, Look,
-    TextRole,
+    Filter, FilterBar, FilterBarState, FilterChip, FilterChipPart, FilterChipState, FilterField, FilterOperator,
+    FilterOption, FilterStop, Key, KeyPress, Look, TextRole,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -211,5 +212,83 @@ pub fn draw(f: &mut Frame, look: &Look) {
     let mut keys = vec![k(Key::Enter)];
     keys.extend(typed("mess"));
     keys.push(k(Key::Enter));
-    opened(f, &b, &mut st, &keys, x, y, w, 7);
+    y += opened(f, &b, &mut st, &keys, x, y, w, 7) + 1;
+    chips(f, look, x, y, w);
+}
+
+/// The filter chip on its own: its faces, then its menu open with Any, and a long one's search.
+fn chips(f: &mut Frame, look: &Look, x: u16, mut y: u16, w: u16) {
+    heading(f, look, x - 1, y, "Filter chip");
+    y += 2;
+    let states = || ["queued", "running", "succeeded", "failed"].map(|s| FilterOption::new(s, s));
+    let people = || ["ada", "grace", "linus", "margaret"].map(|p| FilterOption::new(p, p));
+    let hosts = || (1..=10).map(|n| FilterOption::new(format!("node-{n}"), format!("node-{n}.example.org")));
+    note(
+        f,
+        look,
+        x,
+        y,
+        "unset; set, focus on its remove; three of several; the app's value",
+    );
+    y += 1;
+    let faces: Vec<(FilterChip, FilterChipState)> = vec![
+        (FilterChip::new(look, "State").options(states()), FilterChipState::new()),
+        (
+            FilterChip::new(look, "Project")
+                .operator("is")
+                .options(["harbor", "juniper", "larkspur"].map(|p| FilterOption::new(p, p)))
+                .clearable(true),
+            FilterChipState::new()
+                .selected(["harbor"])
+                .focused(Some(FilterChipPart::Remove)),
+        ),
+        (
+            FilterChip::new(look, "Started by")
+                .options(people())
+                .multiple(true)
+                .clearable(true),
+            FilterChipState::new().selected(["ada", "grace", "linus"]),
+        ),
+        (
+            FilterChip::new(look, "Took")
+                .operator("at least")
+                .value("10m")
+                .clearable(true),
+            FilterChipState::new(),
+        ),
+    ];
+    let mut cx = x;
+    for (c, st) in &faces {
+        let cw = c.width(st);
+        if cx + cw > x + w {
+            break;
+        }
+        c.render(Rect::new(cx, y, cw, 1), f.buffer_mut(), st);
+        cx += cw + 2;
+    }
+    y += 2;
+    note(
+        f,
+        look,
+        x,
+        y,
+        "State's menu: Any, then one to pick; Host's: ten, a search, \"1\" typed",
+    );
+    y += 1;
+    let window = f.area();
+    let state = FilterChip::new(look, "State").options(states());
+    let mut st = FilterChipState::new().selected(["failed"]);
+    st.focus = Some(FilterChipPart::Face);
+    state.handle(&mut st, KeyPress::new(Key::Enter));
+    let at = Rect::new(x, y, state.width(&st), 1);
+    state.render(at, f.buffer_mut(), &st);
+    state.render_menu(window, at, f.buffer_mut(), &mut st);
+    let host = FilterChip::new(look, "Host").options(hosts()).multiple(true);
+    let mut st = FilterChipState::new().selected(["node-1"]);
+    st.focus = Some(FilterChipPart::Face);
+    host.handle(&mut st, KeyPress::new(Key::Enter));
+    host.handle(&mut st, KeyPress::new(Key::Char('1')));
+    let at = Rect::new(x + 30, y, host.width(&st), 1);
+    host.render(at, f.buffer_mut(), &st);
+    host.render_menu(window, at, f.buffer_mut(), &mut st);
 }
