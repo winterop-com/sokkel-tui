@@ -415,7 +415,7 @@ const SHEETS: [(&str, u16, u16); 21] = [
     ("dashboard", 46, 46),
     ("kiosk", 80, 80),
     ("work", 118, 118),
-    ("inspector", 27, 52),
+    ("inspector", 68, 130),
 ];
 
 /// The sheet drawn off screen, `cols` by `rows`.

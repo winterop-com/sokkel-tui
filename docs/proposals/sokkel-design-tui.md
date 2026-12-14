@@ -2510,6 +2510,71 @@ asks for it, or a better one, as each part's note.
    fields' `Use {bound}` have none yet in sokkel-tui).
 9. **Number field, mono.** A terminal has one face: `mono` draws as the rest do.
 
+## (c44) The slider and vector fields in cells
+
+parts/slider-field and parts/vector-field (preview, sokkel-design 38132e8) have no `cells` note.
+sokkel-tui draws them (`slider_field`, `SliderField`; `vector_field`, `VectorField`) by this reading
+and asks for it, or a better one, as each part's note.
+
+1. **Slider, stacked and inline.** Stacked: the name in the label role with the value at the row's
+   end, the slider's row under it (its 8 px is no row), the help under that. Inline, one row: the
+   slider, a column, and the value right aligned in 8 columns (64 px), or with `editable` the box,
+   11 columns at md (96 px) and 8 at sm and xs (64 px); the slider at least 10 columns (80 px).
+2. **Slider, the track and the thumb.** A column at each end for the thumb's focus ring; between
+   them `rule-heavy` in `primary` up to the thumb and `rule` after it in the slider's ground drawn
+   as an ink, the thumb a `status-dot` in `ring` at the value's column, the first column `min` and
+   the last `max`. Focus is `focus-ring-start` and `focus-ring-end` in `ring` either side of the
+   thumb, reverse video without color. Disabled draws all three in `faint`. Asked for: a `thumb`
+   glyph, or the status dot named as the thumb, and whether the filled track is `rule-heavy`.
+3. **Slider, the box.** A bare number field with the unit as its suffix; Tab goes from the thumb
+   to the box, a number past a bound taken as the bound.
+4. **Vector, the row.** The axes share the width, a column apart (4 px), each a tag of three
+   columns (16 px rounds to two, and one letter centers only in an odd width) on its axis's ground,
+   then a bare number field with no start edge (the web squares it against the tag). Asked for:
+   three columns as the tag's cells width.
+5. **Vector, wrapping.** Below 10 columns an axis (the tag and a six-figure number), the axes wrap
+   as the phone's do: two side by side, three stacked, four two by two. Asked for: 10 columns as the
+   wrap point, since a terminal part does not know the breakpoint.
+6. **Vector, scrub.** The tag is the axis's handle, a step a column as the number field's scrub
+   (c43, 7); read only and disabled it does not scrub. An emptied axis keeps its number and is
+   written again once left.
+
+## (c45) The reference field, the property row and the component section in cells
+
+parts/reference-field, parts/property-row and parts/component-section (preview, sokkel-design
+38132e8) have no `cells` note. sokkel-tui draws them (`ReferenceField`, `PropertyGroup` and
+`PropertyRow`, `ComponentSection`) by this reading and asks for it, or a better one, as each part's
+note.
+
+1. **Reference, the field.** The text field's one-row control: the thing's icon and a column, its
+   name cut with the ellipsis (`None` in `muted-foreground`), then Clear (`x`) while set and the
+   pick (`crosshair`) at the end, a column each with a column before it, as the time field's frame
+   buttons stand. The field is no stop; Clear and the pick are, their words in the status line.
+2. **Reference, the list.** A box under the field, in the select's list paints: the search on its
+   first row (`search` and what is typed), a rule row, then up to 8 things a row with `check` at the
+   chosen one's end and `focus-mark` in `ring` at the highlighted one's start. Typing narrows by
+   every word typed; Up, Down, Enter, Escape. Asked for: whether the list is the select's or the
+   command palette's, and its rows.
+3. **Reference, a drop.** A terminal has no drag between parts; the app says what is carried over
+   the field, which draws the drop-over paint with `dashed-down` at both ends and `Drop to set
+   {item}` in place of the name. Asked for: `dashed-down` as the cells form of the dashed edge.
+   `loadOptions` (things found as typed) is not drawn yet.
+4. **Property row.** No row between rows (4 px). The label column is `labelWidth` steps in columns
+   (24 is 11), a column (8 px) before the control; the label in the help role and
+   `muted-foreground`, cut with the ellipsis. The finger-tall phone row is not drawn. Scrub
+   underlines the label and inks it `foreground` under the pointer; a dotted underline at 60
+   percent has no cell form. The hint is the status line's. Asked for: the label column's rounding
+   (11 columns, not 12) and the plain underline.
+5. **Component section, the header.** One row on its ground, a column in at each side: the
+   chevron (`chevron-right` folded, `chevron-down` open), the box (`checkbox-on` in `primary`,
+   `checkbox-off` in `muted-foreground`), the icon, the title in the body role (500 is not bold in a
+   cell), and the more menu as an xs ghost icon button (`ellipsis`) at the end. Focus on the chevron
+   or the box is the ring glyphs either side. A press anywhere else on the header folds it.
+6. **Component section, the body and off.** The rows under the header a column in at each side,
+   no row over, under or between them; a `rule` row in the section's rule under the body, or under
+   the header while folded. Off: the title in its off ink and the body's inks in `faint`, a cell
+   having no opacity. Asked for: `faint` as the off body's cells form.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
