@@ -300,7 +300,10 @@ pub use group_label::GroupLabel;
 pub use issue_count::{IssueCount, IssueCountEvent, IssueCountState, IssueCountWords, IssueEntry, IssueList};
 pub use item_card::{CardEvent, CardFocus, CardLayout, CardStatus, ItemCard, ItemCardWords};
 pub use json_tree::{JsonPath, JsonTree, JsonTreeEvent, JsonTreeState, JsonTreeWords};
-pub use keys::{DOUBLE_CLICK_MS, DragData, Held, Key, KeyPress, Pointer, PointerKind, PointerReader};
+pub use keys::{
+    CarryEvent, DOUBLE_CLICK_MS, DragData, Held, Key, KeyCarry, KeyPress, Pointer, PointerKind, PointerReader,
+    carried_to,
+};
 pub use kiosk::{AsideWidth, Kiosk, KioskEvent, KioskLayout, KioskPiece, KioskScale, KioskState};
 pub use letter::{Letter, LetterLayout, LetterWords};
 pub use line_badge::{LineBadge, LineSize, TransitLine};
@@ -419,7 +422,7 @@ pub use side_panel::{
 };
 pub use slider_field::{SliderEvent, SliderField, SliderFocus, SliderState};
 pub use sortable_grid::{
-    SortCell, SortEvent, SortState, SortableGrid, SortableWords, move_item, move_span, moved_index,
+    SortCell, SortEvent, SortHandle, SortState, SortableGrid, SortableWords, move_item, move_span, moved_index,
 };
 pub use stat::{Direction, Stat, StatSize, StatVariant};
 pub use status::Status;

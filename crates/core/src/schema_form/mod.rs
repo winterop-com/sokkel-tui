@@ -28,9 +28,12 @@
 //!   Fields edited as JSON keep their block (the label row and a text area) across the row.
 //! - **Issues.** Said once the field has been left with a value, or the form submitted
 //!   ([`SchemaFormState::submit`]): the control's edge in the issue's tone and the mark at its end,
-//!   as each part draws it. A control with no mark of its own (a select, a switch, a widget) keeps
-//!   two columns at its end for it. The issue's words are said in the status line while the field
-//!   has focus; a bound passed carries `Use {fix}` as its action.
+//!   as each part draws it. A control with no mark of its own (a select, a bare number, a switch,
+//!   the vector, slider and reference widgets) keeps two columns at its end for the form's, a stop
+//!   of its own after the control, as sokkel-ui's mark is a button (proposal c92): its ring beside
+//!   it, its words in the status line, Enter or Space (or a press) opening its popover, which
+//!   Escape closes and Enter on puts in the fix it offers. The issue's words are said in the
+//!   status line while the field has focus; a bound passed carries `Use {fix}` as its action.
 //! - **Marks.** With `marks`, the last column of the form is the strip, a column before it kept
 //!   clear: each issue shown is its tone's mark at the row of the strip that stands for its
 //!   field's place in the whole form, as a scroller's marks do. A press on one goes to its field.
@@ -225,6 +228,8 @@ enum StopKey {
     /// A list's, a record group's or a map's Add, or an item's Move up, Move down or Remove.
     Tool(String, Tool),
     More,
+    /// The form's issue mark at the end of a field's control that has none of its own.
+    Mark(String),
 }
 
 /// The value, what has been left and submitted, focus and the controls' states: what lives
@@ -251,6 +256,10 @@ pub struct SchemaFormState {
     drawn: Vec<(StopKey, Option<Rect>)>,
     anchors: HashMap<String, Rect>,
     marks_at: Vec<(String, Rect)>,
+    /// The form's issue marks drawn at the ends of controls with none of their own, by field, and
+    /// whether the focused one's popover is open.
+    mark_at: HashMap<String, Rect>,
+    mark_open: bool,
     area: Rect,
     cursor_at: Option<Position>,
 }
@@ -275,6 +284,8 @@ impl SchemaFormState {
             drawn: Vec::new(),
             anchors: HashMap::new(),
             marks_at: Vec::new(),
+            mark_at: HashMap::new(),
+            mark_open: false,
             area: Rect::default(),
             cursor_at: None,
         }
@@ -333,6 +344,20 @@ impl SchemaFormState {
     /// The strip's marks as drawn, each with its field's pointer.
     pub fn marks(&self) -> &[(String, Rect)] {
         &self.marks_at
+    }
+
+    /// The form's issue mark at the end of the field `at`'s control, as drawn last frame: on a
+    /// control with no mark of its own, while an issue shows.
+    pub fn mark_area(&self, at: &str) -> Option<Rect> {
+        self.mark_at.get(at).copied()
+    }
+
+    /// The field whose issue mark has focus, by its pointer, and whether its popover is open.
+    pub fn focused_mark(&self) -> Option<(&str, bool)> {
+        match &self.focus {
+            Some(StopKey::Mark(k)) => Some((k, self.mark_open)),
+            _ => None,
+        }
     }
 }
 
@@ -830,17 +855,37 @@ impl<'a> SchemaForm<'a> {
         if self.marks { width.saturating_sub(2) } else { width }
     }
 
-    /// The stops in order: fields, section headers (inline) and the fold's button.
-    fn stops_of(&self, places: &[Place]) -> Vec<StopKey> {
+    /// The stops in order: fields (and the form's issue mark after a control with none of its
+    /// own, while an issue shows), section headers (inline) and the fold's button.
+    fn stops_of(&self, state: &SchemaFormState, places: &[Place]) -> Vec<StopKey> {
+        let all = self.issues(state);
         places
             .iter()
             .flat_map(|p| match (&p.kind, &p.node) {
                 (PlaceKind::More, _) => vec![StopKey::More],
                 (PlaceKind::Object, Some(n)) if self.inline() => vec![StopKey::Section(n.key.clone())],
+                (PlaceKind::Field, Some(n)) if self.form_marks(n) && !self.shown(state, &all, &n.key).is_empty() => {
+                    vec![StopKey::Field(n.key.clone()), StopKey::Mark(n.key.clone())]
+                }
                 (PlaceKind::Field, Some(n)) => vec![StopKey::Field(n.key.clone())],
                 _ => Self::block_stops(p),
             })
             .collect()
+    }
+
+    /// Whether the form draws the issue mark at the end of `node`'s control, which has none of its
+    /// own: a select, a bare number, a switch, the vector, slider and reference widgets.
+    fn form_marks(&self, node: &Node) -> bool {
+        node.own.is_none()
+            && matches!(
+                (node.widget, node.kind),
+                (Some(SchemaWidget::Vector), _)
+                    | (Some(SchemaWidget::Slider), _)
+                    | (Some(SchemaWidget::Reference), _)
+                    | (None, Kind::Enum)
+                    | (None, Kind::Number)
+                    | (None, Kind::Boolean)
+            )
     }
 
     // The controls.
@@ -1067,8 +1112,9 @@ impl<'a> SchemaForm<'a> {
     /// Puts focus on a stop, at its first inner stop, or its last with `back`.
     fn enter(&self, state: &mut SchemaFormState, stop: StopKey, back: bool) {
         state.focus = Some(stop.clone());
+        state.mark_open = false;
         match stop {
-            StopKey::Tool(..) => {}
+            StopKey::Tool(..) | StopKey::Mark(_) => {}
             StopKey::Section(k) => {
                 let s = state.sections.entry(k).or_default();
                 s.focus = SectionFocus::Chevron;
@@ -1130,8 +1176,12 @@ impl<'a> SchemaForm<'a> {
     /// Takes focus off the focused stop: a field is left (its issues said from now on).
     fn leave(&self, state: &mut SchemaFormState) {
         let Some(stop) = state.focus.take() else { return };
+        state.mark_open = false;
         match stop {
             StopKey::Tool(..) => {}
+            StopKey::Mark(k) => {
+                state.left.insert(k);
+            }
             StopKey::Section(k) => {
                 if let Some(s) = state.sections.get_mut(&k) {
                     s.focus = SectionFocus::None;
@@ -1169,7 +1219,7 @@ impl<'a> SchemaForm<'a> {
     /// Focus on the first stop (or the last with `back`), as Tab into the form does.
     pub fn focus(&self, state: &mut SchemaFormState, back: bool) {
         let (places, _) = self.places(state, self.room(state.area.width.max(80)));
-        let stops = self.stops_of(&places);
+        let stops = self.stops_of(state, &places);
         let stop = if back { stops.last() } else { stops.first() };
         if let Some(s) = stop.cloned() {
             self.leave(state);
@@ -1191,8 +1241,14 @@ impl<'a> SchemaForm<'a> {
     /// Tab or Shift+Tab past the focused stop's last inner stop.
     fn step(&self, state: &mut SchemaFormState, back: bool) -> SchemaFormEvent {
         let (places, _) = self.places(state, self.room(state.area.width.max(1)));
-        let stops = self.stops_of(&places);
-        let at = state.focus.as_ref().and_then(|f| stops.iter().position(|s| s == f));
+        let stops = self.stops_of(state, &places);
+        // A mark gone with its issues steps from its field.
+        let at = state.focus.as_ref().and_then(|f| {
+            stops.iter().position(|s| s == f).or_else(|| match f {
+                StopKey::Mark(k) => stops.iter().position(|s| *s == StopKey::Field(k.clone())),
+                _ => None,
+            })
+        });
         let next = match (at, back) {
             (Some(k), false) => stops.get(k + 1),
             (Some(k), true) if k > 0 => stops.get(k - 1),
@@ -1230,6 +1286,7 @@ impl<'a> SchemaForm<'a> {
             Some(StopKey::Section(k)) => self.section_key(state, &k, key),
             Some(StopKey::Tool(k, t)) if key.is_press() => self.tool(state, &k, t),
             Some(StopKey::Tool(..)) => SchemaFormEvent::Ignored,
+            Some(StopKey::Mark(k)) => self.mark_key(state, &k, key),
             // The app's own control takes every key but Tab and Shift+Tab.
             Some(StopKey::Field(k)) => match self.find(state, &k) {
                 Some(node) if node.own.is_some() => match key.key {
@@ -1247,6 +1304,39 @@ impl<'a> SchemaForm<'a> {
         match key.key {
             Key::Tab if !key.ctrl => self.step(state, false),
             Key::BackTab => self.step(state, true),
+            _ => SchemaFormEvent::Ignored,
+        }
+    }
+
+    /// A key on the form's issue mark: Enter or Space opens its popover, or closes it; Enter on
+    /// the open popover puts in the fix it offers; Escape closes it.
+    fn mark_key(&self, state: &mut SchemaFormState, k: &str, key: KeyPress) -> SchemaFormEvent {
+        if key.ctrl {
+            return SchemaFormEvent::Ignored;
+        }
+        match key.key {
+            Key::Escape if state.mark_open => {
+                state.mark_open = false;
+                SchemaFormEvent::Moved
+            }
+            Key::Enter if state.mark_open => {
+                state.mark_open = false;
+                let fix = self.issues(state).into_iter().find(|i| i.at == k).and_then(|i| i.fix);
+                match (fix, self.find(state, k)) {
+                    // The fix put in, the mark goes: focus back on the control.
+                    (Some(fix), Some(node)) => {
+                        let ev = Self::set(state, &node, Some(fix));
+                        self.leave(state);
+                        self.enter(state, StopKey::Field(k.to_string()), false);
+                        ev
+                    }
+                    _ => SchemaFormEvent::Moved,
+                }
+            }
+            Key::Enter | Key::Char(' ') => {
+                state.mark_open = !state.mark_open;
+                SchemaFormEvent::Moved
+            }
             _ => SchemaFormEvent::Ignored,
         }
     }
@@ -1476,6 +1566,27 @@ impl<'a> SchemaForm<'a> {
             self.reveal(state, &k);
             return SchemaFormEvent::Moved;
         }
+        // A press on the form's issue mark: focus on it, its popover opened or closed; elsewhere
+        // it closes an open one.
+        if p.kind == PointerKind::Press {
+            if let Some(k) = state
+                .mark_at
+                .iter()
+                .find(|(_, r)| r.contains(p.at))
+                .map(|(k, _)| k.clone())
+            {
+                let stop = StopKey::Mark(k);
+                if state.focus.as_ref() == Some(&stop) {
+                    state.mark_open = !state.mark_open;
+                } else {
+                    self.leave(state);
+                    self.enter(state, stop, false);
+                    state.mark_open = true;
+                }
+                return SchemaFormEvent::Moved;
+            }
+            state.mark_open = false;
+        }
         // An open list or picker of the focused field takes the pointer first; else the stop under it.
         let under = state
             .drawn
@@ -1524,7 +1635,7 @@ impl<'a> SchemaForm<'a> {
                 }
             }
             StopKey::Tool(k, t) if p.kind == PointerKind::Press => self.tool(state, &k, t),
-            StopKey::Tool(..) => SchemaFormEvent::Ignored,
+            StopKey::Tool(..) | StopKey::Mark(_) => SchemaFormEvent::Ignored,
             StopKey::Field(k) => match self.find(state, &k) {
                 Some(node) if node.own.is_some() && p.kind == PointerKind::Press => SchemaFormEvent::Own(k),
                 Some(node) if node.own.is_some() => SchemaFormEvent::Ignored,
@@ -1706,6 +1817,12 @@ impl<'a> SchemaForm<'a> {
         match focus {
             StopKey::More => None,
             StopKey::Tool(k, t) => self.tool_tip(state, k, *t),
+            // The mark's name: every issue it marks, each after its tone's word.
+            StopKey::Mark(k) => {
+                let node = self.find(state, k)?;
+                let issues = self.shown(state, &self.issues(state), k);
+                self.frame(&node).said(&issues).map(plain)
+            }
             StopKey::Section(k) => {
                 let node = self.find(state, k)?;
                 let section = ComponentSection::new(self.look, node.label.clone());
@@ -1741,6 +1858,36 @@ impl<'a> SchemaForm<'a> {
     }
 
     // Drawing.
+
+    /// The form's issue mark at `at` for the field `key`, in its worst tone, kept for the pointer
+    /// and the popover: with focus, the focus ring's bars beside it (reverse video without color).
+    fn draw_mark(&self, buf: &mut Buffer, state: &mut SchemaFormState, key: &str, at: Position, worst: Option<Tone>) {
+        let look = self.look;
+        let (g, ink) = match worst {
+            Some(Tone::Warning) => (look.glyphs().issue_warning, "warning-ink"),
+            _ => (look.glyphs().issue_critical, "critical-ink"),
+        };
+        if !buf.area.contains(at) {
+            return;
+        }
+        let focused = state.focus.as_ref() == Some(&StopKey::Mark(key.to_string()));
+        let mut style = Style::new().fg(look.token(ink)).add_modifier(Modifier::BOLD);
+        if focused && look.depth() == crate::look::Depth::None {
+            style = style.add_modifier(Modifier::REVERSED);
+        }
+        buf.set_string(at.x, at.y, g, style);
+        if focused && look.depth() != crate::look::Depth::None {
+            let glyphs = look.glyphs();
+            let ring = Style::new().fg(look.token("ring"));
+            if at.x > buf.area.x {
+                buf[(at.x - 1, at.y)].set_symbol(glyphs.ring_start).set_style(ring);
+            }
+            if at.x + 1 < buf.area.right() {
+                buf[(at.x + 1, at.y)].set_symbol(glyphs.ring_end).set_style(ring);
+            }
+        }
+        state.mark_at.insert(key.to_string(), Rect::new(at.x, at.y, 1, 1));
+    }
 
     fn draw_field(
         &self,
@@ -1818,16 +1965,7 @@ impl<'a> SchemaForm<'a> {
             );
         if marked_here {
             let mx = ctl_area.right().saturating_sub(1);
-            let (g, ink) = match worst {
-                Some(Tone::Warning) => (look.glyphs().issue_warning, "warning-ink"),
-                _ => (look.glyphs().issue_critical, "critical-ink"),
-            };
-            buf.set_string(
-                mx,
-                ctl_area.y,
-                g,
-                Style::new().fg(look.token(ink)).add_modifier(Modifier::BOLD),
-            );
+            self.draw_mark(buf, state, &node.key, Position::new(mx, ctl_area.y), worst);
             ctl_area.width = ctl_area.width.saturating_sub(2);
         }
         let mut anchor = Rect { height: 1, ..ctl_area };
@@ -1918,17 +2056,9 @@ impl<'a> SchemaForm<'a> {
                     // A column in, so the ring before it has its cell.
                     let at = Rect::new(ctl_area.x + 1, ctl_area.y, sw.width(), 1);
                     sw.render(at, buf);
-                    if let Some(w) = worst {
-                        let (g, ink) = match w {
-                            Tone::Warning => (look.glyphs().issue_warning, "warning-ink"),
-                            Tone::Critical => (look.glyphs().issue_critical, "critical-ink"),
-                        };
-                        buf.set_string(
-                            ctl_area.right().saturating_sub(1),
-                            ctl_area.y,
-                            g,
-                            Style::new().fg(look.token(ink)).add_modifier(Modifier::BOLD),
-                        );
+                    if worst.is_some() {
+                        let at = Position::new(ctl_area.right().saturating_sub(1), ctl_area.y);
+                        self.draw_mark(buf, state, &node.key, at, worst);
                     }
                 } else {
                     let mut sf = SwitchField::new(look, on, node.label.clone())
@@ -1942,6 +2072,11 @@ impl<'a> SchemaForm<'a> {
                         sf = sf.explain(d);
                     }
                     sf.render(Rect { height: 1, ..r }, buf);
+                    // The switch field's mark, two columns from its end: the form's stop.
+                    if worst.is_some() {
+                        let at = Position::new(r.right().saturating_sub(2), r.y);
+                        self.draw_mark(buf, state, &node.key, at, worst);
+                    }
                 }
                 control_rows = 0;
             }
@@ -2082,6 +2217,17 @@ impl<'a> SchemaForm<'a> {
     /// The open select list, reference list, color picker or issue popover of the focused field:
     /// draw them last, over what lies below.
     pub fn render_overlays(&self, window: Rect, buf: &mut Buffer, state: &mut SchemaFormState) {
+        if let Some(StopKey::Mark(k)) = state.focus.clone() {
+            if state.mark_open
+                && let Some(anchor) = state.mark_at.get(&k).copied()
+            {
+                let issues = self.shown(state, &self.issues(state), &k);
+                if !issues.is_empty() {
+                    crate::text_field::IssuePopover::new(self.look, issues, anchor).render(window, buf);
+                }
+            }
+            return;
+        }
         let Some(StopKey::Field(k)) = state.focus.clone() else {
             return;
         };
@@ -2156,6 +2302,7 @@ impl StatefulWidget for &SchemaForm<'_> {
         state.drawn.clear();
         state.anchors.clear();
         state.marks_at.clear();
+        state.mark_at.clear();
         state.own_at.clear();
         state.cursor_at = None;
         if area.width < 12 || area.height == 0 {
@@ -2179,7 +2326,7 @@ impl StatefulWidget for &SchemaForm<'_> {
         state.scroll = state.scroll.min(most);
         if let Some(f) = state.focus.clone() {
             let key = match &f {
-                StopKey::Field(k) | StopKey::Section(k) | StopKey::Tool(k, _) => Some(k.clone()),
+                StopKey::Field(k) | StopKey::Section(k) | StopKey::Tool(k, _) | StopKey::Mark(k) => Some(k.clone()),
                 StopKey::More => None,
             };
             let item = match &f {
@@ -2209,7 +2356,7 @@ impl StatefulWidget for &SchemaForm<'_> {
         }
         let scroll = state.scroll;
         let all = self.issues(state);
-        let stops = self.stops_of(&places);
+        let stops = self.stops_of(state, &places);
         let mut drawn: HashMap<StopKey, Rect> = HashMap::new();
         // Objects first, so the fields inside them draw over their insides.
         for p in places.iter().filter(|p| matches!(p.kind, PlaceKind::Object)) {
@@ -2289,6 +2436,9 @@ impl StatefulWidget for &SchemaForm<'_> {
                     let node = p.node.as_ref().expect("a field's node");
                     self.draw_field(buf, node, r, state, &all);
                     drawn.insert(StopKey::Field(node.key.clone()), r);
+                    if let Some(m) = state.mark_at.get(&node.key) {
+                        drawn.insert(StopKey::Mark(node.key.clone()), *m);
+                    }
                 }
             }
         }

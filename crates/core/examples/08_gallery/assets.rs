@@ -2,7 +2,8 @@
 //! kind filter stand-in and the view switch), two chosen, focus on one and another under the
 //! pointer, the kinds' icons and the pictures (plain stand-ins for the app's); the same as a list;
 //! a narrow grid scrolled to its current tile; the empty words; one tile alone; a tile dragged out
-//! by the pointer; what the status line says.
+//! by the pointer; the current tile's grip focused, and an asset picked up by it from the keyboard;
+//! what the status line says.
 
 use ratatui::{
     Frame,
@@ -10,8 +11,8 @@ use ratatui::{
     style::Style,
 };
 use sokkel_tui::{
-    Asset, AssetFocus, AssetGrid, AssetGridState, AssetKind, AssetTile, AssetView, Look, Pointer, PointerKind,
-    TextRole, text,
+    Asset, AssetFocus, AssetGrid, AssetGridState, AssetKind, AssetTile, AssetView, Key, KeyPress, Look, Pointer,
+    PointerKind, TextRole, text,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -224,5 +225,31 @@ pub fn draw(f: &mut Frame, look: &Look) {
         f.render_stateful_widget(&few, r, &mut st);
         pictures(f, look, &few, &st);
         say(f, look, &mut c, few.tip(&st));
+    }
+
+    c.note(
+        f,
+        look,
+        "the grip: Tab from Water reaches its grip; Space on it picks Planks up from the keyboard",
+    );
+    if let Some(mut r) = c.take(f, h) {
+        r.width = w;
+        // Tab from the tile: on its grip.
+        let mut st = AssetGridState::new().focused(AssetFocus::Grip).at(2);
+        f.render_stateful_widget(&few, r, &mut st);
+        pictures(f, look, &few, &st);
+        let tip = few.tip(&st);
+        if let Some(mut r2) = c.take(f, h) {
+            r2.width = w;
+            // Space on the grip, laid out off the sheet first, as the last frame would have.
+            let mut lifted = AssetGridState::new().focused(AssetFocus::Grip).at(1);
+            let mut scratch = ratatui::buffer::Buffer::empty(r2);
+            ratatui::widgets::StatefulWidget::render(&few, r2, &mut scratch, &mut lifted);
+            let _ = few.handle(&mut lifted, KeyPress::new(Key::Char(' ')));
+            f.render_stateful_widget(&few, r2, &mut lifted);
+            pictures(f, look, &few, &lifted);
+            say(f, look, &mut c, tip);
+            say(f, look, &mut c, few.tip(&lifted));
+        }
     }
 }

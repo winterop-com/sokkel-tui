@@ -6,8 +6,8 @@
 use ratatui::{Frame, layout::Rect, style::Style};
 use serde_json::{Value, json};
 use sokkel_tui::{
-    FieldFocus, FieldState, Issue, Look, Reference, SchemaForm, SchemaFormLayout, SchemaFormState, Switch, SwitchField,
-    SwitchSize, TextField, TextRole, text,
+    FieldFocus, FieldState, Issue, Key, KeyPress, Look, Reference, SchemaForm, SchemaFormLayout, SchemaFormState,
+    Switch, SwitchField, SwitchSize, TextField, TextRole, text,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -255,13 +255,33 @@ pub fn draw(f: &mut Frame, look: &Look) {
         y,
         "Schema form, grid: submitted, issues shown, the marks' strip at its end",
     );
-    y += 2;
+    y += 1;
+    note(
+        f,
+        look,
+        x0,
+        y,
+        "Tab from Timeout reaches the form's mark beside it, Enter opens its popover",
+    );
+    y += 1;
     let grid = SchemaForm::new(look, &schema).references(hosts).fallbacks(true);
     let mut gs = grid_state();
     let _ = gs.submit(&grid);
-    grid.focus_field(&mut gs, "/job");
+    grid.focus_field(&mut gs, "/timeout");
     let h = grid.height(&gs, gw);
+    let r = Rect::new(x0 + 1, y, gw - 1, h);
+    // Laid out off the sheet first, as the last frame would have, for Tab to find the mark.
+    let mut scratch = ratatui::buffer::Buffer::empty(r);
+    ratatui::widgets::StatefulWidget::render(&grid, r, &mut scratch, &mut gs);
+    grid.handle(&mut gs, KeyPress::new(Key::Tab));
+    grid.handle(&mut gs, KeyPress::new(Key::Enter));
     if y + h <= area.bottom() {
-        f.render_stateful_widget(&grid, Rect::new(x0 + 1, y, gw - 1, h), &mut gs);
+        f.render_stateful_widget(&grid, r, &mut gs);
+        grid.render_overlays(area, f.buffer_mut(), &mut gs);
+    }
+    if let Some(tip) = grid.tip(&gs)
+        && y + h + 1 < area.bottom()
+    {
+        note(f, look, x0, y + h + 1, &format!("says: {}", tip.words));
     }
 }

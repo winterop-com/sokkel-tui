@@ -228,9 +228,82 @@ fn tab_walks_the_fields_and_typing_writes_the_value() {
     let buf = draw(&form, &mut st, 100, 60);
     assert!(st.marks().iter().any(|(k, _)| k == "/timeout"));
     assert!(text(&buf).contains('!'));
+    // The number has no mark of its own: the form's is a stop after it, Shift+Tab reaching it
+    // first, its words in the status line.
     form.handle(&mut st, key(Key::BackTab));
-    assert_eq!(st.focused_field(), Some("/timeout"));
+    assert_eq!(st.focused_mark(), Some(("/timeout", false)));
     assert!(form.tip(&st).unwrap().words.contains("Must be at most 3,600"));
+    let buf = draw(&form, &mut st, 100, 60);
+    let m = st.mark_area("/timeout").expect("the form's mark");
+    assert_eq!(buf[(m.x - 1, m.y)].symbol(), look.glyphs().ring_start);
+    assert_eq!(buf[(m.x + 1, m.y)].symbol(), look.glyphs().ring_end);
+    // Enter opens its popover, drawn over what lies below; Enter there puts the fix in.
+    form.handle(&mut st, key(Key::Enter));
+    assert_eq!(st.focused_mark(), Some(("/timeout", true)));
+    let over = buffer(100, 60, |f| {
+        f.render_stateful_widget(&form, Rect::new(0, 0, 100, 60), &mut st);
+        form.render_overlays(Rect::new(0, 0, 100, 60), f.buffer_mut(), &mut st);
+    });
+    assert!(text(&over).contains("Use 3600"), "{}", text(&over));
+    assert_eq!(form.handle(&mut st, key(Key::Enter)), SchemaFormEvent::Changed);
+    assert_eq!(st.value()["timeout"], json!(3600));
+    assert_eq!(
+        st.focused_field(),
+        Some("/timeout"),
+        "the mark gone, focus back on the control"
+    );
+}
+
+#[test]
+fn the_forms_mark_on_a_select_a_switch_and_a_widget_is_a_stop_and_a_press() {
+    let look = look();
+    let s = json!({
+        "type": "object",
+        "required": ["job"],
+        "properties": {
+            "job": {"title": "Job", "type": "string", "enum": ["nightly-export", "sync-inventory"]},
+            "enabled": {"title": "Enabled", "type": "boolean", "const": true},
+            "host": {"title": "Runs on", "type": "string", "x-widget": "reference", "x-accept": "host", "minLength": 3},
+            "after": {"title": "After", "type": "string"}
+        }
+    });
+    let form = SchemaForm::new(&look, &s);
+    let mut st = SchemaFormState::new(json!({"enabled": false, "host": "ab"}));
+    assert!(!st.submit(&form));
+    draw(&form, &mut st, 100, 60);
+    // Each field with an issue: its control, then the form's mark.
+    form.focus(&mut st, false);
+    let mut walk = vec![];
+    for _ in 0..8 {
+        walk.push(match (st.focused_field(), st.focused_mark()) {
+            (Some(f), _) => f.to_string(),
+            (_, Some((m, _))) => format!("mark {m}"),
+            _ => String::new(),
+        });
+        draw(&form, &mut st, 100, 60);
+        if form.handle(&mut st, key(Key::Tab)) == SchemaFormEvent::Ignored {
+            break;
+        }
+    }
+    let marks: Vec<&String> = walk.iter().filter(|w| w.starts_with("mark")).collect();
+    assert_eq!(marks, ["mark /job", "mark /enabled", "mark /host"], "{walk:?}");
+    // A press on a mark focuses it and opens its popover; Escape closes it.
+    draw(&form, &mut st, 100, 60);
+    let m = st.mark_area("/enabled").expect("the switch's mark");
+    let press = Pointer::new(PointerKind::Press, Position::new(m.x, m.y));
+    assert_eq!(
+        form.pointer(&mut st, Rect::new(0, 0, 100, 60), press),
+        SchemaFormEvent::Moved
+    );
+    assert_eq!(st.focused_mark(), Some(("/enabled", true)));
+    form.handle(&mut st, key(Key::Escape));
+    assert_eq!(st.focused_mark(), Some(("/enabled", false)));
+    // Without color the focused mark is reverse video.
+    let plain = look.clone().with_depth(sokkel_tui::Depth::None);
+    let form = SchemaForm::new(&plain, &s);
+    let buf = draw(&form, &mut st, 100, 60);
+    let m = st.mark_area("/enabled").unwrap();
+    assert!(buf[(m.x, m.y)].modifier.contains(ratatui::style::Modifier::REVERSED));
 }
 
 #[test]

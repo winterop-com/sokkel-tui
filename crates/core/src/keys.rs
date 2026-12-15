@@ -4,6 +4,8 @@
 //! that types `/` with Shift still reaches what `/` does. Mod is Ctrl in a terminal: Cmd almost
 //! never reaches a terminal program. No part answers an Alt chord.
 
+use ratatui::layout::{Position, Rect};
+
 /// A key a part can answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
@@ -374,6 +376,132 @@ impl DragData {
             kind: kind.into(),
             label: label.into(),
             value: value.into(),
+        }
+    }
+}
+
+/// How much a step across an arrow's way counts against one along it, in choosing where a carried
+/// thing goes (the web's `ACROSS`).
+const CARRY_ACROSS: i64 = 2;
+
+/// A cell rectangle's middle in half cells, a row counted as two columns, as the web's pixels
+/// measure a cell twice as tall as it is wide.
+fn carry_middle(r: Rect) -> (i64, i64) {
+    (2 * r.x as i64 + r.width as i64, 2 * (2 * r.y as i64 + r.height as i64))
+}
+
+fn carry_holds(r: Rect, (x, y): (i64, i64)) -> bool {
+    x >= 2 * r.x as i64 && x <= 2 * r.right() as i64 && y >= 4 * r.y as i64 && y <= 4 * r.bottom() as i64
+}
+
+/// Whether two boxes share some of their extent across the arrow's way: some width going up or
+/// down, some height going sideways.
+fn carry_in_line(a: Rect, b: Rect, sideways: bool) -> bool {
+    if sideways {
+        a.y < b.bottom() && b.y < a.bottom()
+    } else {
+        a.x < b.right() && b.x < a.right()
+    }
+}
+
+/// Where a thing carried by the keyboard goes on an arrow, from where it stands to the places that
+/// take it (the web's `carriedTo`): the nearest place whose middle lies ahead that way, one off
+/// to the side counting as farther (a step across twice a step along); up and down keep to the
+/// places in line with it, left and right take those in line first and the nearest anywhere that
+/// way after. The smallest place around where it stands is where it is, not a step. None for a key
+/// that is no arrow, or with nothing that way.
+pub fn carried_to(key: Key, from: Rect, places: &[Rect]) -> Option<Rect> {
+    let (wx, wy): (i64, i64) = match key {
+        Key::Down => (0, 1),
+        Key::Up => (0, -1),
+        Key::Right => (1, 0),
+        Key::Left => (-1, 0),
+        _ => return None,
+    };
+    let probe = carry_middle(from);
+    let size = |r: &Rect| r.width as u32 * r.height as u32;
+    let here = places
+        .iter()
+        .filter(|r| carry_holds(**r, probe))
+        .min_by_key(|r| size(r))
+        .copied();
+    let nearest = |lined: bool| {
+        places
+            .iter()
+            .filter(|r| Some(**r) == here || !carry_holds(**r, probe))
+            .filter(|r| !lined || carry_in_line(from, **r, wx != 0))
+            .filter_map(|r| {
+                let end = carry_middle(*r);
+                let along = (end.0 - probe.0) * wx + (end.1 - probe.1) * wy;
+                (along > 0).then(|| {
+                    let across = ((end.0 - probe.0) * wy).abs() + ((end.1 - probe.1) * wx).abs();
+                    (along + CARRY_ACROSS * across, *r)
+                })
+            })
+            .min_by_key(|(score, _)| *score)
+            .map(|(_, r)| r)
+    };
+    nearest(true).or_else(|| if wx == 0 { None } else { nearest(false) })
+}
+
+/// What a key did to a thing carried by the keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CarryEvent {
+    /// Not the carry's: the arrow found nothing that way, or the key is none of its own.
+    Ignored,
+    /// It stands over the place at this cell now (the place's middle): the app hands the drag to
+    /// the part there ([`crate::Tree::drag_over`]).
+    Over(Position),
+    /// Let go (Space or Enter) over the place at this cell: the app's drop
+    /// ([`crate::Tree::drop_on`]); none where it never left its own place, which puts it back.
+    Drop(Option<Position>),
+    /// Put back (Escape): the app tells the part it stood over that it left
+    /// ([`crate::TreeViewState::drag_leave`]).
+    Cancel,
+}
+
+/// A thing carried by the keyboard from one part to another (the web's drag area, picked up from
+/// the keyboard by a grip): Space or Enter on a part's grip picks it up, the arrows carry it from
+/// one place that takes it to the next ([`carried_to`]), Space or Enter lets it go there, and
+/// Escape puts it back. The places are the app's to gather each key from the parts that take the
+/// drag ([`crate::Tree::carry_targets`]), as a terminal has no drag area of its own; the app hands
+/// where it stands to the part there as a pointer's drag would be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyCarry {
+    pub drag: DragData,
+    /// Where it was picked up: its grip.
+    pub from: Rect,
+    /// The place it stands over, once an arrow has carried it.
+    pub over: Option<Rect>,
+}
+
+impl KeyCarry {
+    /// `drag` picked up at `from`.
+    pub fn new(drag: DragData, from: Rect) -> KeyCarry {
+        KeyCarry { drag, from, over: None }
+    }
+
+    /// A key while it is carried, `places` the cells that take it now: an arrow carries it, Space
+    /// or Enter lets it go, Escape puts it back. Tab and Shift+Tab are held, focus staying while
+    /// it is carried.
+    pub fn key(&mut self, key: KeyPress, places: &[Rect]) -> CarryEvent {
+        if key.ctrl || key.alt {
+            return CarryEvent::Ignored;
+        }
+        let mid = |r: Rect| Position::new(r.x + r.width / 2, r.y + r.height / 2);
+        match key.key {
+            Key::Up | Key::Down | Key::Left | Key::Right => {
+                match carried_to(key.key, self.over.unwrap_or(self.from), places) {
+                    Some(r) => {
+                        self.over = Some(r);
+                        CarryEvent::Over(mid(r))
+                    }
+                    None => CarryEvent::Ignored,
+                }
+            }
+            Key::Enter | Key::Char(' ') => CarryEvent::Drop(self.over.map(mid)),
+            Key::Escape => CarryEvent::Cancel,
+            _ => CarryEvent::Ignored,
         }
     }
 }

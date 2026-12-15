@@ -1477,6 +1477,23 @@ impl<'a> Tree<'a> {
             .filter(|id| self.find(id).is_some())
     }
 
+    /// The places a thing from another part may be carried to by the keyboard
+    /// ([`crate::KeyCarry`]): every visible row, where the tree takes it. Its middle handed to
+    /// [`Tree::drag_over`] lands inside a branch or after a leaf.
+    pub fn carry_targets(&self, state: &TreeViewState, drag: &DragData) -> Vec<Rect> {
+        if !self.takes(drag) || (self.node_for(drag).is_none() && !self.drops) {
+            return Vec::new();
+        }
+        state
+            .hits
+            .iter()
+            .filter_map(|&(h, r)| match h {
+                Hit::Row(_) => Some(r),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// A thing from another part dragged over the tree at `at` (the app hands its drag over):
     /// where it would land is drawn, a closed branch held inside opens after
     /// [`TREE_OPEN_AFTER_MS`] ([`Tree::tick`]). A thing the tree does not take is not drawn.

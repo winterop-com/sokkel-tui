@@ -1,11 +1,16 @@
 //! The content sheet: the markdown view, the JSON tree, a thread of letters, item cards in a
-//! sortable grid, task cards and a board item panel.
+//! sortable grid, a sortable grid moved by its grips with a card carried out of it, task cards and
+//! a board item panel.
 
-use ratatui::{Frame, layout::Rect, style::Style};
+use ratatui::{
+    Frame,
+    layout::{Position, Rect},
+    style::Style,
+};
 use sokkel_tui::{
     ActivityEvent, BoardItemPanel, CardFocus, CardStatus, ChecklistStep, ItemCard, JsonTree, JsonTreeState, Key,
-    KeyPress, Letter, Look, MarkdownState, MarkdownTree, MarkdownView, MentionPerson, SortState, SortableGrid, Status,
-    TaskAction, TaskCard, TaskState, TextRole,
+    KeyPress, Letter, Look, MarkdownState, MarkdownTree, MarkdownView, MentionPerson, Pointer, PointerKind, SortHandle,
+    SortState, SortableGrid, Status, TaskAction, TaskCard, TaskState, TextRole,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -184,6 +189,57 @@ fn cards(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     area.height + 3
 }
 
+/// A sortable grid moved by its grips (`handle` grip): focus on the second grip; then the third card
+/// pressed by its grip and dragged out of the grid to a target of its kind, faint in its place.
+fn grips(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
+    heading(f, look, x, y0, "Sortable grid by its grips, a card carried out");
+    let labels = ["harbor", "juniper", "larkspur"];
+    let grid = SortableGrid::new(look, labels, 1)
+        .heights([3, 3, 3])
+        .handle_by(SortHandle::Grip)
+        .kind("project");
+    let h = grid.height(w + 2);
+    let text = Style::new().fg(look.token("foreground"));
+    let mut y = y0 + 2;
+    let draw = |f: &mut Frame, st: &mut SortState, y: u16| -> Rect {
+        let area = Rect::new(x.saturating_sub(1), y, w + 2, h).intersection(f.area());
+        for cell in grid.cells(area, st) {
+            let r = cell.area;
+            if r.height > 1 && r.y + 1 < f.area().bottom() {
+                f.buffer_mut()
+                    .set_stringn(r.x + 1, r.y + 1, labels[cell.index], r.width as usize - 4, text);
+            }
+        }
+        f.render_stateful_widget(&grid, area, st);
+        area
+    };
+    let mut st = SortState::new().focused(true);
+    grid.handle(&mut st, KeyPress::new(Key::Tab));
+    draw(f, &mut st, y);
+    note(f, look, x, y + h, &grid.tip(&st).unwrap_or_default());
+    y += h + 2;
+    // The third pressed by its grip and dragged below the grid: carried out.
+    let mut out = SortState::new();
+    let area = Rect::new(x.saturating_sub(1), y, w + 2, h).intersection(f.area());
+    out.area = area;
+    if let Some(g) = grid.cells(area, &out).get(2).and_then(|c| c.grip) {
+        let _ = grid.pointer(&mut out, Pointer::new(PointerKind::Press, g.as_position()));
+        let below = Position::new(g.x, area.bottom() + 3);
+        let _ = grid.pointer(&mut out, Pointer::new(PointerKind::Drag, below));
+        let _ = grid.pointer(&mut out, Pointer::new(PointerKind::Drag, below));
+    }
+    draw(f, &mut out, y);
+    note(
+        f,
+        look,
+        x,
+        y + h,
+        &format!("carried out: {}", grid.tip(&out).unwrap_or_default()),
+    );
+    y += h + 1;
+    y - y0
+}
+
 /// Task cards: one under way with an action focused, one done and chosen, one waiting, one
 /// given up on: each state its status chip.
 fn tasks(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
@@ -272,6 +328,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
         let mut r = y0;
         r += letters(f, look, x1, r, col) + 1;
         r += cards(f, look, x1, r, col) + 1;
+        r += grips(f, look, x1, r, col) + 1;
         tasks(f, look, x1, r, col);
     } else {
         let mut y = y0;
@@ -279,6 +336,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
         y += json(f, look, x0, y, col) + 1;
         y += letters(f, look, x0, y, col) + 1;
         y += cards(f, look, x0, y, col) + 1;
+        y += grips(f, look, x0, y, col) + 1;
         y += tasks(f, look, x0, y, col) + 1;
         panel(f, look, x0, y, col);
     }

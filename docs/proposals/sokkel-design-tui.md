@@ -3572,6 +3572,53 @@ axis on a press let go on it, so a drag that starts on an end turns rather than 
 whether the gizmo turns the view by a drag where it holds the view itself (no canvas), and the
 steps a cell turns.
 
+## (c92) The schema form's own mark as a stop in cells
+
+parts/schema-form's note draws the form's issue mark beside a control that has none of its own (a
+select, a number, a switch, a widget: a vector, a slider, a reference) but reads it as a glyph, not
+a control. sokkel-ui's mark is a button that opens a popover with the issues and their fixes, a Tab
+stop after its control. sokkel-tui reads it the same way: the mark is a stop of its own right after
+its field's control while the field shows an issue, its ring beside it (reverse video without
+color), the status line its issues' words; Enter, Space or a press opens the issue popover under
+it, Enter there puts the first fix in and focus goes back to the control (the mark gone with the
+issue), Escape closes it. A text field keeps its mark inside its box and no stop, as the web's.
+Asked for: the note's mark read as a button in cells, a stop after its control, and the popover it
+opens.
+
+## (c93) The sortable grid's grip and kind in cells
+
+parts/sortable-grid's note carries a card by the keyboard and the pointer within the grid, by the
+whole card. sokkel-tui now reads `handle` and `kind`:
+
+1. **handle grip.** Each card's grip (`grip-vertical` in `muted-foreground`) a column in from its
+   first row's end, as the web's `SortableGrip` stands in a card's corner; a press on the card is
+   the app's, one on the grip picks it up, and the keyboard's ring stands beside the grip, not
+   round the card. The cell has no room for the web's grip button and its hover.
+2. **kind.** Dragged out of the grid, a card of a grid with a `kind` goes back to its place, faint
+   there (40 percent has no cell form), and is carried out with what it carries (`DragData`: the
+   kind, its label, its key) for the app to hand to the part under the pointer, as a tree takes an
+   asset (c85); let go there, it is the app's drop, the grid's order kept. Back over the grid, it
+   is sorted again. Escape puts it back.
+
+Asked for: the grip's place in a card's first row in cells, and the drag out of the grid by kind.
+
+## (c94) Carrying a thing to another part by the keyboard in cells
+
+c86 asked whether a keyboard carry across parts belongs to the contract or to the app. sokkel-ui
+answers it in its `DragDrop`: a source's grip picks the thing up by Space or Enter, the arrows
+carry it from one place that takes its kind to the next by where the places stand on the page
+(`carriedTo`: the nearest place ahead that way, a step across counting twice a step along; up and
+down only to places in line with it, left and right in line first and the nearest anywhere that way
+after), Space or Enter lets it go, Escape puts it back; a sortable item never leaves its group by
+the keyboard. sokkel-tui reads it the same way, a cell row counted as two columns tall: the places
+are the app's to gather from the parts that take the drag (a tree's rows, `carry_targets`), as a
+terminal has no drag area; the carry hands where it stands to the part there as a pointer's drag
+would (`drag_over`, `drop_on`, `drag_leave`). The asset grid's grip stands in the current tile's
+top corner, a column in from its end, on the `card` ground, shown on focus and under the pointer;
+Tab from the tile reaches it, the status line says `Drag {name}`, and while carried the tile is
+faint and the status line its name. Asked for: parts/asset-grid's grip and the keyboard carry in
+cells, read from the web's `DragDrop`, with the cell row counted as two columns in `carriedTo`.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

@@ -453,6 +453,81 @@ fn sortable_grid_drags_with_the_pointer() {
     assert_eq!(off.handle(&mut st, key(Key::Enter)), SortEvent::Ignored);
 }
 
+#[test]
+fn sortable_grid_moves_by_its_grips_with_handle_grip() {
+    use sokkel_tui::SortHandle;
+    let look = look();
+    let grid = SortableGrid::new(&look, ["harbor", "juniper", "larkspur"], 3).handle_by(SortHandle::Grip);
+    let area = Rect::new(0, 0, 80, grid.height(80));
+    let mut st = SortState::new();
+    let mut buf = Buffer::empty(area);
+    (&grid).render(area, &mut buf, &mut st);
+    // The grip a column in from the end of each card's first row, in grip-vertical.
+    let cells = grid.cells(area, &st);
+    let g = cells[0].grip.expect("a grip");
+    assert_eq!(g, Rect::new(cells[0].area.right() - 2, 0, 1, 1));
+    assert_eq!(buf[(g.x, g.y)].symbol(), look.glyphs().grip);
+    // A press on the card is the app's; one on the grip picks the card up.
+    assert_eq!(grid.pointer(&mut st, press((2, 1))), SortEvent::Ignored);
+    assert_eq!(grid.pointer(&mut st, press((g.x, g.y))), SortEvent::Picked(0));
+    let up = Pointer::new(PointerKind::Release, Position::new(g.x, g.y));
+    assert_eq!(grid.pointer(&mut st, up), SortEvent::Dropped(0));
+    // Tab reaches each grip: its ring beside it, not the card's.
+    let mut st = SortState::new();
+    assert_eq!(grid.handle(&mut st, key(Key::Tab)), SortEvent::Focused(0));
+    assert_eq!(
+        grid.handle(&mut st, key(Key::Right)),
+        SortEvent::Move { from: 0, to: 1 }
+    );
+    let mut buf = Buffer::empty(area);
+    (&grid).render(area, &mut buf, &mut st);
+    let g = grid.cells(area, &st)[1].grip.unwrap();
+    assert_eq!(buf[(g.x - 1, g.y)].symbol(), look.glyphs().ring_start);
+    assert_eq!(buf[(g.x + 1, g.y)].symbol(), look.glyphs().ring_end);
+    assert_ne!(buf[(cells[1].area.x - 1, 0)].symbol(), look.glyphs().ring_start);
+}
+
+#[test]
+fn sortable_grid_carries_a_card_out_to_a_target_of_its_kind() {
+    let look = look();
+    let grid = SortableGrid::new(&look, ["harbor", "juniper", "larkspur"], 3)
+        .kind("project")
+        .keys(["p-1", "p-2", "p-3"]);
+    let area = Rect::new(0, 0, 80, grid.height(80));
+    let mut st = SortState::new();
+    let mut buf = Buffer::empty(area);
+    (&grid).render(area, &mut buf, &mut st);
+    let drag = |x, y| Pointer::new(PointerKind::Drag, Position::new(x, y));
+    assert_eq!(grid.pointer(&mut st, press((2, 1))), SortEvent::Picked(0));
+    assert_eq!(grid.pointer(&mut st, drag(30, 1)), SortEvent::Move { from: 0, to: 1 });
+    // Out of the grid: back to its place first, then carried.
+    assert_eq!(grid.pointer(&mut st, drag(30, 10)), SortEvent::Move { from: 1, to: 0 });
+    assert_eq!(
+        grid.pointer(&mut st, drag(31, 10)),
+        SortEvent::Carry(0, Position::new(31, 10))
+    );
+    assert_eq!(grid.tip(&st).as_deref(), Some("harbor"));
+    assert_eq!(
+        grid.drag_data(0),
+        Some(sokkel_tui::DragData::new("project", "harbor", "p-1"))
+    );
+    // Faint in its place while carried out.
+    let mut buf = Buffer::empty(area);
+    (&grid).render(area, &mut buf, &mut st);
+    assert!(buf[(2, 1)].modifier.contains(ratatui::style::Modifier::DIM));
+    let up = Pointer::new(PointerKind::Release, Position::new(31, 10));
+    assert_eq!(grid.pointer(&mut st, up), SortEvent::Drop(0, Position::new(31, 10)));
+    assert!(!st.out && st.lifted.is_none());
+    // Without a kind the grid's own places alone take it: out of the grid nothing happens.
+    let own = SortableGrid::new(&look, ["harbor", "juniper"], 3);
+    let mut st = SortState::new();
+    let mut buf = Buffer::empty(area);
+    (&own).render(area, &mut buf, &mut st);
+    own.pointer(&mut st, press((2, 1)));
+    assert_eq!(own.pointer(&mut st, drag(30, 10)), SortEvent::Ignored);
+    assert_eq!(own.drag_data(0), None);
+}
+
 // Board item panel
 
 fn panel(look: &Look) -> BoardItemPanel<'_> {
