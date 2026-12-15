@@ -1004,3 +1004,176 @@ fn the_pointer_resting_on_a_word_shows_its_tooltip_and_the_caret_says_it() {
         snapshot::text(&b2)
     );
 }
+
+/// A cell's ink as a paint of the editor's draws it.
+fn ink(look: &Look, piece: &str) -> ratatui::style::Color {
+    look.terminal(look.paint(&format!("code-editor.base.rest.{piece}"), "ink").unwrap())
+}
+
+#[test]
+fn jq_is_colored_as_its_stream_parser_reads_it() {
+    let look = look();
+    let e = CodeEditor::new(&look).language(Language::Jq);
+    let mut st = EditorState::new("def late: .runs[] | select(.ok) # why\n\"at \\(.at)\" | @csv");
+    let buf = draw(&e, &mut st, 60, 3);
+    let fg = |y: u16, pat: &str| buf[(at(&buf, y, pat), y)].fg;
+    assert_eq!(fg(0, "def"), ink(&look, "syntax-keyword"));
+    assert_eq!(fg(0, ".runs"), ink(&look, "syntax-property"));
+    assert_eq!(fg(0, "select"), ink(&look, "syntax-function"));
+    assert_eq!(fg(0, "|"), ink(&look, "syntax-operator"));
+    assert_eq!(fg(0, "# why"), ink(&look, "syntax-comment"));
+    // A name `def` defines keeps the text's ink, as the web gives it no color.
+    assert_eq!(fg(0, "late"), ink(&look, "text"));
+    // A string, its interpolation's code colored as code, and a format.
+    assert_eq!(fg(1, "\"at"), ink(&look, "syntax-string"));
+    assert_eq!(fg(1, ".at)"), ink(&look, "syntax-property"));
+    assert_eq!(fg(1, "@csv"), ink(&look, "syntax-string"));
+}
+
+#[test]
+fn jinja_colors_its_tags_comments_and_what_a_tag_holds() {
+    let look = look();
+    let e = CodeEditor::new(&look).language(Language::Jinja);
+    let mut st = EditorState::new("{# a\nnote #} {% for run in runs %}\n{{ run.job | upper }} true");
+    let buf = draw(&e, &mut st, 60, 4);
+    let fg = |y: u16, pat: &str| buf[(at(&buf, y, pat), y)].fg;
+    // A comment kept open across lines.
+    assert_eq!(fg(0, "{#"), ink(&look, "syntax-comment"));
+    assert_eq!(fg(1, "note"), ink(&look, "syntax-comment"));
+    assert_eq!(fg(1, "{%"), ink(&look, "syntax-tag"));
+    assert_eq!(fg(1, "for"), ink(&look, "syntax-keyword"));
+    assert_eq!(fg(1, "%}"), ink(&look, "syntax-tag"));
+    assert_eq!(fg(2, "|"), ink(&look, "syntax-operator"));
+    // Outside a tag the text keeps its ink.
+    assert_eq!(fg(2, "true"), ink(&look, "text"));
+}
+
+#[test]
+fn bracket_colors_go_by_depth_and_skip_strings() {
+    let look = look();
+    let e = CodeEditor::new(&look).language(Language::Json).bracket_colors(true);
+    let mut st = EditorState::new("[[{\"a\": \"b(\"}]]");
+    let buf = draw(&e, &mut st, 40, 3);
+    let x = at(&buf, 0, "[[");
+    let depth = |n: usize| look.terminal(look.color(&format!("code-bracket-{n}")));
+    assert_eq!(buf[(x, 0)].fg, depth(1));
+    assert_eq!(buf[(x + 1, 0)].fg, depth(2));
+    assert_eq!(buf[(x + 2, 0)].fg, depth(3));
+    // The bracket in the string keeps the string's ink.
+    assert_eq!(buf[(at(&buf, 0, "("), 0)].fg, ink(&look, "syntax-string"));
+    let close = at(&buf, 0, "}]]");
+    assert_eq!(buf[(close, 0)].fg, depth(3));
+    assert_eq!(buf[(close + 1, 0)].fg, depth(2));
+    assert_eq!(buf[(close + 2, 0)].fg, depth(1));
+    // Without them, punctuation's ink.
+    let plain = CodeEditor::new(&look).language(Language::Json);
+    let buf = draw(&plain, &mut st, 40, 3);
+    assert_eq!(buf[(x + 1, 0)].fg, ink(&look, "syntax-punctuation"));
+}
+
+#[test]
+fn indent_guides_stand_at_each_step_of_the_leading_spaces() {
+    let look = look();
+    let e = CodeEditor::new(&look).language(Language::Yaml).indent_guides(true);
+    let mut st = EditorState::new("steps:\n    - run: export\n  \nowner: ada");
+    let buf = draw(&e, &mut st, 40, 5);
+    let x = at(&buf, 0, "steps");
+    let down = look.box_glyphs("radius-control").down;
+    let rule = look.terminal(look.paint("code-editor.base.rest.indentGuide", "rule").unwrap());
+    assert_eq!(buf[(x, 1)].symbol(), down);
+    assert_eq!(buf[(x, 1)].fg, rule);
+    assert_eq!(buf[(x + 1, 1)].symbol(), " ");
+    assert_eq!(buf[(x + 2, 1)].symbol(), down);
+    // A line of spaces alone has none, nor one with less than a step.
+    assert_eq!(buf[(x, 2)].symbol(), " ");
+    assert_eq!(buf[(x, 0)].symbol(), "s");
+}
+
+#[test]
+fn wrap_folds_a_long_line_onto_rows_and_the_arrows_go_by_them() {
+    let look = look();
+    let e = CodeEditor::new(&look).wrap(true);
+    let mut st = EditorState::new("one two three four five six seven\nend").focused(true);
+    // Edges, a gutter of five and a column each side of the text: 12 columns of text.
+    let buf = draw(&e, &mut st, 20, 5);
+    assert!(row(&buf, 0).contains("one two "), "{}", row(&buf, 0));
+    assert!(row(&buf, 1).contains("three four"), "{}", row(&buf, 1));
+    assert!(row(&buf, 2).contains("five six"), "{}", row(&buf, 2));
+    assert!(row(&buf, 3).contains("seven"), "{}", row(&buf, 3));
+    // The number on the line's first row only.
+    assert!(row(&buf, 0).contains('1') && !row(&buf, 1).contains('1'));
+    assert!(row(&buf, 4).contains("2  end"), "{}", row(&buf, 4));
+    // Down goes to the next drawn row of the same line, End to its last cell.
+    e.handle(&mut st, key(Key::Down));
+    assert_eq!(st.caret(), (1, 9));
+    // Before the space the row breaks after.
+    e.handle(&mut st, key(Key::End));
+    assert_eq!(st.caret(), (1, 19));
+    e.handle(&mut st, key(Key::Home));
+    assert_eq!(st.caret(), (1, 9));
+    let buf = draw(&e, &mut st, 20, 5);
+    let cursor = st.cursor_position().unwrap();
+    assert_eq!(cursor.y, 1);
+    assert_eq!(cursor.x, at(&buf, 1, "three"));
+    // Unwrapped, the line scrolls sideways and is cut.
+    let flat = CodeEditor::new(&look);
+    let buf = draw(&flat, &mut st, 20, 5);
+    assert!(row(&buf, 1).contains("end"), "{}", row(&buf, 1));
+}
+
+#[test]
+fn ctrl_comma_folds_every_block_and_ctrl_shift_comma_unfolds_them() {
+    let look = look();
+    let e = CodeEditor::new(&look).language(Language::Yaml).folding(true);
+    let mut st = EditorState::new("job: harbor\nsteps:\n  - run: export\n    to:\n      host: a\nowner:\n  name: ada")
+        .focused(true);
+    assert_eq!(e.handle(&mut st, ctrl(',')), EditorEvent::Moved);
+    assert_eq!(st.folded(), vec![2, 6]);
+    let buf = draw(&e, &mut st, 40, 6);
+    assert!(row(&buf, 1).contains("steps:"), "{}", row(&buf, 1));
+    assert!(row(&buf, 2).contains("owner:"), "{}", row(&buf, 2));
+    assert_eq!(e.handle(&mut st, KeyPress::ctrl(Key::Char('<'))), EditorEvent::Moved);
+    assert!(st.folded().is_empty());
+    assert_eq!(e.handle(&mut st, ctrl('<')), EditorEvent::Ignored);
+    // The same as the app's commands, for its own keys.
+    e.fold_all(&mut st);
+    assert_eq!(st.folded(), vec![2, 6]);
+    e.unfold_all(&mut st);
+    assert!(st.folded().is_empty());
+}
+
+#[test]
+fn the_apps_keys_stand_over_the_editors_own() {
+    let look = look();
+    let e = CodeEditor::new(&look)
+        .runs(true)
+        .keys(["Mod-s", "Ctrl-Shift-k", "F5", "Alt-x", "Mod-Enter", "Shift-Tab"]);
+    let mut st = EditorState::new("select 1").focused(true);
+    assert_eq!(e.handle(&mut st, ctrl('s')), EditorEvent::Bound(0));
+    assert_eq!(e.handle(&mut st, ctrl('K')), EditorEvent::Bound(1));
+    assert_eq!(e.handle(&mut st, ctrl('k')), EditorEvent::Ignored);
+    assert_eq!(e.handle(&mut st, key(Key::F(5))), EditorEvent::Bound(2));
+    // Mod+Enter is the app's, over onRun.
+    assert_eq!(e.handle(&mut st, KeyPress::ctrl(Key::Enter)), EditorEvent::Bound(4));
+    assert_eq!(e.handle(&mut st, key(Key::BackTab)), EditorEvent::Bound(5));
+    // An Alt chord never reaches it.
+    let mut alt = KeyPress::new(Key::Char('x'));
+    alt.alt = true;
+    assert_eq!(e.handle(&mut st, alt), EditorEvent::Ignored);
+    // A plain s is typed.
+    assert_eq!(e.handle(&mut st, key(Key::Char('s'))), EditorEvent::ValueChange);
+}
+
+#[test]
+fn past_a_megabyte_the_reading_aids_and_folding_are_dropped() {
+    let look = look();
+    let e = CodeEditor::new(&look)
+        .language(Language::Json)
+        .bracket_colors(true)
+        .folding(true);
+    let big = format!("[{}\n1]", " ".repeat(1_000_001));
+    let mut st = EditorState::new(&big).focused(true);
+    let buf = draw(&e, &mut st, 30, 3);
+    assert_eq!(buf[(at(&buf, 0, "["), 0)].fg, ink(&look, "syntax-punctuation"));
+    assert_eq!(e.handle(&mut st, ctrl(',')), EditorEvent::Ignored);
+}

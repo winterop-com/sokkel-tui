@@ -3746,6 +3746,63 @@ Tab from the tile reaches it, the status line says `Drag {name}`, and while carr
 faint and the status line its name. Asked for: parts/asset-grid's grip and the keyboard carry in
 cells, read from the web's `DragDrop`, with the cell row counted as two columns in `carriedTo`.
 
+## (c95) The code editor's reading aids, jq and Jinja, every block and the app's keys in cells
+
+parts/code-editor's `cells` note reads the selection, the find bar, folding, completion and the
+schema's marks, and its drift lists `bracketColors`, `indentGuides`, `wrap`, `keys`, jq and Jinja
+as not drawn. sokkel-tui now draws them by this reading, and asks for it in the note:
+
+1. **Bracket colors.** Each bracket that is structure, counted from the document's start, takes
+   its depth's color: `code-bracket-1` (the `bracket` piece's ink), `-2` and `-3`, then round
+   again, a closing bracket the depth of its opener; it is drawn over the syntax's ink, as the web
+   draws it innermost. A bracket in a string, an escape or a comment is text and keeps its ink, as
+   `bracketMarks` leaves out a token whose name says string, comment or literal (a JSON key's
+   bracket counts there, and here). In sixteen colors the tokens' indexes (yellow, magenta, blue);
+   without color nothing tells depth, as no ink does. Asked for: this reading in the note, the
+   depth counted over the whole document rather than from the view's top.
+2. **Indent guides.** The web's 1 px rule at each indent step (`indentUnit`, two columns) over a
+   line's leading whitespace, from its first column, on a line with at least one step and text
+   after it. In cells the box's `down` (`|` in ASCII) in `indentGuide`'s rule (`border`) in the
+   step's first cell, over the space and on whatever ground the cell has (a selection, the active
+   line). A blank line has none, as on the web. Asked for: the box's down as the guide's glyph,
+   and the step's first column as its place.
+3. **Wrap.** A line longer than the text's room goes on in the rows under it, broken after the
+   last space that fits, else at the room's edge (CodeMirror's `lineWrapping`, CSS's
+   `break-spaces` with `overflow-wrap: anywhere`); a folded block's placeholder is never cut. Its
+   number, fold mark and lint dot stand on its first row; the active line and a line mark wash
+   every row of it; the ellipsis that marks a cut line is not drawn, as nothing is cut. Up and
+   Down go by drawn rows, Home and End to the drawn row's ends (End before the space the row
+   breaks after, so the caret stays on the row), as CodeMirror's moves do on a wrapped line; a
+   caret at a break stands at the next row's start. Asked for: the break and these moves in the
+   note.
+4. **jq and Jinja.** Colored as sokkel-ui's stream parsers read them, their state carried from
+   line to line: jq's keywords, `and`, `or` and `not` (operators), strings with `\(...)` holding
+   code again, `@formats` (string), escapes, numbers, `.fields`, `true`, `false` and `null`, calls
+   (function); a `$variable` and a name `def` defines keep the text's ink, as the web's highlight
+   style gives `variableName` no color. Jinja by CodeMirror's jinja2 mode, step by step: `{{`,
+   `{%` and their closes (tag), `{# #}` and `##` comments, a tag's keywords, `true` and `false`,
+   numbers, strings and operators, and a `#` line statement to the line's end; the text outside
+   the tags keeps its ink. Asked for: nothing new, only the drift closed.
+5. **Every block.** `foldAll` folds, from the document's start, each line's block not inside one
+   folded already, and `unfoldAll` opens them all; the caret inside a block folded stands where
+   it opens. Mod+Alt+. and Mod+Alt+Shift+. are Alt chords, which a cell grid never binds
+   (principle 17), so cells take Ctrl+, and Ctrl+Shift+, (Ctrl with `<`, the shifted comma on a US
+   layout): the comma beside the period that folds at the caret, reported by the same terminals
+   that report Ctrl+. (kitty's protocol, `modifyOtherKeys`). An app may bind the two commands to
+   keys of its own (`keys`). Asked for: Ctrl+, and Ctrl+Shift+, as every block's keys in cells,
+   answering c89's fifth question.
+6. **The app's keys.** `keys` by CodeMirror's names (`Mod-s`, `Ctrl-Shift-k`, `F5`,
+   `Mod-Enter`) stand over the editor's own, its completion's included, while the text has focus,
+   as a `Prec.highest` keymap does; the find bar's fields keep their own keys. Mod is Ctrl; a
+   letter with Shift is matched as the capital a terminal reports; a name with Alt or Cmd is never
+   matched, as neither reaches a cell grid's part (principle 17). A press is handed to the app
+   with the binding's place, the document read from the editor. Asked for: that a binding with
+   Alt or Cmd is left unmatched in cells, and says so in the note.
+7. **A megabyte.** Past `LARGE_DOCUMENT` (1,000,000 characters) bracket colors, indent guides,
+   folding and link following are dropped, as on the web.
+8. **Every match.** Left out, as c33 reads it: a selection here is one range, so Ctrl+D and the
+   find bar's `all` have nothing to make.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
