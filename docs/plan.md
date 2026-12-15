@@ -93,8 +93,11 @@ the contract say so that it does?
   Cards are carried by the keyboard (Space, the arrows, Space or Enter, Escape) past locked
   columns and those `can_drop` refuses, a drop line where it lands and the card faded where it
   was; columns by their grip. The arrows move focus between cards when nothing is carried. The
-  board scrolls across to the focused column and down to the focused card. Not yet: the column's
-  foot (Add item), pointer drag, carrying a card into another lane.
+  board scrolls across to the focused column and down to the focused card. A column's foot (Add
+  item) is a ghost button at its last row, a stop after its cards. A card is carried into another
+  lane by Up and Down past its zone's ends. The pointer drags cards and column grips (the drop line
+  following the column, lane and place under it, the board scrolling at its edges), opens a card
+  on a press let go on it, and a card's menu by the right button (proposal c87).
 - The inspector's parts, in preview (proposals c43, c44 and c45 read them in cells):
   - `segmented`: `Segmented`, the four looks (track, tint, outline, solid) on one row a line, the
     options as wide as the widest labelled face, dots, icons, counts, an icon alone, an off option
@@ -229,7 +232,8 @@ the contract say so that it does?
   - `axis_gizmo`: `AxisGizmo`, the spec's projection of the six ends (`gizmo_ends`,
     `look_orientation`) on a disc of cells, positive ends lettered on their axis colors, negative
     ends hollow, the axes' lines, the view's word under it; Tab through the ends farthest first,
-    Enter, Space or a press looking down an axis (proposal c55). Not yet: a drag that turns it.
+    Enter, Space or a press let go on an end looking down its axis (proposal c55); the face dragged
+    turns the camera as an orbit does (`orbit`, `GizmoEvent::Turn`, proposal c88).
   - `scene_canvas`: `SceneCanvas`, the viewport's frame on `canvas`, its scene's cells handed to
     the app, loading, unavailable, failed with Try again, the inset focus ring, the spec's keys
     (tools, frame, clear, the arrows through the app's objects with the name said, Enter to

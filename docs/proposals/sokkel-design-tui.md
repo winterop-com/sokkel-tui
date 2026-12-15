@@ -3532,6 +3532,46 @@ carry from one part to another, which no part in a terminal has yet. Asked for: 
 double click and modifier reading, and whether a keyboard carry across parts belongs to the
 contract (the web's `DragDrop`) or to the app.
 
+## (c87) The board's foot, lanes and drag in cells
+
+parts/board's `cells` note (c40) carries a card by the keyboard alone, within its lane, and has
+no foot. sokkel-tui now reads the rest:
+
+1. **The foot.** A column's `foot` (Add item) is the column's last row, under the zone that
+   scrolls: a ghost button at `sm` with `plus` and its words at the cards' start, one stop after
+   the column's cards (and their menus); its press, Enter or Space is the app's. A board with lanes
+   has no foot, as the web's lanes have none.
+2. **Another lane by the keyboard.** While a card is carried, Up past its zone's first place goes
+   to the same column in the open lane above, at its end; Down past the last, to the lane below, at
+   its start. A folded lane is passed over.
+3. **The pointer.** By c84: a card pressed and let go on its cell opens its item (the web's click);
+   dragged off its cell it is picked up, and the drop line follows the pointer: the column under
+   it (one that does not take the card keeps the line where it was), the lane under it, and the
+   place by the cards' middle rows (the web's middle of a card's height, which a cell row cannot
+   split). The carried card stays faded where it was (`dragFade`), the status line says the move.
+   At the board's start or end column, the target steps to the column out of view and the board
+   scrolls to it (the web's edge scrolling). Let go, it moves, or where it started is put back;
+   Escape puts it back. A column's grip dragged carries the column, never across a locked one. The
+   right button on a card with a menu opens it (the web's context menu, which the part does not
+   name).
+
+Asked for: the note's foot row, the lane moves by the keyboard, and the press-and-let-go reading
+of a card's click in cells.
+
+## (c88) Turning the axis gizmo by a drag in cells
+
+parts/axis-gizmo has no drag: inside a scene canvas the canvas's orbit turns the camera and the
+gizmo follows. A terminal draws no scene, so there is nothing to drag but the gizmo, and sokkel-tui
+reads a drag on its face as the canvas's orbit: across, the camera turns round its target about
+the world's up, 15 degrees a column (a whole turn in 24 columns); up and down, over its target,
+30 degrees a row (a row is two columns tall), short of the poles, the world's up kept up, as
+three.js's `OrbitControls` keeps it. The turn is counted from the one the press found, so the app
+that does not give the turn back still sees the whole drag. It is handed out as the camera's new
+turn, for the app to give back as `orientation` with the view `persp`. An end now looks down its
+axis on a press let go on it, so a drag that starts on an end turns rather than looks. Asked for:
+whether the gizmo turns the view by a drag where it holds the view itself (no canvas), and the
+steps a cell turns.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

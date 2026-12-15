@@ -19,9 +19,12 @@
 //! after `check` (`good-ink` once all done), two columns apart, and the assignee's name at the
 //! row's end. Selected draws the edge in `primary`; keyboard focus draws it in the focus outline's
 //! color. An empty zone's words stand in a dashed box (`dashed-across`, `dashed-down`) in its
-//! paint's edge and ink, a blank row above and below them at regular (24 px).
+//! paint's edge and ink, a blank row above and below them at regular (24 px). A column's foot
+//! ([`BoardColumn::foot`], the web's `foot`, such as Add item) is a ghost button at the column's
+//! last row, `plus` and its words, under the zone that scrolls; Tab reaches it after the column's
+//! cards, and its press or Enter is [`BoardEvent::Foot`] (proposal c87).
 //!
-//! Moving: a terminal has no drag, so a card is carried by the keyboard only. Space on a card
+//! Moving by the keyboard: Space on a card
 //! picks it up (its grip and its control are one stop in a cell); the arrows carry it, Up and Down
 //! within the zone, Left and Right to the next column that takes it (a locked one, or one
 //! `can_drop` refuses, is passed over); a row of `rule-heavy` in the drop line's paint shows where
@@ -31,16 +34,27 @@
 //! it go ([`BoardEvent::ColumnMove`]). Not picked up, the arrows move focus between the cards
 //! (sokkel-tui's own: one stop per card is many Tab presses on a board).
 //!
+//! Moving by the pointer (proposal c87): a card pressed and let go on it opens its item; dragged
+//! off its cell it is picked up, and the drop line follows the pointer: the column under it (one
+//! that does not take the card keeps the line where it was), the lane under it, and the place by
+//! the cards' middle rows. At the board's start or end column the target steps to the column out
+//! of view, so the board scrolls to it. Let go, it moves ([`BoardEvent::Move`]) or, where it
+//! started, is put back; Escape puts it back while it is held. A column's grip dragged carries the
+//! column the same way. The right button on a card with a menu opens it.
+//!
 //! With lanes ([`Board::lanes`]): the heads in a row over the lanes with a rule under it, staying
 //! in view; each lane a head row (its fold button, `chevron-down` open and `chevron-right` folded,
 //! a column, its title bold, its count in `muted-foreground`), then while open its cells under the
-//! columns' heads, each on the column's ground. A card's lane is its [`BoardItem::lane`]; a card
-//! is carried within its lane.
+//! columns' heads, each on the column's ground. A card's lane is its [`BoardItem::lane`]. A card
+//! is carried into another lane: by the keyboard Up past the zone's first place or Down past its
+//! last goes to the same column in the open lane above or below (at its end, or its start); by the
+//! pointer, to the lane under it. Lanes have no foot, as the web's have none.
 
+use crate::button::{Button, ButtonSize, ButtonVariant, IconPlace};
 use crate::cells::{cols, gap_rows};
 use crate::chip::{Chip, ChipHue, ChipTone};
 use crate::item_card::frame;
-use crate::keys::{Key, KeyPress, Pointer, PointerKind};
+use crate::keys::{Held, Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Look, Rgba};
 use crate::text::{self, Plural, TextRole};
 use jiff::civil::Date;
@@ -279,6 +293,8 @@ pub struct BoardColumn {
     pub locked: bool,
     /// The words an empty zone says (No items); None draws the zone bare.
     pub empty: Option<String>,
+    /// The foot's button under the zone (Add item): its words, or None for no foot.
+    pub foot: Option<String>,
     pub cards: Vec<BoardItem>,
 }
 
@@ -292,8 +308,17 @@ impl BoardColumn {
             limit: None,
             locked: false,
             empty: None,
+            foot: None,
             cards: Vec::new(),
         }
+    }
+
+    /// The column's foot (`foot`): a ghost button under its zone with `plus` and these words (Add
+    /// item), at the column's last row. Its press, or Enter or Space on it, is
+    /// [`BoardEvent::Foot`]. A board with lanes draws no foot, as the web's lanes have none.
+    pub fn foot(mut self, words: impl Into<String>) -> Self {
+        self.foot = Some(words.into());
+        self
     }
 
     pub fn icon(mut self, glyph: impl Into<String>) -> Self {
@@ -386,6 +411,8 @@ pub enum BoardFocus {
     /// A column's grip, on a board with column moves.
     ColumnGrip(String),
     LaneToggle(String),
+    /// A column's foot button, by the column's id.
+    Foot(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -431,6 +458,8 @@ pub enum BoardEvent {
         lane: String,
         collapsed: bool,
     },
+    /// A column's foot button, by the column's id: the app's (Add item).
+    Foot(String),
 }
 
 /// The board's keyboard focus, what it carries, and how far it is scrolled.
@@ -442,6 +471,8 @@ pub struct BoardState {
     pub first: usize,
     /// The body's rows scrolled away.
     pub scroll: u16,
+    /// A card or a column grip the main button went down on, while it is down.
+    held: Option<Held<BoardFocus>>,
 }
 
 impl BoardState {
@@ -457,6 +488,11 @@ impl BoardState {
     pub fn carrying(&self) -> bool {
         self.carry.is_some()
     }
+
+    /// Whether what is carried is carried by the pointer (a drag) rather than the keyboard.
+    pub fn dragging(&self) -> bool {
+        self.carry.is_some() && self.held.as_ref().is_some_and(|h| h.dragged)
+    }
 }
 
 /// Where a board's pieces were drawn, for presses and tests.
@@ -468,6 +504,8 @@ pub struct BoardLayout {
     pub menus: Vec<(String, Rect)>,
     pub grips: Vec<(String, Rect)>,
     pub toggles: Vec<(String, Rect)>,
+    /// Each column's foot button, by the column's id.
+    pub feet: Vec<(String, Rect)>,
     /// The drop line, while a card is carried and it is in view.
     pub drop_line: Option<Rect>,
 }
@@ -620,6 +658,9 @@ impl<'a> Board<'a> {
                         out.push(BoardFocus::Menu(card.id.clone()));
                     }
                 }
+                if lane.is_none() && self.lanes.is_none() && self.columns[ci].foot.is_some() {
+                    out.push(BoardFocus::Foot(self.columns[ci].id.clone()));
+                }
             }
         }
         out
@@ -663,6 +704,7 @@ impl<'a> Board<'a> {
                 Some(BoardFocus::Card(id)) if key.key == Key::Enter => BoardEvent::Select(id),
                 Some(BoardFocus::Card(id)) => self.pick_card(state, &id),
                 Some(BoardFocus::Menu(id)) => BoardEvent::Menu(id),
+                Some(BoardFocus::Foot(id)) => BoardEvent::Foot(id),
                 Some(BoardFocus::LaneToggle(id)) => {
                     let collapsed = self
                         .lanes
@@ -755,10 +797,12 @@ impl<'a> Board<'a> {
         match (carry, key.key) {
             (_, Key::Escape) => {
                 state.carry = None;
+                state.held = None;
                 BoardEvent::Cancelled
             }
             (Carry::Card { id, from, to, index }, Key::Enter | Key::Char(' ')) => {
                 state.carry = None;
+                state.held = None;
                 let start = self.find(&id).map(|(_, _, k)| k);
                 if to == from && Some(index) == start {
                     BoardEvent::Cancelled
@@ -773,6 +817,7 @@ impl<'a> Board<'a> {
             }
             (Carry::Column { from, to, .. }, Key::Enter | Key::Char(' ')) => {
                 state.carry = None;
+                state.held = None;
                 if from == to {
                     BoardEvent::Cancelled
                 } else {
@@ -798,9 +843,26 @@ impl<'a> Board<'a> {
                         .filter(|x| x.id != id)
                         .count()
                 };
+                // Past a zone's first or last place, into the same column of the next open lane.
+                let lanes: Vec<&str> = self
+                    .lanes
+                    .map(|ls| ls.iter().filter(|l| !l.collapsed).map(|l| l.id.as_str()).collect())
+                    .unwrap_or_default();
+                let here = lanes.iter().position(|l| Some(*l) == lane.as_deref());
                 match k {
                     Key::Up if index > 0 => index -= 1,
                     Key::Down if index < count(tc) => index += 1,
+                    Key::Up | Key::Down => {
+                        let next = match (k, here) {
+                            (Key::Up, Some(h)) => h.checked_sub(1).and_then(|n| lanes.get(n)),
+                            (Key::Down, Some(h)) => lanes.get(h + 1),
+                            _ => None,
+                        };
+                        let Some(&n) = next else { return BoardEvent::Ignored };
+                        let there = self.zone_cards(tc, Some(n)).iter().filter(|x| x.id != id).count();
+                        to.lane = Some(n.to_string());
+                        index = if k == Key::Up { there } else { 0 };
+                    }
                     Key::Left | Key::Right => {
                         let mut c = tc;
                         let next = loop {
@@ -843,14 +905,75 @@ impl<'a> Board<'a> {
         }
     }
 
-    /// A press on the board drawn in `area`: a card's control opens it, its menu opens, a lane's
-    /// fold button folds. A terminal carries a card by the keyboard only.
+    /// The pointer on the board drawn in `area`. A card pressed and let go on it opens its item
+    /// (`onSelect`); pressed and dragged off its cell it is carried, its drop line following the
+    /// pointer through the columns and lanes that take it, and let go it moves (`onMove`), or is
+    /// put back where it started. A column's grip dragged carries the column the same way
+    /// (`onColumnMove`). At the board's start or end edge the target steps to the column out of
+    /// view, so the board scrolls to it. A card's menu, the right button on a card with one, a
+    /// lane's fold button and a column's foot are pressed. Escape puts a dragged card back.
     pub fn pointer(&self, state: &mut BoardState, area: Rect, p: Pointer) -> BoardEvent {
-        if p.kind != PointerKind::Press || state.carrying() {
+        if let Some(mut held) = state.held.take() {
+            match p.kind {
+                PointerKind::Drag if held.dragged => {
+                    state.held = Some(held);
+                    return if state.carrying() && self.aim(state, area, p.at) {
+                        BoardEvent::Carried
+                    } else {
+                        BoardEvent::Ignored
+                    };
+                }
+                PointerKind::Drag => {
+                    if !held.drag(&p) {
+                        state.held = Some(held);
+                        return BoardEvent::Ignored;
+                    }
+                    let picked = match &held.on {
+                        BoardFocus::Card(id) => self.pick_card(state, id),
+                        BoardFocus::ColumnGrip(id) => self.pick_column(state, id),
+                        _ => BoardEvent::Ignored,
+                    };
+                    if picked != BoardEvent::PickedUp {
+                        return BoardEvent::Ignored;
+                    }
+                    state.held = Some(held);
+                    self.aim(state, area, p.at);
+                    return BoardEvent::PickedUp;
+                }
+                PointerKind::Release if held.dragged => {
+                    return match state.carry.clone() {
+                        Some(carry) => self.carry_key(state, carry, KeyPress::new(Key::Enter)),
+                        None => BoardEvent::Ignored,
+                    };
+                }
+                PointerKind::Release => {
+                    let l = self.layout(area, state);
+                    return match held.on {
+                        BoardFocus::Card(id) if l.cards.iter().any(|(c, r)| *c == id && r.contains(p.at)) => {
+                            BoardEvent::Select(id)
+                        }
+                        _ => BoardEvent::Ignored,
+                    };
+                }
+                _ => {}
+            }
+        }
+        let press = matches!(p.kind, PointerKind::Press | PointerKind::RightPress);
+        if !press || state.carrying() {
             return BoardEvent::Ignored;
         }
         let l = self.layout(area, state);
         let at = p.at;
+        if p.kind == PointerKind::RightPress {
+            // The right button on a card opens its menu, where it has one.
+            return match l.cards.iter().find(|(_, r)| r.contains(at)) {
+                Some((id, _)) if l.menus.iter().any(|(m, _)| m == id) => {
+                    state.focus = Some(BoardFocus::Menu(id.clone()));
+                    BoardEvent::Menu(id.clone())
+                }
+                _ => BoardEvent::Ignored,
+            };
+        }
         if let Some((id, _)) = l.menus.iter().find(|(_, r)| r.contains(at)) {
             state.focus = Some(BoardFocus::Menu(id.clone()));
             return BoardEvent::Menu(id.clone());
@@ -866,11 +989,111 @@ impl<'a> Board<'a> {
                 collapsed: !collapsed,
             };
         }
+        if let Some((id, _)) = l.feet.iter().find(|(_, r)| r.contains(at)) {
+            state.focus = Some(BoardFocus::Foot(id.clone()));
+            return BoardEvent::Foot(id.clone());
+        }
+        if let Some((id, _)) = l.grips.iter().find(|(_, r)| r.contains(at)) {
+            let stop = BoardFocus::ColumnGrip(id.clone());
+            state.focus = Some(stop.clone());
+            state.held = Some(Held::new(stop, &p));
+            return BoardEvent::Moved;
+        }
         if let Some((id, _)) = l.cards.iter().find(|(_, r)| r.contains(at)) {
-            state.focus = Some(BoardFocus::Card(id.clone()));
-            return BoardEvent::Select(id.clone());
+            let stop = BoardFocus::Card(id.clone());
+            state.focus = Some(stop.clone());
+            state.held = Some(Held::new(stop, &p));
+            return BoardEvent::Moved;
         }
         BoardEvent::Ignored
+    }
+
+    fn pick_column(&self, state: &mut BoardState, id: &str) -> BoardEvent {
+        let Some(k) = self.columns.iter().position(|c| c.id == id) else {
+            return BoardEvent::Ignored;
+        };
+        if self.columns[k].locked {
+            return BoardEvent::Ignored;
+        }
+        state.carry = Some(Carry::Column {
+            id: id.to_string(),
+            from: k,
+            to: k,
+        });
+        BoardEvent::PickedUp
+    }
+
+    /// Moves what the pointer carries to where it is at `at`: whether the target changed.
+    fn aim(&self, state: &mut BoardState, area: Rect, at: Position) -> bool {
+        let Some(carry) = state.carry.clone() else {
+            return false;
+        };
+        let w = self.width();
+        let xs = self.column_xs(area, state);
+        // The place under the pointer; at the board's edges, the one out of view beyond it.
+        let mut place = xs.iter().find(|(_, x)| at.x >= *x && at.x < x + w).map(|(p, _)| *p);
+        if at.x <= area.x && state.first > 0 {
+            place = Some(state.first - 1);
+        } else if at.x + 1 >= area.right()
+            && let Some((last, _)) = xs.last()
+            && last + 1 < self.columns.len()
+        {
+            place = Some(last + 1);
+        }
+        let next = match carry {
+            Carry::Column { id, from, .. } => {
+                let Some(n) = place else { return false };
+                // No locked column is crossed or taken.
+                let (lo, hi) = (from.min(n), from.max(n));
+                if (lo..=hi).any(|c| c != from && self.columns[c].locked) {
+                    return false;
+                }
+                Carry::Column { id, from, to: n }
+            }
+            Carry::Card { id, from, to, .. } => {
+                let col = |zone: &BoardZone| self.columns.iter().position(|c| c.id == zone.column).unwrap_or(0);
+                let fc = col(&from);
+                let c = place.unwrap_or(col(&to));
+                if !self.takes(fc, c) {
+                    return false;
+                }
+                // Where the pieces are with nothing carried: the carried card stays where it was.
+                let plain = BoardState {
+                    carry: None,
+                    held: None,
+                    ..state.clone()
+                };
+                let mut lane = to.lane.clone();
+                let mut tops: Vec<(String, u16)> = Vec::new();
+                let mut zones: Vec<(Option<String>, Rect)> = Vec::new();
+                self.walk_layout(area, &plain, &mut |piece| match piece {
+                    Piece::Zone(l, r) => zones.push((l.map(str::to_string), r)),
+                    Piece::Card(card, r) if card.id != id => tops.push((card.id.clone(), r.y + r.height / 2)),
+                    _ => {}
+                });
+                if let Some((l, _)) = zones.iter().find(|(_, r)| at.y >= r.y && at.y < r.bottom()) {
+                    lane = l.clone();
+                }
+                let cards = self.zone_cards(c, lane.as_deref());
+                let index = cards
+                    .iter()
+                    .filter(|card| card.id != id)
+                    .filter(|card| tops.iter().any(|(t, mid)| *t == card.id && at.y > *mid))
+                    .count();
+                Carry::Card {
+                    id,
+                    from,
+                    to: BoardZone {
+                        column: self.columns[c].id.clone(),
+                        lane,
+                    },
+                    index,
+                }
+            }
+        };
+        let changed = state.carry.as_ref() != Some(&next);
+        state.carry = Some(next);
+        changed
     }
 
     /// What the status line says for the stop with focus, or for what is carried.
@@ -919,6 +1142,7 @@ impl<'a> Board<'a> {
                 Some(parts.join(", "))
             }
             BoardFocus::Menu(_) => Some(self.words.menu.clone()),
+            BoardFocus::Foot(id) => self.columns.iter().find(|c| &c.id == id)?.foot.clone(),
             BoardFocus::ColumnGrip(id) => {
                 let col = self.columns.iter().find(|c| &c.id == id)?;
                 Some(self.words.column_move(&col.title))
@@ -1074,6 +1298,7 @@ impl<'a> Board<'a> {
             }
             Piece::Grip(ci, r) => l.grips.push((self.columns[ci].id.clone(), r)),
             Piece::Toggle(id, r) => l.toggles.push((id.to_string(), r)),
+            Piece::Foot(ci, r) => l.feet.push((self.columns[ci].id.clone(), r)),
             Piece::Line(r) => l.drop_line = Some(r),
             _ => {}
         });
@@ -1117,7 +1342,7 @@ impl<'a> Board<'a> {
                     Piece::Card(card, r) => (Some(BoardFocus::Card(card.id.clone())), r),
                     Piece::Toggle(id, r) => (Some(BoardFocus::LaneToggle(id.to_string())), r),
                     Piece::Line(r) => (None, r),
-                    Piece::Zone(r) => {
+                    Piece::Zone(_, r) => {
                         whole = whole.max(r.bottom());
                         return;
                     }
@@ -1152,8 +1377,14 @@ impl<'a> Board<'a> {
         if self.lanes.is_some() { 2 } else { 1 }
     }
 
+    /// The row under the body for the columns' feet: one when a column has a foot, on a board
+    /// without lanes.
+    fn foot_rows(&self) -> u16 {
+        u16::from(self.lanes.is_none() && self.columns.iter().any(|c| c.foot.is_some()))
+    }
+
     fn body_height(&self, area: Rect) -> u16 {
-        area.height.saturating_sub(self.fixed_rows())
+        area.height.saturating_sub(self.fixed_rows() + self.foot_rows())
     }
 
     /// Each piece in order, in screen rows (the body's shifted by the scroll, maybe outside).
@@ -1170,6 +1401,9 @@ impl<'a> Board<'a> {
                 put(Piece::Head(ci, Rect::new(x, area.y, w, 1)));
                 if self.column_moves {
                     put(Piece::Grip(ci, Rect::new(x + w - 3, area.y, 3, 1)));
+                }
+                if self.foot_rows() > 0 && self.columns[ci].foot.is_some() && area.height > 2 {
+                    put(Piece::Foot(ci, Rect::new(x + 1, area.bottom() - 1, card_w, 1)));
                 }
             }
         }
@@ -1220,7 +1454,7 @@ impl<'a> Board<'a> {
             }
             // A lane's cells are as tall as its tallest; without lanes the zone runs to the end.
             if y >= 0 {
-                put(Piece::Zone(Rect::new(area.x, y as u16, area.width, tallest)));
+                put(Piece::Zone(lane_id, Rect::new(area.x, y as u16, area.width, tallest)));
             }
             y += tallest as i32;
         }
@@ -1236,7 +1470,9 @@ enum Piece<'a, 'l> {
     Card(&'a BoardItem, Rect),
     Line(Rect),
     Empty(usize, Rect),
-    Zone(Rect),
+    /// A lane's cells (or the columns' zones), by the lane's id.
+    Zone(Option<&'l str>, Rect),
+    Foot(usize, Rect),
 }
 
 impl Board<'_> {
@@ -1265,7 +1501,7 @@ impl Board<'_> {
         }
         // The body first, clipped under the fixed rows, then the heads over it.
         let top = area.y + self.fixed_rows();
-        let body = Rect::new(area.x, top, area.width, area.height.saturating_sub(self.fixed_rows()));
+        let body = Rect::new(area.x, top, area.width, self.body_height(area));
         let mut pieces: Vec<(u8, Rect, PieceRef)> = Vec::new();
         self.walk_layout(area, state, &mut |p| {
             pieces.push(match p {
@@ -1276,7 +1512,8 @@ impl Board<'_> {
                 Piece::Card(c, r) => (1, r, PieceRef::Card(c.id.clone())),
                 Piece::Line(r) => (1, r, PieceRef::Line),
                 Piece::Empty(ci, r) => (1, r, PieceRef::Empty(ci)),
-                Piece::Zone(r) => (1, r, PieceRef::None),
+                Piece::Zone(_, r) => (1, r, PieceRef::None),
+                Piece::Foot(ci, r) => (0, r, PieceRef::Foot(ci)),
             })
         });
         // A card is drawn whole off screen and copied in where it shows.
@@ -1339,6 +1576,7 @@ impl Board<'_> {
             match piece {
                 PieceRef::Head(ci) => self.draw_head(*ci, *r, buf, state),
                 PieceRef::Grip(ci) => self.draw_grip(*ci, *r, buf, state),
+                PieceRef::Foot(ci) => self.draw_foot(*ci, *r, buf, state),
                 _ => {}
             }
         }
@@ -1423,6 +1661,21 @@ impl Board<'_> {
             buf.set_string(r.x, r.y, glyphs.ring_start, ring);
             buf.set_string(r.x + 2, r.y, glyphs.ring_end, ring);
         }
+    }
+
+    /// A column's foot: a ghost button, `plus` and its words, at the column's start.
+    fn draw_foot(&self, ci: usize, r: Rect, buf: &mut Buffer, state: &BoardState) {
+        let col = &self.columns[ci];
+        let Some(words) = &col.foot else { return };
+        let focused =
+            self.keyboard && !state.carrying() && state.focus.as_ref() == Some(&BoardFocus::Foot(col.id.clone()));
+        let b = Button::new(self.look, words.clone())
+            .variant(ButtonVariant::Ghost)
+            .size(ButtonSize::Sm)
+            .with_icon(self.look.glyphs().plus, IconPlace::Start)
+            .focused(focused);
+        let w = b.width().min(r.width);
+        b.render(Rect::new(r.x, r.y, w, 1).intersection(buf.area), buf);
     }
 
     fn draw_lane_head(&self, id: &str, r: Rect, buf: &mut Buffer, state: &BoardState) {
@@ -1661,6 +1914,7 @@ enum PieceRef {
     Card(String),
     Line,
     Empty(usize),
+    Foot(usize),
     None,
 }
 

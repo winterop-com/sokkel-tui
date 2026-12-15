@@ -26,6 +26,12 @@
 //!   `focus-ring-end` in `ring` in the cells beside the focused end (its ring has an offset);
 //!   without color the end in reverse video. Enter or Space looks down its axis. The status line
 //!   says its view's word.
+//! - **The pointer.** An end pressed and let go on its cell looks down its axis. The face dragged
+//!   (from an end or between them) turns the camera round its target as an orbit does, the world's
+//!   up kept up: across by [`TURN_PER_COLUMN`] a column, up and down by [`TURN_PER_ROW`] a row
+//!   (a row is two columns tall), short of the poles. The turn is [`GizmoEvent::Turn`], from the
+//!   turn the press found, for the app to give back as `orientation` with the view `persp`
+//!   (proposal c88).
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
@@ -33,7 +39,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::widgets::StatefulWidget;
 use sokkel_tui::Charset;
 use sokkel_tui::look::{Depth, Look, Rgba};
-use sokkel_tui::{Key, KeyPress, Pointer, PointerKind, TextRole, Tip, text};
+use sokkel_tui::{Held, Key, KeyPress, Pointer, PointerKind, TextRole, Tip, text};
 
 /// How a viewport looks at its scene: in perspective, or down one of the six axes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -277,7 +283,7 @@ impl GizmoWords {
 }
 
 /// What a key or a press did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum GizmoEvent {
     /// Not the gizmo's: Tab past the last end, Shift+Tab before the first.
     Ignored,
@@ -285,7 +291,31 @@ pub enum GizmoEvent {
     Hovered,
     /// Look down this view's axis (`onViewChange`).
     Look(SceneView),
+    /// The face dragged: the camera's new turn, the view off the axes (`persp`).
+    Turn(Quaternion),
 }
+
+/// How far a drag across the face turns the camera round its target, a column at a time: 15
+/// degrees, a whole turn in 24 columns.
+pub const TURN_PER_COLUMN: f64 = std::f64::consts::PI / 12.0;
+
+/// How far a drag up or down the face turns the camera over its target, a row at a time: a row is
+/// about two columns tall, so 30 degrees.
+pub const TURN_PER_ROW: f64 = std::f64::consts::PI / 6.0;
+
+/// The turn `q` orbited round its target by `across` and `down` cells: the camera's direction from
+/// the target turned about the world's up by `across` columns and toward the poles by `down` rows
+/// (a drag down raises the camera, as an orbit's does), short of the poles, the world's up kept
+/// up.
+pub fn orbit(q: Quaternion, across: i32, down: i32) -> Quaternion {
+    let [x, y, z] = rotate([0.0, 0.0, 1.0], q);
+    let theta = x.atan2(z) - across as f64 * TURN_PER_COLUMN;
+    let phi = (y.clamp(-1.0, 1.0).acos() - down as f64 * TURN_PER_ROW).clamp(0.01, std::f64::consts::PI - 0.01);
+    look_orientation([phi.sin() * theta.sin(), phi.cos(), phi.sin() * theta.cos()])
+}
+
+/// An end by its axis and sign.
+type End = (Axis, bool);
 
 /// The focused end, the one under the pointer and where the ends landed: what lives between
 /// frames.
@@ -295,6 +325,10 @@ pub struct GizmoState {
     pub focus: Option<(Axis, bool)>,
     pub hover: Option<(Axis, bool)>,
     cells: Vec<((Axis, bool), Position)>,
+    /// The face's cells as drawn.
+    face: Rect,
+    /// The end (or none) the main button went down on, and the turn it found there.
+    held: Option<(Held<Option<End>>, Quaternion)>,
 }
 
 impl GizmoState {
@@ -446,22 +480,51 @@ impl<'a> AxisGizmo<'a> {
         }
     }
 
-    /// A pointer event on the gizmo drawn last frame: a press on an end looks down its axis.
+    /// The camera's turn the ends are drawn by.
+    fn turn(&self) -> Quaternion {
+        self.orientation
+            .unwrap_or_else(|| look_orientation(self.view.direction()))
+    }
+
+    /// Whether `at` is on the face's disc as drawn last frame.
+    fn on_face(state: &GizmoState, at: Position) -> bool {
+        let f = state.face;
+        f.contains(at) && AxisGizmo::on_disc(f.width, f.height, at.x - f.x, at.y - f.y)
+    }
+
+    /// A pointer event on the gizmo drawn last frame: an end pressed and let go on it looks down
+    /// its axis; the face dragged turns the camera ([`GizmoEvent::Turn`]).
     pub fn pointer(&self, state: &mut GizmoState, p: Pointer) -> GizmoEvent {
         // The nearest end is drawn last: found first from the end.
         let under = state.cells.iter().rev().find(|(_, c)| *c == p.at).map(|&(e, _)| e);
         match p.kind {
+            PointerKind::Drag => {
+                let Some((held, q)) = state.held.as_mut() else {
+                    return GizmoEvent::Ignored;
+                };
+                if !held.drag(&p) {
+                    return GizmoEvent::Ignored;
+                }
+                let across = p.at.x as i32 - held.from.x as i32;
+                let down = p.at.y as i32 - held.from.y as i32;
+                GizmoEvent::Turn(orbit(*q, across, down))
+            }
+            PointerKind::Release => match state.held.take() {
+                Some((held, _)) if !held.dragged && held.on.is_some() && held.on == under => {
+                    let (axis, positive) = under.unwrap_or((Axis::X, true));
+                    state.focus = Some((axis, positive));
+                    GizmoEvent::Look(SceneView::of_end(axis, positive))
+                }
+                _ => GizmoEvent::Ignored,
+            },
             PointerKind::Move if under != state.hover => {
                 state.hover = under;
                 GizmoEvent::Hovered
             }
-            PointerKind::Press => match under {
-                Some((axis, positive)) => {
-                    state.focus = Some((axis, positive));
-                    GizmoEvent::Look(SceneView::of_end(axis, positive))
-                }
-                None => GizmoEvent::Ignored,
-            },
+            PointerKind::Press if under.is_some() || AxisGizmo::on_face(state, p.at) => {
+                state.held = Some((Held::new(under, &p), self.turn()));
+                GizmoEvent::Moved
+            }
             _ => GizmoEvent::Ignored,
         }
     }
@@ -483,6 +546,7 @@ impl StatefulWidget for &AxisGizmo<'_> {
         let bare = look.depth() == Depth::None;
         let width = area.width.min(self.size_cells().0);
         let face = Rect::new(area.x + (width - fw) / 2, area.y, fw, fh);
+        state.face = face;
         let ground = look
             .paint("axis-gizmo.base.rest.face", "ground")
             .unwrap_or_else(|| look.color("popover"));
@@ -639,8 +703,58 @@ mod tests {
         assert_eq!(at.y, 2);
         assert!(at.x > 4);
         let press = Pointer::new(PointerKind::Press, at);
-        assert_eq!(g.pointer(&mut st, press), GizmoEvent::Look(SceneView::Right));
+        assert_eq!(
+            g.pointer(&mut st, press),
+            GizmoEvent::Moved,
+            "pressed, it waits for the let go"
+        );
+        let release = Pointer::new(PointerKind::Release, at);
+        assert_eq!(g.pointer(&mut st, release), GizmoEvent::Look(SceneView::Right));
         assert_eq!(buf[(3, 5)].symbol(), "r");
+    }
+
+    #[test]
+    fn a_drag_on_the_face_turns_the_camera() {
+        let look = Look::new("tidevann", Scheme::Dark).unwrap();
+        let g = AxisGizmo::new(&look).view(SceneView::Front);
+        let mut st = GizmoState::new();
+        let mut buf = Buffer::empty(Rect::new(0, 0, 9, 6));
+        g.render(buf.area, &mut buf, &mut st);
+        let (_, x_end) = *st.cells.iter().find(|(e, _)| *e == (Axis::X, true)).unwrap();
+        let at = |kind, x, y| Pointer::new(kind, Position::new(x, y));
+        assert_eq!(
+            g.pointer(&mut st, at(PointerKind::Press, x_end.x, x_end.y)),
+            GizmoEvent::Moved
+        );
+        assert_eq!(
+            g.pointer(&mut st, at(PointerKind::Drag, x_end.x, x_end.y)),
+            GizmoEvent::Ignored,
+            "on its cell it is still a press"
+        );
+        // Six columns left: the camera goes 90 degrees round to the right, looking down -X.
+        let GizmoEvent::Turn(q) = g.pointer(&mut st, at(PointerKind::Drag, x_end.x - 6, x_end.y)) else {
+            panic!()
+        };
+        let [x, y, z] = rotate([0.0, 0.0, 1.0], q);
+        assert!(
+            (x - 1.0).abs() < 1e-9 && y.abs() < 1e-9 && z.abs() < 1e-9,
+            "{x} {y} {z}"
+        );
+        assert_eq!(
+            g.pointer(&mut st, at(PointerKind::Release, x_end.x - 6, x_end.y)),
+            GizmoEvent::Ignored,
+            "a drag let go does not look"
+        );
+        // Three rows down from the middle: over the top, short of the pole, the up kept up.
+        let mid = Position::new(4, 2);
+        g.pointer(&mut st, at(PointerKind::Press, mid.x, mid.y));
+        let GizmoEvent::Turn(q) = g.pointer(&mut st, at(PointerKind::Drag, mid.x, mid.y + 3)) else {
+            panic!()
+        };
+        let [_, y, _] = rotate([0.0, 0.0, 1.0], q);
+        assert!(y > 0.99 && y < 1.0, "{y}");
+        // Off the face, a press is not the gizmo's.
+        assert_eq!(g.pointer(&mut st, at(PointerKind::Press, 0, 0)), GizmoEvent::Ignored);
     }
 
     #[test]

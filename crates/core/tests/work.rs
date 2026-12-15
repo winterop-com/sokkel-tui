@@ -591,7 +591,17 @@ fn a_press_opens_a_card_and_the_board_scrolls_to_the_focus() {
     let l = board.layout(area, &mut st);
     let (_, r) = l.cards[0].clone();
     let press = Pointer::new(PointerKind::Press, Position::new(r.x + 2, r.y + 1));
-    assert_eq!(board.pointer(&mut st, area, press), BoardEvent::Select("a".into()));
+    assert_eq!(
+        board.pointer(&mut st, area, press),
+        BoardEvent::Moved,
+        "a press holds it"
+    );
+    let release = Pointer::new(PointerKind::Release, press.at);
+    assert_eq!(
+        board.pointer(&mut st, area, release),
+        BoardEvent::Select("a".into()),
+        "let go on it, it opens"
+    );
     assert_eq!(board.fit(80), 2, "two whole columns at 80");
     st.focus = Some(BoardFocus::Card("d".into()));
     let _ = board.layout(area, &mut st);
@@ -606,4 +616,209 @@ fn a_press_opens_a_card_and_the_board_scrolls_to_the_focus() {
     let l = wide.layout(area, &mut st);
     assert_eq!(st.first, 3, "scrolled across to it");
     assert!(l.cards.iter().any(|(id, _)| id == "z"));
+}
+
+fn ptr(kind: PointerKind, x: u16, y: u16) -> Pointer {
+    Pointer::new(kind, Position::new(x, y))
+}
+
+#[test]
+fn a_columns_foot_is_a_stop_and_a_press() {
+    let look = look();
+    let cols: Vec<BoardColumn> = columns()
+        .into_iter()
+        .map(|c| if c.id == "backlog" { c.foot("Add item") } else { c })
+        .collect();
+    let board = Board::new(&look, &cols, date(2026, 11, 5));
+    let stops = board.stops();
+    let k = stops
+        .iter()
+        .position(|s| *s == BoardFocus::Foot("backlog".into()))
+        .unwrap();
+    assert_eq!(stops[k - 1], BoardFocus::Menu("b".into()), "after the column's cards");
+    let area = Rect::new(0, 0, 80, 20);
+    let mut st = BoardState::focused(BoardFocus::Foot("backlog".into()));
+    assert_eq!(board.tip(&st).as_deref(), Some("Add item"));
+    assert_eq!(
+        board.handle(&mut st, key(Key::Enter)),
+        BoardEvent::Foot("backlog".into())
+    );
+    let mut buf = Buffer::empty(area);
+    board.render(area, &mut buf, &mut st);
+    let (fx, fy) = find(&buf, "Add item").unwrap();
+    assert_eq!(fy, 19, "on the column's last row");
+    let l = board.layout(area, &mut st);
+    assert_eq!(l.feet.len(), 1);
+    let mut st = BoardState::default();
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::Press, fx, fy)),
+        BoardEvent::Foot("backlog".into())
+    );
+    assert!(
+        l.cards.iter().all(|(_, r)| r.bottom() <= 19),
+        "the cards scroll above it"
+    );
+}
+
+#[test]
+fn a_card_dragged_by_the_pointer_lands_where_it_is_let_go() {
+    let look = look();
+    let cols = columns();
+    let board = Board::new(&look, &cols, date(2026, 11, 5));
+    let area = Rect::new(0, 0, 80, 30);
+    let mut st = BoardState::default();
+    let l = board.layout(area, &mut st);
+    let rect = |id: &str| l.cards.iter().find(|(c, _)| c == id).unwrap().1;
+    let (a, d) = (rect("a"), rect("d"));
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::Press, a.x + 2, a.y + 1)),
+        BoardEvent::Moved
+    );
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::Drag, a.x + 2, a.y + 1)),
+        BoardEvent::Ignored,
+        "on its cell it is still a click"
+    );
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::Drag, a.x + 3, a.y + 1)),
+        BoardEvent::PickedUp
+    );
+    assert!(st.dragging() && st.carrying());
+    // Into In progress, past its middle card's middle: after d.
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::Drag, d.x + 4, d.bottom() - 1)),
+        BoardEvent::Carried
+    );
+    assert_eq!(board.tip(&st).as_deref(), Some("Move HRB-151: In progress"));
+    let mut buf = Buffer::empty(area);
+    board.render(area, &mut buf, &mut st);
+    assert!(board.layout(area, &mut st).drop_line.is_some());
+    let BoardEvent::Move(m) = board.pointer(&mut st, area, ptr(PointerKind::Release, d.x + 4, d.bottom() - 1)) else {
+        panic!()
+    };
+    assert_eq!((m.card.as_str(), m.to.column.as_str(), m.index), ("a", "progress", 2));
+    assert!(!st.carrying() && !st.dragging());
+
+    // Let go where it started, it is put back.
+    let mut st = BoardState::default();
+    board.pointer(&mut st, area, ptr(PointerKind::Press, a.x + 2, a.y + 1));
+    board.pointer(&mut st, area, ptr(PointerKind::Drag, a.x + 2, a.y + 2));
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::Drag, a.x + 2, a.y)),
+        BoardEvent::Ignored,
+        "still before b, its place"
+    );
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::Release, a.x + 2, a.y)),
+        BoardEvent::Cancelled
+    );
+
+    // Escape while held puts it back, and the drag that follows does nothing.
+    let mut st = BoardState::default();
+    board.pointer(&mut st, area, ptr(PointerKind::Press, a.x + 2, a.y + 1));
+    board.pointer(&mut st, area, ptr(PointerKind::Drag, d.x + 2, d.y + 1));
+    assert_eq!(board.handle(&mut st, key(Key::Escape)), BoardEvent::Cancelled);
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::Drag, d.x + 2, d.y + 2)),
+        BoardEvent::Ignored
+    );
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::Release, d.x + 2, d.y + 2)),
+        BoardEvent::Ignored
+    );
+
+    // The right button on a card with a menu opens it.
+    let b = rect("b");
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::RightPress, b.x + 2, b.y + 1)),
+        BoardEvent::Menu("b".into())
+    );
+}
+
+#[test]
+fn the_pointer_steps_past_the_edge_and_carries_a_column() {
+    let look = look();
+    let cols = columns();
+    let board = Board::new(&look, &cols, date(2026, 11, 5)).column_moves(true);
+    let area = Rect::new(0, 0, 80, 30);
+    let mut st = BoardState::default();
+    let l = board.layout(area, &mut st);
+    let a = l.cards[0].1;
+    board.pointer(&mut st, area, ptr(PointerKind::Press, a.x + 2, a.y + 1));
+    board.pointer(&mut st, area, ptr(PointerKind::Drag, a.x + 2, a.y + 2));
+    // At the end edge: the next column out of view is the locked one, which does not take it.
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::Drag, 79, a.y + 2)),
+        BoardEvent::Ignored
+    );
+    board.handle(&mut st, key(Key::Escape));
+
+    // A column's grip dragged onto the next column's place.
+    let grip = l.grips.iter().find(|(id, _)| id == "backlog").unwrap().1;
+    let second = l.heads.iter().find(|(c, _)| *c == 1).unwrap().1;
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::Press, grip.x + 1, grip.y)),
+        BoardEvent::Moved
+    );
+    assert_eq!(st.focus, Some(BoardFocus::ColumnGrip("backlog".into())));
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::Drag, second.x + 4, second.y)),
+        BoardEvent::PickedUp
+    );
+    assert_eq!(
+        board.pointer(&mut st, area, ptr(PointerKind::Release, second.x + 4, second.y)),
+        BoardEvent::ColumnMove { from: 0, to: 1 }
+    );
+}
+
+#[test]
+fn a_card_is_carried_into_another_lane() {
+    let look = look();
+    let cols = vec![
+        BoardColumn::new("a", "A").cards([
+            BoardItem::new("h1", "Harbor work").lane("harbor"),
+            BoardItem::new("j1", "Juniper work").lane("juniper"),
+        ]),
+        BoardColumn::new("b", "B"),
+    ];
+    let lanes = [BoardLane::new("harbor", "harbor"), BoardLane::new("juniper", "juniper")];
+    let board = Board::new(&look, &cols, date(2026, 11, 5)).lanes(&lanes);
+    // By the keyboard: Down past the zone's last place goes to the lane below, at its start.
+    let mut st = BoardState::focused(BoardFocus::Card("h1".into()));
+    board.handle(&mut st, key(Key::Char(' ')));
+    assert_eq!(board.handle(&mut st, key(Key::Down)), BoardEvent::Carried);
+    assert_eq!(board.tip(&st).as_deref(), Some("Move Harbor work: A"));
+    let mut down = st.clone();
+    let BoardEvent::Move(m) = board.handle(&mut st, key(Key::Enter)) else {
+        panic!()
+    };
+    assert_eq!((m.to.lane.as_deref(), m.index), (Some("juniper"), 0));
+    assert_eq!(board.handle(&mut down, key(Key::Down)), BoardEvent::Carried, "past j1");
+    assert_eq!(
+        board.handle(&mut down, key(Key::Down)),
+        BoardEvent::Ignored,
+        "no lane below"
+    );
+    // Up from the lane's first place goes to the lane above, at its end.
+    let mut st = BoardState::focused(BoardFocus::Card("j1".into()));
+    board.handle(&mut st, key(Key::Char(' ')));
+    board.handle(&mut st, key(Key::Up));
+    let BoardEvent::Move(m) = board.handle(&mut st, key(Key::Enter)) else {
+        panic!()
+    };
+    assert_eq!((m.to.lane.as_deref(), m.index), (Some("harbor"), 1));
+
+    // By the pointer: dragged down over the juniper lane's cells.
+    let area = Rect::new(0, 0, 80, 30);
+    let mut st = BoardState::default();
+    let l = board.layout(area, &mut st);
+    let h = l.cards.iter().find(|(c, _)| c == "h1").unwrap().1;
+    let j = l.cards.iter().find(|(c, _)| c == "j1").unwrap().1;
+    board.pointer(&mut st, area, ptr(PointerKind::Press, h.x + 2, h.y + 1));
+    board.pointer(&mut st, area, ptr(PointerKind::Drag, h.x + 2, h.y + 2));
+    board.pointer(&mut st, area, ptr(PointerKind::Drag, j.x + 2, j.bottom() - 1));
+    let BoardEvent::Move(m) = board.pointer(&mut st, area, ptr(PointerKind::Release, j.x + 2, j.bottom() - 1)) else {
+        panic!()
+    };
+    assert_eq!((m.to.lane.as_deref(), m.index), (Some("juniper"), 1));
 }
