@@ -300,7 +300,7 @@ pub use group_label::GroupLabel;
 pub use issue_count::{IssueCount, IssueCountEvent, IssueCountState, IssueCountWords, IssueEntry, IssueList};
 pub use item_card::{CardEvent, CardFocus, CardLayout, CardStatus, ItemCard, ItemCardWords};
 pub use json_tree::{JsonPath, JsonTree, JsonTreeEvent, JsonTreeState, JsonTreeWords};
-pub use keys::{Key, KeyPress, Pointer, PointerKind};
+pub use keys::{DOUBLE_CLICK_MS, Held, Key, KeyPress, Pointer, PointerKind, PointerReader};
 pub use kiosk::{AsideWidth, Kiosk, KioskEvent, KioskLayout, KioskPiece, KioskScale, KioskState};
 pub use letter::{Letter, LetterLayout, LetterWords};
 pub use line_badge::{LineBadge, LineSize, TransitLine};

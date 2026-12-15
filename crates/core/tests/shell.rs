@@ -305,10 +305,7 @@ fn the_rails_edge_resizes_it_by_a_drag_and_by_keys() {
     let (min, own, max) = Rail::sizes();
     let edge = state.edge_area().expect("an expanded rail beside the page");
     assert_eq!(edge.x, own - 1, "the rail's last column");
-    let at = |kind, x| Pointer {
-        kind,
-        at: Position::new(x, 10),
-    };
+    let at = |kind, x| Pointer::new(kind, Position::new(x, 10));
     state.pointer(at(PointerKind::Press, edge.x));
     state.pointer(at(PointerKind::Drag, edge.x + 6));
     assert_eq!(state.rail_size, Some(own + 6), "the edge follows the pointer");
@@ -409,10 +406,7 @@ fn a_strip_without_labels_is_the_collapsed_rail_at_its_width() {
     shell.render(window, &mut Buffer::empty(window), &mut state);
     assert_eq!(state.edge_area(), None);
     assert_eq!(state.home_area(), Some(Rect::new(0, 0, 6, 1)));
-    let press = sokkel_tui::Pointer {
-        kind: sokkel_tui::PointerKind::Press,
-        at: ratatui::layout::Position::new(2, 0),
-    };
+    let press = sokkel_tui::Pointer::new(sokkel_tui::PointerKind::Press, ratatui::layout::Position::new(2, 0));
     assert_eq!(state.pointer(press), sokkel_tui::ShellEvent::Home);
 }
 
@@ -570,10 +564,7 @@ fn the_rail_gives_way_to_a_page_that_needs_the_room() {
     assert!(p.width >= 69 && s.gave_way(), "collapsed: {p:?}");
     // Expand on a rail that gave way keeps it open, the page then as it may.
     let mark = Position::new(1, 0);
-    s.pointer(Pointer {
-        kind: PointerKind::Press,
-        at: mark,
-    });
+    s.pointer(Pointer::new(PointerKind::Press, mark));
     assert!(s.kept_open && !s.collapsed);
     page(90, &mut s);
     assert!(!s.gave_way());
@@ -691,10 +682,7 @@ fn a_detail_pane_has_no_ground_of_its_own_and_scrolls_in_a_room_too_short() {
     let text = lines(&buf).join("\n");
     assert!(text.contains("STEP 0") && !text.contains("Retry"), "{text}");
     // The wheel and End move it; a press on a verb lands where it was drawn.
-    let wheel = Pointer {
-        kind: PointerKind::ScrollDown,
-        at: Position::new(2, 2),
-    };
+    let wheel = Pointer::new(PointerKind::ScrollDown, Position::new(2, 2));
     assert!(scroll.pointer(wheel));
     assert_eq!(scroll.top, 3);
     assert!(scroll.key(KeyPress::new(Key::End)));
@@ -902,10 +890,7 @@ fn the_panel_toggle_stands_in_the_windows_top_right_corner() {
     let row: String = (101..136).map(|x| buf[(x, 0)].symbol().to_string()).collect();
     assert!(row.contains("Detail"), "the head's title: {row:?}");
     // A press on it, and its name in the status line while it has focus.
-    let press = Pointer {
-        at: Position::new(137, 0),
-        kind: PointerKind::Press,
-    };
+    let press = Pointer::new(PointerKind::Press, Position::new(137, 0));
     assert_eq!(state.pointer(press), ShellEvent::PanelToggle);
     state.panel_toggle_focus = true;
     let mut buf = Buffer::empty(window);
@@ -954,10 +939,7 @@ fn from_lg_up_to_xl_the_open_panel_narrows_the_rail_to_its_icons() {
     }
     // The mark widens a narrowed rail for the reader, until the narrowing ends.
     draw(135, true, &mut state);
-    let press = Pointer {
-        at: Position::new(1, 0),
-        kind: PointerKind::Press,
-    };
+    let press = Pointer::new(PointerKind::Press, Position::new(1, 0));
     state.pointer(press);
     assert!(draw(135, true, &mut state) > icons, "widened");
     assert!(draw(135, true, &mut state) > icons, "kept widened");

@@ -27,10 +27,7 @@ fn row(buf: &Buffer, y: u16) -> String {
 }
 
 fn at(kind: PointerKind, x: u16, y: u16) -> Pointer {
-    Pointer {
-        kind,
-        at: Position::new(x, y),
-    }
+    Pointer::new(kind, Position::new(x, y))
 }
 
 fn key(k: Key) -> KeyPress {

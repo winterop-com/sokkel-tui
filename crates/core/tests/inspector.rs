@@ -37,17 +37,11 @@ fn key(k: Key) -> KeyPress {
 }
 
 fn press(x: u16, y: u16) -> Pointer {
-    Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(x, y),
-    }
+    Pointer::new(PointerKind::Press, Position::new(x, y))
 }
 
 fn pointer(kind: PointerKind, x: u16, y: u16) -> Pointer {
-    Pointer {
-        kind,
-        at: Position::new(x, y),
-    }
+    Pointer::new(kind, Position::new(x, y))
 }
 
 // Segmented.

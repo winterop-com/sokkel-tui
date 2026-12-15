@@ -332,10 +332,7 @@ fn a_menu_opens_acts_and_closes_by_the_pointer() {
     let m = menu(&look);
     let window = Rect::new(0, 0, 80, 24);
     let anchor = Rect::new(10, 2, 8, 1);
-    let press = |x, y| Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(x, y),
-    };
+    let press = |x, y| Pointer::new(PointerKind::Press, Position::new(x, y));
     let mut st = MenuState::default();
     assert_eq!(m.pointer(&mut st, window, anchor, press(12, 2)), MenuEvent::Opened);
     assert!(st.open);
@@ -434,10 +431,7 @@ fn a_select_opened_by_a_press_lays_its_list_over_the_trigger() {
     let window = Rect::new(0, 0, 60, 20);
     let anchor = Rect::new(4, 8, 20, 1);
     let mut s = SelectState::default();
-    let tap = Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(6, 8),
-    };
+    let tap = Pointer::new(PointerKind::Press, Position::new(6, 8));
     assert_eq!(sel.pointer(&mut s, window, anchor, tap), SelectEvent::Opened);
     let over = sel.list_area_open(window, anchor, &s);
     assert_eq!(

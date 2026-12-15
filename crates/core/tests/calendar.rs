@@ -161,13 +161,7 @@ fn tab_reaches_each_event_and_enter_opens_it_the_head_staying_at_the_top() {
     let mut st = AgendaState::default();
     let mut buf = Buffer::empty(area);
     plain.render(area, &mut buf, &mut st);
-    let ev = plain.pointer(
-        &mut st,
-        Pointer {
-            at: Position::new(20, 3),
-            kind: PointerKind::Press,
-        },
-    );
+    let ev = plain.pointer(&mut st, Pointer::new(PointerKind::Press, Position::new(20, 3)));
     assert_eq!(ev, AgendaEvent::Select("e1".into()));
 }
 

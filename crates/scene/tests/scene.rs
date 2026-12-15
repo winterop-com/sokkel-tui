@@ -31,10 +31,7 @@ fn key(k: Key) -> KeyPress {
 }
 
 fn at(kind: PointerKind, x: u16, y: u16) -> Pointer {
-    Pointer {
-        kind,
-        at: Position::new(x, y),
-    }
+    Pointer::new(kind, Position::new(x, y))
 }
 
 #[test]

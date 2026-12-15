@@ -173,6 +173,11 @@ impl KeyPress {
 /// What the pointer did, where the terminal reports it. A terminal sends pointer events only to a
 /// program that asks for them (mouse capture); the keyboard is the main input, and every part works
 /// without them.
+///
+/// Mouse capture asks for SGR reporting (crossterm's `EnableMouseCapture`: xterm's modes 1000,
+/// 1002, 1003 and 1006), which every current terminal speaks, kitty's included: each button's
+/// press and release, a drag a cell at a time, the wheel, and Shift, Alt and Ctrl held with them.
+/// What it never carries is time (a double click is the reader's clock, [`PointerReader`]) and Cmd.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PointerKind {
@@ -189,20 +194,70 @@ pub enum PointerKind {
     /// The middle button went down, where the terminal reports it (mouse capture reports every
     /// button): a closable tab closes on it (parts/pane-tabs). No other part reads it.
     MiddlePress,
+    /// The right button went down, where the terminal reports it: a part with a context menu
+    /// (parts/tree's row menu) opens it here, as the web's right click does. Without mouse
+    /// capture the right button is the terminal's own.
+    RightPress,
 }
 
-/// A pointer event at a cell.
+/// A pointer event at a cell, with what the terminal reports held with it and the presses in a
+/// row the reader counted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pointer {
     pub kind: PointerKind,
     pub at: ratatui::layout::Position,
+    /// The presses in a row this one ends, by [`PointerReader`]'s clock: 2 is a double click, 3 a
+    /// triple. 1 for a press alone and for every other kind.
+    pub clicks: u8,
+    /// Mod (Ctrl in a terminal) held, where the terminal reports it: SGR reporting carries it on a
+    /// press, a drag and a release. Cmd never reaches a terminal.
+    pub ctrl: bool,
+    /// Shift held, where the terminal reports it. Many terminals keep Shift with a press for their
+    /// own selection under mouse capture, so a part reads it where it comes and keeps a key for
+    /// the same act (Shift with the arrows).
+    pub shift: bool,
 }
 
 impl Pointer {
-    /// A crossterm mouse event as the parts read it; `None` for what no part answers (the right
-    /// button, the middle one's drag and release).
+    /// A pointer event of `kind` at `at`: one click, nothing held.
+    pub const fn new(kind: PointerKind, at: ratatui::layout::Position) -> Pointer {
+        Pointer {
+            kind,
+            at,
+            clicks: 1,
+            ctrl: false,
+            shift: false,
+        }
+    }
+
+    /// The same event as the `n`th press in a row (2 a double click).
+    pub const fn clicks(mut self, n: u8) -> Pointer {
+        self.clicks = n;
+        self
+    }
+
+    /// The same event with Ctrl (Mod) held.
+    pub const fn ctrl(mut self) -> Pointer {
+        self.ctrl = true;
+        self
+    }
+
+    /// The same event with Shift held.
+    pub const fn shift(mut self) -> Pointer {
+        self.shift = true;
+        self
+    }
+
+    /// Whether this is the second press of a double click (or a later one).
+    pub fn is_double(&self) -> bool {
+        self.kind == PointerKind::Press && self.clicks >= 2
+    }
+
+    /// A crossterm mouse event as the parts read it, with no clock (every press one click); `None`
+    /// for what no part answers (the middle and right buttons' drag and release). A program reads
+    /// them through [`PointerReader`], which counts double clicks.
     pub fn from_crossterm(ev: &ratatui::crossterm::event::MouseEvent) -> Option<Pointer> {
-        use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+        use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
         let kind = match ev.kind {
             MouseEventKind::Down(MouseButton::Left) => PointerKind::Press,
             MouseEventKind::Moved => PointerKind::Move,
@@ -211,11 +266,88 @@ impl Pointer {
             MouseEventKind::Drag(MouseButton::Left) => PointerKind::Drag,
             MouseEventKind::Up(MouseButton::Left) => PointerKind::Release,
             MouseEventKind::Down(MouseButton::Middle) => PointerKind::MiddlePress,
+            MouseEventKind::Down(MouseButton::Right) => PointerKind::RightPress,
             _ => return None,
         };
-        Some(Pointer {
-            kind,
-            at: ratatui::layout::Position::new(ev.column, ev.row),
-        })
+        let mut p = Pointer::new(kind, ratatui::layout::Position::new(ev.column, ev.row));
+        p.ctrl = ev.modifiers.contains(KeyModifiers::CONTROL);
+        p.shift = ev.modifiers.contains(KeyModifiers::SHIFT);
+        Some(p)
+    }
+}
+
+/// The time two presses may be apart and still be a double click, in ms: the web leaves it to the
+/// system, whose usual default this is.
+pub const DOUBLE_CLICK_MS: u64 = 500;
+
+/// Reads the terminal's pointer events with a clock, the one place a double click is counted: a
+/// terminal reports each press alone and no time, so a press on the same cell as the last within
+/// [`DOUBLE_CLICK_MS`] is the next click in a row ([`Pointer::clicks`]). Any other event between
+/// them but the release (a drag, the pointer moving off the cell) starts the count again.
+#[derive(Debug, Clone, Default)]
+pub struct PointerReader {
+    last: Option<(u64, ratatui::layout::Position, u8)>,
+}
+
+impl PointerReader {
+    pub fn new() -> PointerReader {
+        PointerReader::default()
+    }
+
+    /// The pointer event `p` read at `now_ms` (any clock in ms, rising), with its clicks counted.
+    pub fn read(&mut self, p: Pointer, now_ms: u64) -> Pointer {
+        match p.kind {
+            PointerKind::Press => {
+                let n = match self.last {
+                    Some((t, at, n)) if at == p.at && now_ms.saturating_sub(t) <= DOUBLE_CLICK_MS => {
+                        n.saturating_add(1)
+                    }
+                    _ => 1,
+                };
+                self.last = Some((now_ms, p.at, n));
+                p.clicks(n)
+            }
+            PointerKind::Release => p,
+            PointerKind::Move if self.last.is_some_and(|(_, at, _)| at == p.at) => p,
+            _ => {
+                self.last = None;
+                p
+            }
+        }
+    }
+
+    /// A crossterm mouse event read at `now_ms`: [`Pointer::from_crossterm`] with its clicks.
+    pub fn read_crossterm(&mut self, ev: &ratatui::crossterm::event::MouseEvent, now_ms: u64) -> Option<Pointer> {
+        Pointer::from_crossterm(ev).map(|p| self.read(p, now_ms))
+    }
+}
+
+/// A press a part holds until the main button comes up: what it went down on, the cell, and
+/// whether the pointer has left that cell since. This is the one drag threshold: a drag starts
+/// once the pointer leaves the pressed cell (the web's few pixels are less than a cell, and a
+/// terminal reports a drag a cell at a time); a press let go on its cell is a click.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Held<T> {
+    pub on: T,
+    pub from: ratatui::layout::Position,
+    pub dragged: bool,
+}
+
+impl<T> Held<T> {
+    /// A press on `on` at the pointer's cell.
+    pub fn new(on: T, p: &Pointer) -> Held<T> {
+        Held {
+            on,
+            from: p.at,
+            dragged: false,
+        }
+    }
+
+    /// The pointer dragged to `p`: whether it is a drag now (it has left the pressed cell).
+    pub fn drag(&mut self, p: &Pointer) -> bool {
+        if p.at != self.from {
+            self.dragged = true;
+        }
+        self.dragged
     }
 }

@@ -406,10 +406,7 @@ fn a_press_on_the_chevron_toggles_on_the_row_chooses() {
     let mut st = TreeViewState::new();
     let window = Rect::new(0, 0, 40, 6);
     draw(&tree, &mut st, 40, 6);
-    let press = |x, y| Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(x, y),
-    };
+    let press = |x, y| Pointer::new(PointerKind::Press, Position::new(x, y));
     assert_eq!(tree.pointer(&mut st, window, press(1, 0)), TreeViewEvent::Toggled);
     assert!(st.is_expanded("harbor"));
     draw(&tree, &mut st, 40, 6);

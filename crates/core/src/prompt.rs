@@ -427,13 +427,7 @@ impl<'a> Prompt<'a> {
             if self.secret {
                 self.secret_focus(state);
                 let field = self.shown_secret(state);
-                field.pointer(
-                    &mut state.secret,
-                    Pointer {
-                        kind: PointerKind::Press,
-                        at,
-                    },
-                );
+                field.pointer(&mut state.secret, Pointer::new(PointerKind::Press, at));
             }
             return PromptEvent::Changed;
         }

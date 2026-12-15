@@ -168,10 +168,7 @@ fn a_chip_reads_its_paints_and_washes_its_face() {
     keys(&bar, &mut st, &[Key::Escape]);
     let buf = frame(&bar, &mut st, 60, 1);
     let host = col(&buf, 0, "Host");
-    let moved = |x: u16| Pointer {
-        kind: PointerKind::Move,
-        at: Position::new(x, 0),
-    };
+    let moved = |x: u16| Pointer::new(PointerKind::Move, Position::new(x, 0));
     assert_eq!(bar.pointer(&mut st, moved(host)), FilterBarEvent::Moved);
     assert_eq!(st.hover, Some(FilterStop::Chip(1)));
     let buf = frame(&bar, &mut st, 60, 1);

@@ -524,10 +524,7 @@ fn clip_timeline(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
     let lanes_x = area.x + 2 + tl.header_width(area.width);
     let col = |t: f64| lanes_x + (t * pps / sokkel_tui::cells::PX_PER_COL).round() as u16;
     let row = area.y + 3 + 3;
-    let ptr = |kind, at: u16| Pointer {
-        kind,
-        at: Position::new(at, row),
-    };
+    let ptr = |kind, at: u16| Pointer::new(kind, Position::new(at, row));
     // Pressed inside the title and carried 3.5 s on: its end meets the playhead and snaps.
     tl.pointer(&mut st, ptr(PointerKind::Press, col(2.5)));
     tl.pointer(&mut st, ptr(PointerKind::Drag, col(6.0)));

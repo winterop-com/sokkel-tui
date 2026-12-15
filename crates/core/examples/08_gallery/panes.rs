@@ -177,10 +177,7 @@ fn pane_tabs(f: &mut Frame, look: &Look, c: &mut Column) {
             .find(|(h, _)| *h == PaneHit::Tab(1))
             .map(|&(_, a)| a)
             .unwrap_or_default();
-        let at = |kind, x| sokkel_tui::Pointer {
-            kind,
-            at: ratatui::layout::Position::new(x, jobs.y),
-        };
+        let at = |kind, x| sokkel_tui::Pointer::new(kind, ratatui::layout::Position::new(x, jobs.y));
         strip.pointer(&mut st, window, at(sokkel_tui::PointerKind::Press, jobs.x + 1));
         strip.pointer(&mut st, window, at(sokkel_tui::PointerKind::Drag, jobs.x + 3));
         let carried = st.carrying();

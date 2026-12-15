@@ -445,10 +445,7 @@ mod tests {
         assert_eq!(c.scene_area(buf.area), None);
         assert_eq!(c.handle(&mut st, KeyPress::new(Key::Enter)), CanvasEvent::Retry);
         let at = Position::new(st.retry.x + 1, st.retry.y);
-        let press = Pointer {
-            kind: PointerKind::Press,
-            at,
-        };
+        let press = Pointer::new(PointerKind::Press, at);
         assert_eq!(c.pointer(&mut st, press), CanvasEvent::Retry);
     }
 
@@ -459,10 +456,7 @@ mod tests {
         let mut st = CanvasState::new();
         let mut buf = Buffer::empty(Rect::new(0, 0, 40, 10));
         c.render(buf.area, &mut buf, &mut st);
-        let press = Pointer {
-            kind: PointerKind::Press,
-            at: Position::new(10, 4),
-        };
+        let press = Pointer::new(PointerKind::Press, Position::new(10, 4));
         assert_eq!(c.pointer(&mut st, press), CanvasEvent::Pointer(press));
         assert!(st.focused && st.by_pointer);
     }

@@ -192,13 +192,7 @@ fn a_press_on_a_cell_picks_it() {
     let x = (0..38)
         .find(|&x| buf[(x, 3)].symbol().starts_with('\u{1F600}'))
         .unwrap();
-    let ev = p.pointer(
-        &mut st,
-        Pointer {
-            kind: PointerKind::Press,
-            at: Position::new(x, 3),
-        },
-    );
+    let ev = p.pointer(&mut st, Pointer::new(PointerKind::Press, Position::new(x, 3)));
     assert_eq!(
         ev,
         PickerEvent::Select {
@@ -675,10 +669,7 @@ fn a_tall_preview_stops_at_384_px_and_scrolls() {
     m.pointer(
         &mut st,
         Rect::new(0, 0, 70, 30),
-        Pointer {
-            kind: PointerKind::ScrollDown,
-            at,
-        },
+        Pointer::new(PointerKind::ScrollDown, at),
     );
     assert_eq!(st.preview.top, 3);
     // Write and back opens the preview at its top.
@@ -1306,10 +1297,7 @@ fn context_chips_stand_over_the_files_and_the_text_and_can_be_removed() {
         let at = line.char_indices().filter(|&(_, ch)| ch == '×').nth(after).unwrap().0;
         line[..at].chars().count() as u16
     };
-    let press = |x, y| Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(x, y),
-    };
+    let press = |x, y| Pointer::new(PointerKind::Press, Position::new(x, y));
     assert_eq!(
         c.pointer(&mut st, press(x_of(1, 0), 1)),
         ComposerEvent::RemoveContext("job".into())

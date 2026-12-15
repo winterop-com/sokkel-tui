@@ -330,10 +330,7 @@ fn a_notice_unfolds_by_keys_and_presses_and_follows_its_links() {
         Some(NoticeEvent::Follow(1))
     );
     let area = Rect::new(0, 0, 60, 14);
-    let press = |x, y| Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(x, y),
-    };
+    let press = |x, y| Pointer::new(PointerKind::Press, Position::new(x, y));
     assert_eq!(open.pointer(area, press(5, 0)), Some(NoticeEvent::Open(false)));
     assert_eq!(open.pointer(area, press(13, 12)), Some(NoticeEvent::Follow(1)));
     assert_eq!(open.pointer(area, press(40, 12)), None);

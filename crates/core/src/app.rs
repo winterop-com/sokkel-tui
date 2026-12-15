@@ -13,7 +13,7 @@ use crate::cells::Width;
 use crate::dialog::{Dialog, DialogFocus, DialogWidth};
 use crate::focus::{Focus, FocusId};
 use crate::glyphs::Charset;
-use crate::keys::{Key, KeyPress, Pointer, PointerKind};
+use crate::keys::{Key, KeyPress, Pointer, PointerKind, PointerReader};
 use crate::look::{Depth, Look};
 use crate::menu::{DropdownMenu, MenuEvent, MenuState};
 use crate::palette::{Command, CommandGroup, CommandPalette, PaletteEvent, PaletteState, PaletteWidth, PaletteWords};
@@ -97,6 +97,7 @@ pub fn run(program: &mut impl Program) -> std::io::Result<()> {
         execute!(std::io::stdout(), EnableMouseCapture)?;
     }
     let start = Instant::now();
+    let mut reader = PointerReader::new();
     let result = (|| -> std::io::Result<()> {
         loop {
             program.tick(start.elapsed().as_millis() as u64);
@@ -122,7 +123,7 @@ pub fn run(program: &mut impl Program) -> std::io::Result<()> {
                         }
                     }
                     Event::Mouse(m) if mouse => {
-                        if let Some(p) = Pointer::from_crossterm(&m) {
+                        if let Some(p) = reader.read_crossterm(&m, start.elapsed().as_millis() as u64) {
                             program.pointer(p);
                         }
                     }
@@ -2750,12 +2751,45 @@ pub fn read_rail_size(look_path: &std::path::Path) -> Option<u16> {
 
 /// Keep the rail's width (`None`: its own) beside the look at `look_path`.
 pub fn write_rail_size(look_path: &std::path::Path, size: Option<u16>) -> std::io::Result<()> {
+    write_layout_key(look_path, "railSize", serde_json::json!(size))
+}
+
+/// Set one key of `layout.json` beside the look at `look_path`, keeping the others.
+fn write_layout_key(look_path: &std::path::Path, key: &str, value: serde_json::Value) -> std::io::Result<()> {
     let path = layout_path(look_path);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let v = serde_json::json!({ "railSize": size });
+    let mut v: serde_json::Value = std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .filter(serde_json::Value::is_object)
+        .unwrap_or_else(|| serde_json::json!({}));
+    v[key] = value;
     std::fs::write(path, serde_json::to_string_pretty(&v)? + "\n")
+}
+
+/// The key a dock layout is kept under: `dock-layout.` and its id, as the web's `dockLayoutKey`.
+pub fn dock_layout_key(id: &str) -> String {
+    format!("dock-layout.{id}")
+}
+
+/// The dock layout kept under `id` in an earlier run (parts/dock-layout's `id`), beside the look at
+/// `look_path`; None where nothing is kept or what is kept is not a layout. A terminal has no
+/// browser storage: the layout is kept where the app keeps its look, in `layout.json`.
+pub fn read_dock_layout(look_path: &std::path::Path, id: &str) -> Option<crate::dock_layout::DockValue> {
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(layout_path(look_path)).ok()?).ok()?;
+    crate::dock_layout::DockValue::from_json(v.get(dock_layout_key(id))?)
+}
+
+/// Keep the dock layout under `id` beside the look at `look_path`, the rail's width and other
+/// layouts kept as they are.
+pub fn write_dock_layout(
+    look_path: &std::path::Path,
+    id: &str,
+    value: &crate::dock_layout::DockValue,
+) -> std::io::Result<()> {
+    write_layout_key(look_path, &dock_layout_key(id), value.to_json())
 }
 
 /// Keep `look` at `path`, under the web's keys.

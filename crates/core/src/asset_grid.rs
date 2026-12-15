@@ -1139,17 +1139,11 @@ mod tests {
         let mut st = AssetGridState::new();
         draw(&grid, &mut st, 60, 20);
         let at = st.areas[4].1;
-        let press = Pointer {
-            kind: PointerKind::Press,
-            at: Position::new(at.x + 2, at.y + 1),
-        };
+        let press = Pointer::new(PointerKind::Press, Position::new(at.x + 2, at.y + 1));
         assert_eq!(grid.pointer(&mut st, press), AssetEvent::Select(vec!["skiff".into()]));
         assert_eq!(st.focus, AssetFocus::Assets);
         let s = st.switch.areas()[1];
-        let press = Pointer {
-            kind: PointerKind::Press,
-            at: Position::new(s.x, s.y),
-        };
+        let press = Pointer::new(PointerKind::Press, Position::new(s.x, s.y));
         assert_eq!(grid.pointer(&mut st, press), AssetEvent::View(AssetView::List));
     }
 
@@ -1174,10 +1168,7 @@ mod tests {
         let mut st = AssetGridState::new();
         draw(&grid, &mut st, 60, 20);
         let (_, r, boxed) = st.areas[3];
-        let press = |at: Position| Pointer {
-            kind: PointerKind::Press,
-            at,
-        };
+        let press = |at: Position| Pointer::new(PointerKind::Press, at);
         assert_eq!(
             grid.pointer(&mut st, press(Position::new(r.x + 10, r.y))),
             AssetEvent::Open("beam".into())

@@ -186,22 +186,10 @@ fn the_pointer_chooses_the_row_under_it_and_a_press_puts_it_in() {
     draw(&c, &mut st);
     let list = st.mentions.list_area().unwrap();
     let row = |k: u16| Position::new(list.x + 4, list.y + 1 + k);
-    let ev = c.pointer(
-        &mut st,
-        Pointer {
-            kind: PointerKind::Move,
-            at: row(1),
-        },
-    );
+    let ev = c.pointer(&mut st, Pointer::new(PointerKind::Move, row(1)));
     assert_eq!(ev, ComposerEvent::Moved);
     assert_eq!(st.mentions.active, 1);
-    let ev = c.pointer(
-        &mut st,
-        Pointer {
-            kind: PointerKind::Press,
-            at: row(3),
-        },
-    );
+    let ev = c.pointer(&mut st, Pointer::new(PointerKind::Press, row(3)));
     assert_eq!(ev, ComposerEvent::ValueChange);
     assert_eq!(st.value(), "@margaret ");
 }

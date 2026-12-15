@@ -534,7 +534,7 @@ impl<'a> Kiosk<'a> {
         }
         if let Some(at) = inside
             && !state.drawn.stacked
-            && state.aside.pointer(Pointer { kind: p.kind, at })
+            && state.aside.pointer(Pointer { at, ..p })
         {
             return KioskEvent::Scrolled;
         }
@@ -818,10 +818,7 @@ mod tests {
         k.render(buf.area, &mut buf, &mut state, |_, _, _| {});
         assert!(state.scroll.overflows());
         let action = state.layout().actions[0];
-        let press = Pointer {
-            kind: PointerKind::Press,
-            at: Position::new(action.x + 1, action.y),
-        };
+        let press = Pointer::new(PointerKind::Press, Position::new(action.x + 1, action.y));
         assert_eq!(k.pointer(&mut state, press), KioskEvent::Action(0));
         assert!(k.handle(&mut state, KeyPress::new(crate::keys::Key::End), None));
         assert!(state.scroll.top > 0);
@@ -838,10 +835,7 @@ mod tests {
         assert!(!state.scroll.overflows());
         assert!(state.aside.overflows());
         let aside = state.layout().aside.unwrap();
-        let wheel = Pointer {
-            kind: PointerKind::ScrollDown,
-            at: Position::new(aside.x + 1, aside.y + 1),
-        };
+        let wheel = Pointer::new(PointerKind::ScrollDown, Position::new(aside.x + 1, aside.y + 1));
         assert_eq!(k.pointer(&mut state, wheel), KioskEvent::Scrolled);
         assert_eq!(state.aside.top, 3);
         assert!(k.handle(&mut state, KeyPress::new(crate::keys::Key::End), None));

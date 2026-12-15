@@ -38,6 +38,14 @@
 //!   it folds it again. No edge is drawn.
 //! - **Tooltips.** A strip button's title, the fold, restore and open buttons' words and a carried
 //!   tab's place are said in the status line (principle 23).
+//! - **The pointer** (proposal c84). A tab pressed and dragged off its cell is carried, as from
+//!   the keyboard, to the place under the pointer (a tab, an open pane, a strip, a drop edge);
+//!   over none it would go back, and the status line says its title alone, the web's drag copy.
+//!   Let go, it lands; Escape puts it back. A double click on a tab maximizes its pane or gives it
+//!   back; on an edge it gives the pane its side's default size.
+//! - **Kept under an id.** A terminal has no browser storage: [`crate::app::read_dock_layout`]
+//!   and [`crate::app::write_dock_layout`] keep the layout (in the web's shape,
+//!   [`DockValue::to_json`]) under `dock-layout.<id>` beside the app's kept look.
 
 use crate::button::{Button, ButtonSize, ButtonVariant, Tip};
 use crate::cells::{self, MD_COLS};
@@ -210,6 +218,65 @@ pub enum DockAction {
 }
 
 impl DockValue {
+    /// The layout as the web keeps it (sokkel-ui's `DockLayoutValue`): each side's panels, shown
+    /// panel, size and folded state, the maximized side and the closed panels.
+    pub fn to_json(&self) -> serde_json::Value {
+        let pane = |p: &DockPane| {
+            serde_json::json!({
+                "panels": p.panels,
+                "active": p.active,
+                "size": p.size,
+                "folded": p.folded,
+            })
+        };
+        serde_json::json!({
+            "left": pane(&self.left),
+            "right": pane(&self.right),
+            "bottom": pane(&self.bottom),
+            "maximized": self.maximized.map(DockSide::key),
+            "closed": self.closed,
+        })
+    }
+
+    /// A layout read back from [`DockValue::to_json`]'s form, any field left out; `None` where it
+    /// is not one (a side whose panels are not a list of ids), as the web's `parseDockLayout`.
+    /// Make it whole ([`DockValue::whole`], which [`DockLayout::new`] does) before use.
+    pub fn from_json(v: &serde_json::Value) -> Option<DockValue> {
+        let v = v.as_object()?;
+        let ids = |x: Option<&serde_json::Value>| -> Option<Vec<String>> {
+            match x {
+                None | Some(serde_json::Value::Null) => Some(Vec::new()),
+                Some(serde_json::Value::Array(a)) => a.iter().map(|i| i.as_str().map(str::to_string)).collect(),
+                _ => None,
+            }
+        };
+        let pane = |key: &str| -> Option<DockPane> {
+            let Some(p) = v.get(key) else {
+                return Some(DockPane::new(Vec::<String>::new()));
+            };
+            let p = p.as_object()?;
+            Some(DockPane {
+                panels: ids(p.get("panels"))?,
+                active: p.get("active").and_then(|a| a.as_str()).map(str::to_string),
+                size: p
+                    .get("size")
+                    .and_then(|n| n.as_f64())
+                    .map_or(0, |n| n.max(0.0).round() as u32),
+                folded: p.get("folded").and_then(|f| f.as_bool()).unwrap_or(false),
+            })
+        };
+        Some(DockValue {
+            left: pane("left")?,
+            right: pane("right")?,
+            bottom: pane("bottom")?,
+            maximized: v
+                .get("maximized")
+                .and_then(|m| m.as_str())
+                .and_then(|m| DockSide::ALL.into_iter().find(|s| s.key() == m)),
+            closed: ids(v.get("closed")).unwrap_or_default(),
+        })
+    }
+
     /// Every panel in the left pane.
     pub fn new<S: AsRef<str>>(ids: impl IntoIterator<Item = S>) -> DockValue {
         DockValue::default().whole(ids)
@@ -636,12 +703,23 @@ pub struct DockState {
     strips: Vec<(DockSide, usize, Rect)>,
     folds: Vec<(DockSide, Rect)>,
     dragging: Option<DockSide>,
+    /// A tab carried by the pointer is over no place: it would go back where it was.
+    loose: bool,
     area: Rect,
 }
 
 impl DockState {
     pub fn new() -> DockState {
         DockState::default()
+    }
+
+    /// Whether the carried tab is carried by the pointer (a drag from its tab) rather than the
+    /// keyboard.
+    pub fn dragging_tab(&self) -> bool {
+        self.carry.is_some()
+            && DockSide::ALL
+                .into_iter()
+                .any(|s| self.tabs[s.at()].pressing().is_some())
     }
 
     pub fn focused(mut self, focus: DockFocus) -> DockState {
@@ -1113,6 +1191,12 @@ impl<'a> DockLayout<'a> {
     pub fn tip(&self, state: &DockState) -> Option<Tip> {
         if let Some(c) = &state.carry {
             let title = self.title(&c.panel);
+            if state.loose {
+                return Some(Tip {
+                    words: title,
+                    shortcut: None,
+                });
+            }
             let words = match c.target {
                 DockTarget::Edge(_) => format!("{title}: {}", self.words.drop),
                 t => self.words.move_to(t.side(), &title),
@@ -1152,6 +1236,10 @@ impl<'a> DockLayout<'a> {
             return match key.key {
                 Key::Escape => {
                     state.carry = None;
+                    state.loose = false;
+                    for side in DockSide::ALL {
+                        state.tabs[side.at()].let_go();
+                    }
                     DockEvent::Moved
                 }
                 Key::Left | Key::Right | Key::Up | Key::Down => match self.nearest(state, carry.target, key.key) {
@@ -1320,7 +1408,7 @@ impl<'a> DockLayout<'a> {
             PaneEvent::Hovered => DockEvent::Hovered,
             PaneEvent::MenuOpened => DockEvent::MenuOpened,
             PaneEvent::MenuClosed => DockEvent::MenuClosed,
-            // A tab carried by the pointer: the layout carries tabs from the keyboard alone yet.
+            // A tab carried by the pointer: the layout reads it while the strip holds the press.
             PaneEvent::Carry(..) | PaneEvent::Drop(..) => DockEvent::Ignored,
             PaneEvent::Show(k) => match pane.panels.get(k) {
                 Some(p) => self.change(DockAction::Show(p.clone())),
@@ -1396,6 +1484,17 @@ impl<'a> DockLayout<'a> {
                 _ => DockEvent::Ignored,
             };
         }
+        // A press on a tab holds it until the release, wherever the pointer goes: its drag
+        // carries the tab.
+        if matches!(p.kind, PointerKind::Drag | PointerKind::Release)
+            && let Some(side) = DockSide::ALL
+                .into_iter()
+                .find(|s| state.tabs[s.at()].pressing().is_some())
+        {
+            let tabs = self.tabs(side, state);
+            let ev = tabs.pointer(&mut state.tabs[side.at()], window, p);
+            return self.carried(state, side, ev);
+        }
         for side in DockSide::ALL {
             let st = &state.tabs[side.at()];
             let over_strip = st.areas().iter().any(|(_, r)| r.contains(p.at));
@@ -1405,6 +1504,15 @@ impl<'a> DockLayout<'a> {
                 if p.kind == PointerKind::Press {
                     let f = state.tabs[side.at()].focus;
                     state.set_focus(DockFocus::Pane(side, f));
+                }
+                // A double click on a tab gives its pane the whole workspace, or gives it back.
+                if p.is_double() && matches!(ev, PaneEvent::Show(_)) {
+                    let to = if self.value.maximized == Some(side) {
+                        None
+                    } else {
+                        Some(side)
+                    };
+                    return self.change(DockAction::Maximize(to));
                 }
                 return self.said(side, ev);
             }
@@ -1437,6 +1545,10 @@ impl<'a> DockLayout<'a> {
                 Some(DockFocus::Edge(side)) => {
                     state.set_focus(DockFocus::Edge(side));
                     state.dragging = Some(side);
+                    // A double click on the edge gives the pane its side's default size.
+                    if p.is_double() && self.value.pane(side).size != side.default_px() {
+                        return self.change(DockAction::Resize(side, side.default_px()));
+                    }
                     DockEvent::Moved
                 }
                 _ => {
@@ -1453,6 +1565,67 @@ impl<'a> DockLayout<'a> {
                 }
             },
             _ => DockEvent::Ignored,
+        }
+    }
+
+    /// The place under the pointer a carried tab would land: a tab (before it), an open pane
+    /// anywhere else in it (its end), a folded pane's strip, an empty pane's drop edge.
+    fn target_at(&self, state: &DockState, at: ratatui::layout::Position) -> Option<DockTarget> {
+        for &(side, f) in &state.forms {
+            match f {
+                Form::Open { pane, body, .. } | Form::Over { pane, body, .. } if pane.contains(at) => {
+                    let l = self.tabs(side, state).layout(body, state.tabs[side.at()].focus);
+                    let tab = l.tabs.iter().find(|(_, r)| r.contains(at)).map(|&(k, _)| k);
+                    return Some(tab.map_or(DockTarget::Pane(side), |k| DockTarget::Tab(side, k)));
+                }
+                Form::Strip { strip, rule } if strip.contains(at) || rule.contains(at) => {
+                    return Some(DockTarget::Strip(side));
+                }
+                Form::Drop { edge } if edge.contains(at) => return Some(DockTarget::Edge(side)),
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// A tab strip's drag as the layout's: carried, the tab goes with the pointer to the place
+    /// under it (back where it was over none); let go, it lands there.
+    fn carried(&self, state: &mut DockState, side: DockSide, ev: PaneEvent) -> DockEvent {
+        match ev {
+            PaneEvent::Carry(k, at) => {
+                let Some(panel) = self.value.pane(side).panels.get(k).cloned() else {
+                    return DockEvent::Ignored;
+                };
+                let under = self.target_at(state, at);
+                state.loose = under.is_none();
+                let target = under.unwrap_or(DockTarget::Tab(side, k));
+                let next = Some(Carry { panel, target });
+                if state.carry == next {
+                    return DockEvent::Ignored;
+                }
+                state.carry = next;
+                DockEvent::Carried
+            }
+            PaneEvent::Drop(_, at) => {
+                let carry = state.carry.take();
+                state.loose = false;
+                let (Some(carry), Some(target)) = (carry, self.target_at(state, at)) else {
+                    return DockEvent::Moved;
+                };
+                let carry = Carry { target, ..carry };
+                let next = self.value.reduce(&self.landing(&carry));
+                if let Some((to, k)) = next.place(&carry.panel) {
+                    if DockLayout::phone(state.area) && to != DockSide::Bottom {
+                        state.over = Some(to);
+                    }
+                    state.set_focus(DockFocus::Pane(to, PaneFocus::Tab(k)));
+                }
+                if next == self.value {
+                    return DockEvent::Moved;
+                }
+                DockEvent::Change(next)
+            }
+            other => self.said(side, other),
         }
     }
 
@@ -1633,7 +1806,7 @@ impl<'a> DockLayout<'a> {
                 }
             }
             let targets = self.targets(state);
-            if let Some(&(target, r)) = targets.iter().find(|(tg, _)| *tg == c.target) {
+            if let Some(&(target, r)) = targets.iter().find(|(tg, _)| *tg == c.target && !state.loose) {
                 // A pane takes the ring round the whole of it.
                 let r = match target {
                     DockTarget::Pane(side) => state

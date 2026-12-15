@@ -343,10 +343,7 @@ fn more_notices_than_fit_scroll() {
         assert!(!snapshot::text(&buf).contains("0 h ago"));
 
         // The wheel over the list moves it back.
-        let p = Pointer {
-            kind: PointerKind::ScrollUp,
-            at: Position::new(panel.x + 5, panel.y + 6),
-        };
+        let p = Pointer::new(PointerKind::ScrollUp, Position::new(panel.x + 5, panel.y + 6));
         let top = state.scroll.top;
         assert_eq!(inbox.pointer(&mut state, p), InboxEvent::Moved);
         assert!(state.scroll.top < top);
@@ -370,19 +367,13 @@ fn the_pointer_opens_presses_and_closes() {
     let inbox = NotificationInbox::new(&look, notices()).mark_all_read(true);
     let mut state = InboxState::default();
     frame(80, 24, &inbox, &mut state);
-    let press = |x, y| Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(x, y),
-    };
+    let press = |x, y| Pointer::new(PointerKind::Press, Position::new(x, y));
     let bell = state.bell();
     assert_eq!(inbox.pointer(&mut state, press(bell.x + 1, 0)), InboxEvent::Opened);
     let buf = frame(80, 24, &inbox, &mut state);
     let panel = state.panel();
     assert!(!snapshot::text(&buf).contains('▌'), "no ring for a press");
-    let mv = Pointer {
-        kind: PointerKind::Move,
-        at: Position::new(panel.x + 10, 11),
-    };
+    let mv = Pointer::new(PointerKind::Move, Position::new(panel.x + 10, 11));
     assert_eq!(inbox.pointer(&mut state, mv), InboxEvent::Moved);
     assert_eq!(state.hover, Some(2));
     let buf = frame(80, 24, &inbox, &mut state);

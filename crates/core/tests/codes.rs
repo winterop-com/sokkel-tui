@@ -220,10 +220,7 @@ fn a_phone_number_is_a_tel_link_named_call() {
     assert_eq!(p.width(), 17);
     assert_eq!(p.tip().unwrap().words, "Call +47 22 33 44 55");
     assert_eq!(p.handle(key(Key::Enter)), PhoneEvent::Follow("tel:+4722334455".into()));
-    let at = |x| Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(x, 0),
-    };
+    let at = |x| Pointer::new(PointerKind::Press, Position::new(x, 0));
     assert_eq!(
         p.pointer(Rect::new(0, 0, 40, 1), at(5)),
         PhoneEvent::Follow("tel:+4722334455".into())
