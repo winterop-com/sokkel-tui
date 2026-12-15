@@ -1975,6 +1975,101 @@ impl Points {
     }
 }
 
+/// A band of a range or a fan chart along the categories: the series (the fan) it belongs to, its
+/// name (a fan's `10-90`), and its low and high at each category (`None` where it has none).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChartBand {
+    pub of: String,
+    pub label: String,
+    pub low: Vec<Option<f64>>,
+    pub high: Vec<Option<f64>>,
+}
+
+impl ChartBand {
+    pub fn new(
+        of: impl Into<String>,
+        label: impl Into<String>,
+        low: impl IntoIterator<Item = Option<f64>>,
+        high: impl IntoIterator<Item = Option<f64>>,
+    ) -> ChartBand {
+        ChartBand {
+            of: of.into(),
+            label: label.into(),
+            low: low.into_iter().collect(),
+            high: high.into_iter().collect(),
+        }
+    }
+}
+
+/// A category's open, high, low and close for a candlestick chart, and its volume where there is
+/// one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Candle {
+    pub open: f64,
+    pub high: f64,
+    pub low: f64,
+    pub close: f64,
+    pub volume: Option<f64>,
+}
+
+impl Candle {
+    pub fn new(open: f64, high: f64, low: f64, close: f64) -> Candle {
+        Candle {
+            open,
+            high: high.max(open).max(close),
+            low: low.min(open).min(close),
+            close,
+            volume: None,
+        }
+    }
+
+    pub fn volume(mut self, volume: f64) -> Self {
+        self.volume = Some(volume);
+        self
+    }
+
+    /// Whether it rose: it closed at or above its open.
+    pub fn rose(&self) -> bool {
+        self.close >= self.open
+    }
+}
+
+/// How a series is drawn in a two-axis or a linked chart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ChartMark {
+    Bar,
+    #[default]
+    Line,
+    /// A line with the area under it filled.
+    Area,
+}
+
+/// How a two-axis chart draws a series (`layers`): its mark, and whether it reads the right axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChartLayer {
+    pub mark: ChartMark,
+    pub right: bool,
+}
+
+/// How a linked chart draws a panel (`panels`): its mark, whether it hangs from its top (its axis
+/// running down from zero), and its share of the height against the others'.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LinkedPanel {
+    pub mark: ChartMark,
+    pub hang: bool,
+    pub weight: f64,
+}
+
+impl Default for LinkedPanel {
+    fn default() -> Self {
+        LinkedPanel {
+            mark: ChartMark::Line,
+            hang: false,
+            weight: 1.0,
+        }
+    }
+}
+
 mod chart;
 pub use chart::{BarGauge, Bins, ChartKind, ChartPanel, GaugeBar};
 

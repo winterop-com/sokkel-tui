@@ -440,3 +440,170 @@ fn a_bullet_draws_its_bands_darkest_first_its_bar_and_its_target() {
     let text = draw(50, 12, &hidden);
     assert!(!text.contains('▒') || text.contains("□ poor"), "{text}");
 }
+
+// Bands and panels (proposals c100, c101).
+
+use sokkel_tui::{Candle, ChartBand, ChartLayer, ChartMark, LinkedPanel};
+
+fn days() -> Vec<String> {
+    (1..=6).map(|d| d.to_string()).collect()
+}
+
+#[test]
+fn a_range_shades_its_band_and_draws_its_middle_through_it() {
+    let look = look();
+    let p = ChartPanel::new(DashboardPanel::new(&look, "Duration"), ChartKind::Range, days())
+        .series([Series::new("harbor", [10.0, 12.0, 15.0, 14.0, 11.0, 9.0])])
+        .bands([ChartBand::new(
+            "harbor",
+            "10-90",
+            [5.0, 6.0, 8.0, 9.0, 6.0, 4.0].map(Some),
+            [15.0, 18.0, 22.0, 20.0, 16.0, 13.0].map(Some),
+        )]);
+    let text = draw(40, 18, &p);
+    assert!(text.contains('░'), "the band:\n{text}");
+    assert!(
+        text.chars().any(|c| ('\u{2801}'..='\u{28ff}').contains(&c)),
+        "the line:\n{text}"
+    );
+    assert_eq!(p.say(2).as_deref(), Some("3  harbor 15 (8 to 22)"));
+}
+
+#[test]
+fn a_fan_names_its_median_bands_and_truth_and_bridges_its_history() {
+    let look = look();
+    let f = |d: usize, k: f64| (d >= 3).then_some(20.0 + k);
+    let p = ChartPanel::new(DashboardPanel::new(&look, "Queue"), ChartKind::Fan, days())
+        .series([Series {
+            name: "queue".into(),
+            values: (0..6).map(|d| f(d, 0.0)).collect(),
+            color: None,
+            dashed: false,
+        }])
+        .bands([
+            ChartBand::new("queue", "5-95", (0..6).map(|d| f(d, -8.0)), (0..6).map(|d| f(d, 8.0))),
+            ChartBand::new("queue", "25-75", (0..6).map(|d| f(d, -3.0)), (0..6).map(|d| f(d, 3.0))),
+        ])
+        .history([Series {
+            name: "queue".into(),
+            values: (0..6).map(|d| (d < 3).then_some(18.0)).collect(),
+            color: None,
+            dashed: false,
+        }]);
+    let text = draw(50, 18, &p);
+    assert!(text.contains("■ Median  ░ 5-95  ▒ 25-75  ■ Observed"), "{text}");
+    assert_eq!(p.say(4).as_deref(), Some("5  Median 20, 5-95 12 to 28, 25-75 17 to 23"));
+    assert_eq!(p.say(1).as_deref(), Some("2  Observed 18"));
+    // A hidden band leaves the plot; its words leave the status line.
+    let hidden = p.clone().hidden(["5-95"]);
+    assert!(!draw(50, 18, &hidden).contains('░') || draw(50, 18, &hidden).contains("□ 5-95"));
+    assert_eq!(hidden.say(4).as_deref(), Some("5  Median 20, 25-75 17 to 23"));
+}
+
+#[test]
+fn a_stream_stacks_its_series_about_the_middle() {
+    let look = look();
+    let p = ChartPanel::new(DashboardPanel::new(&look, "Runs"), ChartKind::Stream, days()).series([
+        Series::new("succeeded", [6.0, 8.0, 10.0, 8.0, 6.0, 4.0]),
+        Series::new("failed", [1.0, 2.0, 1.0, 2.0, 1.0, 2.0]),
+    ]);
+    let text = draw(40, 18, &p);
+    assert!(text.contains('█'), "{text}");
+    assert_eq!(p.say(2).as_deref(), Some("3  succeeded 10, failed 1"));
+}
+
+#[test]
+fn a_two_axis_chart_has_bars_on_the_start_and_a_line_on_the_end() {
+    let look = look();
+    let p = ChartPanel::new(
+        DashboardPanel::new(&look, "Runs"),
+        ChartKind::Dual,
+        ["Mon", "Tue", "Wed"],
+    )
+    .series([
+        Series::new("runs", [120.0, 140.0, 60.0]),
+        Series::new("failure rate", [4.0, 9.5, 2.0]),
+    ])
+    .right_unit("%");
+    let text = draw(40, 18, &p);
+    assert!(text.contains('█'), "{text}");
+    assert!(
+        text.contains(" 9 ") || text.contains(" 10 ") || text.contains(" 10│"),
+        "the end's figures:\n{text}"
+    );
+    assert_eq!(
+        p.clone().decimals(1).say(1).as_deref(),
+        Some("Tue  runs 140.0, failure rate 9.5 %")
+    );
+    // Both as bars on one axis where layers say so.
+    let one = p.clone().layers([(
+        "failure rate",
+        ChartLayer {
+            mark: ChartMark::Bar,
+            right: false,
+        },
+    )]);
+    assert!(one.say(0).unwrap().ends_with("failure rate 4"));
+}
+
+#[test]
+fn linked_panels_share_their_categories_and_one_hangs() {
+    let look = look();
+    let p = ChartPanel::new(DashboardPanel::new(&look, "Harbor"), ChartKind::Linked, days())
+        .series([
+            Series::new("queued", [4.0, 6.0, 8.0, 6.0, 5.0, 3.0]),
+            Series::new("failed", [0.0, 1.0, 3.0, 0.0, 2.0, 1.0]),
+        ])
+        .panels([(
+            "failed",
+            LinkedPanel {
+                mark: ChartMark::Bar,
+                hang: true,
+                weight: 1.0,
+            },
+        )]);
+    let text = draw(40, 20, &p);
+    assert!(
+        text.contains("queued") && text.contains("failed"),
+        "each panel named:\n{text}"
+    );
+    assert_eq!(p.say(2).as_deref(), Some("3  queued 8, failed 3"));
+    // A hidden series drops its panel.
+    let one = p.clone().hidden(["failed"]);
+    let text = draw(40, 20, &one);
+    assert_eq!(text.matches("failed").count(), 1, "only its legend entry:\n{text}");
+}
+
+#[test]
+fn a_candlestick_has_wicks_bodies_volume_and_an_average() {
+    let look = look();
+    let candles = [
+        Candle::new(10.0, 14.0, 8.0, 12.0).volume(100.0),
+        Candle::new(12.0, 13.0, 7.0, 9.0).volume(80.0),
+        Candle::new(9.0, 15.0, 9.0, 14.0).volume(120.0),
+    ];
+    let p = ChartPanel::new(
+        DashboardPanel::new(&look, "Depth"),
+        ChartKind::Candlestick,
+        ["1", "2", "3"],
+    )
+    .candles(candles.map(Some))
+    .averages([2])
+    .volume("runs");
+    let text = draw(40, 22, &p);
+    assert!(text.contains('│') && text.contains("runs"), "{text}");
+    assert!(text.contains("■ Rise  ■ Fall  ■ Average 2"), "{text}");
+    assert_eq!(
+        p.say(1).as_deref(),
+        Some("2  Open 12, High 13, Low 7, Close 9, Average 2 10, runs 80")
+    );
+    let mut buf = Buffer::empty(Rect::new(0, 0, 40, 22));
+    (&p).render(buf.area, &mut buf);
+    let red = look.terminal(look.color("critical"));
+    assert!(
+        buf.content().iter().any(|c| c.fg == red || c.bg == red),
+        "a fall in critical"
+    );
+    // Rises hidden: only the falls stand.
+    assert_eq!(p.clone().hidden(["Rise"]).say(0).as_deref(), Some("1  runs 100"));
+}

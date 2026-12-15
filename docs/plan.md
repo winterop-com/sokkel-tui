@@ -70,9 +70,17 @@ the contract say so that it does?
   `axis_names`), a histogram (`Bins`: round edges, the bins' bands whole), a box plot
   (`samples`: the box in the lightest shade, the median a heavy rule, whiskers to their caps,
   outliers hollow dots, up or along) and a bullet (its bands in shades darkest first, the figure a
-  bar of eighths, the target a heavy tick; along, or up). Not yet: radar, rose, rings, dual,
-  treemap, sunburst, sankey, calendar, parallel, stream, range, fan, linked, candlestick, the stat
-  tile's arranged tools, the arranged grid's widget palette and its end drop zone.
+  bar of eighths, the target a heavy tick; along, or up). As proposal c100 reads them: a range
+  (`ChartBand`: its band in the lightest shade, its middle a braille line), a fan (its bands in
+  shades deepening inward, the median bridged from the `history`, the `observed` truth as dots in
+  `foreground`, `marks` down) and a stream (stacked eighths about the middle). As proposal c101
+  reads them: a two-axis chart (`ChartLayer`: bars on the start's axis, lines on the end's, its
+  figures without a grid), linked panels (`LinkedPanel`: a panel a series, each named with its own
+  axis, line, area or bars, hanging or standing, by weight) and a candlestick (`Candle`: the wick
+  and a body of eighths in the rise's or the fall's tone, OHLC bars, the volume panel, moving
+  `averages`). Not yet: the linked and candlestick zoom, radar, rose, rings, treemap, sunburst,
+  sankey, calendar and parallel (not read in cells at a panel's size), the stat tile's arranged
+  tools, the arranged grid's widget palette and its end drop zone.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
   page over the status line, for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.
