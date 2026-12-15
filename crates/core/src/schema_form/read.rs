@@ -22,7 +22,8 @@ pub fn value_at<'v>(value: &'v Value, path: &[String]) -> Option<&'v Value> {
     })
 }
 
-/// `next` put at `path`, objects made on the way; none takes the key out.
+/// `next` put at `path`, objects made on the way; none takes the key out. A list's place is a
+/// number: there `next` replaces the item (`null` for none), or is put at the end one past it.
 pub fn set_at(value: &mut Value, path: &[String], next: Option<Value>) {
     let Some((last, lead)) = path.split_last() else {
         if let Some(n) = next {
@@ -32,6 +33,20 @@ pub fn set_at(value: &mut Value, path: &[String], next: Option<Value>) {
     };
     let mut at = value;
     for k in lead {
+        let into_list = at.is_array() && k.parse::<usize>().is_ok();
+        if into_list {
+            let list = at.as_array_mut().expect("a list");
+            let n: usize = k.parse().expect("a place");
+            while list.len() <= n {
+                list.push(Value::Null);
+            }
+            at = &mut list[n];
+            // An unset record takes the name the next key gives it.
+            if at.is_null() {
+                *at = Value::Object(Map::new());
+            }
+            continue;
+        }
         if !at.is_object() {
             *at = Value::Object(Map::new());
         }
@@ -40,6 +55,13 @@ pub fn set_at(value: &mut Value, path: &[String], next: Option<Value>) {
             .expect("an object")
             .entry(k.clone())
             .or_insert_with(|| Value::Object(Map::new()));
+    }
+    if let (Some(list), Ok(n)) = (at.as_array_mut(), last.parse::<usize>()) {
+        while list.len() <= n {
+            list.push(Value::Null);
+        }
+        list[n] = next.unwrap_or(Value::Null);
+        return;
     }
     if !at.is_object() {
         *at = Value::Object(Map::new());
@@ -120,29 +142,64 @@ pub fn field_schema(schema: &Value, root: &Value) -> Value {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Object,
+    /// A list of objects: a repeated group, each item's fields in a box of its own.
+    Records,
+    /// A list of scalars: an item per row, each with Move up, Move down and Remove.
+    List,
+    /// A list of an enum's values: a set of choices, a checkbox each.
+    Choices,
+    /// An object of any keys whose values are each one scalar: a key and a value per row.
+    Map,
     Enum,
     Boolean,
     Number,
+    /// A choice of scalar types: one text box, read as the narrowest type it parses as.
+    Scalars,
     Text,
     LongText,
-    /// Lists, records, sets of choices, maps, choices of scalar types and the rest: edited as JSON
-    /// here (sokkel-tui draws no blocks for them yet).
+    /// Anything else: edited as JSON.
     Json,
 }
 
-/// The kind of a field.
+/// The kind of a field, as sokkel-ui's `kindOf` reads it.
 pub fn kind_of(at: &Value, root: &Value) -> Kind {
     let (main, _) = types(at);
     if at.get("properties").is_some() {
         return Kind::Object;
     }
+    if main.first().is_some_and(|t| t == "array")
+        && let Some(items) = at.get("items")
+    {
+        let items = field_schema(items, root);
+        if items.get("enum").is_some() {
+            return Kind::Choices;
+        }
+        if items.get("properties").is_some() {
+            return Kind::Records;
+        }
+        return match kind_of(&items, root) {
+            Kind::Json | Kind::Object | Kind::Map | Kind::Records | Kind::List | Kind::Choices => Kind::Json,
+            _ => Kind::List,
+        };
+    }
+    // An object of any keys whose values are each one scalar, such as headers or variables.
+    if let Some(extra) = at.get("additionalProperties").filter(|a| a.is_object())
+        && (main.is_empty() || main[0] == "object")
+    {
+        return match kind_of(&field_schema(extra, root), root) {
+            Kind::Enum | Kind::Boolean | Kind::Number | Kind::Scalars | Kind::Text => Kind::Map,
+            _ => Kind::Json,
+        };
+    }
     if at.get("enum").is_some() {
         return Kind::Enum;
+    }
+    if scalar_union(at, root).is_some() {
+        return Kind::Scalars;
     }
     if main.len() != 1 {
         return Kind::Json;
     }
-    let _ = root;
     match main[0].as_str() {
         "boolean" => Kind::Boolean,
         "number" | "integer" => Kind::Number,
@@ -156,10 +213,111 @@ pub fn kind_of(at: &Value, root: &Value) -> Kind {
     }
 }
 
+const SCALARS: [&str; 4] = ["string", "number", "integer", "boolean"];
+
+/// The scalar types a field takes where it takes more than one (`"type": ["string", "integer"]`,
+/// or an `anyOf` or `oneOf` of scalars, a branch of set values counting as their types).
+pub fn scalar_union(at: &Value, root: &Value) -> Option<Vec<String>> {
+    let variants = at.get("anyOf").or_else(|| at.get("oneOf")).and_then(Value::as_array);
+    if at.get("enum").is_some() || (variants.is_some() && at.get("type").is_some()) {
+        return None;
+    }
+    let one = [at.clone()];
+    let branches: Vec<Value> = match variants {
+        Some(v) => v.clone(),
+        None => one.to_vec(),
+    };
+    let mut kinds: Vec<String> = Vec::new();
+    for b in &branches {
+        let b = field_schema(b, root);
+        let values = b
+            .get("const")
+            .map(|c| vec![c.clone()])
+            .or_else(|| b.get("enum").and_then(Value::as_array).cloned());
+        let found: Vec<String> = match values {
+            Some(vals) => vals
+                .iter()
+                .filter(|v| !v.is_null())
+                .map(|v| match v {
+                    Value::String(_) => "string".to_string(),
+                    Value::Bool(_) => "boolean".to_string(),
+                    Value::Number(_) => "number".to_string(),
+                    _ => "object".to_string(),
+                })
+                .collect(),
+            None => types(&b).0,
+        };
+        for k in found {
+            if !kinds.contains(&k) {
+                kinds.push(k);
+            }
+        }
+    }
+    (kinds.len() > 1 && kinds.iter().all(|k| SCALARS.contains(&k.as_str()))).then_some(kinds)
+}
+
+/// Text typed for a field of several scalar types, read as the narrowest it parses as: an integer,
+/// then a number, then true or false, else the text itself; none for nothing typed.
+pub fn read_scalar(typed: &str, allowed: &[String]) -> Option<Value> {
+    let t = typed.trim();
+    if t.is_empty() {
+        return None;
+    }
+    let has = |k: &str| allowed.iter().any(|a| a == k);
+    let digits = t.strip_prefix(['+', '-']).unwrap_or(t);
+    if has("integer")
+        && !digits.is_empty()
+        && digits.chars().all(|c| c.is_ascii_digit())
+        && let Ok(n) = t.trim_start_matches('+').parse::<i64>()
+    {
+        return Some(Value::from(n));
+    }
+    if has("number")
+        && let Ok(n) = t.parse::<f64>()
+        && n.is_finite()
+        && !t.contains(['i', 'I', 'n', 'N'])
+    {
+        return Some(number_value(n, false));
+    }
+    if has("boolean") && (t == "true" || t == "false") {
+        return Some(Value::Bool(t == "true"));
+    }
+    Some(Value::String(typed.to_string()))
+}
+
+/// A scalar written for its text box: a string as itself, the rest as JSON writes them.
+pub fn scalar_text(value: Option<&Value>) -> String {
+    match value {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(s)) => s.clone(),
+        Some(v) => v.to_string(),
+    }
+}
+
+/// What a list's new item holds: its default, else an empty string for a plain string; a
+/// number or a choice without a default stays unset (`null`).
+pub fn blank_item(items: &Value, root: &Value) -> Value {
+    let at = field_schema(items, root);
+    if let Some(d) = at.get("default") {
+        return d.clone();
+    }
+    if at.get("properties").is_some() {
+        return initial_value_at(&at, root);
+    }
+    let (main, _) = types(&at);
+    if main.len() == 1 && main[0] == "string" && at.get("enum").is_none() && scalar_union(&at, root).is_none() {
+        return Value::String(String::new());
+    }
+    if main.len() == 1 && main[0] == "boolean" && at.get("enum").is_none() {
+        return Value::Bool(false);
+    }
+    Value::Null
+}
+
 /// Whether a field takes half a row in the grid: numbers, choices, switches, dates and short text.
 pub fn short(at: &Value, kind: Kind) -> bool {
     match kind {
-        Kind::Number | Kind::Enum | Kind::Boolean => true,
+        Kind::Number | Kind::Enum | Kind::Boolean | Kind::Scalars => true,
         Kind::Text => {
             matches!(at.get("format").and_then(Value::as_str), Some("date") | Some("email"))
                 || at.get("maxLength").and_then(Value::as_u64).is_some_and(|m| m <= 64)
@@ -281,6 +439,11 @@ pub fn unset_choice(at: &Value, required: bool, none: &str, use_default: &str) -
 
 /// The value a form starts from: each property's default, nested objects made as they go.
 pub fn initial_value(schema: &Value) -> Value {
+    initial_value_at(schema, schema)
+}
+
+/// The value an object schema starts from, read against `root`.
+fn initial_value_at(schema: &Value, root: &Value) -> Value {
     fn fill(at: &Value, root: &Value) -> Option<Value> {
         let at = field_schema(at, root);
         if at.get("properties").is_some() {
@@ -294,5 +457,5 @@ pub fn initial_value(schema: &Value) -> Value {
         }
         at.get("default").cloned()
     }
-    fill(schema, schema).unwrap_or(Value::Object(Map::new()))
+    fill(schema, root).unwrap_or(Value::Object(Map::new()))
 }

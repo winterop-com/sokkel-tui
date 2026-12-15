@@ -139,10 +139,10 @@ the contract say so that it does?
     (required, type, enum, const, bounds with `Use {fix}`, lengths, counts, unique, formats,
     closed objects, deprecated) said once a field is left or the form submitted; the marks' strip,
     `fold`, `fallbacks`, `requiredMark`, Tab through every field's stops, the pointer, scrolling.
-    Not yet: lists, records, sets of choices, maps and choices of scalar types as their own blocks
-    (edited as JSON meanwhile), `pattern`, a color's alpha, the app's own control (`field`),
-    `loadReferences`, the banner for a value that cannot be checked, the mark as a stop of its own
-    on a select, a switch or a widget.
+    Lists, records, sets of choices, maps and choices of scalar types as their own blocks (proposal
+    c81), `pattern` by the `regex` crate and the banner for a value that cannot be checked (c82),
+    a color's alpha, the app's own control (`field`) and `loadReferences` (c83). Not yet: the mark
+    as a stop of its own on a select, a switch or a widget.
 - A workspace's parts, in preview (proposals c49 and c50 read them in cells):
   - `pane_tabs`: `PaneTabs`, a pane's own tab strip on two rows (the tabs, then the rule with
     `rule-heavy` in primary under the shown tab's words), the labels in upper case, counts,

@@ -391,7 +391,8 @@ pub use run_timeline::{
     RunTimeline, TimelineEvent, TimelineFocus, TimelineLane, TimelineRun, TimelineState, TimelineWords, format_shift,
 };
 pub use schema_form::{
-    SchemaForm, SchemaFormEvent, SchemaFormLayout, SchemaFormState, SchemaFormWords, SchemaIssue, SchemaIssueWords,
+    OwnField, SchemaField, SchemaForm, SchemaFormEvent, SchemaFormLayout, SchemaFormState, SchemaFormWords,
+    SchemaIssue, SchemaIssueWords,
 };
 pub use scroll::Scroll;
 pub use secret_field::{SecretEvent, SecretField, SecretFocus, SecretState, SecretWords};

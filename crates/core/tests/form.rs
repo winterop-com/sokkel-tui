@@ -308,3 +308,273 @@ fn a_press_on_a_switch_row_turns_it() {
     );
     assert_eq!(st.value()["on"], json!(true));
 }
+
+// The schema form's blocks (proposal c81).
+
+fn blocks() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "tags": {"title": "Tags", "type": "array", "items": {"type": "string"}},
+            "days": {"title": "Days", "type": "array", "items": {"enum": ["mon", "tue", "wed"]}},
+            "env": {"title": "Environment", "type": "object", "additionalProperties": {"type": "string"}},
+            "steps": {
+                "title": "Steps",
+                "type": "array",
+                "items": {"type": "object", "properties": {"run": {"title": "Run", "type": "string"}}}
+            },
+            "batch": {"title": "Batch size", "type": ["integer", "string"]}
+        }
+    })
+}
+
+#[test]
+fn blocks_are_read_by_their_kind() {
+    let s = blocks();
+    let p = &s["properties"];
+    assert_eq!(kind_of(&p["tags"], &s), Kind::List);
+    assert_eq!(kind_of(&p["days"], &s), Kind::Choices);
+    assert_eq!(kind_of(&p["env"], &s), Kind::Map);
+    assert_eq!(kind_of(&p["steps"], &s), Kind::Records);
+    assert_eq!(kind_of(&p["batch"], &s), Kind::Scalars);
+}
+
+#[test]
+fn a_list_adds_moves_and_removes_its_items() {
+    let look = look();
+    let s = blocks();
+    let form = SchemaForm::new(&look, &s);
+    let mut st = SchemaFormState::new(json!({"tags": ["harbor", "juniper"]}));
+    draw(&form, &mut st, 60, 60);
+    let all = text(&draw(&form, &mut st, 60, 60));
+    assert!(all.contains("harbor") && all.contains("juniper"), "{all}");
+    // The first item's field, then its up (shut, the first), its down.
+    form.focus_field(&mut st, "/tags/0");
+    form.handle(&mut st, key(Key::Tab));
+    assert_eq!(form.handle(&mut st, key(Key::Enter)), SchemaFormEvent::Moved);
+    assert!(form.tip(&st).unwrap().words.contains("Already first"));
+    form.handle(&mut st, key(Key::Tab));
+    assert_eq!(form.handle(&mut st, key(Key::Enter)), SchemaFormEvent::Changed);
+    assert_eq!(st.value()["tags"], json!(["juniper", "harbor"]));
+    // Remove: the next item's remove takes the focus.
+    form.handle(&mut st, key(Key::Tab));
+    assert_eq!(form.handle(&mut st, key(Key::Enter)), SchemaFormEvent::Changed);
+    assert_eq!(st.value()["tags"], json!(["juniper"]));
+    // Add, then type into the new item.
+    form.focus(&mut st, false);
+    assert_eq!(form.handle(&mut st, key(Key::Enter)), SchemaFormEvent::Changed);
+    assert_eq!(st.value()["tags"], json!(["juniper", ""]));
+    form.focus_field(&mut st, "/tags/1");
+    for c in "larkspur".chars() {
+        form.handle(&mut st, key(Key::Char(c)));
+    }
+    assert_eq!(st.value()["tags"], json!(["juniper", "larkspur"]));
+}
+
+#[test]
+fn a_set_of_choices_toggles_each_with_space() {
+    let look = look();
+    let s = blocks();
+    let form = SchemaForm::new(&look, &s);
+    let mut st = SchemaFormState::new(json!({"days": ["wed"]}));
+    draw(&form, &mut st, 60, 60);
+    form.focus_field(&mut st, "/days");
+    assert_eq!(form.handle(&mut st, key(Key::Char(' '))), SchemaFormEvent::Changed);
+    // Added at the end, as sokkel-ui does.
+    assert_eq!(st.value()["days"], json!(["wed", "mon"]));
+    // Tab walks the choices, then leaves.
+    form.handle(&mut st, key(Key::Tab));
+    form.handle(&mut st, key(Key::Tab));
+    form.handle(&mut st, key(Key::Char(' ')));
+    assert_eq!(st.value()["days"], json!(["mon"]));
+    form.handle(&mut st, key(Key::Tab));
+    assert_ne!(st.focused_field(), Some("/days"));
+}
+
+#[test]
+fn a_map_keeps_a_row_without_a_key_out_and_says_a_repeated_one() {
+    let look = look();
+    let s = json!({
+        "type": "object",
+        "properties": {"env": {"title": "Environment", "type": "object", "additionalProperties": {"type": "string"}}}
+    });
+    let form = SchemaForm::new(&look, &s);
+    let mut st = SchemaFormState::new(json!({"env": {"REGION": "eu-north"}}));
+    draw(&form, &mut st, 60, 30);
+    form.focus(&mut st, false);
+    // Add: a row with no key yet leaves the value as it was.
+    assert_eq!(form.handle(&mut st, key(Key::Enter)), SchemaFormEvent::Moved);
+    assert_eq!(st.value()["env"], json!({"REGION": "eu-north"}));
+    let all = text(&draw(&form, &mut st, 60, 30));
+    assert!(all.contains("Key") && all.contains("Value"), "{all}");
+    // The new row's key: past the first row's key, value and remove.
+    for _ in 0..4 {
+        form.handle(&mut st, key(Key::Tab));
+    }
+    for c in "REGION".chars() {
+        form.handle(&mut st, key(Key::Char(c)));
+    }
+    assert!(!st.submit(&form));
+    assert!(
+        form.issues(&st)
+            .iter()
+            .any(|i| i.at == "/env" && i.text == "Each key only once")
+    );
+    // A new key: both rows in the value.
+    form.handle(&mut st, key(Key::Char('2')));
+    assert_eq!(st.value()["env"], json!({"REGION": "eu-north", "REGION2": ""}));
+    assert!(form.issues(&st).is_empty());
+}
+
+#[test]
+fn a_record_group_draws_a_box_an_item_and_adds_one() {
+    let look = look();
+    let s = blocks();
+    let form = SchemaForm::new(&look, &s);
+    let mut st = SchemaFormState::new(json!({"steps": [{"run": "export"}]}));
+    let all = text(&draw(&form, &mut st, 60, 60));
+    assert!(all.contains("Item 1") && all.contains("export"), "{all}");
+    form.focus_field(&mut st, "/steps/0/run");
+    form.handle(&mut st, key(Key::BackTab));
+    assert!(form.tip(&st).unwrap().words.contains("Remove"));
+    form.handle(&mut st, key(Key::BackTab));
+    assert_eq!(form.handle(&mut st, key(Key::Enter)), SchemaFormEvent::Changed);
+    assert_eq!(st.value()["steps"], json!([{"run": "export"}, {}]));
+    let all = text(&draw(&form, &mut st, 60, 60));
+    assert!(all.contains("Item 2"), "{all}");
+}
+
+#[test]
+fn a_choice_of_scalar_types_reads_the_narrowest() {
+    let look = look();
+    let s = blocks();
+    let form = SchemaForm::new(&look, &s);
+    let mut st = SchemaFormState::new(json!({}));
+    draw(&form, &mut st, 60, 60);
+    form.focus_field(&mut st, "/batch");
+    for c in "500".chars() {
+        form.handle(&mut st, key(Key::Char(c)));
+    }
+    assert_eq!(st.value()["batch"], json!(500));
+    form.handle(&mut st, key(Key::Char('x')));
+    assert_eq!(st.value()["batch"], json!("500x"));
+}
+
+#[test]
+fn a_pattern_is_checked_and_one_it_cannot_read_closes_the_form() {
+    let look = look();
+    let s = json!({
+        "type": "object",
+        "properties": {"name": {"type": "string", "pattern": "^[a-z-]+$"}}
+    });
+    let form = SchemaForm::new(&look, &s);
+    let st = SchemaFormState::new(json!({"name": "Nightly Export"}));
+    let issues = form.issues(&st);
+    assert_eq!(issues.len(), 1);
+    assert_eq!(issues[0].text, "Not in the expected form");
+    assert_eq!(issues[0].detail.as_deref(), Some("It must match ^[a-z-]+$."));
+    let st = SchemaFormState::new(json!({"name": "nightly-export"}));
+    assert!(form.issues(&st).is_empty());
+
+    let s = json!({
+        "type": "object",
+        "properties": {"host": {"type": "string", "pattern": "^(?!localhost).+$"}}
+    });
+    let form = SchemaForm::new(&look, &s);
+    let mut st = SchemaFormState::new(json!({"host": "db1.example.org"}));
+    let issues = form.issues(&st);
+    assert_eq!(issues.len(), 1);
+    assert_eq!(issues[0].at, "");
+    assert!(!st.submit(&form));
+    // The banner over the fields, shown at once.
+    let all = text(&draw(&form, &mut st, 80, 12));
+    assert!(all.lines().next().unwrap().contains("cannot be checked"), "{all}");
+}
+
+#[test]
+fn a_color_keeps_its_alpha_where_the_schema_says_so() {
+    assert!(schema_form::color_alpha(&json!({"format": "color", "x-alpha": true})));
+    assert!(schema_form::color_alpha(&json!({"pattern": "^#[0-9a-f]{8}$"})));
+    assert!(!schema_form::color_alpha(&json!({"pattern": "^#[0-9a-f]{6}$"})));
+    let look = look();
+    let s = json!({
+        "type": "object",
+        "properties": {"tint": {"title": "Tint", "type": "string", "format": "color", "x-alpha": true}}
+    });
+    let form = SchemaForm::new(&look, &s);
+    let mut st = SchemaFormState::new(json!({"tint": "#2f9e6680"}));
+    let all = text(&draw(&form, &mut st, 60, 6));
+    assert!(all.contains("50%"), "{all}");
+}
+
+#[test]
+fn the_apps_own_control_takes_its_keys_and_says_its_room() {
+    let look = look();
+    let s = json!({
+        "type": "object",
+        "properties": {
+            "window": {"title": "Window", "type": "string", "x-widget": "cron"},
+            "note": {"title": "Note", "type": "string"}
+        }
+    });
+    let form = SchemaForm::new(&look, &s).field(|f: &sokkel_tui::SchemaField| {
+        (f.schema.get("x-widget").and_then(Value::as_str) == Some("cron")).then(|| sokkel_tui::OwnField::rows(1))
+    });
+    let mut st = SchemaFormState::new(json!({"window": "0 2 * * *"}));
+    draw(&form, &mut st, 60, 12);
+    let (r, _) = st.own_area("/window").expect("the app's room");
+    assert_eq!(r.height, 1);
+    form.focus_field(&mut st, "/window");
+    assert_eq!(
+        form.handle(&mut st, key(Key::Char('x'))),
+        SchemaFormEvent::Own("/window".into())
+    );
+    assert_eq!(
+        form.set_field(&mut st, "/window", Some(json!("0 3 * * *"))),
+        SchemaFormEvent::Changed
+    );
+    assert_eq!(st.value()["window"], json!("0 3 * * *"));
+    form.handle(&mut st, key(Key::Tab));
+    assert_eq!(st.focused_field(), Some("/note"));
+}
+
+#[test]
+fn a_reference_widget_asks_the_app_to_search_and_shows_its_answer() {
+    let look = look();
+    let s = json!({
+        "type": "object",
+        "properties": {"host": {"title": "Runs on", "type": "string", "x-widget": "reference"}}
+    });
+    let mut st = SchemaFormState::new(json!({}));
+    let form = SchemaForm::new(&look, &s).load_references(sokkel_tui::ReferenceAnswer::searching());
+    draw(&form, &mut st, 60, 12);
+    form.focus_field(&mut st, "/host");
+    let mut asked = None;
+    for k in [Key::Enter, Key::Down, Key::Char(' ')] {
+        if let SchemaFormEvent::LoadReferences { at, query, more } = form.handle(&mut st, key(k)) {
+            asked = Some((at, query, more));
+            break;
+        }
+    }
+    assert_eq!(asked, Some(("/host".to_string(), String::new(), false)));
+    let ev = form.paste(&mut st, "db");
+    assert_eq!(
+        ev,
+        SchemaFormEvent::LoadReferences {
+            at: "/host".into(),
+            query: "db".into(),
+            more: false
+        }
+    );
+    // The app's answer: the list shows it, and the pick writes the id.
+    let form =
+        SchemaForm::new(&look, &s).load_references(sokkel_tui::ReferenceAnswer::new([sokkel_tui::Reference::new(
+            "db1",
+            "db1.example.org",
+        )]));
+    let mut buf = draw(&form, &mut st, 60, 12);
+    form.render_overlays(Rect::new(0, 0, 60, 12), &mut buf, &mut st);
+    assert!(text(&buf).contains("db1.example.org"), "{}", text(&buf));
+    assert_eq!(form.handle(&mut st, key(Key::Enter)), SchemaFormEvent::Changed);
+    assert_eq!(st.value()["host"], json!("db1"));
+}
