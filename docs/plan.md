@@ -504,7 +504,8 @@ the contract say so that it does?
   and brings it to the middle of the view, the text taking the focus (`10_editor`'s Ctrl+E);
   jq's built-in filters and keywords offered beside the completions (`language_words`); the find
   bar's pattern across lines where it can match a line break, read by fancy-regex with its
-  lookarounds and backreferences, and the query's `\n` a line break; Ctrl+D selecting the word at
+  lookarounds and backreferences (`\d`, `\w` and `\b` in ASCII, as the web's `RegExp` without the
+  `u` flag reads them), and the query's `\n` a line break; Ctrl+D selecting the word at
   the caret and bringing the selection's next occurrence into view. Not yet: selecting every
   match (one selection range, as the cells note allows), and the 2020-12 dialect's meta-schema,
   which the tui does not carry (c96).
@@ -685,7 +686,8 @@ the contract say so that it does?
   hint, the ring round the layer); presses picking a zone. On the `video` sheet, Gate picked over
   no picture. As proposal c107 reads the keys: with `selects` the names a list of one tab stop (the
   arrows, Home and End, Enter or Space picking; the ring beside the focused name's chip), and the
-  drawing cursor a cell in reverse video that the arrows move a cell (five with Shift and the page
+  drawing cursor a cell in reverse video (in the middle again, the points set aside, when `draw`
+  changes, as sokkel-ui's) that the arrows move a cell (five with Shift and the page
   keys), Enter placing a point at it and finishing on the last, its place and each point said in
   the status line. Not drawn: the crosshair pointer, which has no cell form (OSC 22 is not asked for).
 - sokkel-design e5af65b (#245): camera-wall's tile stands on `terminal`, so its hover wash
