@@ -12,24 +12,26 @@
 //! its tabs stand in a strip at the foot in the toggle's place, a tab raising the panel as a sheet),
 //! `b` the rail's body (saved views, behind its back row), `,` and `.` on a project in the rail move
 //! it a place up and down (elsewhere `,` is the settings), Run log at the rail's foot opens the
-//! panel on its log, Escape closes what is open; the mouse
+//! panel on its log, the panel head's add opens a note tab (closable) and its more button the
+//! panel's menu, `m` steps the rail's mode (as the app holds it, narrowed to its icons, hidden
+//! behind the menu button at every width, none), Escape closes what is open; the mouse
 //! on the rail's
 //! collapse, its entries, the menu button below md (90 columns: resize the terminal), the palette
 //! button. Ctrl+Q quits.
 //!
 //! With arguments it writes one frame out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 06_shell -- <theme> <light|dark> <cols> <rows> <out-without-extension> [collapsed] [drawer] [compact] [strip] [icons] [body] [panel] [tabs] [ansi16]
+//! cargo run --example 06_shell -- <theme> <light|dark> <cols> <rows> <out-without-extension> [collapsed] [drawer] [compact] [strip] [icons] [body] [panel] [tabs] [hidden] [norail] [ansi16]
 //! (`tabs`: the panel's strip at the foot below md, panelStrip; the interactive run has it.
-//! `icons`: the strip without its labels.)
+//! `icons`: the strip without its labels. `hidden` and `norail`: railMode hidden and none.)
 
 use ratatui::{Frame, layout::Rect};
 use sokkel_tui::app::{self, Chrome, Cx, Flow, ShellApp};
 use sokkel_tui::cells::Width;
 use sokkel_tui::{
-    Align, Button, ButtonVariant, Cell, Column, ColumnWidth, Density, Depth, DetailPane, Fact, Key, KeyPress, Look,
-    NoteTone, PageHeader, PaneSection, PanelTab, Rail, RailBody, RailEntry, RailFoot, RailFootItem, RailGroup,
-    RailMove, RailView, Row, RowTone, Scheme, Setting, SettingsSection, SortDir, StatusLine, Table, TableState,
-    TextRole, TopBar, snapshot,
+    Align, Button, ButtonVariant, Cell, Column, ColumnWidth, Density, Depth, DetailPane, Fact, Item as PopupItem, Key,
+    KeyPress, Look, NoteTone, PageHeader, PaneSection, PanelTab, PopupRow, Rail, RailBody, RailEntry, RailFoot,
+    RailFootItem, RailGroup, RailMode, RailMove, RailView, Row, RowTone, Scheme, Setting, SettingsSection, SortDir,
+    StatusLine, Table, TableState, TextRole, TopBar, snapshot,
 };
 
 struct RunRow {
@@ -145,6 +147,10 @@ struct Runs {
     tabs: bool,
     /// The moves the reader made among the projects, in order.
     moves: Vec<RailMove>,
+    /// The note tabs the panel's add opened, by their number.
+    notes: Vec<usize>,
+    /// How the frame draws the rail (`m` steps it).
+    rail_mode: RailMode,
 }
 
 impl ShellApp for Runs {
@@ -170,6 +176,10 @@ impl ShellApp for Runs {
                 Fact::labeled("?", "Shortcuts"),
             ]),
         }
+    }
+
+    fn rail_mode(&self) -> RailMode {
+        self.rail_mode
     }
 
     fn page(&mut self, f: &mut Frame, page: Rect, cx: &mut Cx) {
@@ -214,6 +224,15 @@ impl ShellApp for Runs {
             self.view = RailView::Body;
             return Flow::Handled;
         }
+        if key.is(Key::Char('m')) {
+            self.rail_mode = match self.rail_mode {
+                RailMode::App => RailMode::Collapsed,
+                RailMode::Collapsed => RailMode::Hidden,
+                RailMode::Hidden => RailMode::None,
+                _ => RailMode::App,
+            };
+            return Flow::Handled;
+        }
         Flow::Ignored
     }
 
@@ -253,10 +272,52 @@ impl ShellApp for Runs {
     }
 
     fn panel_tabs(&self) -> Vec<PanelTab> {
-        vec![
+        let mut tabs = vec![
             PanelTab::new("run", "Run").icon("▶"),
             PanelTab::new("log", "Log").icon("≡"),
+        ];
+        tabs.extend(self.notes.iter().map(|n| {
+            PanelTab::new(format!("note-{n}"), format!("Note {n}"))
+                .icon("✎")
+                .closable(true)
+        }));
+        tabs
+    }
+
+    /// The head's add opens a note tab, and shows it.
+    fn panel_add(&self) -> bool {
+        true
+    }
+
+    fn add_panel_tab(&mut self) {
+        let n = self.notes.iter().max().map_or(1, |n| n + 1);
+        self.notes.push(n);
+        self.tab = 1 + self.notes.len();
+    }
+
+    fn remove_panel_tab(&mut self, tab: usize) {
+        if tab >= 2 && tab - 2 < self.notes.len() {
+            self.notes.remove(tab - 2);
+            self.tab = self.tab.min(1 + self.notes.len());
+        }
+    }
+
+    /// The panel's menu, behind the more button.
+    fn panel_menu(&self) -> Vec<PopupRow> {
+        vec![
+            PopupItem::new("Show the log").into(),
+            PopupItem::new("Close the notes").disabled(self.notes.is_empty()).into(),
         ]
+    }
+
+    fn panel_menu_row(&mut self, row: usize, _sub: Option<usize>) {
+        match row {
+            0 => self.tab = 1,
+            _ => {
+                self.notes.clear();
+                self.tab = self.tab.min(1);
+            }
+        }
     }
 
     fn panel_tab(&self) -> usize {
@@ -401,6 +462,13 @@ fn main() -> std::io::Result<()> {
         body: flag("body"),
         panel: flag("panel"),
         tabs: flag("tabs"),
+        rail_mode: if flag("norail") {
+            RailMode::None
+        } else if flag("hidden") {
+            RailMode::Hidden
+        } else {
+            RailMode::App
+        },
         ..Runs::default()
     };
     let buffer = &app::shot(
