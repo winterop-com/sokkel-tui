@@ -1216,3 +1216,31 @@ fn a_coasting_track_steps_a_cell_at_a_time_on_the_layer() {
 fn map_dest(p: LonLat, bearing: f64, meters: f64) -> LonLat {
     sokkel_tui::map::destination(p, bearing, meters)
 }
+||||||| 0b8d41c
+
+#[test]
+fn the_drawing_button_is_reverse_video_in_sixteen_colors() {
+    // `drawing` is among the states colorDepth.ansi16.reverse lists, as the ruler's `on` is.
+    for scheme in [Scheme::Dark, Scheme::Light] {
+        let look = Look::new("tidevann", scheme).unwrap().with_depth(Depth::Ansi16);
+        let tool = MapArea::new(&look, area_view());
+        let mut st = MapAreaState::new();
+        st.drawing = true;
+        let mut buf = draw(60, 24, |f| f.render_stateful_widget(&tool, f.area(), &mut st));
+        look.finish(&mut buf);
+        let face = (0..60)
+            .find(|&x| buf[(x, 0)].symbol() == "⬚")
+            .expect("the button's face");
+        assert!(
+            buf[(face, 0)].modifier.contains(ratatui::style::Modifier::REVERSED),
+            "drawing is reverse video"
+        );
+        st.drawing = false;
+        let mut buf = draw(60, 24, |f| f.render_stateful_widget(&tool, f.area(), &mut st));
+        look.finish(&mut buf);
+        assert!(
+            !buf[(face, 0)].modifier.contains(ratatui::style::Modifier::REVERSED),
+            "at rest"
+        );
+    }
+}
