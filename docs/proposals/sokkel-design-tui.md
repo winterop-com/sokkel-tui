@@ -4100,6 +4100,89 @@ yet built. sokkel-tui now builds them by this reading, and asks:
 What stays out: the 2020-12 meta-schema where the app answers none (c96, open), and selecting every
 match, which one selection range has nothing to make.
 
+## (c109) A slide's stage, its large type and its figure in cells
+
+The presentation parts (parts/slide, title-slide, statement-slide, quote-slide, kicker) have no
+`cells` note. sokkel-tui builds them in preview by this reading, and asks:
+
+1. **The stage.** A slide is drawn on the largest 16:9 the room holds, a column 8.4 px and a row
+   twice as tall (so `cells::picture_rows`), centered in what is left. Its lengths are read on a
+   1024 by 576 px canvas laid over the stage's cells, so the 48 px padding, the gaps and the
+   overlays' insets grow and shrink with the stage as the web's `cqw` units do: across, a length
+   is `round(px * columns / 1024)` and at least one; down, under 12 px it is no row and from 12 px
+   at least one. A slide wears the dark scheme in either, as the web's stage does, on
+   `deck.base.rest.stage`.
+2. **Large type.** A cell has one size. The headline is the page title's role (bold) in
+   `slide.base.rest.headline`, balanced over its rows as `text-wrap: balance` balances it (the
+   narrowest width that keeps the row count), and a title or statement is held to three quarters
+   or four fifths of the frame as the web's `max-inline-size` holds it. The subtitle and detail
+   are the page role in `terminal-muted`. The kicker is the eyebrow role in capitals in
+   `kicker.<tone>.rest.container`'s ink, cut with an ellipsis.
+3. **The figure.** StatementSlide's figure is drawn in a block-figure font of sokkel-tui's own:
+   each digit and `.`, `,`, `%`, `+`, `-`, `:`, `/` and space a 3 by 5 dot glyph drawn in half
+   blocks (`▀`, `▄`, `█`), three rows tall and three columns a glyph with a column apart, in the
+   statistic role and `statement-slide.base.rest.figure`'s ink. A figure holding any other
+   character, one wider than the frame, or any figure in ASCII is drawn as its words, one row.
+   Proposed for glyphs.json: the font as `figure-glyphs`, a glyph's five rows of three dots, so
+   every cell renderer draws the same digits.
+4. **The quote mark.** Two rows of half blocks (`▄▀ ▄▀` over `██ ██`) in the figure's ink, `"` in
+   ASCII; the words in the label role, the name bold and the role muted on one row after it, the
+   role wrapped to the next row where the row is too narrow.
+
+Asked for: a `cells` note for each slide saying the stage and canvas reading above, and the figure
+font in glyphs.json.
+
+## (c110) Step tiles and the comparison's panels in cells
+
+parts/steps-slide and parts/comparison-slide, as sokkel-tui reads them:
+
+1. **Step tiles.** A tile is a row of reverse-video number cells: the number with a column each
+   side, at least 56 px (44 px a size down from five steps) of the canvas wide, its text after it
+   24 px (20) on in the label role. Done steps stand on `steps-slide.base.rest.tile` (the raised
+   tile), the current on `steps-slide.base.current.tile` (the accent), steps to come in the tile's
+   and text's `faded.later` forms, or with `later` hidden not drawn, their rows kept so the list
+   does not move. Without color the current tile is reverse video and steps to come dim. The rows
+   between steps go first when the stage is short.
+2. **The comparison.** Two equal panels on `comparison-slide.base.rest.panel`'s flat ground, 24 px
+   apart with the arrow's 48 px between: a light rule ending in `arrow-right` in the arrow's ink,
+   on the panels' middle row. The after panel's bar is a column of `bar-levels`' half block down
+   its start edge in the bar's mark; the before label is the eyebrow in `terminal-muted`, the after
+   label a primary kicker. In a deck the after panel and the arrow come in at the second step; the
+   before panel holds its place.
+
+Asked for: the tile's width in columns and the bar's glyph in a `cells` note.
+
+## (c111) The picture slide and the lower third in cells
+
+1. **The picture.** A terminal draws no picture of its own: with `drawn` the app draws it in the
+   stage's cells and the slide leaves them; without, the stage shows the alt text centered in
+   `terminal-muted` in a rounded frame of `terminal-faint` on the canvas's padded frame, so the
+   slide still says what it shows. `fit` (cover, contain) is handed to the app.
+2. **The lower third.** A card at the picture's lower start corner, 8, 12 or 24 px in by size,
+   on `lower-third.<tone>.rest.container`'s flat ground: a column of half blocks in its mark down
+   the start edge, the kicker as a capital eyebrow in the tone's ink, the headline in the label role
+   in `lower-third.base.rest.headline`, balanced; at most three quarters of the picture wide from
+   lg. Over a deck it stands above the rows the deck holds at its foot (progress, captions). Its
+   span shows it while the media's position is in `[start, end)`; `open_change` tells the app once
+   as it comes and goes. There is no slide-in: motion between layouts is not drawn (e, 3).
+
+Asked for: a `cells` note on both, the alt text's frame as the picture slide's reading without a
+picture.
+
+## (c112) The chapter badge's segments in eighth blocks
+
+parts/chapter-badge at the picture's upper end corner, 12 px in, on its container's flat ground:
+the count (the number bold in `chapter-badge.base.rest.count`, ` / n` muted), the chapter's title
+as a capital eyebrow in the tone's ink from lg, then a row of segments. Each chapter takes its
+segment and gap as the size and width give them in px (16 and 4 at md from lg) as whole cells,
+the segment drawn in left eighth blocks of the cells' share,
+so a gap narrower than a cell still shows: played chapters in `terminal-foreground`, the playing one
+in the tone's mark, those to come on `chapter-badge.base.rest.segments`. Without color the
+playing segment is a whole block (`@` in ASCII) and those to come the light shade. Before the
+first chapter starts no badge is drawn. The status line reads `chapterOf` with the title.
+
+Asked for: the segment widths in cells and the eighth blocks in the `cells` note.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

@@ -793,6 +793,25 @@ the contract say so that it does?
   end, a credit in `good-ink`, the rule and the total in the head role, the note). The number
   field gains `places` and `numberField.places`, and keeps what an app types into a fresh state.
   The money parts' paints are the pin's since 5cddba1.
+- The presentation parts in preview, from sokkel-design 56d25c1 (the pin moves there for their
+  paints), none with a `cells` note yet (proposals c109 to c112 are sokkel-tui's reading), on the
+  `slides` sheet. `slide`: the stage, the largest 16:9 a room holds (a column 8.4 px,
+  a row twice as tall), wearing the dark scheme in either, as the web's slides do, and its canvas,
+  1024 by 576 px laid over the stage's cells so a slide's padding and gaps scale with it (`Canvas`);
+  `Slide`, a free slide whose body the app draws, and `SlideContent`, what a deck draws. `kicker`
+  (`Kicker`, capitals in its tone's ink), `title_slide` (`TitleSlide`, kicker, a bold balanced
+  title and the muted subtitle), `statement_slide` (`StatementSlide`, the figure in a block-figure
+  font of half blocks three rows tall where it fits and its words in ASCII, over the statement and
+  the detail), `steps_slide` (`StepsSlide`, the step tiles as number cells, done raised, current in
+  the accent, to come dimmed or hidden in their places, reverse video and dim without color),
+  `comparison_slide` (`ComparisonSlide`, two equal panels with the after panel's bar, the arrow
+  between, the after panel and the arrow from the second step), `quote_slide` (`QuoteSlide`, the
+  mark in half blocks, the words, the name bold and the role muted on one row), `picture_slide`
+  (`PictureSlide`, the app's picture, or its alt text in a frame, the lower third over it from the
+  second step), `lower_third` (`LowerThird`, the card at the picture's lower start corner, bar,
+  kicker and headline, in its span of the media's time) and `chapter_badge` (`ChapterBadge`, the
+  count, the title from lg and a segment per chapter in left eighth blocks at the upper end
+  corner).
 - `crates/core/examples/07_runs.rs` (step 7, `cargo run --example 07_runs`): Tidevann's runs in a real
   terminal: the shell, the runs and jobs pages, the table sorting and selecting by keys, a filter
   menu, a New run dialog whose confirm stays busy a moment, the palette (Ctrl+K), the shortcuts
@@ -811,7 +830,7 @@ the contract say so that it does?
   drawn from a JSON Schema, in the grid or the inline rows (Ctrl+L), submitted by Ctrl+S.
 - `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
   the kiosk frame, full screen from the start; `--frame` draws one frame.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `plots`, `dashboard`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`, `assets`, `dock`, `money`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `plots`, `dashboard`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`, `assets`, `dock`, `money`, `slides`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

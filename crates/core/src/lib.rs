@@ -79,6 +79,12 @@
 //!   ([`DetectionTimeline`]), [`camera_control`] ([`CameraControl`]), [`detection_overlay`]
 //!   ([`DetectionOverlay`]), [`video_follow`] ([`VideoFollow`]), [`camera_wall`] ([`CameraWall`])
 //!   [`detection_gallery`] ([`DetectionGallery`]) and [`picture_zones`] ([`PictureZones`]).
+//! - The presentation parts, in preview (proposals c109 to c112): [`slide`] (the stage, its
+//!   canvas and [`Slide`], a free slide), [`kicker`] ([`Kicker`]), [`title_slide`]
+//!   ([`TitleSlide`]), [`statement_slide`] ([`StatementSlide`]), [`steps_slide`] ([`StepsSlide`]),
+//!   [`comparison_slide`] ([`ComparisonSlide`]), [`quote_slide`] ([`QuoteSlide`]),
+//!   [`picture_slide`] ([`PictureSlide`]), the overlays over a picture [`lower_third`]
+//!   ([`LowerThird`]) and [`chapter_badge`] ([`ChapterBadge`]).
 
 pub mod agenda;
 pub mod alert_ticker;
@@ -96,6 +102,7 @@ pub mod call_tile;
 pub mod camera_control;
 pub mod camera_wall;
 pub mod cells;
+pub mod chapter_badge;
 mod chat;
 pub mod chip;
 pub mod choice_list;
@@ -103,6 +110,7 @@ pub mod clip_timeline;
 pub mod code_editor;
 pub mod code_readout;
 pub mod color_field;
+pub mod comparison_slide;
 pub mod component_section;
 pub mod composer;
 pub mod computed_field;
@@ -130,11 +138,13 @@ pub mod issue_count;
 pub mod item_card;
 pub mod json_tree;
 pub mod keys;
+pub mod kicker;
 pub mod kiosk;
 pub mod letter;
 pub mod line_badge;
 pub mod line_items;
 pub mod look;
+pub mod lower_third;
 pub mod map;
 pub mod map_controls;
 pub mod map_layers;
@@ -157,12 +167,14 @@ pub mod palette;
 pub mod pane_tabs;
 pub mod period_picker;
 pub mod phone_number;
+pub mod picture_slide;
 pub mod picture_zones;
 pub mod playback_timeline;
 pub mod popup;
 pub mod problem;
 pub mod prompt;
 pub mod property_row;
+pub mod quote_slide;
 pub mod rail;
 pub mod rating;
 pub mod reaction_bar;
@@ -184,13 +196,16 @@ pub mod shell;
 pub mod shell_panel;
 pub mod shortcuts;
 pub mod side_panel;
+pub mod slide;
 pub mod slider_field;
 pub mod snapshot;
 pub mod sortable_grid;
 pub mod stat;
+pub mod statement_slide;
 pub mod status;
 pub mod status_line;
 pub mod status_wall;
+pub mod steps_slide;
 pub mod swatch_picker;
 pub mod switch;
 pub mod table;
@@ -200,6 +215,7 @@ pub mod text;
 pub mod text_field;
 pub mod time_field;
 pub mod time_zone;
+pub mod title_slide;
 pub mod toast;
 pub mod tokens;
 pub mod top_bar;
@@ -239,6 +255,9 @@ pub use camera_control::{
 pub use camera_wall::{
     Camera, CameraFact, CameraState, CameraWall, CameraWallEvent, CameraWallState, CameraWallWords, WallMin,
 };
+pub use chapter_badge::{
+    ChapterBadge, ChapterBadgeWords, ChapterSegment, MediaChapter, chapter_index, chapter_segments,
+};
 pub use chip::{Chip, ChipEvent, ChipFace, ChipHue, ChipPart, ChipSize, ChipTone, ChipWords, Kind};
 pub use choice_list::{ChoiceList, ChoiceOption};
 pub use clip_timeline::{
@@ -254,6 +273,7 @@ pub use code_readout::{
     CodeReadout, CodeReadoutEvent, CodeReadoutWords, CodeSize, CodeVariant, code_chunks, spoken_code,
 };
 pub use color_field::{ColorEvent, ColorField, ColorFocus, ColorPicker, ColorState, ColorWords};
+pub use comparison_slide::{ComparisonSlide, ComparisonSlideWords};
 pub use component_section::{ComponentSection, ComponentWords, SectionEvent, SectionFocus, SectionState};
 pub use composer::{
     Attachment, AttachmentKind, Composer, ComposerContext, ComposerEvent, ComposerFocus, ComposerHit, ComposerLayout,
@@ -305,11 +325,13 @@ pub use keys::{
     CarryEvent, DOUBLE_CLICK_MS, DragData, Held, Key, KeyCarry, KeyPress, Pointer, PointerKind, PointerReader,
     carried_to,
 };
+pub use kicker::Kicker;
 pub use kiosk::{AsideWidth, Kiosk, KioskEvent, KioskLayout, KioskPiece, KioskScale, KioskState};
 pub use letter::{Letter, LetterLayout, LetterWords};
 pub use line_badge::{LineBadge, LineSize, TransitLine};
 pub use line_items::{LineItem, LineItems, LineItemsWords};
 pub use look::{Depth, Look, Rgba};
+pub use lower_third::{LowerThird, OverlaySize, OverlayTone, in_span};
 pub use map::{Affiliation, Corner, LonLat, MapView, TrackKind, TrackWords, Unit};
 pub use map_controls::{
     CompassEvent, CompassWords, CoordinateFormat, CoordinatesWords, FollowEvent, FollowWords, GoToEvent, GoToFocus,
@@ -366,6 +388,7 @@ pub use period_picker::{
     Period, PeriodEvent, PeriodFocus, PeriodList, PeriodPicker, PeriodState, PeriodType, PeriodWords,
 };
 pub use phone_number::{PhoneEvent, PhoneNumber, PhoneNumberWords, tel_href};
+pub use picture_slide::{PictureFit, PictureSlide};
 pub use picture_zones::{
     PicturePoint, PictureZone, PictureZones, PictureZonesEvent, PictureZonesState, PictureZonesWords, ZoneKind,
     ZoneTone, ZonesFocus,
@@ -375,6 +398,7 @@ pub use popup::{Item, MenuAlign, PopupRow};
 pub use problem::{Problem, ProblemTone, ProblemWords};
 pub use prompt::{Prompt, PromptEvent, PromptFocus, PromptState, PromptWords};
 pub use property_row::{PropertyGroup, PropertyRow, RowEvent};
+pub use quote_slide::QuoteSlide;
 pub use rail::{
     BodyPlaces, Rail, RailBody, RailEntry, RailFolds, RailFoot, RailFootItem, RailGroup, RailLayout, RailMove,
     RailView, RailWords,
@@ -421,14 +445,17 @@ pub use shortcuts::{Binding, KeyContext, Keys, ShortcutWords, Shortcuts};
 pub use side_panel::{
     PanelSide, PanelStrip, PanelTab, SidePanel, SidePanelEvent, SidePanelHit, SidePanelLayout, SidePanelWords, SoleTab,
 };
+pub use slide::{Canvas, Slide, SlideBody, SlideContent, SlideStep, stage_rect};
 pub use slider_field::{SliderEvent, SliderField, SliderFocus, SliderState};
 pub use sortable_grid::{
     SortCell, SortEvent, SortHandle, SortState, SortableGrid, SortableWords, move_item, move_span, moved_index,
 };
 pub use stat::{Direction, Stat, StatSize, StatVariant};
+pub use statement_slide::StatementSlide;
 pub use status::Status;
 pub use status_line::{Fact, NoteTone, ServerFact, StatusLine};
 pub use status_wall::{StatusTile, StatusWall, TileSize, WallEvent, WallState, WallStatus, WallWords};
+pub use steps_slide::{StepState, StepsLater, StepsSlide, step_states};
 pub use swatch_picker::{Swatch, SwatchEvent, SwatchPicker, SwatchSize, SwatchState};
 pub use switch::{Switch, SwitchField, SwitchSize, SwitchWords};
 pub use table::{
@@ -442,6 +469,7 @@ pub use text::{Cut, Plural, TextRole};
 pub use text_field::{FieldEvent, FieldFocus, FieldState, FieldWords, Issue, RequiredMark, TextField, Tone};
 pub use time_field::{Clock, TimeEvent, TimeField, TimeFocus, TimeList, TimeState, TimeWords};
 pub use time_zone::TimeZone;
+pub use title_slide::TitleSlide;
 pub use toast::{Toast, ToastEvent, ToastFocus, ToastPlace, ToastPriority, ToastStack, ToastType, ToastWords, Toaster};
 pub use tokens::{Density, Scheme};
 pub use top_bar::{TopBar, TopBarFocus, TopBarLayout, TopBarWords};
