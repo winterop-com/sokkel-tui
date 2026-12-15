@@ -1,6 +1,7 @@
 //! The editor sheet, in preview: the code editor's find bar with its regexp switch and a button
 //! under the pointer, a folded block and its mark under the pointer, markdown with its `[[links]]`
-//! underlined while Ctrl is held, and a schema's problems, completion list and tooltip.
+//! underlined while Ctrl is held, a schema's problems, completion list and tooltip, and the reading
+//! aids: bracket colors, indent guides, a wrapped line, jq and Jinja colored.
 
 use ratatui::{
     Frame,
@@ -148,6 +149,47 @@ fn folding(f: &mut Frame, look: &Look, c: &mut Column) {
     }
 }
 
+const FILTER: &str =
+    "def late: .runs[] | select(.state == \"failed\");\n[late | {job, at: .started}] | @csv \"\\(.job)\"";
+
+const TEMPLATE: &str =
+    "{# the digest #}\n{% for run in runs if run.failed %}\n  {{ run.job | upper }} at {{ run.at }}\n{% endfor %}";
+
+const PROMPT: &str = "Summarize the failed runs of nightly-export for ada and grace, one line each, with the host and the time it stopped.";
+
+fn reading(f: &mut Frame, look: &Look, c: &mut Column) {
+    c.heading(f, look, "Reading aids");
+    c.note(f, look, "bracket colors by depth and indent guides");
+    let e = CodeEditor::new(look)
+        .language(Language::Json)
+        .bracket_colors(true)
+        .indent_guides(true);
+    let mut st = EditorState::new(JOB);
+    if let Some(r) = c.take(f, 8) {
+        f.render_stateful_widget(&e, r, &mut st);
+    }
+    c.note(f, look, "jq and Jinja colored");
+    let q = CodeEditor::new(look).language(Language::Jq);
+    let mut st = EditorState::new(FILTER);
+    if let Some(r) = c.take(f, 2) {
+        f.render_stateful_widget(&q, r, &mut st);
+    }
+    let j = CodeEditor::new(look).language(Language::Jinja);
+    let mut st = EditorState::new(TEMPLATE);
+    if let Some(r) = c.take(f, 4) {
+        f.render_stateful_widget(&j, r, &mut st);
+    }
+    c.note(f, look, "a long line wrapped at the edge, the caret on its second row");
+    let w = CodeEditor::new(look).wrap(true);
+    let mut st = EditorState::new(PROMPT).focused(true);
+    st.set_caret(0, 0);
+    if let Some(r) = c.take(f, 3) {
+        f.render_stateful_widget(&w, r, &mut st);
+        w.handle(&mut st, KeyPress::new(Key::Down));
+        f.render_stateful_widget(&w, r, &mut st);
+    }
+}
+
 const NOTE: &str = "# Harbor\n\nThe nightly export runs at two; see [[Nightly export#Steps|the steps]].\n- Owner: ada, with [[grace]]\n> Pause it before a `rebuild-index`. #ops";
 
 fn links(f: &mut Frame, look: &Look, c: &mut Column) {
@@ -256,6 +298,8 @@ pub fn draw(f: &mut Frame, look: &Look) {
         w: half,
     };
     folding(f, look, &mut left);
+    left.y += 1;
+    reading(f, look, &mut left);
     let mut right = if wide {
         Column {
             x: x0 + half + 2,
