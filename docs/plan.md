@@ -144,8 +144,10 @@ the contract say so that it does?
     `fold`, `fallbacks`, `requiredMark`, Tab through every field's stops, the pointer, scrolling.
     Lists, records, sets of choices, maps and choices of scalar types as their own blocks (proposal
     c81), `pattern` by the `regex` crate and the banner for a value that cannot be checked (c82),
-    a color's alpha, the app's own control (`field`) and `loadReferences` (c83). Not yet: the mark
-    as a stop of its own on a select, a switch or a widget.
+    a color's alpha, the app's own control (`field`) and `loadReferences` (c83). The form's own mark
+    beside a select, a number, a switch or a widget a stop of its own after its control (proposal
+    c92): its ring, its issues in the status line, Enter, Space or a press opening the issue
+    popover, Enter there putting the fix in.
 - A workspace's parts, in preview (proposals c49 and c50 read them in cells):
   - `pane_tabs`: `PaneTabs`, a pane's own tab strip on two rows (the tabs, then the rule with
     `rule-heavy` in primary under the shown tab's words), the labels in upper case, counts,
@@ -197,8 +199,11 @@ the contract say so that it does?
   click opening, Ctrl and Shift with a press adding one or the run, and `draggable`: a tile or a
   list row dragged off its cell, faint in its place, handed out (`AssetEvent::Carry`, `Drop`)
   with what it carries (`AssetGrid::drag_data`, kind `asset`) for the app to give the part under
-  the pointer (a tree's `drag_over` and `drop_on`). Not yet: the grip that picks an asset up from
-  the keyboard and carries it to another part's target.
+  the pointer (a tree's `drag_over` and `drop_on`). The grip (proposal c94): in the current tile's
+  corner on focus and under the pointer, Tab from the tile to it (`AssetFocus::Grip`, `Drag
+  {name}`), Space or Enter picking the asset up (`AssetEvent::Lift`), `AssetGrid::carry` taking the
+  arrows to the next place that takes it (`KeyCarry`, `carried_to`, the web's `carriedTo`; a tree's
+  rows by `Tree::carry_targets`), Space or Enter letting it go, Escape putting it back.
 - `dock_layout`: `DockLayout`, in preview (proposal c53 reads it in cells): the left, right and
   bottom panes around the documents (`bottom_span` under the documents or across the whole
   workspace), each a `PaneTabs` strip over its shown panel (the app's, `DockLayout::areas`) on
@@ -473,7 +478,9 @@ the contract say so that it does?
   tree folding, stepping and wrapping strings; the letter folding; the item card as a control with
   its menu; the task card with its state as a status chip (`Chip::dot`; pending in the neutral chip until the
   contract resolves a `status-pending` wash), its actions and confirm; the sortable grid moving cards by keys and
-  drag; the board item panel with its checklist. On the `content` sheet. Not yet: syntax
+  drag, by the whole card or by its grip (`SortHandle::Grip`), and a card of a grid with a `kind`
+  carried out to a target elsewhere (`SortEvent::Carry`, `Drop`, `SortableGrid::drag_data`;
+  proposal c93); the board item panel with its checklist. On the `content` sheet. Not yet: syntax
   highlighting beyond a small reader, diagrams and math drawn (their source shows), images.
 - `freshness`, `alert_ticker`, `status_wall`, `server_menu`, `run_timeline`, `tour`: the ops parts
   of contract e2ecabf, drawn as proposal c15 reads them (none has a `cells` note yet). Freshness by

@@ -41,10 +41,18 @@
 //!   in its place, the status line its name, the drag handed out ([`AssetEvent::Carry`],
 //!   [`AssetEvent::Drop`]) with what it carries ([`AssetGrid::drag_data`], kind `asset`) for the
 //!   app to give the part under the pointer, as the web's drag area does.
+//! - **The grip** (proposal c94). With `draggable`, the current tile (and the one under the
+//!   pointer) shows its grip, `grip-vertical` in `muted-foreground` on the `card` ground in its
+//!   top right corner, a column in ([`AssetGrid::grip_area`]); Tab from the tile reaches it, its
+//!   ring beside it and `Drag {name}` in the status line. Space or Enter on it picks the asset up
+//!   from the keyboard ([`AssetEvent::Lift`]): the tile faint in its place, the status line its
+//!   name, and the app hands the keys to [`AssetGrid::carry`] with the places that take it
+//!   ([`crate::Tree::carry_targets`]): the arrows carry it from one to the next
+//!   ([`crate::carried_to`]), Space or Enter lets it go, Escape puts it back.
 
 use crate::cells::{self, picture_rows};
 use crate::glyphs::Charset;
-use crate::keys::{DragData, Held, Key, KeyPress, Pointer, PointerKind};
+use crate::keys::{CarryEvent, DragData, Held, Key, KeyCarry, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
 use crate::scroll::Scroll;
 use crate::segmented::{Segment, Segmented, SegmentedEvent, SegmentedSize, SegmentedState};
@@ -281,6 +289,8 @@ pub enum AssetFocus {
     Switch(usize),
     /// The assets, on the current one.
     Assets,
+    /// The current tile's grip (`draggable`, the grid view): what the keyboard picks the asset up by.
+    Grip,
 }
 
 /// What a key or a press did.
@@ -303,6 +313,9 @@ pub enum AssetEvent {
     /// The carried asset let go of, where the pointer is: the app's drop
     /// ([`crate::Tree::drop_on`]).
     Drop(String, Position),
+    /// The asset with this id picked up from the keyboard by its grip: the app hands the keys to
+    /// [`AssetGrid::carry`] until it is let go or put back.
+    Lift(String),
 }
 
 /// The current asset, the anchor of a run, the pointer and the scroll: what lives between frames.
@@ -322,6 +335,8 @@ pub struct AssetGridState {
     reveal: bool,
     /// The asset the main button went down on, while it is down.
     held: Option<Held<usize>>,
+    /// The asset carried by the keyboard, by its place, and the carry.
+    pub carry: Option<(usize, KeyCarry)>,
 }
 
 impl AssetGridState {
@@ -348,6 +363,11 @@ impl AssetGridState {
     /// The asset a drag carries, by its place, while it is dragged.
     pub fn dragging(&self) -> Option<usize> {
         self.held.filter(|h| h.dragged).map(|h| h.on)
+    }
+
+    /// The asset the keyboard carries, by its place, while it is carried.
+    pub fn carrying(&self) -> Option<usize> {
+        self.carry.as_ref().map(|(k, _)| *k)
     }
 
     pub fn set_focus(&mut self, focus: AssetFocus) {
@@ -747,10 +767,11 @@ impl<'a> AssetGrid<'a> {
     /// kind after the label.
     pub fn tip(&self, state: &AssetGridState) -> Option<String> {
         // The copy that follows the pointer: the asset's name.
-        if let Some(k) = state.dragging() {
+        if let Some(k) = state.dragging().or(state.carrying()) {
             return self.items.get(k).map(|a| a.name.clone());
         }
         match state.focus {
+            AssetFocus::Grip => self.items.get(state.current).map(|a| self.words.drag(&a.name)),
             AssetFocus::Switch(_) if self.switch => self.switch().tip(&state.switch),
             AssetFocus::Assets => {
                 let a = self.items.get(state.current)?;
@@ -850,13 +871,71 @@ impl<'a> AssetGrid<'a> {
                 }
             }
             AssetFocus::Assets => self.key_on_assets(state, key),
+            AssetFocus::Grip => self.key_on_grip(state, key),
         }
+    }
+
+    /// Whether the tiles have grips: `draggable`, in the grid view.
+    fn has_grips(&self) -> bool {
+        self.draggable && self.view == AssetView::Grid && !self.items.is_empty()
+    }
+
+    /// A key on the current tile's grip: Space or Enter picks the asset up, Shift+Tab goes back to
+    /// the tile, Tab leaves.
+    fn key_on_grip(&self, state: &mut AssetGridState, key: KeyPress) -> AssetEvent {
+        if !self.has_grips() {
+            state.set_focus(AssetFocus::Assets);
+            return AssetEvent::Ignored;
+        }
+        state.current = state.current.min(self.items.len() - 1);
+        match key.key {
+            Key::BackTab => {
+                state.set_focus(AssetFocus::Assets);
+                AssetEvent::Moved
+            }
+            Key::Enter | Key::Char(' ') if !key.ctrl => {
+                let k = state.current;
+                let (Some(drag), Some(from)) = (self.drag_data(&self.items[k].id), self.grip_area(state)) else {
+                    return AssetEvent::Ignored;
+                };
+                state.carry = Some((k, KeyCarry::new(drag, from)));
+                AssetEvent::Lift(self.items[k].id.clone())
+            }
+            _ => AssetEvent::Ignored,
+        }
+    }
+
+    /// The current tile's grip as drawn last frame, while the tiles have grips.
+    pub fn grip_area(&self, state: &AssetGridState) -> Option<Rect> {
+        if !self.has_grips() {
+            return None;
+        }
+        let (_, r, _) = state.areas.iter().find(|(k, _, _)| *k == state.current)?;
+        (r.width >= 4).then(|| Rect::new(r.right() - 2, r.y, 1, 1))
+    }
+
+    /// A key while the keyboard carries an asset ([`AssetEvent::Lift`]), `places` the cells that
+    /// take it now ([`crate::Tree::carry_targets`]): the arrows carry it, Space or Enter lets it
+    /// go, Escape puts it back; the carry ends with either, focus back on the grip.
+    pub fn carry(&self, state: &mut AssetGridState, key: KeyPress, places: &[Rect]) -> CarryEvent {
+        let Some((_, carry)) = state.carry.as_mut() else {
+            return CarryEvent::Ignored;
+        };
+        let ev = carry.key(key, places);
+        if matches!(ev, CarryEvent::Drop(_) | CarryEvent::Cancel) {
+            state.carry = None;
+        }
+        ev
     }
 
     fn key_on_assets(&self, state: &mut AssetGridState, key: KeyPress) -> AssetEvent {
         let n = self.items.len();
         if key.is(Key::BackTab) && self.switch {
             state.set_focus(AssetFocus::Switch(1));
+            return AssetEvent::Moved;
+        }
+        if key.is(Key::Tab) && self.has_grips() {
+            state.set_focus(AssetFocus::Grip);
             return AssetEvent::Moved;
         }
         if n == 0 {
@@ -966,13 +1045,35 @@ impl<'a> AssetGrid<'a> {
 
     fn draw_grid(&self, buf: &mut Buffer, room: Rect, state: &AssetGridState) {
         let focused = state.focus == AssetFocus::Assets;
+        let look = self.look;
+        let t = |c: Rgba| look.terminal(c);
         for (k, r) in self.tiles_in(room).into_iter().enumerate() {
+            let carried = state.dragging() == Some(k) || state.carrying() == Some(k);
             let tile = AssetTile::new(self.look, &self.items[k])
                 .selected(self.chosen(k))
                 .hovered(state.hover == Some(k))
                 .focused(focused && state.current == k)
-                .dragging(state.dragging() == Some(k));
+                .dragging(carried);
             tile.render(r, buf);
+            // The grip in its top right corner, a column in, on a card wash: on the current tile
+            // while the grid has focus, and under the pointer.
+            let on_grip = state.focus == AssetFocus::Grip && state.current == k;
+            let shown = (focused || on_grip) && state.current == k || state.hover == Some(k);
+            if self.has_grips() && shown && !carried && r.width >= 4 && buf.area.contains(Position::new(r.x, r.y)) {
+                let x = r.right() - 2;
+                let ground = t(look.color("card"));
+                let ink = t(look.color(if on_grip { "foreground" } else { "muted-foreground" }));
+                let mut st = Style::new().fg(ink).bg(ground);
+                if on_grip && look.depth() == Depth::None {
+                    st = st.add_modifier(Modifier::REVERSED);
+                }
+                buf[(x, r.y)].set_symbol(look.glyphs().grip).set_style(st);
+                if on_grip && look.depth() != Depth::None {
+                    let ring = Style::new().fg(t(look.color("ring")));
+                    buf[(x - 1, r.y)].set_symbol(look.glyphs().ring_start).set_style(ring);
+                    buf[(x + 1, r.y)].set_symbol(look.glyphs().ring_end).set_style(ring);
+                }
+            }
         }
     }
 
