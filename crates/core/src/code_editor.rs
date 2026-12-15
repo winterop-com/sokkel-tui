@@ -61,6 +61,19 @@
 //! tooltip once [`CodeEditor::tick`] says so; the keyboard reaches the same words in the status
 //! line, for the word at the caret (proposal c90).
 //!
+//! Documents (proposal c96): a failed `anyOf` or `oneOf` says only the branch that fits the value
+//! (its `const` properties, else the fewest issues), a `oneOf` more than one branch passes is an
+//! issue of its own, and `if` picks `then` or `else`, as sokkel-ui's checker narrows ajv's. YAML is
+//! read by YAML 1.2's core schema or 1.1's types (`yaml_version`), its tags read past, its `?`
+//! keys and its streams read, each document of a stream checked on its own. Without a `schema`,
+//! the schema a document names (a top-level `$schema`, or YAML's
+//! `# yaml-language-server: $schema=` line) is asked of the app at the start and once typing in
+//! its address has paused [`RESOLVE_MS`] ([`EditorEvent::Resolve`],
+//! [`EditorState::resolve`]); the editor fetches nothing. [`EditorEvent::Document`] says, at the
+//! start and [`READ_MS`] after an edit, that the document reads ([`CodeEditor::document`]), both
+//! on the app's clock through [`CodeEditor::tick`]. A [`SharedDocument`] is one text and one
+//! history several editors edit ([`EditorState::shared`]), each with its own caret.
+//!
 //! Reading aids (proposal c95): with `bracket_colors` each bracket that is structure (not in a
 //! string or a comment) in its depth's color, `code-bracket-1` to `-3` and round again, counted
 //! from the document's start; with `indent_guides` the box's down in `indentGuide`'s rule at each
@@ -96,15 +109,19 @@ mod jq;
 mod markdown;
 mod read;
 mod schema;
+mod shared;
 mod stream;
 
 pub use complete::{Completion, CompletionKind};
 pub use markdown::WikiLink;
+pub use read::YamlVersion;
 pub use schema::CodeSchemaWords;
+pub use shared::SharedDocument;
 
 use complete::{Offer, Tip};
 use serde_json::Value;
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
@@ -226,6 +243,12 @@ pub enum EditorEvent {
     Follow,
     /// One of the app's `keys`, by its place in the list given.
     Bound(usize),
+    /// The document reads, at the start and once an edit rests (`onDocument`):
+    /// [`CodeEditor::document`].
+    Document,
+    /// The document names its schema by an address and no `schema` is given (`resolveSchema`):
+    /// [`EditorState::schema_address`], answered with [`EditorState::resolve`].
+    Resolve,
 }
 
 /// One of the app's key bindings, read from CodeMirror's name for it.
@@ -461,8 +484,9 @@ pub struct EditorState {
     /// Where the pointer rests over the text, since when (the app's clock), and whether its
     /// tooltip shows.
     rest: Option<(Position, Option<u64>, bool)>,
-    /// The schema's problems for the text they were found in.
-    checked: RefCell<Option<(String, Vec<Mark>)>>,
+    /// The schema's problems for the text they were found in, by the schema and YAML version
+    /// they were found by.
+    checked: RefCell<Option<Checked>>,
     /// The lines whose blocks are folded.
     folds: Vec<usize>,
     hover: Option<Hovered>,
@@ -478,6 +502,45 @@ pub struct EditorState {
     top_part: usize,
     /// The text's width in cells the last frame wrapped at, while it wraps.
     wrap_room: usize,
+    /// The document shared with other editors, and its change this state last took.
+    shared: Option<(SharedDocument, u64)>,
+    /// The document's changes, counted.
+    edits: u64,
+    /// The document is to be read once it rests (`onDocument`).
+    unread: Option<Due>,
+    /// The address the document names its schema by, as read at a count of edits, and when the
+    /// app is to be asked for it (`resolveSchema`).
+    address: Option<String>,
+    address_read: Option<u64>,
+    asking: Option<Due>,
+    /// The schema the app resolved for an address the document names.
+    named: Option<(String, Rc<Value>)>,
+}
+
+/// The schema's problems for a text, by the schema (its address) and the YAML version.
+type Checked = (String, (usize, YamlVersion), Vec<Mark>);
+
+/// When something waits on the app's clock: at once (at the start), from the next tick, or from a
+/// time the clock gave.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Due {
+    Now,
+    Unseen,
+    Since(u64),
+}
+
+impl Due {
+    /// Whether `wait` has passed, the clock first seen now.
+    fn passed(&mut self, now: u64, wait: u64) -> bool {
+        match *self {
+            Due::Now => true,
+            Due::Unseen => {
+                *self = Due::Since(now);
+                wait == 0
+            }
+            Due::Since(t) => now.saturating_sub(t) >= wait,
+        }
+    }
 }
 
 impl Default for EditorState {
@@ -517,6 +580,13 @@ impl EditorState {
             dragging: false,
             top_part: 0,
             wrap_room: 0,
+            shared: None,
+            edits: 0,
+            unread: Some(Due::Now),
+            address: None,
+            address_read: None,
+            asking: None,
+            named: None,
         }
     }
 
@@ -534,11 +604,101 @@ impl EditorState {
     /// the find bar and the clipboard stay.
     pub fn set_text(&mut self, text: &str) {
         let caret = (self.line, self.col);
-        let kept = (self.focused, std::mem::take(&mut self.clip), self.find.take());
+        let kept = (
+            self.focused,
+            std::mem::take(&mut self.clip),
+            self.find.take(),
+            self.shared.take(),
+            self.named.take(),
+        );
         *self = EditorState::new(text);
-        (self.focused, self.clip, self.find) = kept;
+        (self.focused, self.clip, self.find, self.shared, self.named) = kept;
         self.line = caret.0.min(self.lines.len() - 1);
         self.col = Self::fit(&self.lines[self.line], caret.1);
+    }
+
+    /// An editor of a document shared with others (`doc`): the text and the history are the
+    /// document's, the caret its own, opening where the last editor left it.
+    pub fn shared(doc: &SharedDocument) -> EditorState {
+        let d = doc.0.borrow();
+        let mut state = EditorState::new("");
+        state.lines = d.lines.clone();
+        state.line = d.caret.0.min(state.lines.len() - 1);
+        state.col = Self::fit(&state.lines[state.line], d.caret.1);
+        state.shared = Some((doc.clone(), d.version));
+        state
+    }
+
+    /// Take what other editors did to the shared document, and its history, before answering.
+    fn join(&mut self) {
+        let Some((doc, seen)) = &mut self.shared else {
+            return;
+        };
+        let mut d = doc.0.borrow_mut();
+        if d.version != *seen {
+            let old = std::mem::take(&mut self.lines);
+            let at = |l: usize| shared::moved(&old, &d.lines, l);
+            self.line = at(self.line);
+            self.anchor = self.anchor.map(|(l, c)| (at(l), c));
+            self.folds = self.folds.iter().map(|&l| at(l)).collect();
+            self.folds.dedup();
+            self.top = at(self.top);
+            self.lines = d.lines.clone();
+            self.col = Self::fit(&self.lines[self.line], self.col);
+            if let Some((l, c)) = self.anchor {
+                self.anchor = Some((l, Self::fit(&self.lines[l], c)));
+            }
+            self.completing = None;
+            self.snippet = None;
+            *seen = d.version;
+            self.edits += 1;
+            self.unread = Some(Due::Unseen);
+        }
+        // The history is the document's: this editor's own steps (since `set_text`, say) after it.
+        let mine = std::mem::take(&mut self.undo);
+        self.undo = std::mem::take(&mut d.undo);
+        self.undo.extend(mine);
+        let mine = std::mem::take(&mut self.redo);
+        self.redo = std::mem::take(&mut d.redo);
+        self.redo.extend(mine);
+    }
+
+    /// Count an edit, for the document to be read again once it rests.
+    fn changed(&mut self, event: EditorEvent) {
+        if event == EditorEvent::ValueChange {
+            self.edits += 1;
+            self.unread = Some(Due::Unseen);
+        }
+    }
+
+    /// The address the document names its schema by (`$schema`, or a YAML
+    /// `# yaml-language-server: $schema=` line), as the last tick read it; the app resolves it
+    /// when [`EditorEvent::Resolve`] asks.
+    pub fn schema_address(&self) -> Option<&str> {
+        self.address.as_deref()
+    }
+
+    /// The schema the app found for an address the document names (`resolveSchema`), checked
+    /// against and completed from while the document names it and no `schema` is given; `None`
+    /// where there is none.
+    pub fn resolve(&mut self, address: &str, schema: Option<Value>) {
+        self.named = schema.map(|s| (address.to_string(), Rc::new(s)));
+    }
+
+    /// Hand the shared document what this editor did, its history and where its caret is.
+    fn leave(&mut self) {
+        let Some((doc, seen)) = &mut self.shared else {
+            return;
+        };
+        let mut d = doc.0.borrow_mut();
+        if d.lines != self.lines {
+            d.lines = self.lines.clone();
+            d.version += 1;
+            *seen = d.version;
+        }
+        d.undo = std::mem::take(&mut self.undo);
+        d.redo = std::mem::take(&mut self.redo);
+        d.caret = (self.line, self.col);
     }
 
     /// The caret: its line and its column, both from 1.
@@ -1240,6 +1400,14 @@ const BRACKET_DEPTHS: usize = 3;
 /// How long the pointer rests on a word before its tooltip shows, in ms (`hoverTime`).
 pub const HOVER_MS: u64 = 300;
 
+/// How long the document rests after an edit before it is read for the app (`onDocument`), in
+/// milliseconds.
+pub const READ_MS: u64 = 300;
+
+/// How long typing in the address a document names its schema by pauses before the app is asked
+/// for it (`resolveSchema`), in milliseconds.
+pub const RESOLVE_MS: u64 = 500;
+
 /// How far a bracket's partner is looked for, in characters (CodeMirror's `maxScanDistance`).
 const BRACKET_REACH: usize = 10_000;
 
@@ -1316,6 +1484,7 @@ pub struct CodeEditor<'a> {
     indent_guides: bool,
     wrap: bool,
     keys: Vec<Binding>,
+    yaml_version: YamlVersion,
 }
 
 impl<'a> CodeEditor<'a> {
@@ -1344,6 +1513,7 @@ impl<'a> CodeEditor<'a> {
             indent_guides: false,
             wrap: false,
             keys: Vec::new(),
+            yaml_version: YamlVersion::V1_2,
         }
     }
 
@@ -1405,6 +1575,13 @@ impl<'a> CodeEditor<'a> {
     /// A fold gutter and the fold keys, for the languages that know their blocks (`folding`).
     pub fn folding(mut self, on: bool) -> Self {
         self.folding = on;
+        self
+    }
+
+    /// The YAML version a YAML document's plain values are read by, for the schema check, its
+    /// hover and completion and the document handed out (`yamlVersion`, 1.2 by default).
+    pub fn yaml_version(mut self, version: YamlVersion) -> Self {
+        self.yaml_version = version;
         self
     }
 
@@ -1781,9 +1958,8 @@ impl<'a> CodeEditor<'a> {
         }
     }
 
-    /// The language the schema reads, while a schema is given for JSON or YAML.
-    fn schema_json(&self) -> Option<bool> {
-        self.schema?;
+    /// Whether the document is JSON (else YAML), where it is one of them.
+    fn data_json(&self) -> Option<bool> {
         match self.language {
             Language::Json => Some(true),
             Language::Yaml => Some(false),
@@ -1791,29 +1967,55 @@ impl<'a> CodeEditor<'a> {
         }
     }
 
+    /// The schema the document is checked against: the one given, else the one the app resolved
+    /// for the address the document names.
+    fn schema_of<'s>(&'s self, state: &'s EditorState) -> Option<&'s Value> {
+        self.data_json()?;
+        self.schema.or_else(|| {
+            let (address, schema) = state.named.as_ref()?;
+            (state.address.as_ref() == Some(address)).then_some(&**schema)
+        })
+    }
+
+    /// The language the schema reads, while a schema is given for JSON or YAML.
+    fn schema_json(&self, state: &EditorState) -> Option<bool> {
+        self.schema_of(state)?;
+        self.data_json()
+    }
+
     /// The document read, where a schema reads it.
     fn read_doc(&self, state: &EditorState) -> Option<Result<read::Read, read::Broken>> {
-        let json = self.schema_json()?;
+        let json = self.schema_json(state)?;
         let text = state.text();
-        Some(if json { read::json(&text) } else { read::yaml(&text) })
+        Some(if json {
+            read::json(&text)
+        } else {
+            read::yaml(&text, self.yaml_version)
+        })
     }
 
     /// What the schema finds in the document, as marks with their words (`onProblems`): a
     /// syntax error where the text stops being the language, else each issue where it sits. A
     /// deprecated key is a warning, the rest errors.
     pub fn problems(&self, state: &EditorState) -> Vec<Mark> {
-        let (Some(json), Some(schema)) = (self.schema_json(), self.schema) else {
+        let (Some(json), Some(schema)) = (self.schema_json(state), self.schema_of(state)) else {
             return Vec::new();
         };
         let text = state.text();
-        if let Some((seen, marks)) = state.checked.borrow().as_ref()
+        let by = (std::ptr::from_ref(schema) as usize, self.yaml_version);
+        if let Some((seen, seen_by, marks)) = state.checked.borrow().as_ref()
             && *seen == text
+            && *seen_by == by
         {
             return marks.clone();
         }
         let mut out = Vec::new();
         if !text.trim().is_empty() {
-            let read = if json { read::json(&text) } else { read::yaml(&text) };
+            let read = if json {
+                read::json(&text)
+            } else {
+                read::yaml(&text, self.yaml_version)
+            };
             match read {
                 Err((a, b)) => {
                     let language = if json { "JSON" } else { "YAML" };
@@ -1821,8 +2023,13 @@ impl<'a> CodeEditor<'a> {
                     out.push(state.mark_bytes(a, b, MarkTone::Error, words));
                 }
                 Ok(read) => {
-                    for found in schema::check(schema, &read.value) {
-                        let (a, b) = schema::place(&found, &read, &text);
+                    // Each document of a stream is checked on its own.
+                    let found = read
+                        .each()
+                        .into_iter()
+                        .flat_map(|(value, spans)| schema::check(schema, value).into_iter().map(move |f| (f, spans)));
+                    for (found, spans) in found {
+                        let (a, b) = schema::place(&found, spans, &text);
                         let tone = if found.critical {
                             MarkTone::Error
                         } else {
@@ -1833,7 +2040,7 @@ impl<'a> CodeEditor<'a> {
                 }
             }
         }
-        *state.checked.borrow_mut() = Some((text, out.clone()));
+        *state.checked.borrow_mut() = Some((text, by, out.clone()));
         out
     }
 
@@ -1869,7 +2076,7 @@ impl<'a> CodeEditor<'a> {
             return Some(((state.line, open + 2), 0, offers));
         }
         let mut found: Option<(Spot, usize, Vec<Offer>)> = None;
-        if let (Some(json), Some(schema)) = (self.schema_json(), self.schema) {
+        if let (Some(json), Some(schema)) = (self.schema_json(state), self.schema_of(state)) {
             let text = state.text();
             let pos = state.offset((state.line, state.col));
             let slot = if json {
@@ -1892,7 +2099,12 @@ impl<'a> CodeEditor<'a> {
                 } else {
                     schema::yaml_keys(&state.lines, state.line, column)
                 };
-                let doc = if json { read::json(&text) } else { read::yaml(&text) }.ok();
+                let doc = if json {
+                    read::json(&text)
+                } else {
+                    read::yaml(&text, self.yaml_version)
+                }
+                .ok();
                 let offers = schema::options(
                     schema,
                     json,
@@ -2064,7 +2276,7 @@ impl<'a> CodeEditor<'a> {
         {
             return Some(Tip::Problem(m.tone, m.message.unwrap_or_default()));
         }
-        if let Some(schema) = self.schema
+        if let Some(schema) = self.schema_of(state)
             && let Some(Ok(read)) = self.read_doc(state)
             && let Some((_, kind, words)) = schema::hover(schema, &read, state.offset(at))
         {
@@ -2089,9 +2301,65 @@ impl<'a> CodeEditor<'a> {
         (describe.0)(&line[start..end]).map(|w| Tip::Hover(None, w))
     }
 
-    /// The app's clock (`now_ms`, rising): once the pointer has rested 300 ms on the text, its
-    /// tooltip shows ([`CodeEditor::render_popups`]). Moved when it does.
+    /// The document read into a value (`onDocument`), where it is JSON or YAML and reads: the
+    /// value and, for a YAML stream of more than one document, every document.
+    pub fn document(&self, state: &EditorState) -> Option<(Value, Option<Vec<Value>>)> {
+        let json = self.data_json()?;
+        let text = state.text();
+        let read = if json {
+            read::json(&text)
+        } else {
+            read::yaml(&text, self.yaml_version)
+        }
+        .ok()?;
+        let all = read.documents.map(|d| d.into_iter().map(|(v, _)| v).collect());
+        Some((read.value, all))
+    }
+
+    /// The app's clock (`now_ms`, rising). [`EditorEvent::Resolve`] asks for the schema the
+    /// document names, at the start and once typing in its address has paused 500 ms;
+    /// [`EditorEvent::Document`] says the document reads, once at the start and 300 ms after the
+    /// last edit; once the pointer has rested 300 ms on the text its tooltip shows
+    /// ([`CodeEditor::render_popups`]), Moved. One a tick, in that order.
     pub fn tick(&self, state: &mut EditorState, now_ms: u64) -> EditorEvent {
+        state.join();
+        if let Some(json) = self.data_json()
+            && self.schema.is_none()
+        {
+            if state.address_read != Some(state.edits) {
+                let first = state.address_read.is_none();
+                state.address_read = Some(state.edits);
+                let address = schema::named(&state.text(), json);
+                if first || address != state.address {
+                    state.asking = address.is_some().then_some(if first { Due::Now } else { Due::Unseen });
+                    state.address = address;
+                }
+            }
+            // Every clock sees this tick, the one answered or not.
+            if let Some(due) = state.unread.as_mut() {
+                due.passed(now_ms, READ_MS);
+            }
+            if let Some((_, since, _)) = state.rest.as_mut() {
+                since.get_or_insert(now_ms);
+            }
+            if let Some(due) = state.asking.as_mut()
+                && due.passed(now_ms, RESOLVE_MS)
+            {
+                state.asking = None;
+                return EditorEvent::Resolve;
+            }
+        }
+        if let Some((_, since, _)) = state.rest.as_mut() {
+            since.get_or_insert(now_ms);
+        }
+        if let Some(due) = state.unread.as_mut()
+            && due.passed(now_ms, READ_MS)
+        {
+            state.unread = None;
+            if self.document(state).is_some() {
+                return EditorEvent::Document;
+            }
+        }
         let Some((at, since, shown)) = state.rest.as_mut() else {
             return EditorEvent::Ignored;
         };
@@ -2159,6 +2427,14 @@ impl<'a> CodeEditor<'a> {
 
     /// Answer a key while the editor has focus.
     pub fn handle(&self, state: &mut EditorState, key: KeyPress) -> EditorEvent {
+        state.join();
+        let event = self.handle_here(state, key);
+        state.changed(event);
+        state.leave();
+        event
+    }
+
+    fn handle_here(&self, state: &mut EditorState, key: KeyPress) -> EditorEvent {
         state.scrolled = false;
         state.rest = None;
         // The app's own keys stand over the editor's while the text has focus.
@@ -2477,6 +2753,14 @@ impl<'a> CodeEditor<'a> {
     /// follows the link ([`EditorEvent::Follow`]). The wheel scrolls three rows, the caret left
     /// where it is until the next key.
     pub fn pointer(&self, state: &mut EditorState, p: Pointer) -> EditorEvent {
+        state.join();
+        let event = self.pointer_here(state, p);
+        state.changed(event);
+        state.leave();
+        event
+    }
+
+    fn pointer_here(&self, state: &mut EditorState, p: Pointer) -> EditorEvent {
         let d = state.drawn.clone();
         let inside = d.area.contains(p.at);
         let held = inside && p.ctrl;
@@ -2877,6 +3161,14 @@ impl<'a> CodeEditor<'a> {
     /// Text pasted at the caret, in place of the selection; in the line variant a line break
     /// becomes a space.
     pub fn paste(&self, state: &mut EditorState, text: &str) -> EditorEvent {
+        state.join();
+        let event = self.paste_here(state, text);
+        state.changed(event);
+        state.leave();
+        event
+    }
+
+    fn paste_here(&self, state: &mut EditorState, text: &str) -> EditorEvent {
         if text.is_empty() {
             return EditorEvent::Ignored;
         }
@@ -3206,6 +3498,8 @@ impl StatefulWidget for &CodeEditor<'_> {
     type State = EditorState;
 
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut EditorState) {
+        state.join();
+        state.leave();
         let area = area.intersection(buf.area);
         state.cursor_at = None;
         state.drawn = Drawn::default();

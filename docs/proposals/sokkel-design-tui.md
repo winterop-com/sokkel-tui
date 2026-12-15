@@ -3803,6 +3803,44 @@ as not drawn. sokkel-tui now draws them by this reading, and asks for it in the 
 8. **Every match.** Left out, as c33 reads it: a selection here is one range, so Ctrl+D and the
    find bar's `all` have nothing to make.
 
+## (c96) The code editor's documents in cells
+
+parts/code-editor's drift lists `yamlVersion`, YAML's tags, streams and complex keys,
+`resolveSchema`, `onDocument`, the shared document and the checker's narrowed choices as not built.
+sokkel-tui now builds them by this reading, and asks:
+
+1. **Choices.** A failed `anyOf` or `oneOf` says only the branch that fits the value: the one
+   whose `const` (or one-value `enum`) properties match it; else, where every branch fixes one
+   property the value sets to none of their values, that property's values; else the branch with
+   the fewest issues, a branch of another type last. A `oneOf` more than one branch passes is one
+   issue, `must match exactly one schema in oneOf`, said through `other` as the web says ajv's
+   message; a choice's own issue is dropped where another is said of the same value, a "must be
+   null" from a nullable branch is never said, and a pattern is not said where a format failed.
+   `if` decides `then` or `else`, adding nothing of its own. Asked for: a `CodeSchemaWords` key
+   for the `oneOf` that more than one branch passes, so it is translated as the other issues are.
+2. **YAML.** `yaml_version` reads plain scalars by 1.2's core schema or 1.1's types (`yes`, `on`,
+   `0b101`, `010`, `1_000`, `1:30`), and completion quotes a string either version reads as
+   something else; tags are read past, the value under one read as it is; a `? key` is named by
+   its words with their spaces made one; a stream's documents, `%` directives and `...` are read,
+   the first document is the value and each is checked on its own, its issues where they are
+   written. `.inf` and `.nan` stay words, as JSON has no such numbers. Asked for: nothing new,
+   only the drift closed.
+3. **The app's clock.** `onDocument` and `resolveSchema` wait on the web's timers (300 ms after an
+   edit, 500 ms after the address last changed); a cell grid part has no timers, so
+   `CodeEditor::tick` says `Document` and `Resolve` on the app's clock, at the start at once, and
+   the app answers a resolve with the schema it found (or none). The editor fetches nothing.
+   Asked for: the two pauses as values the contract names, as `HOVER_MS` is the tooltip's.
+4. **The 2020-12 dialect.** The web checks a document that names the 2020-12 meta-schema against
+   the copy ajv carries; sokkel-tui carries none, so that address is asked of the app like any
+   other. Asked for: whether the contract will ship `JSON_SCHEMA_2020_12` as a file the tokens
+   fetch can pin, so a cell grid reads the same meta-schema.
+5. **The shared document.** `SharedDocument` holds the text and one history; each editor's state
+   keeps its caret, selection, folds and scroll, and takes another's edit the next time it answers
+   a key or the pointer or is drawn, a caret below the edit moving with its line. A new editor
+   opens at the caret the last one left. `replace` is a step to undo, `set_text` a new text the
+   history does not reach (it is cleared, as a snapshot history cannot map through it). Asked for:
+   nothing new, only the drift closed.
+
 ## (c98) A scatter, a histogram and a box plot in cells
 
 parts/chart's `cells` note leaves scatter, histogram and boxplot for a later round. sokkel-tui now

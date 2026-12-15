@@ -1,7 +1,8 @@
 //! 10: the code editor. A job's definition in JSON, edited in a real terminal: the selection, the
 //! bracket matching the one at the caret, copy, cut and paste, the find and replace bar,
 //! folding, bracket colors, indent guides and long lines wrapped, and a schema that checks the job
-//! as it is typed, completes its keys and values and says what a key is.
+//! as it is typed, completes its keys and values and says what a key is. The status line counts
+//! the job's steps from the document read a moment after each edit.
 //!
 //! Usage: cargo run --example 10_editor [-- light]
 //! Keys: type to edit; Shift with an arrow, Home or End selects, Ctrl+A everything, Ctrl+L a line
@@ -44,6 +45,8 @@ struct App {
     schema: serde_json::Value,
     focus: Focus,
     doc: EditorState,
+    /// The job's steps, as the document last read.
+    steps: Option<usize>,
     saved: Option<String>,
     quit: bool,
 }
@@ -173,7 +176,12 @@ impl App {
         let foot = StatusLine::new(look)
             .note("Ctrl+F finds  Ctrl+Q quits", NoteTone::Plain)
             .tip(tip.map(|words| Tip { words, shortcut: None }))
-            .facts([Fact::labeled("at", format!("{line}:{col}")).code()]);
+            .facts(
+                self.steps
+                    .map(|n| Fact::labeled("steps", n.to_string()))
+                    .into_iter()
+                    .chain([Fact::labeled("at", format!("{line}:{col}")).code()]),
+            );
         f.render_widget(
             &foot,
             Rect::new(area.x, area.bottom().saturating_sub(fh), area.width, fh),
@@ -218,7 +226,12 @@ impl app::Program for App {
     }
 
     fn tick(&mut self, now_ms: u64) {
-        editor(&self.look, &self.schema).tick(&mut self.doc, now_ms);
+        let editor = editor(&self.look, &self.schema);
+        if editor.tick(&mut self.doc, now_ms) == EditorEvent::Document
+            && let Some((job, _)) = editor.document(&self.doc)
+        {
+            self.steps = job["steps"].as_array().map(Vec::len);
+        }
     }
 
     fn copies(&self) -> bool {
@@ -238,6 +251,7 @@ fn main() -> std::io::Result<()> {
         schema: schema(),
         focus,
         doc: EditorState::new(DOC),
+        steps: None,
         saved: None,
         quit: false,
     };
