@@ -4085,8 +4085,9 @@ yet built. sokkel-tui now builds them by this reading, and asks:
    drawn on `searchMatch` in each line's part of it, the line break between not drawn. Patterns
    are read by fancy-regex, so lookarounds and backreferences match as ECMAScript's do; a pattern
    without them runs on the regex crate, in time linear in the text, and one with them gives up
-   past a million steps back, finding nothing more. `\d` and `\w` read Unicode where ECMAScript's
-   read ASCII. The query's and the replacement's `\n`, `\r`, `\t` and `\\` are the characters
+   past a million steps back, finding nothing more. `\d`, `\w` and `\b` (and `\D`, `\W`, `\B`)
+   read ASCII, as ECMAScript's do without the `u` flag CodeMirror leaves off (fancy-regex has no
+   `(?-u)`, so the classes are written out). The query's and the replacement's `\n`, `\r`, `\t` and `\\` are the characters
    they name, as CodeMirror's query unquotes them, so plain words and a replacement can hold a
    line break; `$1` and on take the longest run of digits that names a group, the rest kept as
    written. By word follows CodeMirror's test: at each end of a match a word stops or starts.

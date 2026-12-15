@@ -31,7 +31,8 @@
 //!   the hint a chip on the row above the picture's foot, a column in. Keyboard focus on the layer
 //!   is a square box in the ring's color round the picture's outer cells. A press on the last
 //!   point's cell finishes, as the web's double press does. The cursor is a cell in reverse video,
-//!   in the middle cell at the start, moved a cell by an arrow (five with Shift, or PageUp,
+//!   in the middle cell at the start (and again whenever `draw` changes, the points drawn so far
+//!   set aside, as sokkel-ui starts a new drawing afresh), moved a cell by an arrow (five with Shift, or PageUp,
 //!   PageDown, Home and End) and standing on each point a press adds; Enter places a point at its
 //!   cell, and on the last point's cell finishes. The status line says where it stands
 //!   (`cursor`) and each point Enter places (`placed`), as the web's live region does.
@@ -218,6 +219,8 @@ pub struct PictureZonesState {
     /// The zone the list's arrows last reached, by id.
     current: Option<String>,
     cursor: Option<PicturePoint>,
+    /// The `draw` the part last met, once it has met one: a new one starts the drawing afresh.
+    seen: Option<Option<ZoneKind>>,
     said: Option<String>,
     dragging: Option<usize>,
     area: Rect,
@@ -353,6 +356,21 @@ impl<'a> PictureZones<'a> {
     pub fn words(mut self, words: PictureZonesWords) -> Self {
         self.words = words;
         self
+    }
+
+    /// A `draw` other than the one the state last met starts the drawing afresh, as sokkel-ui's
+    /// does: the points drawn so far go and the cursor returns to the middle. The first `draw` the
+    /// state meets keeps what it was given.
+    fn meet(&self, state: &mut PictureZonesState) {
+        match state.seen {
+            Some(seen) if seen == self.draw => {}
+            Some(_) => {
+                state.seen = Some(self.draw);
+                state.drawn.clear();
+                state.cursor = None;
+            }
+            None => state.seen = Some(self.draw),
+        }
     }
 
     fn picked(&self) -> Option<(usize, &PictureZone)> {
@@ -542,6 +560,7 @@ impl<'a> PictureZones<'a> {
     /// move the cursor, Enter places a point at it (on the last point's cell, finishes) and Escape
     /// gives it up.
     pub fn handle(&self, state: &mut PictureZonesState, key: KeyPress) -> PictureZonesEvent {
+        self.meet(state);
         if key.ctrl || key.alt {
             return PictureZonesEvent::Ignored;
         }
@@ -678,6 +697,7 @@ impl<'a> PictureZones<'a> {
     /// point's cell finishes); a press on a handle holds it and a drag moves its corner; else a
     /// press on a zone picks it, or lets the picked one go.
     pub fn pointer(&self, state: &mut PictureZonesState, p: Pointer) -> PictureZonesEvent {
+        self.meet(state);
         let area = state.area;
         match p.kind {
             PointerKind::Press if self.draw.is_some() => {
@@ -759,6 +779,7 @@ impl StatefulWidget for &PictureZones<'_> {
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut PictureZonesState) {
         let area = area.intersection(buf.area);
         state.area = area;
+        self.meet(state);
         if area.width < 2 || area.height < 2 {
             return;
         }

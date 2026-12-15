@@ -1657,6 +1657,42 @@ fn a_pattern_reads_lookarounds_and_backreferences_and_words_read_a_line_break() 
 }
 
 #[test]
+fn a_patterns_digits_words_and_boundaries_are_ascii_as_on_the_web() {
+    // CodeMirror's search is a JavaScript RegExp without the u flag: \d, \w and \b know ASCII only.
+    let look = look();
+    let e = CodeEditor::new(&look).search(true);
+    let found = |query: &str, text: &str| {
+        let mut st = EditorState::new(text).focused(true);
+        find_pattern(&e, &mut st, query);
+        let mut out = Vec::new();
+        for _ in 0..4 {
+            e.handle(&mut st, ctrl('g'));
+            match st.selected() {
+                Some(s) if !out.contains(&s) => out.push(s),
+                _ => break,
+            }
+        }
+        out
+    };
+    assert_eq!(found(r"\w+", "grace\u{f8}7 linus"), ["grace", "7", "linus"]);
+    assert_eq!(found(r"\d+", "run 7\u{663} 12"), ["7", "12"]);
+    assert_eq!(found(r"\D7", "\u{f8}7"), ["\u{f8}7"]);
+    assert_eq!(found(r"\W+", "ada\u{f8}\u{e9}grace"), ["\u{f8}\u{e9}"]);
+    // No boundary between two letters the web does not count as word letters.
+    assert_eq!(found(r"\b\u{e9}", "\u{e9}\u{e9} \u{e9}"), Vec::<String>::new());
+    assert_eq!(found(r"\b\u{e9}", "caf\u{e9}"), ["\u{e9}"]);
+    assert_eq!(found(r"\bt", "\u{e9}t\u{e9}"), ["t"]);
+    assert_eq!(found(r"\Bt", "\u{e9}t\u{e9}"), Vec::<String>::new());
+    // In a class: the ranges, and the opposites as a nested class.
+    assert_eq!(found(r"[\w-]+", "sync-inventory\u{f8}x"), ["sync-inventory", "x"]);
+    assert_eq!(found(r"[\W\d]+", "ada\u{f8}7grace"), ["\u{f8}7"]);
+    // Without match case, \w still leaves out the Kelvin sign and the long s.
+    assert_eq!(found(r"\w+", "a\u{212a}b\u{17f}c"), ["a", "b", "c"]);
+    // An escaped backslash stays one: \\d is a backslash and a d.
+    assert_eq!(found(r"\\d", r"a\d 7"), [r"\d"]);
+}
+
+#[test]
 fn ctrl_d_selects_the_word_and_brings_its_next_occurrence_into_view() {
     let look = look();
     let e = CodeEditor::new(&look).search(true);
