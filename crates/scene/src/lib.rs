@@ -20,8 +20,8 @@ pub mod transform_tools;
 pub mod viewport_overlay;
 
 pub use axis_gizmo::{
-    Axis, AxisGizmo, GizmoEnd, GizmoEvent, GizmoSize, GizmoState, GizmoWords, Quaternion, SceneView, gizmo_ends,
-    look_orientation,
+    Axis, AxisGizmo, GizmoEnd, GizmoEvent, GizmoSize, GizmoState, GizmoWords, Quaternion, SceneView, TURN_PER_COLUMN,
+    TURN_PER_ROW, gizmo_ends, look_orientation, orbit,
 };
 pub use scene_canvas::{CanvasEvent, CanvasState, CanvasStatus, CanvasWords, SceneCanvas, SceneObject};
 pub use transform_space::{Space, SpaceEvent, SpaceWords, TransformSpace};

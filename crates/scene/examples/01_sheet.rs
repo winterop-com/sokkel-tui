@@ -2,7 +2,7 @@
 //! the app's stand-in scene in it and the bars over it in viewport overlays (the transform tools
 //! down the top-left corner in a bar, the transform space across the top in a bar, the axis gizmo
 //! bare in the top-right corner); the canvas loading, unavailable and failed with Try again; the
-//! axis gizmo in several views and turns, focused, hovered and small; the transform tools across,
+//! axis gizmo in several views and turns, focused, hovered, turned by a drag and small; the transform tools across,
 //! fewer and at md, and the transform space's states; the status line's words for each.
 //!
 //! `cargo run -p sokkel-tui-scene --example 01_sheet` prints the rows the sheet takes at 120 and
@@ -15,7 +15,7 @@ use sokkel_tui::{Charset, Depth, Key, KeyPress, Look, Scheme, TextRole, Tip, sna
 use sokkel_tui_scene::{
     Axis, AxisGizmo, CanvasState, CanvasStatus, GizmoSize, GizmoState, Orientation, Placement, SceneCanvas,
     SceneObject, SceneTool, SceneView, Space, ToolSize, ToolsState, TransformSpace, TransformTools, ViewportOverlay,
-    look_orientation,
+    look_orientation, orbit,
 };
 
 /// The rows the sheet takes at 120 and at 80 columns.
@@ -174,6 +174,11 @@ fn gizmos(f: &mut Frame, look: &Look, x0: u16, y: &mut u16, w: u16) {
             "turned, -X hover",
             AxisGizmo::new(look).orientation(turned),
             GizmoState::new().hovered(Some((Axis::X, false))),
+        ),
+        (
+            "front dragged",
+            AxisGizmo::new(look).orientation(orbit(look_orientation(SceneView::Front.direction()), -2, 1)),
+            GizmoState::new(),
         ),
         (
             "sm, no label",

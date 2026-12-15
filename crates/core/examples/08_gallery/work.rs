@@ -1,12 +1,17 @@
 //! The work sheet: the board in columns (a column past its limit, an empty one, a selected card,
-//! keyboard focus on a card), a card carried with its drop line, the board in lanes with one
-//! folded, and the toasts over its corner, one with focus on its close.
+//! keyboard focus on a card, a column's Add item foot), a card carried with its drop line, a card
+//! dragged by the pointer into another column, the board in lanes with one folded, and the toasts
+//! over its corner, one with focus on its close.
 
 use jiff::civil::date;
-use ratatui::{Frame, layout::Rect, style::Style};
+use ratatui::{
+    Frame,
+    layout::{Position, Rect},
+    style::Style,
+};
 use sokkel_tui::{
     Board, BoardColumn, BoardFocus, BoardItem, BoardLabel, BoardLane, BoardState, ChipHue, Key, KeyPress, Kind, Look,
-    TextRole, Toast, ToastFocus, ToastStack, ToastType, Toaster,
+    Pointer, PointerKind, TextRole, Toast, ToastFocus, ToastStack, ToastType, Toaster,
 };
 
 fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -20,7 +25,7 @@ fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
 pub fn columns(lanes: bool) -> Vec<BoardColumn> {
     let lane = |c: BoardItem, l: &str| if lanes { c.lane(l) } else { c };
     vec![
-        BoardColumn::new("backlog", "Backlog").cards([
+        BoardColumn::new("backlog", "Backlog").foot("Add item").cards([
             lane(
                 BoardItem::new("HRB-151", "Export orders as Parquet as well as CSV")
                     .code("HRB-151")
@@ -95,7 +100,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
         look,
         x,
         y,
-        "Board: a column past its limit, an empty one, focus on a card, one selected",
+        "Board: a column past its limit, an empty one, focus on a card, one selected, a foot",
     );
     y += 2;
     let cols = columns(false);
@@ -119,6 +124,27 @@ pub fn draw(f: &mut Frame, look: &Look) {
     board.handle(&mut st, KeyPress::new(Key::Down));
     board.handle(&mut st, KeyPress::new(Key::Down));
     board.render(Rect::new(x, y, w, 26), f.buffer_mut(), &mut st);
+    y += 27;
+
+    heading(
+        f,
+        look,
+        x,
+        y,
+        "Dragged: HRB-151 dragged by the pointer into In progress, after HRB-142",
+    );
+    y += 2;
+    let room = Rect::new(x, y, w, 26);
+    let mut st = BoardState::default();
+    let l = board.layout(room, &mut st);
+    let at = |id: &str| l.cards.iter().find(|(c, _)| c == id).map(|(_, r)| *r);
+    if let (Some(a), Some(c)) = (at("HRB-151"), at("HRB-142")) {
+        let ptr = |kind, x, y| Pointer::new(kind, Position::new(x, y));
+        board.pointer(&mut st, room, ptr(PointerKind::Press, a.x + 4, a.y + 1));
+        board.pointer(&mut st, room, ptr(PointerKind::Drag, a.x + 5, a.y + 1));
+        board.pointer(&mut st, room, ptr(PointerKind::Drag, c.x + 6, c.bottom() - 1));
+    }
+    board.render(room, f.buffer_mut(), &mut st);
     y += 27;
 
     heading(
