@@ -794,8 +794,8 @@ the contract say so that it does?
   field gains `places` and `numberField.places`, and keeps what an app types into a fresh state.
   The money parts' paints are the pin's since 5cddba1.
 - The presentation parts in preview, from sokkel-design 56d25c1 (the pin moves there for their
-  paints), none with a `cells` note yet (proposals c109 to c112 are sokkel-tui's reading), on the
-  `slides` sheet. `slide`: the stage, the largest 16:9 a room holds (a column 8.4 px,
+  paints), none with a `cells` note yet (proposals c109 to c114 are sokkel-tui's reading), on the
+  `slides` and `deck` sheets. `slide`: the stage, the largest 16:9 a room holds (a column 8.4 px,
   a row twice as tall), wearing the dark scheme in either, as the web's slides do, and its canvas,
   1024 by 576 px laid over the stage's cells so a slide's padding and gaps scale with it (`Canvas`);
   `Slide`, a free slide whose body the app draws, and `SlideContent`, what a deck draws. `kicker`
@@ -811,7 +811,14 @@ the contract say so that it does?
   second step), `lower_third` (`LowerThird`, the card at the picture's lower start corner, bar,
   kicker and headline, in its span of the media's time) and `chapter_badge` (`ChapterBadge`, the
   count, the title from lg and a segment per chapter in left eighth blocks at the upper end
-  corner).
+  corner). `deck` (`Deck`): the stage with the progress line on its last row and the controls
+  under it (previous, next, the count, captions, presenter, fullscreen), the arrows, PageUp,
+  PageDown, Space, Home, End, `f`, `p` and `c`; timed from the app's clock (the cue in force, a key
+  asking for a seek), captions at the stage's foot, the presenter's view (the stage at two thirds
+  from 91 columns, the next stop, the notes, the facts with the time the app says has passed).
+  `deck_player` (`DeckPlayer`): no audio in a terminal; the narration's clock kept by the part
+  while the app says it plays, `k` playing and pausing, the narration row with the time and the
+  waveform under the controls.
 - `crates/core/examples/07_runs.rs` (step 7, `cargo run --example 07_runs`): Tidevann's runs in a real
   terminal: the shell, the runs and jobs pages, the table sorting and selecting by keys, a filter
   menu, a New run dialog whose confirm stays busy a moment, the palette (Ctrl+K), the shortcuts
@@ -830,7 +837,7 @@ the contract say so that it does?
   drawn from a JSON Schema, in the grid or the inline rows (Ctrl+L), submitted by Ctrl+S.
 - `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
   the kiosk frame, full screen from the start; `--frame` draws one frame.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `plots`, `dashboard`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`, `assets`, `dock`, `money`, `slides`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `plots`, `dashboard`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`, `assets`, `dock`, `money`, `slides`, `deck`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order
