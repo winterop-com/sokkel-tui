@@ -31,8 +31,13 @@
 //! replace all, a column apart and wrapping as the web's flex does, the close (`x`, in
 //! `muted-foreground`) at the first row's end; a rule in `searchPanel`'s rule under it. Its fields
 //! are drawn in `searchField`'s paints and its buttons in `searchButton`'s, `hover`'s accent under
-//! the pointer. With regexp the query is a pattern (the `regex` crate's), a line at a time, its
-//! replacement filling `$&` and `$1`; a pattern that does not read finds nothing. A match is on `searchMatch`'s
+//! the pointer. The query's `\n`, `\r`, `\t` and `\\` are the characters they name, as
+//! CodeMirror's unquoted query reads them. With regexp the query is a pattern (fancy-regex's, its
+//! lookarounds and backreferences included), a line at a time, or across the document where it can
+//! match a line break (`\s`, `\W`, `\D`, `\n`, `[^`), as CodeMirror's `RegExpCursor` reads it; its
+//! replacement filling `$&` and `$1`; a pattern that does not read finds nothing (proposal c108).
+//! Ctrl+D selects the word at the caret, and with a selection brings its next occurrence into
+//! view, the selection kept. A match is on `searchMatch`'s
 //! ground and the current one (the selection, as CodeMirror selects it) on its `selected` ground;
 //! in sixteen colors and without color a match keeps the plain ground and is underlined in
 //! `warning`, the current one reverse video and underlined.
@@ -83,6 +88,11 @@
 //! are dropped past [`LARGE_DOCUMENT`]. jq and Jinja are colored as sokkel-ui's stream parsers
 //! read them, their state carried from line to line. Selecting every match is left out (a
 //! selection here is one range).
+//!
+//! The app's way in (proposal c108): [`CodeEditor::reveal`] selects a line, columns, bytes or a
+//! JSON or YAML value's path and brings it to the middle of the view, the text taking the focus;
+//! with `language_words` (on, as the web's `languageWords`) jq's built-in filters and keywords are
+//! offered after the app's completions, at a name outside strings and comments.
 //!
 //! Keys: the editing keys, Enter keeping the line's indent, Tab and Shift+Tab indenting and
 //! outdenting the line or the selected lines by two spaces, Ctrl+Z and Ctrl+Y undoing and redoing,
@@ -220,6 +230,56 @@ impl Mark {
     pub fn message(mut self, words: impl Into<String>) -> Mark {
         self.message = Some(words.into());
         self
+    }
+}
+
+/// A place to select and bring to the middle of the view (`reveal`, [`CodeEditor::reveal`]): a
+/// whole `line` (from 1), columns `from` and `to` on it (from 1, the end past the last; `to` the
+/// line's end when it is left out), or without `line` bytes `from` and `to` of the document (from
+/// 0). In a JSON or YAML document a `path` names a value instead, selected with its key, a list's
+/// item by its index (`["steps", "2"]`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Reveal {
+    pub line: Option<usize>,
+    pub from: Option<usize>,
+    pub to: Option<usize>,
+    pub path: Option<Vec<String>>,
+}
+
+impl Reveal {
+    /// A whole line, from 1.
+    pub fn line(line: usize) -> Reveal {
+        Reveal {
+            line: Some(line),
+            ..Reveal::default()
+        }
+    }
+
+    /// Columns on a line, all from 1, the end past the last (a problem's line and columns).
+    pub fn columns(line: usize, from: usize, to: usize) -> Reveal {
+        Reveal {
+            line: Some(line),
+            from: Some(from),
+            to: Some(to),
+            path: None,
+        }
+    }
+
+    /// Bytes of the document, from 0, the end past the last.
+    pub fn offsets(from: usize, to: usize) -> Reveal {
+        Reveal {
+            from: Some(from),
+            to: Some(to),
+            ..Reveal::default()
+        }
+    }
+
+    /// The value at a path in a JSON or YAML document, with its key.
+    pub fn path<S: Into<String>>(path: impl IntoIterator<Item = S>) -> Reveal {
+        Reveal {
+            path: Some(path.into_iter().map(Into::into).collect()),
+            ..Reveal::default()
+        }
     }
 }
 
@@ -496,6 +556,9 @@ pub struct EditorState {
     drawn: Drawn,
     /// The wheel moved the view: the caret may stand out of it until the next key.
     scrolled: bool,
+    /// A place kept in view in the caret's stead until the next key or the wheel, and whether the
+    /// next frame brings it to the middle (`reveal`; Ctrl+D's next occurrence).
+    show: Option<(Spot, bool)>,
     /// A press in the text is held: a drag selects.
     dragging: bool,
     /// The top row's piece shown first, when a wrapped line starts above the view.
@@ -577,6 +640,7 @@ impl EditorState {
             followed: None,
             drawn: Drawn::default(),
             scrolled: false,
+            show: None,
             dragging: false,
             top_part: 0,
             wrap_room: 0,
@@ -1003,28 +1067,67 @@ impl EditorState {
         }
     }
 
-    /// Every match of the find bar's query, in document order, each a line and its byte range.
-    fn matches(&self) -> Vec<(usize, usize, usize)> {
-        let Some(f) = self.find.as_ref().filter(|f| !f.query.is_empty()) else {
+    /// The find bar's query as it searches, while it has one that reads.
+    fn query(&self) -> Option<Query> {
+        let f = self.find.as_ref().filter(|f| !f.query.is_empty())?;
+        if !f.regexp {
+            return Some(Query::Words(unquote(&f.query)));
+        }
+        let re = fancy_regex::RegexBuilder::new(&f.query)
+            .case_insensitive(!f.case)
+            .multi_line(true)
+            .backtrack_limit(BACKTRACK_LIMIT)
+            .build()
+            .ok()?;
+        Some(Query::Pattern(re, across(&f.query)))
+    }
+
+    /// Where each line starts, as a byte of the document.
+    fn starts(&self) -> Vec<usize> {
+        let mut at = 0;
+        self.lines
+            .iter()
+            .map(|l| {
+                let s = at;
+                at += l.len() + 1;
+                s
+            })
+            .collect()
+    }
+
+    /// Every match of the find bar's query, in document order, each where it starts and ends.
+    /// A query on one line is looked for a line at a time; words with a line break in them, and a
+    /// pattern that can match one, across the whole document (CodeMirror's
+    /// `MultilineRegExpCursor`).
+    fn matches(&self) -> Vec<(Spot, Spot)> {
+        let Some(query) = self.query() else {
             return Vec::new();
         };
-        let pattern = if f.regexp {
-            match regex::RegexBuilder::new(&f.query).case_insensitive(!f.case).build() {
-                Ok(re) => Some(re),
-                Err(_) => return Vec::new(),
-            }
-        } else {
-            None
+        let f = self.find.as_ref().expect("a query is the find bar's");
+        let whole = match &query {
+            Query::Words(q) => q.contains('\n'),
+            Query::Pattern(_, across) => *across,
+        };
+        let find = |hay: &str| match &query {
+            Query::Words(q) => find_in(hay, q, f.case, f.word),
+            Query::Pattern(re, _) => find_pattern(hay, re, f.word),
         };
         let mut out = Vec::new();
-        for (l, line) in self.lines.iter().enumerate() {
-            let found = match &pattern {
-                Some(re) => find_pattern(line, re, f.word),
-                None => find_in(line, &f.query, f.case, f.word),
+        if whole {
+            let starts = self.starts();
+            let at = |b: usize| {
+                let l = starts.partition_point(|&s| s <= b) - 1;
+                (l, b - starts[l])
             };
-            for (a, b) in found {
-                out.push((l, a, b));
-                if out.len() >= 10_000 {
+            for (a, b) in find(&self.text()).into_iter().take(MATCH_LIMIT) {
+                out.push((at(a), at(b)));
+            }
+            return out;
+        }
+        for (l, line) in self.lines.iter().enumerate() {
+            for (a, b) in find(line) {
+                out.push(((l, a), (l, b)));
+                if out.len() >= MATCH_LIMIT {
                     return out;
                 }
             }
@@ -1032,21 +1135,78 @@ impl EditorState {
         out
     }
 
-    /// What a match at a line's bytes `a..b` is replaced with: the replace field's words, and with
-    /// regexp its `$&` and `$1` filled from the match.
-    fn replacement(&self, l: usize, a: usize, b: usize) -> String {
+    /// What a match from `a` to `b` is replaced with: the replace field's words (`\n`, `\r`,
+    /// `\t` and `\\` read as the query's are), and with regexp its `$&` and `$1` filled from the
+    /// match.
+    fn replacement(&self, a: Spot, b: Spot) -> String {
         let Some(f) = self.find.as_ref() else {
             return String::new();
         };
-        if !f.regexp {
-            return f.replace.clone();
-        }
-        let Ok(re) = regex::RegexBuilder::new(&f.query).case_insensitive(!f.case).build() else {
-            return f.replace.clone();
+        let with = unquote(&f.replace);
+        let Some(Query::Pattern(re, across)) = self.query() else {
+            return with;
         };
-        re.captures_iter(&self.lines[l])
-            .find(|c| c.get(0).is_some_and(|m| m.start() == a && m.end() == b))
-            .map_or_else(|| f.replace.clone(), |c| expand(&f.replace, &c))
+        let (hay, from, to) = if across {
+            (self.text(), self.offset(a), self.offset(b))
+        } else {
+            (self.lines[a.0].clone(), a.1, b.1)
+        };
+        match re.captures_from_pos(hay.as_str(), from) {
+            Ok(Some(c)) if c.get(0).is_some_and(|m| m.start() == from && m.end() == to) => expand(&with, &c),
+            _ => with,
+        }
+    }
+
+    /// Ctrl+D, as CodeMirror's `selectNextOccurrence` starts: with nothing selected, select the
+    /// word at the caret; with a selection, its next occurrence after it (round the document's
+    /// end, a whole word where the selection is one) would be a second range, which an editor
+    /// holding one range drops, so the selection stays and only that occurrence is brought into
+    /// view (proposal c95).
+    fn next_occurrence(&mut self) -> EditorEvent {
+        let Some((a, b)) = self.span() else {
+            let line = &self.lines[self.line];
+            let start = line[..self.col]
+                .char_indices()
+                .rev()
+                .take_while(|c| is_word(c.1))
+                .last()
+                .map_or(self.col, |c| c.0);
+            let end = self.col
+                + line[self.col..]
+                    .chars()
+                    .take_while(|c| is_word(*c))
+                    .map(char::len_utf8)
+                    .sum::<usize>();
+            if start == end {
+                return EditorEvent::Ignored;
+            }
+            self.anchor = Some((self.line, start));
+            self.col = end;
+            return EditorEvent::Moved;
+        };
+        let text = self.text();
+        let (from, to) = (self.offset(a), self.offset(b));
+        let sought = &text[from..to];
+        let word = |x: usize, y: usize| {
+            text[..x].chars().next_back().is_none_or(|c| !is_word(c))
+                && text[y..].chars().next().is_none_or(|c| !is_word(c))
+                && text[x..y].chars().next().is_some_and(is_word)
+                && text[x..y].chars().all(is_word)
+        };
+        let whole = word(from, to);
+        let fits = |x: usize| !whole || word(x, x + sought.len());
+        let after = text[to..].match_indices(sought).map(|(i, _)| to + i).find(|&x| fits(x));
+        let hit = after.or_else(|| {
+            text[..EditorState::fit(&text, from.saturating_sub(1))]
+                .match_indices(sought)
+                .map(|(i, _)| i)
+                .find(|&x| x != from && fits(x))
+        });
+        let Some(x) = hit else {
+            return EditorEvent::Ignored;
+        };
+        self.show = Some((self.spot_of(x + sought.len()), false));
+        EditorEvent::Moved
     }
 
     /// Select the next match after the selection (or the caret), or the previous before it,
@@ -1055,20 +1215,67 @@ impl EditorState {
         let all = self.matches();
         let (from, to) = self.span().unwrap_or(((self.line, self.col), (self.line, self.col)));
         let hit = if forward {
-            all.iter()
-                .find(|m| (m.0, m.1) >= to && (m.0, m.2) != to)
-                .or_else(|| all.first())
+            all.iter().find(|m| m.0 >= to && m.1 != to).or_else(|| all.first())
         } else {
             all.iter()
                 .rev()
-                .find(|m| (m.0, m.2) <= from && (m.0, m.1) != from)
+                .find(|m| m.1 <= from && m.0 != from)
                 .or_else(|| all.last())
         };
-        let Some(&(l, a, b)) = hit else { return false };
-        self.anchor = Some((l, a));
-        (self.line, self.col) = (l, b);
+        let Some(&(a, b)) = hit else { return false };
+        self.anchor = Some(a);
+        (self.line, self.col) = b;
         true
     }
+}
+
+/// The find bar's query as it searches: words, or a pattern and whether it can match a line
+/// break.
+enum Query {
+    Words(String),
+    Pattern(fancy_regex::Regex, bool),
+}
+
+/// The most matches the find bar marks and steps through.
+const MATCH_LIMIT: usize = 10_000;
+
+/// How far a pattern with a lookaround or a backreference may go back before it is given up
+/// (fancy-regex's backtracking; a pattern without them runs in time linear in the text).
+const BACKTRACK_LIMIT: usize = 1_000_000;
+
+/// A query's or a replacement's `\n`, `\r`, `\t` and `\\` as the characters they name, as
+/// CodeMirror's `SearchQuery` reads them where the search is not literal.
+fn unquote(text: &str) -> String {
+    let mut out = String::new();
+    let mut cs = text.chars().peekable();
+    while let Some(c) = cs.next() {
+        if c == '\\' {
+            let named = match cs.peek() {
+                Some('n') => Some('\n'),
+                Some('r') => Some('\r'),
+                Some('t') => Some('\t'),
+                Some('\\') => Some('\\'),
+                _ => None,
+            };
+            if let Some(n) = named {
+                cs.next();
+                out.push(n);
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Whether a pattern can match a line break, as CodeMirror tells it (`\s`, `\W`, `\D`, `\n`,
+/// `\r`, a line break, or `[^`): such a pattern is matched across the document, any other a line
+/// at a time.
+fn across(pattern: &str) -> bool {
+    let b = pattern.as_bytes();
+    b.windows(2)
+        .any(|w| w[0] == b'\\' && b"sWDnr".contains(&w[1]) || w == b"[^")
+        || pattern.contains(['\n', '\r'])
 }
 
 /// A letter of a word, as CodeMirror's word characters and the hover's word are.
@@ -1076,20 +1283,27 @@ fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// Where a query is found on a line: byte ranges, without overlaps. Without `case` letters match
-/// either case; with `word` a match stands between non-word characters.
-fn find_in(line: &str, query: &str, case: bool, word: bool) -> Vec<(usize, usize)> {
+/// Whether a match from byte `a` to `b` of `hay` stands as a whole word, as CodeMirror's word test
+/// reads it: at each end a word stops or starts, so a match beginning or ending in a space needs
+/// no space beside it.
+fn whole_word(hay: &str, a: usize, b: usize) -> bool {
+    let before = |at: usize| hay[..at].chars().next_back().is_some_and(is_word);
+    let after = |at: usize| hay[at..].chars().next().is_some_and(is_word);
+    (!before(a) || !after(a)) && (!after(b) || !before(b))
+}
+
+/// Where a query is found in a text: byte ranges, without overlaps. Without `case` letters match
+/// either case; with `word` a match stands as a whole word.
+fn find_in(hay: &str, query: &str, case: bool, word: bool) -> Vec<(usize, usize)> {
     let q: Vec<char> = query.chars().collect();
-    let cs: Vec<(usize, char)> = line.char_indices().collect();
+    let cs: Vec<(usize, char)> = hay.char_indices().collect();
     let same = |a: char, b: char| a == b || (!case && a.to_lowercase().eq(b.to_lowercase()));
     let mut out = Vec::new();
     let mut i = 0;
     while i + q.len() <= cs.len() && !q.is_empty() {
         if (0..q.len()).all(|k| same(cs[i + k].1, q[k])) {
-            let end = cs.get(i + q.len()).map_or(line.len(), |c| c.0);
-            let bounded =
-                !word || ((i == 0 || !is_word(cs[i - 1].1)) && cs.get(i + q.len()).is_none_or(|c| !is_word(c.1)));
-            if bounded {
+            let end = cs.get(i + q.len()).map_or(hay.len(), |c| c.0);
+            if !word || whole_word(hay, cs[i].0, end) {
                 out.push((cs[i].0, end));
                 i += q.len();
                 continue;
@@ -1100,31 +1314,28 @@ fn find_in(line: &str, query: &str, case: bool, word: bool) -> Vec<(usize, usize
     out
 }
 
-/// Where a regular expression matches on a line: byte ranges, empty matches left out, as
-/// CodeMirror's `RegExpQuery` leaves them; with `word` a match stands between non-word characters.
-fn find_pattern(line: &str, re: &regex::Regex, word: bool) -> Vec<(usize, usize)> {
-    let bounded = |a: usize, b: usize| {
-        !word
-            || (line[..a].chars().next_back().is_none_or(|c| !is_word(c))
-                && line[b..].chars().next().is_none_or(|c| !is_word(c)))
-    };
-    re.find_iter(line)
-        .filter(|m| m.start() < m.end() && bounded(m.start(), m.end()))
+/// Where a regular expression matches in a text: byte ranges, empty matches left out, as
+/// CodeMirror's `RegExpQuery` leaves them; with `word` a match stands as a whole word. A pattern
+/// given up (too much backtracking) finds nothing more.
+fn find_pattern(hay: &str, re: &fancy_regex::Regex, word: bool) -> Vec<(usize, usize)> {
+    re.find_iter(hay)
+        .map_while(Result::ok)
+        .filter(|m| m.start() < m.end() && (!word || whole_word(hay, m.start(), m.end())))
         .map(|m| (m.start(), m.end()))
         .collect()
 }
 
-/// A replacement as CodeMirror's `RegExpQuery` writes it: `$&` the match, `$1` to `$99` its
-/// groups, `$$` a dollar sign.
-fn expand(with: &str, caps: &regex::Captures) -> String {
+/// A replacement as CodeMirror's `RegExpQuery` writes it: `$&` the match, `$1` and on its groups
+/// (the longest run of digits that names one), `$$` a dollar sign.
+fn expand(with: &str, caps: &fancy_regex::Captures<str>) -> String {
     let mut out = String::new();
-    let mut cs = with.char_indices().peekable();
-    while let Some((_, c)) = cs.next() {
+    let mut cs = with.chars().peekable();
+    while let Some(c) = cs.next() {
         if c != '$' {
             out.push(c);
             continue;
         }
-        match cs.peek().map(|x| x.1) {
+        match cs.peek() {
             Some('$') => {
                 cs.next();
                 out.push('$');
@@ -1135,15 +1346,27 @@ fn expand(with: &str, caps: &regex::Captures) -> String {
             }
             Some(d) if d.is_ascii_digit() => {
                 let mut n = String::new();
-                while let Some(&(_, d)) = cs.peek()
+                while let Some(&d) = cs.peek()
                     && d.is_ascii_digit()
-                    && n.len() < 2
                 {
                     n.push(d);
                     cs.next();
                 }
-                let i: usize = n.parse().unwrap_or(0);
-                out.push_str(caps.get(i).map_or("", |m| m.as_str()));
+                // The longest run of the digits that names a group, the rest kept as written; none,
+                // and the dollar and its digits are kept.
+                match (1..=n.len()).rev().find_map(|k| {
+                    let i: usize = n[..k].parse().ok()?;
+                    (i > 0 && i < caps.len()).then_some((i, k))
+                }) {
+                    Some((i, k)) => {
+                        out.push_str(caps.get(i).map_or("", |m| m.as_str()));
+                        out.push_str(&n[k..]);
+                    }
+                    None => {
+                        out.push('$');
+                        out.push_str(&n);
+                    }
+                }
             }
             _ => out.push('$'),
         }
@@ -1477,6 +1700,7 @@ pub struct CodeEditor<'a> {
     schema: Option<&'a Value>,
     schema_words: CodeSchemaWords,
     completions: Vec<Completion>,
+    language_words: bool,
     links: Vec<Completion>,
     describe: Option<Describe<'a>>,
     words: CodeEditorWords,
@@ -1506,6 +1730,7 @@ impl<'a> CodeEditor<'a> {
             schema: None,
             schema_words: CodeSchemaWords::default(),
             completions: Vec::new(),
+            language_words: true,
             links: Vec::new(),
             describe: None,
             words: CodeEditorWords::default(),
@@ -1640,6 +1865,14 @@ impl<'a> CodeEditor<'a> {
     /// the schema's of the same label.
     pub fn completions(mut self, words: impl IntoIterator<Item = Completion>) -> Self {
         self.completions = words.into_iter().collect();
+        self
+    }
+
+    /// Whether the language's own words are offered beside the completions (`languageWords`, on
+    /// by default): jq's built-in filters and keywords, at a name outside strings and comments,
+    /// after the app's words and without those of a label the app gives.
+    pub fn language_words(mut self, on: bool) -> Self {
+        self.language_words = on;
         self
     }
 
@@ -1867,7 +2100,7 @@ impl<'a> CodeEditor<'a> {
     }
 
     /// Open the folds that hide the caret, and forget those whose block is gone.
-    fn reveal(&self, state: &mut EditorState) {
+    fn unfold_caret(&self, state: &mut EditorState) {
         let caret = (state.line, state.col);
         let (lang, lines) = (self.language, &state.lines);
         state.folds.retain(|&l| {
@@ -2150,12 +2383,39 @@ impl<'a> CodeEditor<'a> {
                 }
             }
         }
+        // The language's own words after the app's, where they complete the same word.
+        if let Some(from) = self.language_word_start(state, explicit) {
+            let theirs = jq::words().iter().map(Offer::from).collect::<Vec<_>>();
+            match &mut found {
+                Some((at, _, offers)) if at.1 == from => {
+                    let taken: Vec<String> = offers.iter().map(|o| o.label.clone()).collect();
+                    offers.extend(theirs.into_iter().filter(|o| !taken.contains(&o.label)));
+                }
+                Some(_) => {}
+                None => found = Some(((state.line, from), 0, theirs)),
+            }
+        }
         found
+    }
+
+    /// Where the word the language's own words complete starts, where they are offered: jq's, with
+    /// `language_words` on.
+    fn language_word_start(&self, state: &EditorState, explicit: bool) -> Option<usize> {
+        if self.language != Language::Jq || !self.language_words {
+            return None;
+        }
+        let lexed = lex(self.language, &state.lines, state.line);
+        let tokens = lexed.get(state.line).map_or(&[][..], Vec::as_slice);
+        jq::word_start(state.here(), state.col, tokens, explicit)
     }
 
     /// Open the list at the caret, or close it where nothing is offered.
     fn complete(&self, state: &mut EditorState, explicit: bool) -> bool {
-        if self.read_only || self.variant == EditorVariant::Line && self.completions.is_empty() {
+        if self.read_only
+            || self.variant == EditorVariant::Line
+                && self.completions.is_empty()
+                && !(self.language == Language::Jq && self.language_words)
+        {
             state.completing = None;
             return false;
         }
@@ -2426,6 +2686,80 @@ impl<'a> CodeEditor<'a> {
     }
 
     /// Answer a key while the editor has focus.
+    /// Select a place and bring it to the middle of the view at the next frame, the text taking
+    /// the focus (`reveal`): [`EditorEvent::Moved`], the app moving its own focus to the editor; a
+    /// place the document does not hold is [`EditorEvent::Ignored`]. Call it again to go there
+    /// again (the web's new object). A `path` is read in JSON and YAML; elsewhere, or where the
+    /// path names no value, a `line` given with it is taken whole.
+    pub fn reveal(&self, state: &mut EditorState, to: &Reveal) -> EditorEvent {
+        state.join();
+        let Some((a, b)) = self.reveal_range(state, to) else {
+            return EditorEvent::Ignored;
+        };
+        state.anchor = (a != b).then_some(a);
+        (state.line, state.col) = b;
+        state.focused = true;
+        state.escaped = false;
+        state.completing = None;
+        state.snippet = None;
+        state.rest = None;
+        if let Some(f) = state.find.as_mut() {
+            f.focus = None;
+        }
+        state.scrolled = false;
+        state.show = Some((a, true));
+        self.unfold_caret(state);
+        state.leave();
+        EditorEvent::Moved
+    }
+
+    /// Where a [`Reveal`] stands in the document, as sokkel-ui's `range` and `pathRange` read it.
+    fn reveal_range(&self, state: &EditorState, to: &Reveal) -> Option<(Spot, Spot)> {
+        let found = match &to.path {
+            Some(path) if self.data_json().is_some() => self.path_range(state, path),
+            Some(_) => None,
+            None => match (to.line, to.from) {
+                (_, None) => None,
+                (None, Some(from)) => {
+                    let end = state.offset((state.lines.len() - 1, state.lines.last().map_or(0, String::len)));
+                    let from = from.min(end);
+                    let a = state.spot_of(from);
+                    Some((a, state.spot_of(to.to.unwrap_or(from).min(end).max(from)).max(a)))
+                }
+                (Some(l), Some(from)) if l >= 1 && l <= state.lines.len() => {
+                    let a = state.spot(l, from.max(1));
+                    let b = match to.to {
+                        Some(t) => state.spot(l, t.max(1)),
+                        None => (l - 1, state.lines[l - 1].len()),
+                    };
+                    Some((a, b.max(a)))
+                }
+                _ => None,
+            },
+        };
+        found.or_else(|| match (to.line, to.from) {
+            (Some(l), None) if l >= 1 && l <= state.lines.len() => {
+                Some(((l - 1, 0), (l - 1, state.lines[l - 1].len())))
+            }
+            _ => None,
+        })
+    }
+
+    /// Where the value at a path is written, its key included; none where the document does not
+    /// read or holds no such value.
+    fn path_range(&self, state: &EditorState, path: &[String]) -> Option<(Spot, Spot)> {
+        let text = state.text();
+        let read = if self.data_json()? {
+            read::json(&text)
+        } else {
+            read::yaml(&text, self.yaml_version)
+        }
+        .ok()?;
+        let span = read.spans.get(&crate::schema_form::read::pointer(path))?;
+        let from = span.key.map_or(span.from, |k| k.0);
+        Some((state.spot_of(from), state.spot_of(span.to)))
+    }
+
     pub fn handle(&self, state: &mut EditorState, key: KeyPress) -> EditorEvent {
         state.join();
         let event = self.handle_here(state, key);
@@ -2436,6 +2770,7 @@ impl<'a> CodeEditor<'a> {
 
     fn handle_here(&self, state: &mut EditorState, key: KeyPress) -> EditorEvent {
         state.scrolled = false;
+        state.show = None;
         state.rest = None;
         // The app's own keys stand over the editor's while the text has focus.
         if state.find_focus().is_none()
@@ -2445,7 +2780,7 @@ impl<'a> CodeEditor<'a> {
         }
         if state.find_focus().is_none() {
             if let Some(event) = self.list_key(state, key) {
-                self.reveal(state);
+                self.unfold_caret(state);
                 return event;
             }
             if key.ctrl && key.key == Key::Char(' ') {
@@ -2522,7 +2857,7 @@ impl<'a> CodeEditor<'a> {
                 }
             }
         }
-        self.reveal(state);
+        self.unfold_caret(state);
         event
     }
 
@@ -2546,6 +2881,7 @@ impl<'a> CodeEditor<'a> {
                 Key::F(3) => return self.step(state, !key.shift),
                 Key::Char('g') if key.ctrl => return self.step(state, true),
                 Key::Char('G') if key.ctrl => return self.step(state, false),
+                Key::Char('d') if key.ctrl => return state.next_occurrence(),
                 _ => {}
             }
         }
@@ -2888,7 +3224,7 @@ impl<'a> CodeEditor<'a> {
                     (state.line, state.col) = at;
                     state.dragging = true;
                 }
-                self.reveal(state);
+                self.unfold_caret(state);
                 EditorEvent::Moved
             }
             PointerKind::Drag if state.dragging => {
@@ -2896,7 +3232,7 @@ impl<'a> CodeEditor<'a> {
                     return changed;
                 };
                 (state.line, state.col) = at;
-                self.reveal(state);
+                self.unfold_caret(state);
                 EditorEvent::Moved
             }
             PointerKind::Release => {
@@ -2920,6 +3256,7 @@ impl<'a> CodeEditor<'a> {
                 state.top = rows[pieces[to].row][0].0;
                 state.top_part = to - pieces.partition_point(|p| p.row < pieces[to].row);
                 state.scrolled = true;
+                state.show = None;
                 EditorEvent::Moved
             }
             _ => changed,
@@ -3128,10 +3465,9 @@ impl<'a> CodeEditor<'a> {
             return EditorEvent::Ignored;
         }
         if let Some((a, b)) = state.span()
-            && a.0 == b.0
-            && state.matches().contains(&(a.0, a.1, b.1))
+            && state.matches().contains(&(a, b))
         {
-            let with = state.replacement(a.0, a.1, b.1);
+            let with = state.replacement(a, b);
             state.keep();
             state.cut_out();
             state.put(&with);
@@ -3147,12 +3483,17 @@ impl<'a> CodeEditor<'a> {
         if self.read_only || all.is_empty() {
             return EditorEvent::Ignored;
         }
-        let with: Vec<String> = all.iter().map(|&(l, a, b)| state.replacement(l, a, b)).collect();
+        let with: Vec<String> = all.iter().map(|&(a, b)| state.replacement(a, b)).collect();
         state.keep();
-        for (&(l, a, b), with) in all.iter().zip(&with).rev() {
-            state.lines[l].replace_range(a..b, with);
+        // A match or a replacement may hold line breaks: the document is put together again.
+        let mut text = state.text();
+        for (&(a, b), with) in all.iter().zip(&with).rev() {
+            let (a, b) = (state.offset(a), state.offset(b));
+            text.replace_range(a..b, with);
         }
+        state.lines = text.split('\n').map(String::from).collect();
         state.anchor = None;
+        state.line = state.line.min(state.lines.len() - 1);
         state.col = EditorState::fit(&state.lines[state.line], state.col);
         state.said = Some(self.words.replaced.replace('$', &all.len().to_string()));
         EditorEvent::ValueChange
@@ -3567,7 +3908,7 @@ impl StatefulWidget for &CodeEditor<'_> {
 
         // The rows as drawn, folded blocks joined into their first row; keep the caret's in view
         // unless the wheel has just moved it.
-        self.reveal(state);
+        self.unfold_caret(state);
         let wrapping = self.wraps() && text_room > 0;
         state.wrap_room = if wrapping { text_room } else { 0 };
         let all = self.rows(state);
@@ -3583,11 +3924,25 @@ impl StatefulWidget for &CodeEditor<'_> {
         if pieces.get(top).is_none_or(|p| p.row != top_row) {
             top = top_first;
         }
-        if !state.scrolled {
-            if caret_piece < top {
-                top = caret_piece;
-            } else if caret_piece >= top + rows {
-                top = caret_piece + 1 - rows;
+        // A place shown in the caret's stead (`reveal`, Ctrl+D): to the middle once, then kept in
+        // view, as the caret is.
+        let shown = state.show.map(|(at, middle)| {
+            let l = at.0.min(state.lines.len() - 1);
+            let at = (l, EditorState::fit(&state.lines[l], at.1));
+            let (r, c) = self.row_of(state, &all, at);
+            (at, piece_of(&pieces, r, c), c, middle)
+        });
+        let (kept_piece, kept_col) = shown.map_or((caret_piece, caret_col), |s| (s.1, s.2));
+        if let Some((at, piece, _, true)) = shown {
+            top = piece
+                .saturating_sub(rows.saturating_sub(1) / 2)
+                .min(pieces.len().saturating_sub(rows));
+            state.show = Some((at, false));
+        } else if !state.scrolled || shown.is_some() {
+            if kept_piece < top {
+                top = kept_piece;
+            } else if kept_piece >= top + rows {
+                top = kept_piece + 1 - rows;
             }
         }
         state.top = all[pieces[top].row][0].0;
@@ -3598,10 +3953,10 @@ impl StatefulWidget for &CodeEditor<'_> {
         let ell_in = text::width(ell).saturating_sub(1);
         if wrapping {
             state.left = 0;
-        } else if caret_col < state.left + if state.left > 0 { ell_in } else { 0 } {
-            state.left = caret_col.saturating_sub(ell_in);
-        } else if text_room > ell_in && caret_col >= state.left + text_room - ell_in {
-            state.left = caret_col + 1 - (text_room - ell_in);
+        } else if kept_col < state.left + if state.left > 0 { ell_in } else { 0 } {
+            state.left = kept_col.saturating_sub(ell_in);
+        } else if text_room > ell_in && kept_col >= state.left + text_room - ell_in {
+            state.left = kept_col + 1 - (text_room - ell_in);
         }
         // The tokens, carried from line to line as the language reads them, and with bracket
         // colors each bracket's depth, counted from the document's start over the brackets that
@@ -3864,8 +4219,16 @@ impl StatefulWidget for &CodeEditor<'_> {
             for (si, &(sl, a0, b0)) in segs.iter().enumerate() {
                 let line = &state.lines[sl];
                 let ranges: Vec<&Mark> = marks.iter().filter(|m| m.line == sl + 1 && m.range.is_some()).collect();
-                let found_here: Vec<(usize, usize)> =
-                    matches.iter().filter(|m| m.0 == sl).map(|m| (m.1, m.2)).collect();
+                // The matches on this line, a match across lines in its part of each.
+                let found_here: Vec<(usize, usize, (Spot, Spot))> = matches
+                    .iter()
+                    .filter(|m| m.0.0 <= sl && sl <= m.1.0)
+                    .map(|&m| {
+                        let a = if m.0.0 == sl { m.0.1 } else { 0 };
+                        let b = if m.1.0 == sl { m.1.1 } else { line.len() };
+                        (a, b, m)
+                    })
+                    .collect();
                 let links: Vec<(usize, usize)> = if underline_links && !fenced[sl] {
                     markdown::links(line, sl).iter().map(|k| (k.from, k.to)).collect()
                 } else {
@@ -3921,8 +4284,8 @@ impl StatefulWidget for &CodeEditor<'_> {
                             cs = cs.add_modifier(Modifier::UNDERLINED).underline_color(t(ink));
                         }
                         let sel = selected((sl, byte));
-                        let hit = found_here.iter().find(|&&(fa, fb)| byte >= fa && byte < fb);
-                        let current = hit.is_some_and(|&(fa, fb)| span == Some(((sl, fa), (sl, fb))));
+                        let hit = found_here.iter().find(|&&(fa, fb, _)| byte >= fa && byte < fb);
+                        let current = hit.is_some_and(|&(_, _, m)| span == Some(m));
                         if current {
                             cs = lit(cs, current_ground.unwrap_or(selection), lg);
                         } else if sel {
@@ -4009,8 +4372,18 @@ impl StatefulWidget for &CodeEditor<'_> {
                 state.cursor_at = at;
             }
         }
-        if text_focus && caret_piece >= top && caret_piece < top + rows {
-            let left = if wrapping { pieces[caret_piece].from } else { state.left };
+        let left = if wrapping {
+            pieces.get(caret_piece).map_or(0, |p| p.from)
+        } else {
+            state.left
+        };
+        // The caret's cell, where it is in view (a place shown in its stead may leave it out).
+        if text_focus
+            && caret_piece >= top
+            && caret_piece < top + rows
+            && caret_col >= left
+            && caret_col - left <= text_room
+        {
             state.cursor_at = Some(Position::new(
                 text_x + (caret_col - left) as u16,
                 text_y + (caret_piece - top) as u16,

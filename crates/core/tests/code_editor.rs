@@ -6,8 +6,8 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Modifier;
 use sokkel_tui::{
-    CodeEditor, Depth, EditorEvent, EditorState, EditorVariant, FindFocus, Key, KeyPress, Language, Look, Pointer,
-    PointerKind, Scheme, snapshot,
+    CodeEditor, Completion, Depth, EditorEvent, EditorState, EditorVariant, FindFocus, Key, KeyPress, Language, Look,
+    Pointer, PointerKind, Reveal, Scheme, snapshot,
 };
 
 fn look() -> Look {
@@ -1364,4 +1364,326 @@ fn a_document_names_its_schema_and_the_app_resolves_it() {
     let mut st = EditorState::new("# yaml-language-server: $schema=https://example.org/digest.json\njob: send-digest");
     assert_eq!(e.tick(&mut st, 0), EditorEvent::Resolve);
     assert_eq!(st.schema_address(), Some("https://example.org/digest.json"));
+}
+
+/// The find bar open on a query read as a pattern, its focus on the regexp switch.
+fn find_pattern(e: &CodeEditor, st: &mut EditorState, query: &str) {
+    st.open_find(query);
+    for _ in 0..4 {
+        e.handle(st, key(Key::Tab));
+    }
+    assert_eq!(st.find_focus(), Some(FindFocus::Regexp));
+    e.handle(st, key(Key::Char(' ')));
+}
+
+/// A document of `n` numbered lines, each a job's run.
+fn runs(n: usize) -> String {
+    (1..=n)
+        .map(|i| format!("run {i} sync-inventory"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn reveal_selects_a_line_and_brings_it_to_the_middle_with_the_focus() {
+    let look = look();
+    let e = CodeEditor::new(&look);
+    let mut st = EditorState::new(&runs(60));
+    assert_eq!(e.reveal(&mut st, &Reveal::line(40)), EditorEvent::Moved);
+    assert!(st.focused, "the text takes the focus");
+    assert_eq!(st.selected().as_deref(), Some("run 40 sync-inventory"));
+    let buf = draw(&e, &mut st, 40, 11);
+    // Eleven rows, a row of edge at neither end: the line on the sixth, the middle.
+    let middle = (0..11)
+        .find(|&y| row(&buf, y).contains("run 40 "))
+        .expect("line 40 in view");
+    assert_eq!(middle, 5, "{}", snapshot::text(&buf));
+    // It stays there; the next key keeps the caret in view as ever.
+    let buf = draw(&e, &mut st, 40, 11);
+    assert!(row(&buf, 5).contains("run 40 "));
+    e.handle(&mut st, key(Key::Down));
+    let buf = draw(&e, &mut st, 40, 11);
+    assert!(row(&buf, 6).contains("run 41 "), "{}", snapshot::text(&buf));
+    // Near the end the last line stays at the foot: no rows past the document.
+    e.reveal(&mut st, &Reveal::line(59));
+    let buf = draw(&e, &mut st, 40, 11);
+    assert!(row(&buf, 10).contains("run 60 "), "{}", snapshot::text(&buf));
+    // Again to the same place: it moves there again.
+    for _ in 0..30 {
+        e.handle(&mut st, key(Key::Up));
+    }
+    draw(&e, &mut st, 40, 11);
+    e.reveal(&mut st, &Reveal::line(40));
+    let buf = draw(&e, &mut st, 40, 11);
+    assert!(row(&buf, 5).contains("run 40 "));
+    // A line the document does not hold is not revealed.
+    assert_eq!(e.reveal(&mut st, &Reveal::line(61)), EditorEvent::Ignored);
+    assert_eq!(e.reveal(&mut st, &Reveal::line(0)), EditorEvent::Ignored);
+}
+
+#[test]
+fn reveal_takes_columns_bytes_and_a_json_or_yaml_value_s_path() {
+    let look = look();
+    let e = CodeEditor::new(&look);
+    let mut st = EditorState::new("nightly-export\nsync-inventory");
+    // Columns from 1, the end past the last; without an end, to the line's end.
+    e.reveal(&mut st, &Reveal::columns(2, 6, 10));
+    assert_eq!(st.selected().as_deref(), Some("inve"));
+    assert_eq!(st.caret(), (2, 10), "the caret at the range's end");
+    e.reveal(
+        &mut st,
+        &Reveal {
+            line: Some(1),
+            from: Some(9),
+            ..Reveal::default()
+        },
+    );
+    assert_eq!(st.selected().as_deref(), Some("export"));
+    // Bytes of the document, from 0, held inside it.
+    e.reveal(&mut st, &Reveal::offsets(8, 19));
+    assert_eq!(st.selected().as_deref(), Some("export\nsync"));
+    e.reveal(&mut st, &Reveal::offsets(20, 400));
+    assert_eq!(st.selected().as_deref(), Some("inventory"));
+    // One place is the caret alone.
+    e.reveal(&mut st, &Reveal::offsets(3, 3));
+    assert_eq!((st.selection(), st.caret()), (None, (1, 4)));
+
+    let json = CodeEditor::new(&look).language(Language::Json);
+    let mut st = EditorState::new(
+        "{\n  \"job\": \"rebuild-index\",\n  \"steps\": [\n    { \"run\": \"fetch\" },\n    { \"run\": \"index\" }\n  ]\n}",
+    );
+    assert_eq!(
+        json.reveal(&mut st, &Reveal::path(["steps", "1", "run"])),
+        EditorEvent::Moved
+    );
+    assert_eq!(
+        st.selected().as_deref(),
+        Some("\"run\": \"index\""),
+        "the value with its key"
+    );
+    // A path the document holds no value at is not revealed; with a line, the line is.
+    assert_eq!(json.reveal(&mut st, &Reveal::path(["owner"])), EditorEvent::Ignored);
+    let yaml = CodeEditor::new(&look).language(Language::Yaml);
+    let mut st = EditorState::new("job: send-digest\nowner:\n  name: grace\n  host: example.org");
+    yaml.reveal(&mut st, &Reveal::path(["owner", "host"]));
+    assert_eq!(st.selected().as_deref(), Some("host: example.org"));
+    // In plain text a path reads nothing; its line is taken whole.
+    let mut st = EditorState::new("ada\ngrace");
+    let to = Reveal {
+        line: Some(2),
+        ..Reveal::path(["owner"])
+    };
+    assert_eq!(e.reveal(&mut st, &to), EditorEvent::Moved);
+    assert_eq!(st.selected().as_deref(), Some("grace"));
+}
+
+#[test]
+fn reveal_opens_a_folded_block_it_lands_in_and_leaves_the_find_bar() {
+    let look = look();
+    let e = CodeEditor::new(&look)
+        .language(Language::Json)
+        .folding(true)
+        .search(true);
+    let mut st = EditorState::new("{\n  \"job\": {\n    \"name\": \"harbor\"\n  }\n}").focused(true);
+    st.set_caret(2, 1);
+    e.handle(&mut st, ctrl('.'));
+    assert_eq!(st.folded(), vec![2]);
+    st.open_find("harbor");
+    e.reveal(&mut st, &Reveal::path(["job", "name"]));
+    assert_eq!(st.folded(), Vec::<usize>::new(), "the caret landed inside: it opens");
+    assert_eq!(st.find_focus(), None, "the text has the focus");
+    assert!(st.find_open(), "the bar stays open");
+}
+
+#[test]
+fn jq_offers_its_built_ins_and_keywords_after_the_app_s_words() {
+    let look = look();
+    let e = CodeEditor::new(&look).language(Language::Jq);
+    let mut st = EditorState::new("").focused(true);
+    for c in ".runs[] | ma".chars() {
+        e.handle(&mut st, key(Key::Char(c)));
+    }
+    let (offered, _) = st.offered();
+    assert_eq!(offered[..4], ["map", "map_values", "match", "max"], "{offered:?}");
+    assert_eq!(
+        e.tip(&st).as_deref(),
+        Some("Runs f on each item of an array and collects the results."),
+        "what it does, in the status line"
+    );
+    e.handle(&mut st, key(Key::Enter));
+    assert_eq!(st.text(), ".runs[] | map");
+    // A keyword too.
+    e.handle(&mut st, key(Key::Char(' ')));
+    e.handle(&mut st, key(Key::Char('e')));
+    e.handle(&mut st, key(Key::Char('l')));
+    assert_eq!(st.offered().0[..2], ["elif", "else"]);
+    // Not after a dot, a dollar or an at sign, nor in a string or a comment.
+    for text in [".ma", "$ma", "@ba", "\"ma", "# ma"] {
+        let mut st = EditorState::new("").focused(true);
+        for c in text.chars() {
+            e.handle(&mut st, key(Key::Char(c)));
+        }
+        assert!(!st.completing(), "{text}: {:?}", st.offered().0);
+    }
+    // A string's interpolation is code again.
+    let mut st = EditorState::new("").focused(true);
+    for c in "\"\\(le".chars() {
+        e.handle(&mut st, key(Key::Char(c)));
+    }
+    assert_eq!(st.offered().0[0], "length");
+    // Ctrl+Space offers them where no word is typed yet.
+    let mut st = EditorState::new(". | ").focused(true);
+    st.set_caret(1, 5);
+    assert_eq!(e.handle(&mut st, ctrl(' ')), EditorEvent::Moved);
+    assert!(st.offered().0.len() > 80);
+    // The app's words first; a word of the same label is the app's.
+    let mine = CodeEditor::new(&look)
+        .language(Language::Jq)
+        .completions([Completion::new("map").docs("the app's"), Completion::new("mapped")]);
+    let mut st = EditorState::new("").focused(true);
+    for c in "ma".chars() {
+        mine.handle(&mut st, key(Key::Char(c)));
+    }
+    let (offered, _) = st.offered();
+    assert_eq!(offered.iter().filter(|w| *w == "map").count(), 1, "{offered:?}");
+    assert_eq!(mine.tip(&st).as_deref(), Some("the app's"));
+    assert!(offered.contains(&"mapped".to_string()) && offered.contains(&"max".to_string()));
+    // Off, only the app's.
+    let off = CodeEditor::new(&look).language(Language::Jq).language_words(false);
+    let mut st = EditorState::new("").focused(true);
+    for c in "ma".chars() {
+        off.handle(&mut st, key(Key::Char(c)));
+    }
+    assert!(!st.completing());
+    // A query bar of one line offers them too.
+    let line = CodeEditor::new(&look)
+        .language(Language::Jq)
+        .variant(EditorVariant::Line);
+    let mut st = EditorState::new("").focused(true);
+    for c in "sel".chars() {
+        line.handle(&mut st, key(Key::Char(c)));
+    }
+    assert_eq!(st.offered().0[0], "select");
+}
+
+#[test]
+fn a_pattern_that_can_match_a_line_break_is_found_across_lines() {
+    let look = look();
+    let e = CodeEditor::new(&look).search(true);
+    let mut st = EditorState::new("nightly-export\nsync-inventory\nrebuild-index").focused(true);
+    find_pattern(&e, &mut st, r"export\nsync");
+    assert_eq!(e.handle(&mut st, ctrl('g')), EditorEvent::Moved);
+    assert_eq!(st.selection(), Some(((1, 9), (2, 5))));
+    // \s, \W, \D and [^ reach a line break; each line's part is drawn as a match.
+    let mut st = EditorState::new("nightly-export\nsync-inventory\nrebuild-index").focused(true);
+    find_pattern(&e, &mut st, r"inventory\s+rebuild");
+    e.handle(&mut st, ctrl('g'));
+    assert_eq!(st.selected().as_deref(), Some("inventory\nrebuild"));
+    let buf = draw(&e, &mut st, 130, 8);
+    let current = look.terminal(look.paint("code-editor.base.selected.searchMatch", "ground").unwrap());
+    let y1 = (0..8).find(|&y| row(&buf, y).contains("sync-inventory")).unwrap();
+    assert_eq!(buf[(at(&buf, y1, "inventory"), y1)].bg, current);
+    assert_eq!(buf[(at(&buf, y1 + 1, "rebuild"), y1 + 1)].bg, current);
+    // Any other pattern a line at a time: ^ and $ at each line's ends.
+    let mut st = EditorState::new("ada\nada grace").focused(true);
+    find_pattern(&e, &mut st, "^ada$");
+    e.handle(&mut st, ctrl('g'));
+    assert_eq!(st.selection(), Some(((1, 1), (1, 4))));
+    e.handle(&mut st, ctrl('g'));
+    assert_eq!(st.selection(), Some(((1, 1), (1, 4))), "the one match, round again");
+    // Replace all across lines, its group filled, the line break in the replacement too.
+    let mut st = EditorState::new("job: harbor\nhost: example.org\njob: juniper\nhost: example.org").focused(true);
+    find_pattern(&e, &mut st, r"job: (\w+)\nhost");
+    for _ in 0..2 {
+        e.handle(&mut st, key(Key::Tab));
+    }
+    assert_eq!(st.find_focus(), Some(FindFocus::Replace));
+    for c in r"project: $1\n  host".chars() {
+        e.handle(&mut st, key(Key::Char(c)));
+    }
+    e.handle(&mut st, key(Key::Tab));
+    e.handle(&mut st, key(Key::Tab));
+    assert_eq!(st.find_focus(), Some(FindFocus::ReplaceAll));
+    assert_eq!(e.handle(&mut st, key(Key::Enter)), EditorEvent::ValueChange);
+    assert_eq!(
+        st.text(),
+        "project: harbor\n  host: example.org\nproject: juniper\n  host: example.org"
+    );
+    assert_eq!(e.tip(&st).as_deref(), Some("replaced 2 matches"));
+    e.handle(&mut st, ctrl('z'));
+}
+
+#[test]
+fn a_pattern_reads_lookarounds_and_backreferences_and_words_read_a_line_break() {
+    let look = look();
+    let e = CodeEditor::new(&look).search(true);
+    let mut st = EditorState::new("nightly-export sync-inventory").focused(true);
+    find_pattern(&e, &mut st, r"\w+(?=-inventory)");
+    e.handle(&mut st, ctrl('g'));
+    assert_eq!(st.selected().as_deref(), Some("sync"));
+    let mut st = EditorState::new("ada ada grace grace linus").focused(true);
+    find_pattern(&e, &mut st, r"(\w+) \1");
+    e.handle(&mut st, ctrl('g'));
+    assert_eq!(st.selected().as_deref(), Some("ada ada"));
+    e.handle(&mut st, ctrl('g'));
+    assert_eq!(st.selected().as_deref(), Some("grace grace"));
+    let mut st = EditorState::new("harbor juniper").focused(true);
+    find_pattern(&e, &mut st, r"(?<!har)bor|(?<=jun)iper");
+    e.handle(&mut st, ctrl('g'));
+    assert_eq!(st.selected().as_deref(), Some("iper"));
+    // Words: \n is a line break, as CodeMirror's query reads it.
+    let mut st = EditorState::new("ada\ngrace").focused(true);
+    st.open_find(r"ada\ngr");
+    e.handle(&mut st, key(Key::Enter));
+    assert_eq!(st.selection(), Some(((1, 1), (2, 3))));
+    // A whole word may start or end at a space beside a word.
+    let mut st = EditorState::new("ada grace").focused(true);
+    st.open_find("a g");
+    for _ in 0..5 {
+        e.handle(&mut st, key(Key::Tab));
+    }
+    assert_eq!(st.find_focus(), Some(FindFocus::ByWord));
+    e.handle(&mut st, key(Key::Char(' ')));
+    e.handle(&mut st, ctrl('g'));
+    assert_eq!(st.selection(), None, "a and g are inside words");
+    let mut st = EditorState::new("ada grace").focused(true);
+    st.open_find(" grace");
+    for _ in 0..5 {
+        e.handle(&mut st, key(Key::Tab));
+    }
+    e.handle(&mut st, key(Key::Char(' ')));
+    e.handle(&mut st, ctrl('g'));
+    assert_eq!(st.selected().as_deref(), Some(" grace"));
+}
+
+#[test]
+fn ctrl_d_selects_the_word_and_brings_its_next_occurrence_into_view() {
+    let look = look();
+    let e = CodeEditor::new(&look).search(true);
+    let mut text = runs(40).replace("run 30 sync-inventory", "run 30 rebuild-index");
+    text.insert_str(0, "rebuild ");
+    let mut st = EditorState::new(&text).focused(true);
+    st.set_caret(1, 4);
+    assert_eq!(e.handle(&mut st, ctrl('d')), EditorEvent::Moved);
+    assert_eq!(st.selected().as_deref(), Some("rebuild"));
+    let buf = draw(&e, &mut st, 40, 10);
+    assert!(row(&buf, 0).contains("rebuild run 1 "));
+    // Again: the selection stays (one range), and the next occurrence comes into view.
+    assert_eq!(e.handle(&mut st, ctrl('d')), EditorEvent::Moved);
+    assert_eq!(st.selection(), Some(((1, 1), (1, 8))));
+    let buf = draw(&e, &mut st, 40, 10);
+    let text = snapshot::text(&buf);
+    assert!(text.contains("run 30 rebuild-index"), "{text}");
+    assert!(!text.contains("run 1 "), "{text}");
+    // The next key brings the caret back.
+    e.handle(&mut st, key(Key::Right));
+    let buf = draw(&e, &mut st, 40, 10);
+    assert!(row(&buf, 0).contains("rebuild run 1 "));
+    // Nothing at the caret, and nothing more of it: nothing happens.
+    let mut st = EditorState::new("ada  grace").focused(true);
+    st.set_caret(1, 5);
+    assert_eq!(e.handle(&mut st, ctrl('d')), EditorEvent::Ignored);
+    st.set_caret(1, 2);
+    e.handle(&mut st, ctrl('d'));
+    assert_eq!(e.handle(&mut st, ctrl('d')), EditorEvent::Ignored);
 }

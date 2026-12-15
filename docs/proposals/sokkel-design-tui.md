@@ -4057,6 +4057,48 @@ reverse video without color), and whether the focused name is placed first so it
 out; in parts/detection-timeline's, the focused playhead's column at the start where no time is
 given.
 
+## (c108) The code editor's reveal, its language's words, a pattern across lines and Ctrl+D in cells
+
+parts/code-editor's drift lists `reveal`, `languageWords`, Ctrl+D and a pattern across lines as not
+yet built. sokkel-tui now builds them by this reading, and asks:
+
+1. **Reveal.** A cell grid part is drawn each frame, so `reveal` is a call, not a prop:
+   `CodeEditor::reveal` takes a `Reveal` (a whole line; columns on it from 1, the end past the
+   last, a problem's line and columns as they are; bytes of the document from 0; a JSON or YAML
+   value's path, selected with its key, as sokkel-ui's `pathRange` selects it; a path that reads
+   nothing falls back to a line given with it), selects it, opens a fold the caret lands in, gives
+   the text the focus (the find bar keeps its words) and brings the range's start to the middle of
+   the view at the next frame, no further than the document's last row stands at the foot, as
+   CodeMirror's `scrollIntoView` with `y: 'center'` stops. Calling it again goes there again, as
+   the web's new object does. Offsets are bytes, as a Rust app counts a string; the web's are UTF-16
+   units. Asked for: the call as the cell grid's reading of the option, and whether `offsets`
+   should name the unit each renderer counts.
+2. **The language's words.** With `language_words` (on, as `languageWords` defaults), jq's
+   built-in filters, their arguments beside them and what each does in the status line while it
+   is chosen, then its keywords, are offered at a name outside strings and comments and not after
+   `.`, `$` or `@`, after the app's completions and without a word whose label the app gives, as
+   sokkel-ui's `completeJq` and `offer` merge them. The line variant offers them too, as the web's
+   does. Asked for: nothing new, only the drift closed.
+3. **A pattern across lines.** The query is matched as CodeMirror's `RegExpCursor` matches it: a
+   pattern that can match a line break (`\s`, `\W`, `\D`, `\n`, `\r` or `[^`) across the whole
+   document, `^` and `$` at each line's ends, any other a line at a time; a match across lines is
+   drawn on `searchMatch` in each line's part of it, the line break between not drawn. Patterns
+   are read by fancy-regex, so lookarounds and backreferences match as ECMAScript's do; a pattern
+   without them runs on the regex crate, in time linear in the text, and one with them gives up
+   past a million steps back, finding nothing more. `\d` and `\w` read Unicode where ECMAScript's
+   read ASCII. The query's and the replacement's `\n`, `\r`, `\t` and `\\` are the characters
+   they name, as CodeMirror's query unquotes them, so plain words and a replacement can hold a
+   line break; `$1` and on take the longest run of digits that names a group, the rest kept as
+   written. By word follows CodeMirror's test: at each end of a match a word stops or starts.
+   Asked for: nothing new; the drift's pattern across lines is closed.
+4. **Ctrl+D.** As the cells note reads it (c95): with nothing selected the word at the caret is
+   selected; with a selection its next occurrence after it, round the document's end and a whole
+   word where the selection is one, is brought into view, the selection kept, and the next key
+   brings the caret back, as the wheel's view is kept. Asked for: nothing new.
+
+What stays out: the 2020-12 meta-schema where the app answers none (c96, open), and selecting every
+match, which one selection range has nothing to make.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
