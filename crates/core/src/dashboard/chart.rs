@@ -36,15 +36,23 @@
 //! - A waterfall is a vertical bar a category, from where the last one ended to its running
 //!   total, 62 percent of its band and at most 5 columns, rises in `good`, falls in `critical`,
 //!   the total in `chart-2`, joined by a dashed rule at each step's end.
+//! - A scatter is its points in braille, each a square of two by two dots (about the web's 7 px
+//!   point in a cell of two by four), on two value axes; a histogram is bars up a band a bin, the
+//!   bins' bands whole; a box plot is a box of the lightest shade from the lower to the upper
+//!   quartile with the median a heavy rule across it, whiskers out to their caps and outliers
+//!   hollow dots (proposal c98); a bullet is a row a category of its bands in shades, darkest
+//!   first, the figure a bar of left eighths over them and the target a heavy tick (proposal c99).
 //! - The tooltip is said in the status line ([`ChartPanel::say`]); the legend is a row of entries
 //!   that hide their series (or slices, or stages), as the time series' does: a hidden one's
 //!   swatch `swatch-hollow` and its name struck, both in `chart.base.hidden.legendItem`'s faded
 //!   ink.
 
 use super::{
-    ChartLine, ChartWords, DashboardPanel, Legend, PanelRead, SERIES_ORDER, Series, Threshold, format_value,
+    ChartLine, ChartWords, DashboardPanel, Legend, PanelRead, Points, SERIES_ORDER, Series, Threshold, format_value,
     threshold_color,
 };
+
+mod spread;
 use crate::cells::cols;
 use crate::glyphs::Charset;
 use crate::look::{Depth, Look, Rgba};
@@ -274,6 +282,8 @@ pub(super) struct Entry {
     pub figure: Option<String>,
     /// Its series' place where its fill is a shade without color (bars, slices).
     pub shade: Option<usize>,
+    /// The glyph its swatch is drawn as where it is not the swatch (a bullet band's shade).
+    pub glyph: Option<&'static str>,
 }
 
 impl Entry {
@@ -332,6 +342,7 @@ pub(super) fn draw_legend(
         };
         let swatch = match e.shade {
             _ if !e.shown => glyphs.swatch_hollow,
+            _ if e.glyph.is_some() => e.glyph.unwrap_or(glyphs.swatch),
             Some(k) if look.depth() == Depth::None => shade_of(look, k),
             _ => glyphs.swatch,
         };
@@ -509,6 +520,130 @@ fn shaded_run(look: &Look, levels: &[&'static str; 8], cells: u16, segments: &[S
     }
 }
 
+/// A plot's dots: braille, two by four a cell (parts/time-series-panel's cells, c4), or a cell a
+/// dot in ASCII (`status-dot`'s `*`). Each cell keeps the color of the last dot put in it.
+pub(super) struct Dots {
+    unicode: bool,
+    plot: Rect,
+    cells: Vec<(u8, Option<Rgba>)>,
+}
+
+impl Dots {
+    pub(super) fn new(look: &Look, plot: Rect) -> Dots {
+        Dots {
+            unicode: look.charset() == Charset::Unicode,
+            plot,
+            cells: vec![(0, None); plot.width as usize * plot.height as usize],
+        }
+    }
+
+    /// The dots across and down.
+    pub(super) fn size(&self) -> (usize, usize) {
+        let (w, h) = (self.plot.width as usize, self.plot.height as usize);
+        if self.unicode { (2 * w, 4 * h) } else { (w, h) }
+    }
+
+    /// The dot across at `f` of the way from the plot's start to its end.
+    pub(super) fn x_at(&self, f: f64) -> usize {
+        (f.clamp(0.0, 1.0) * (self.size().0.saturating_sub(1)) as f64).round() as usize
+    }
+
+    /// The dot down for `v` on a value axis from `lo` at the foot to `hi` at the top.
+    pub(super) fn y_of(&self, lo: f64, hi: f64, v: f64) -> usize {
+        let f = ((hi - v) / (hi - lo).max(f64::EPSILON)).clamp(0.0, 1.0);
+        (f * (self.size().1.saturating_sub(1)) as f64).round() as usize
+    }
+
+    pub(super) fn dot(&mut self, x: usize, y: usize, color: Rgba) {
+        let (cx, cy) = if self.unicode { (x / 2, y / 4) } else { (x, y) };
+        if cx >= self.plot.width as usize || cy >= self.plot.height as usize {
+            return;
+        }
+        let bit = if self.unicode {
+            match (x % 2, y % 4) {
+                (0, 3) => 0x40,
+                (1, 3) => 0x80,
+                (0, r) => 1 << r,
+                (_, r) => 8 << r,
+            }
+        } else {
+            1
+        };
+        let cell = &mut self.cells[cy * self.plot.width as usize + cx];
+        cell.0 |= bit;
+        cell.1 = Some(color);
+    }
+
+    /// A point: a square of two by two dots from `(x, y)`, kept inside the plot; one cell in ASCII.
+    pub(super) fn point(&mut self, x: usize, y: usize, color: Rgba) {
+        if !self.unicode {
+            self.dot(x, y, color);
+            return;
+        }
+        let (w, h) = self.size();
+        let (x, y) = (x.min(w.saturating_sub(2)), y.min(h.saturating_sub(2)));
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            self.dot(x + dx, y + dy, color);
+        }
+    }
+
+    /// The dots into the buffer. Over a bar's block a cell takes the block's color as its ground,
+    /// so the dots read across it (stacked time series, c4); over a shade, a grid dot or nothing,
+    /// the panel's ground.
+    pub(super) fn draw(&self, buf: &mut Buffer, look: &Look, ground: Rgba) {
+        let t = |c: Rgba| look.terminal(c);
+        let glyphs = look.glyphs();
+        let blocks: Vec<&str> = glyphs.spark.iter().chain(glyphs.bar_levels.iter()).copied().collect();
+        for (k, (bits, color)) in self.cells.iter().enumerate() {
+            if *bits == 0 {
+                continue;
+            }
+            let x = self.plot.x + (k % self.plot.width as usize) as u16;
+            let y = self.plot.y + (k / self.plot.width as usize) as u16;
+            let g = if self.unicode {
+                char::from_u32(0x2800 + *bits as u32).unwrap_or(' ').to_string()
+            } else {
+                glyphs.status_dot.to_string()
+            };
+            let cell = &mut buf[(x, y)];
+            if self.unicode && blocks.contains(&cell.symbol()) && cell.bg != ratatui::style::Color::Reset {
+                let under = cell.fg;
+                cell.set_bg(under);
+            } else {
+                cell.set_bg(t(ground));
+            }
+            cell.modifier.remove(Modifier::REVERSED);
+            cell.set_symbol(&g);
+            if let Some(c) = color {
+                cell.set_fg(t(*c));
+            }
+        }
+    }
+}
+
+/// A step a scale rounds to: 1, 2, 2.5 or 5 times a power of ten, the nearest by ratio
+/// (sokkel-ui's `niceStep`).
+pub(super) fn nice_step(raw: f64) -> f64 {
+    if raw.is_nan() || raw <= 0.0 || !raw.is_finite() {
+        return 1.0;
+    }
+    let power = 10f64.powf(raw.log10().floor());
+    let near = |f: f64| (raw / power / f).ln().abs();
+    let best = [1.0, 2.0, 2.5, 5.0, 10.0]
+        .into_iter()
+        .fold(1.0, |best, f| if near(f) < near(best) { f } else { best });
+    best * power
+}
+
+/// `v` rounded up to a whole number of nice steps (sokkel-ui's `niceCeil`).
+pub(super) fn nice_ceil(v: f64) -> f64 {
+    if v.is_nan() || v <= 0.0 || !v.is_finite() {
+        return 1.0;
+    }
+    let step = nice_step(v / 5.0);
+    (v / step - 1e-9).ceil() * step
+}
+
 /// The rows a panel's frame takes around its body at `width` columns.
 fn frame_rows(frame: &DashboardPanel, width: u16) -> u16 {
     100u16.saturating_sub(frame.layout(Rect::new(0, 0, width, 100)).body.height)
@@ -538,6 +673,24 @@ pub enum ChartKind {
     Funnel,
     /// A running total across the categories of the first series, then the total.
     Waterfall,
+    /// Points, `x` against `y` ([`ChartPanel::points`]), a group a series.
+    Scatter,
+    /// Each series' figures counted into bins on round edges ([`ChartPanel::bins`]), drawn as
+    /// bars, a band a bin.
+    Histogram,
+    /// The spread of each category's figures ([`ChartPanel::samples`]): quartiles, median,
+    /// whiskers and outliers; up, or along ([`ChartPanel::horizontal`]).
+    Boxplot,
+    /// Each category's figure (the first series) against its target (the second) and the bands
+    /// the thresholds draw; along by default, up with `horizontal(false)`.
+    Bullet,
+}
+
+/// A histogram's bins (`bins`): about `count` of them on round edges, or each `width` wide.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Bins {
+    Count(usize),
+    Width(f64),
 }
 
 /// A chart of one of [`ChartKind`]'s kinds in the dashboard panel's frame, as chart's cells read
@@ -550,7 +703,7 @@ pub struct ChartPanel<'a> {
     x: Vec<String>,
     series: Vec<Series>,
     colors: Vec<(String, String)>,
-    horizontal: bool,
+    horizontal: Option<bool>,
     stacked: bool,
     thresholds: Vec<Threshold>,
     targets: Vec<ChartLine>,
@@ -565,6 +718,13 @@ pub struct ChartPanel<'a> {
     show_scale: bool,
     total: Option<String>,
     words: ChartWords,
+    points: Vec<Points>,
+    samples: Vec<Vec<f64>>,
+    bins: Option<Bins>,
+    fit: bool,
+    axis_names: (Option<String>, Option<String>),
+    /// A histogram's bars fill their band, the web's 6 percent gap being under a cell.
+    whole_bands: bool,
 }
 
 /// Where a chart put its plot in its panel's body, and its value axis' ends.
@@ -587,7 +747,7 @@ impl<'a> ChartPanel<'a> {
             x: x.into_iter().map(Into::into).collect(),
             series: Vec::new(),
             colors: Vec::new(),
-            horizontal: false,
+            horizontal: None,
             stacked: false,
             thresholds: Vec::new(),
             targets: Vec::new(),
@@ -602,7 +762,131 @@ impl<'a> ChartPanel<'a> {
             show_scale: false,
             total: None,
             words: ChartWords::default(),
+            points: Vec::new(),
+            samples: Vec::new(),
+            bins: None,
+            fit: false,
+            axis_names: (None, None),
+            whole_bands: false,
         }
+    }
+
+    /// A scatter's points, a group a series.
+    pub fn points(mut self, points: impl IntoIterator<Item = Points>) -> Self {
+        self.points = points.into_iter().collect();
+        self
+    }
+
+    /// A box plot's figures, one list a category of `x`.
+    pub fn samples(mut self, samples: impl IntoIterator<Item = Vec<f64>>) -> Self {
+        self.samples = samples.into_iter().collect();
+        self
+    }
+
+    /// A histogram's bins; by default one more than the base-2 log of how many figures there
+    /// are, from 5 to 30.
+    pub fn bins(mut self, bins: Bins) -> Self {
+        self.bins = Some(bins);
+        self
+    }
+
+    /// A scatter's axes fitted to its points rather than starting at zero (`fit`).
+    pub fn fit(mut self, on: bool) -> Self {
+        self.fit = on;
+        self
+    }
+
+    /// A scatter's axes named (`fieldNames` for `x` and `y`): drawn by their axes and said in the
+    /// status line.
+    pub fn axis_names(mut self, x: Option<&str>, y: Option<&str>) -> Self {
+        self.axis_names = (x.map(Into::into), y.map(Into::into));
+        self
+    }
+
+    /// Whether its bars run along their rows: bars and box plots on `horizontal(true)`, a bullet
+    /// unless `horizontal(false)`.
+    fn sideways(&self) -> bool {
+        self.horizontal.unwrap_or(self.kind == ChartKind::Bullet)
+    }
+
+    /// A histogram as the bars it draws: a category a bin, a series its counts.
+    fn binned(&self) -> ChartPanel<'a> {
+        let all: Vec<f64> = self
+            .series
+            .iter()
+            .flat_map(|s| s.values.iter().flatten().copied())
+            .collect();
+        let (lo, hi) = all
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
+        let (start, width, count) = if all.is_empty() {
+            (0.0, 1.0, 0)
+        } else {
+            let wanted = match self.bins {
+                Some(Bins::Count(n)) => n.max(1) as f64,
+                _ => ((all.len() as f64).log2() + 1.0).ceil().clamp(5.0, 30.0),
+            };
+            let mut width = match self.bins {
+                Some(Bins::Width(w)) if w > 0.0 => w,
+                _ => nice_step((hi - lo).max(hi.abs()).max(1.0) / wanted),
+            };
+            while (hi - lo) / width >= 1000.0 {
+                width = nice_step(width * 2.0);
+            }
+            let start = (lo / width + 1e-9).floor() * width;
+            (start, width, (((hi - start) / width - 1e-9).ceil() as usize).max(1))
+        };
+        let decimals = (0..12)
+            .find(|d| {
+                let scaled = width * 10f64.powi(*d);
+                (scaled - scaled.round()).abs() < 1e-6 * scaled.max(1.0)
+            })
+            .unwrap_or(12) as usize;
+        let dash = if self.frame.look.charset() == Charset::Unicode {
+            "\u{2013}"
+        } else {
+            "-"
+        };
+        let x: Vec<String> = (0..count)
+            .map(|i| {
+                let from = start + i as f64 * width;
+                format!(
+                    "{}{dash}{}",
+                    format_value(from, decimals),
+                    format_value(from + width, decimals)
+                )
+            })
+            .collect();
+        let series: Vec<Series> = self
+            .series
+            .iter()
+            .map(|s| {
+                let mut counts = vec![0.0; count];
+                for v in s.values.iter().flatten() {
+                    let i = ((v - start) / width + 1e-9)
+                        .floor()
+                        .clamp(0.0, count.saturating_sub(1) as f64) as usize;
+                    if let Some(c) = counts.get_mut(i) {
+                        *c += 1.0;
+                    }
+                }
+                Series {
+                    name: s.name.clone(),
+                    values: counts.into_iter().map(|c| (c > 0.0).then_some(c)).collect(),
+                    color: s.color.clone(),
+                    dashed: false,
+                }
+            })
+            .collect();
+        let mut bars = self.clone();
+        bars.kind = ChartKind::Bar;
+        bars.x = x;
+        bars.series = series;
+        bars.horizontal = Some(false);
+        bars.decimals = 0;
+        bars.unit = None;
+        bars.whole_bands = true;
+        bars
     }
 
     pub fn series(mut self, series: impl IntoIterator<Item = Series>) -> Self {
@@ -619,7 +903,7 @@ impl<'a> ChartPanel<'a> {
 
     /// Bars along their rows rather than up their columns.
     pub fn horizontal(mut self, on: bool) -> Self {
-        self.horizontal = on;
+        self.horizontal = Some(on);
         self
     }
 
@@ -713,13 +997,16 @@ impl<'a> ChartPanel<'a> {
     /// pieces are rows (bars along, a gauge, a heatmap, a donut, a funnel) by them, bars up and a
     /// waterfall by a plot of eight rows.
     pub fn height(&self, width: u16) -> u16 {
+        if self.kind == ChartKind::Histogram {
+            return self.binned().height(width);
+        }
         let frame = frame_rows(&self.frame, width);
         let look = self.frame.look;
         let body_w = self.frame.layout(Rect::new(0, 0, width, 100)).body.width;
         let legend = self.legend_rows(look, body_w);
         let n = self.x.len() as u16;
         let body = match self.kind {
-            ChartKind::Bar if self.horizontal => {
+            ChartKind::Bar if self.sideways() => {
                 let k = if self.stacked {
                     1
                 } else {
@@ -735,6 +1022,15 @@ impl<'a> ChartPanel<'a> {
             ChartKind::Heatmap => self.series.len() as u16 + 2 + u16::from(self.show_scale),
             ChartKind::Donut | ChartKind::Pie => 2 * u16::from(self.total_word().is_some()) + 2 + 1 + legend,
             ChartKind::Funnel => self.funnel_rows().len() as u16 + if legend > 0 { legend + 1 } else { 0 },
+            ChartKind::Boxplot | ChartKind::Bullet if self.sideways() => {
+                n + n.saturating_sub(1) + 1 + legend + u16::from(legend > 0)
+            }
+            ChartKind::Boxplot | ChartKind::Bullet => 8 + 2 + legend,
+            ChartKind::Scatter => {
+                let names = u16::from(self.axis_names.0.is_some()) + u16::from(self.axis_names.1.is_some());
+                8 + 2 + names + legend
+            }
+            ChartKind::Histogram => 0,
         };
         frame + body
     }
@@ -826,6 +1122,7 @@ impl<'a> ChartPanel<'a> {
             shown: self.shown(name),
             figure,
             shade,
+            glyph: None,
         };
         match self.kind {
             ChartKind::Bar => self
@@ -849,7 +1146,14 @@ impl<'a> ChartPanel<'a> {
                 .enumerate()
                 .map(|(k, (word, token))| entry(word, token_or(look, token, look.color("foreground")), None, Some(k)))
                 .collect(),
-            ChartKind::Gauge | ChartKind::Heatmap => Vec::new(),
+            ChartKind::Scatter => self
+                .points
+                .iter()
+                .enumerate()
+                .map(|(k, p)| entry(&p.name, series_color(look, p.color.as_deref(), k), None, None))
+                .collect(),
+            ChartKind::Bullet => self.bullet_entries(look),
+            ChartKind::Gauge | ChartKind::Heatmap | ChartKind::Boxplot | ChartKind::Histogram => Vec::new(),
         }
     }
 
@@ -897,6 +1201,9 @@ impl<'a> ChartPanel<'a> {
                 figures.extend(steps.iter().flat_map(|(a, b)| [*a, *b]));
                 figures.push(total);
             }
+            ChartKind::Boxplot => return self.box_bounds(),
+            ChartKind::Bullet => return self.bullet_bounds(),
+            ChartKind::Scatter => return self.scatter_bounds().1,
             _ => figures.extend(self.series.iter().flat_map(|s| s.values.iter().flatten().copied())),
         }
         let lines = self
@@ -937,7 +1244,11 @@ impl<'a> ChartPanel<'a> {
             )
         };
         let (lo, hi) = self.bounds();
-        let vertical = matches!(self.kind, ChartKind::Bar | ChartKind::Waterfall) && !self.horizontal;
+        let vertical = matches!(
+            self.kind,
+            ChartKind::Bar | ChartKind::Waterfall | ChartKind::Boxplot | ChartKind::Bullet
+        ) && !self.sideways()
+            || self.kind == ChartKind::Scatter;
         let geo = if vertical {
             // As the time series: the value labels at the start, the axis and its labels under.
             let label_w = [hi, (lo + hi) / 2.0, lo]
@@ -945,22 +1256,38 @@ impl<'a> ChartPanel<'a> {
                 .into_iter()
                 .max()
                 .unwrap_or(0) as u16;
-            let h = body.height.saturating_sub(legend_h + 2);
-            let plot = Rect::new(body.x + label_w + 1, body.y, body.width.saturating_sub(label_w + 1), h);
+            // A scatter's named axes: the y name over the plot, the x name under its figures.
+            let (x_name, y_name) = if self.kind == ChartKind::Scatter {
+                (
+                    u16::from(self.axis_names.0.is_some()),
+                    u16::from(self.axis_names.1.is_some()),
+                )
+            } else {
+                (0, 0)
+            };
+            let h = body.height.saturating_sub(legend_h + 2 + x_name + y_name);
+            let plot = Rect::new(
+                body.x + label_w + 1,
+                body.y + y_name,
+                body.width.saturating_sub(label_w + 1),
+                h,
+            );
             Geo {
                 body,
                 plot,
                 lo,
                 hi,
                 label_w,
-                legend: legend_at(h + 2),
+                legend: legend_at(y_name + h + 2 + x_name),
             }
         } else {
             match self.kind {
-                ChartKind::Bar => {
+                ChartKind::Bar | ChartKind::Boxplot | ChartKind::Bullet => {
                     // The categories at the start, the axis line after them, the values under.
                     let label_w = Self::label_column(&self.x, body.width);
-                    let h = body.height.saturating_sub(legend_h + 1);
+                    let h = body
+                        .height
+                        .saturating_sub(legend_h + 1 + u16::from(legend_h > 0 && self.kind != ChartKind::Bar));
                     let end = text::width(&self.figure(hi)) as u16 / 2;
                     let plot = Rect::new(
                         body.x + label_w + 2,
@@ -968,13 +1295,14 @@ impl<'a> ChartPanel<'a> {
                         body.width.saturating_sub(label_w + 2 + end),
                         h,
                     );
+                    let gap = u16::from(legend_h > 0 && self.kind != ChartKind::Bar);
                     Geo {
                         body,
                         plot,
                         lo,
                         hi,
                         label_w,
-                        legend: legend_at(h + 1),
+                        legend: legend_at(h + 1 + gap),
                     }
                 }
                 ChartKind::Heatmap => {
@@ -1070,6 +1398,14 @@ impl<'a> ChartPanel<'a> {
         (0..k).map(|j| (off + j * (per + gap), per)).collect()
     }
 
+    /// A histogram's bars in a bin's band: the band shared by its `k` bars, no column apart.
+    fn bins_in(width: u16, k: usize) -> Vec<(u16, u16)> {
+        let k = k.max(1) as u16;
+        let per = (width / k).max(1);
+        let off = width.saturating_sub(per * k) / 2;
+        (0..k).map(|j| (off + j * per, per)).collect()
+    }
+
     /// A waterfall's bar in a band `width` cells wide: its offset and width, centered, 62 percent
     /// of the band and at most 5 columns (the web's `min(40, 62%)` px).
     fn step_in(width: u16) -> (u16, u16) {
@@ -1089,6 +1425,9 @@ impl<'a> ChartPanel<'a> {
     /// The legend's entries in a panel drawn at `area`, by their place: a press, or Enter or Space
     /// on one, hides or shows what it names (the app keeps [`ChartPanel::hidden`]).
     pub fn legend_areas(&self, area: Rect) -> Vec<(usize, Rect)> {
+        if self.kind == ChartKind::Histogram {
+            return self.binned().legend_areas(area);
+        }
         let Some(g) = self.geo(area) else {
             return Vec::new();
         };
@@ -1102,10 +1441,16 @@ impl<'a> ChartPanel<'a> {
     /// The category under a pointer at `at` in a panel drawn at `area`: a bar's band, a heatmap's
     /// column, a funnel's stage, a donut's slice.
     pub fn category_at(&self, area: Rect, at: Position) -> Option<usize> {
+        if self.kind == ChartKind::Histogram {
+            return self.binned().category_at(area, at);
+        }
         let g = self.geo(area)?;
         let p = g.plot;
         match self.kind {
-            ChartKind::Waterfall | ChartKind::Bar if self.kind == ChartKind::Waterfall || !self.horizontal => {
+            ChartKind::Scatter => self.point_at(g, at),
+            ChartKind::Waterfall | ChartKind::Bar | ChartKind::Boxplot | ChartKind::Bullet
+                if self.kind == ChartKind::Waterfall || !self.sideways() =>
+            {
                 let band = Rect {
                     height: p.height + 1,
                     ..p
@@ -1117,12 +1462,13 @@ impl<'a> ChartPanel<'a> {
                     .iter()
                     .position(|(a, w)| at.x >= *a && at.x < a + w)
             }
-            ChartKind::Bar | ChartKind::Waterfall => {
+            ChartKind::Bar | ChartKind::Waterfall | ChartKind::Boxplot | ChartKind::Bullet => {
                 if !Rect::new(g.body.x, p.y, g.body.width, p.height).contains(at) {
                     return None;
                 }
                 self.rows_of(p).iter().position(|(y, h)| at.y >= *y && at.y < y + h)
             }
+            ChartKind::Histogram => None,
             ChartKind::Heatmap => {
                 let cw = (p.width / self.x.len().max(1) as u16).max(1);
                 let i = at.x.checked_sub(p.x)? / cw;
@@ -1174,6 +1520,10 @@ impl<'a> ChartPanel<'a> {
     pub fn say(&self, category: usize) -> Option<String> {
         let w = &self.words;
         match self.kind {
+            ChartKind::Histogram => self.binned().say(category),
+            ChartKind::Scatter => self.say_point(category),
+            ChartKind::Boxplot => self.say_box(category),
+            ChartKind::Bullet => self.say_bullet(category),
             ChartKind::Bar | ChartKind::Heatmap => {
                 let x = self.x.get(category)?;
                 let figures: Vec<String> = self
@@ -1346,7 +1696,7 @@ impl<'a> ChartPanel<'a> {
     /// A horizontal chart's categories down the plot: each one's first row and its rows.
     fn rows_of(&self, plot: Rect) -> Vec<(u16, u16)> {
         let n = self.x.len() as u16;
-        let k = if self.stacked {
+        let k = if self.stacked || matches!(self.kind, ChartKind::Boxplot | ChartKind::Bullet) {
             1
         } else {
             self.series.iter().filter(|s| self.shown(&s.name)).count().max(1) as u16
@@ -1406,6 +1756,9 @@ impl<'a> ChartPanel<'a> {
 
 impl Widget for &ChartPanel<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
+        if self.kind == ChartKind::Histogram {
+            return (&self.binned()).render(area, buf);
+        }
         (&self.frame).render(area, buf);
         if self.frame.read != PanelRead::Content {
             return;
@@ -1417,8 +1770,12 @@ impl Widget for &ChartPanel<'_> {
         let look = self.frame.look;
         let inks = Inks::of(&self.frame);
         match self.kind {
-            ChartKind::Bar if self.horizontal => self.draw_along(buf, look, &inks, g),
+            ChartKind::Bar if self.sideways() => self.draw_along(buf, look, &inks, g),
             ChartKind::Bar | ChartKind::Waterfall => self.draw_up(buf, look, &inks, g),
+            ChartKind::Scatter => self.draw_scatter(buf, look, &inks, g),
+            ChartKind::Boxplot => self.draw_box(buf, look, &inks, g),
+            ChartKind::Bullet => self.draw_bullet(buf, look, &inks, g),
+            ChartKind::Histogram => {}
             ChartKind::Gauge => self.draw_gauge(buf, look, &inks, g),
             ChartKind::Heatmap => self.draw_heatmap(buf, look, &inks, g),
             ChartKind::Donut | ChartKind::Pie => self.draw_donut(buf, look, &inks, g),
@@ -1481,7 +1838,12 @@ impl ChartPanel<'_> {
         } else {
             let segments = self.bar_segments(look, p.height, g.lo, g.hi);
             for ((a, w), bars) in bands.iter().zip(segments) {
-                for ((off, bw), segs) in Self::bars_in(*w, bars.len()).into_iter().zip(bars) {
+                let places = if self.whole_bands {
+                    Self::bins_in(*w, bars.len())
+                } else {
+                    Self::bars_in(*w, bars.len())
+                };
+                for ((off, bw), segs) in places.into_iter().zip(bars) {
                     for x in a + off..a + off + bw {
                         column(x, &segs);
                     }
@@ -1562,8 +1924,15 @@ impl ChartPanel<'_> {
                 buf[(x, y)].set_symbol(down).set_fg(t(c));
             }
         }
-        // The values under the bars: the start, the middle where it has room, the end.
-        let y = p.bottom();
+        self.figures_under(buf, look, inks, g, p.bottom(), &col_of);
+    }
+
+    /// A value axis along the foot: its start, its middle where it has room and its end, on row
+    /// `y` (bars along, a bullet, a box plot along, a scatter's x).
+    fn figures_under(&self, buf: &mut Buffer, look: &Look, inks: &Inks, g: Geo, y: u16, col_of: &dyn Fn(f64) -> u16) {
+        let t = |c: Rgba| look.terminal(c);
+        let p = g.plot;
+        let help = inks.help(look);
         let (lo, mid, hi) = (self.figure(g.lo), self.figure((g.lo + g.hi) / 2.0), self.figure(g.hi));
         let hw = text::width(&hi) as u16;
         buf.set_string(p.x, y, &lo, help.fg(t(inks.quiet)));

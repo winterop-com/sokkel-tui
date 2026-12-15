@@ -3841,6 +3841,74 @@ sokkel-tui now builds them by this reading, and asks:
    history does not reach (it is cleared, as a snapshot history cannot map through it). Asked for:
    nothing new, only the drift closed.
 
+## (c98) A scatter, a histogram and a box plot in cells
+
+parts/chart's `cells` note leaves scatter, histogram and boxplot for a later round. sokkel-tui now
+draws them in `ChartPanel` by this reading, keeping the pieces every kind shares (the value labels
+at the plot's start, `grid-dot` across, the category axis' rule and labels, the legend that hides
+what it names, the tooltip said in the status line), and asks for it in the note:
+
+1. **Scatter.** Each point a square of two by two braille dots (the web's 7 px point in a cell of
+   two by four dots), in its group's color; a cell holds one color, so where two groups meet in a
+   cell the later one shows, as the web's later series lies over the earlier at 70 percent. Both
+   axes are values: the y figures at the start, the x figures under the plot at its start, middle
+   and end; `grid-dot` across at the top, middle and foot and down at the x axis' middle and end
+   (the web's split lines on both). An axis named by `fieldNames` has its name over the plot (y)
+   or under the x figures (x), in `muted-foreground`. Both start at zero unless `fit`. `value`
+   sizing the points has no cell form (a dot is the least a cell draws, and a bigger point would
+   cover its neighbours), so the size is said, not drawn. In ASCII a point is `status-dot`'s `*`
+   a cell. Said: the group, then x and y by their axes' names (`harbor  rows 40, minutes 11`).
+   Asked for: the two by two point, both axes' figures and grid, and size said rather than drawn.
+2. **Histogram.** The figures counted into bins on round edges as sokkel-ui's `binsFor` cuts them
+   (one more than the base-2 log of the count, from 5 to 30, or `bins`), then drawn as bars up, a
+   bin a band. The web leaves 6 percent between bins, under a cell, so a bin's bars fill its band
+   whole. Several groups stand side by side in the band, as grouped bars do, since a cell cannot
+   lay a group at 45 percent over another; `stack` stacks them. The bins' labels are the edges
+   (`10–15`, ASCII `10-15`), as many as fit. Said: `20–25  runs 24`. Asked for: the whole band
+   and the groups side by side in place of overlaid.
+3. **Box plot.** Up, a box a category's band, at most 5 columns (`boxWidth`'s 40 px); its cells
+   between the quartiles' rows in the lightest of `shades` in the box's color (the glyph's
+   coverage standing for the web's fill at 22 percent into the card, which has no resolved paint;
+   in ASCII the second shade, `:`, as the lightest is the grid's dot), the median `rule-heavy`
+   across it, the whisker the box's `down` from its middle to a cap at each end (the box's
+   `across` over its width with `teeTop` at the high end and `teeBottom` at the low), the values
+   beyond `status-dot-hollow` in its column (the web's hollow point). Along, a row a category: the
+   whisker `across` with `teeStart` and `teeEnd` as its caps, the box in the shade, the median the
+   heavy box's `down`, outliers hollow dots; the value figures under it as bars along. Its value
+   axis fits the figures, outliers too. Where a quartile, the median and a cap fall on one row the
+   later one shows: the median over the box over the caps over the whisker. Said: its spread from
+   the top, as the web's tooltip lists it (`rebuild-index  High 35 min, Upper quartile 27 min,
+   Median 22 min, Lower quartile 19 min, Low 12 min, Count 32`). Asked for: this reading, and the
+   order in which the pieces cover one another on a short plot.
+
+## (c99) A bullet in cells
+
+parts/chart's `cells` note leaves bullet for a later round. sokkel-tui draws it by this reading
+and asks for it in the note:
+
+1. **Along** (the default, `horizontal` unless false): a row a category, its name at the start and
+   the axis' line down after it, a blank row between categories where there is room, as bars along
+   are drawn. Its bands each run from the scale's start to their end, the last drawn first, so a
+   hidden band leaves the others in place as on the web. A band is a shade, darkest first (`▓`,
+   `▒`, `░` from the third band back; two bands `▒` and `░`, one `░`), in the step's color or
+   `muted-foreground`: the web's bands are that color at 30 down to 10 percent into the card, which
+   have no resolved paint, and a shade's coverage stands for the mix as a heatmap's level does
+   (C36). The figure is a bar of `bar-levels`' left eighths in its color over the bands from the
+   scale's start, and the target the heavy box's `down` in `foreground` at its value (the web's
+   2.5 px tick). The value figures under it at the start, middle and end. The scale runs from
+   `min` (0) to `max` or the round figure sokkel-ui's `niceCeil` gives over every figure, target
+   and step.
+2. **Up** (`horizontal: false`): a strip of bands a category, at most 5 columns (the web's 44 px),
+   the bar in its middle a column of band in from each side (the web's 16 px in 44), in
+   `spark-levels`, and the target `rule-heavy` across the strip.
+3. **The legend** names the figure, the target where there is one (`Target`, its swatch in
+   `foreground`) and each band with a label, a band's swatch being its own shade in its ink, so
+   the legend stays the key at every depth.
+4. **Said:** the category, the figure and the target (`juniper  imported 91.5, Target 90.0`).
+
+Asked for: the bands as shades by their order, the bar and the tick over them, and a band's
+swatch as its shade.
+
 ## (c104) A track's motion between reports in cells
 
 parts/track-layer's note (c17) draws a track where the app reports it. sokkel-ui's track layer moves
