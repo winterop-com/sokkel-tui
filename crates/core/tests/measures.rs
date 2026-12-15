@@ -127,10 +127,7 @@ fn a_choice_moves_with_the_arrows_and_a_press_picks_or_clears() {
     );
 
     let area = Rect::new(4, 2, 9, 1);
-    let press = |x| Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(x, 2),
-    };
+    let press = |x| Pointer::new(PointerKind::Press, Position::new(x, 2));
     assert_eq!(r.pointer(area, press(8)), Some(3));
     // A gap goes with the star before it; the count given pressed again clears it.
     assert_eq!(r.pointer(area, press(7)), Some(0));

@@ -180,10 +180,7 @@ fn toasts_stand_in_the_rooms_end_corner_a_row_apart() {
         "border-strong"
     );
     // A press on the close closes, on the action presses it.
-    let press = |x, y| Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(x, y),
-    };
+    let press = |x, y| Pointer::new(PointerKind::Press, Position::new(x, y));
     assert_eq!(
         stack.pointer(room, press(newest.close.x + 1, newest.close.y)),
         ToastEvent::Closed(newest.id)
@@ -593,10 +590,7 @@ fn a_press_opens_a_card_and_the_board_scrolls_to_the_focus() {
     let mut st = BoardState::focused(BoardFocus::Card("a".into()));
     let l = board.layout(area, &mut st);
     let (_, r) = l.cards[0].clone();
-    let press = Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(r.x + 2, r.y + 1),
-    };
+    let press = Pointer::new(PointerKind::Press, Position::new(r.x + 2, r.y + 1));
     assert_eq!(board.pointer(&mut st, area, press), BoardEvent::Select("a".into()));
     assert_eq!(board.fit(80), 2, "two whole columns at 80");
     st.focus = Some(BoardFocus::Card("d".into()));

@@ -361,10 +361,7 @@ fn a_press_on_a_remove_button_takes_its_tag_off() {
     draw(42, 2, &f, &mut state);
     let (k, at) = state.remove_areas()[1];
     let window = Rect::new(0, 0, 42, 10);
-    let p = |kind| Pointer {
-        kind,
-        at: Position::new(at.x, at.y),
-    };
+    let p = |kind| Pointer::new(kind, Position::new(at.x, at.y));
     assert_eq!(f.pointer(&mut state, window, p(PointerKind::Move)), TagsEvent::Hovered);
     assert_eq!(f.tip(&state).as_deref(), Some("Remove juniper"));
     let buf = draw(42, 2, &f, &mut state);
@@ -387,14 +384,7 @@ fn a_press_on_a_suggestion_adds_it() {
     draw(42, 8, &f, &mut state);
     let window = Rect::new(0, 0, 42, 8);
     let at = Position::new(4, 3);
-    let ev = f.pointer(
-        &mut state,
-        window,
-        Pointer {
-            kind: PointerKind::Press,
-            at,
-        },
-    );
+    let ev = f.pointer(&mut state, window, Pointer::new(PointerKind::Press, at));
     assert_eq!(ev, TagsEvent::Added("sync-inventory".into()));
 }
 

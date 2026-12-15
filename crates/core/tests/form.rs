@@ -82,10 +82,7 @@ fn a_switch_turns_on_space_and_enter_and_a_press_but_not_shut() {
     assert!(s.turns(key(Key::Char(' '))));
     assert!(s.turns(key(Key::Enter)));
     assert!(!s.turns(key(Key::Char('x'))));
-    let press = Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(2, 0),
-    };
+    let press = Pointer::new(PointerKind::Press, Position::new(2, 0));
     assert!(s.pointer(Rect::new(0, 0, 10, 1), press));
     assert!(!s.clone().disabled(true).turns(key(Key::Char(' '))));
     let field = SwitchField::new(&look, true, "Send digest").reason(Some("Only grace can change this"));
@@ -298,10 +295,7 @@ fn a_press_on_a_switch_row_turns_it() {
     let form = SchemaForm::new(&look, &s).marks(false);
     let mut st = SchemaFormState::new(json!({}));
     draw(&form, &mut st, 40, 3);
-    let press = Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(2, 0),
-    };
+    let press = Pointer::new(PointerKind::Press, Position::new(2, 0));
     assert_eq!(
         form.pointer(&mut st, Rect::new(0, 0, 40, 3), press),
         SchemaFormEvent::Changed

@@ -26,10 +26,7 @@ fn key(k: Key) -> KeyPress {
 }
 
 fn press(x: u16, y: u16) -> Pointer {
-    Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(x, y),
-    }
+    Pointer::new(PointerKind::Press, Position::new(x, y))
 }
 
 // Freshness.
@@ -213,10 +210,7 @@ fn a_selectable_alert_takes_enter_and_says_itself() {
     // The pointer over the strip holds it; a press selects.
     let mut st = TickerState::default();
     (&t).render(Rect::new(0, 0, 50, 1), &mut buf, &mut st);
-    let mv = Pointer {
-        kind: PointerKind::Move,
-        at: Position::new(10, 0),
-    };
+    let mv = Pointer::new(PointerKind::Move, Position::new(10, 0));
     assert_eq!(t.pointer(&mut st, mv), TickerEvent::Hover);
     assert!(t.held(&st));
     assert_eq!(t.pointer(&mut st, press(10, 0)), TickerEvent::Select("a1".into()));
@@ -752,20 +746,14 @@ fn a_drag_carries_the_runs_and_its_release_shifts_them() {
     let h = st.handle().expect("the handle is drawn");
     assert_eq!(buf[(h.x, h.y)].symbol(), g.grip);
     assert_eq!(tl.pointer(&mut st, press(h.x, h.y)), TimelineEvent::Moved);
-    let drag = Pointer {
-        kind: PointerKind::Drag,
-        at: Position::new(h.x + 6, h.y),
-    };
+    let drag = Pointer::new(PointerKind::Drag, Position::new(h.x + 6, h.y));
     assert_eq!(tl.pointer(&mut st, drag), TimelineEvent::Moved);
     let by = st.dragging().expect("dragging");
     assert!(by > 0);
     assert!(tl.tip(&st).unwrap().starts_with("Shift +"));
     (&tl).render(buf.area, &mut buf, &mut st);
     assert!(snapshot::text(&buf).contains(&format!("Shift {}", format_shift(by))));
-    let up = Pointer {
-        kind: PointerKind::Release,
-        at: Position::new(h.x + 6, h.y),
-    };
+    let up = Pointer::new(PointerKind::Release, Position::new(h.x + 6, h.y));
     assert_eq!(
         tl.pointer(&mut st, up),
         TimelineEvent::Shift {

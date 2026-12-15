@@ -15,10 +15,7 @@ fn look() -> Look {
 }
 
 fn press(at: (u16, u16)) -> Pointer {
-    Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(at.0, at.1),
-    }
+    Pointer::new(PointerKind::Press, Position::new(at.0, at.1))
 }
 
 #[test]

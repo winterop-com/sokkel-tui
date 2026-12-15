@@ -123,13 +123,7 @@ fn yes_no_a_press_answers() {
         fr.render_stateful_widget(&f, Rect::new(0, 0, 40, 2), &mut st)
     });
     let (_, no) = st.areas().iter().find(|(s, _)| *s == YesNoFocus::No).copied().unwrap();
-    let ev = f.pointer(
-        &mut st,
-        Pointer {
-            at: Position::new(no.x + 1, no.y),
-            kind: PointerKind::Press,
-        },
-    );
+    let ev = f.pointer(&mut st, Pointer::new(PointerKind::Press, Position::new(no.x + 1, no.y)));
     assert_eq!(ev, YesNoEvent::ValueChange(Some(false)));
 }
 
@@ -644,10 +638,7 @@ fn repeated_grip_drags_a_row_and_draws_it_held() {
     let h = g.height(40);
     let draw = |st: &mut RepeatedState| buffer(40, h, |fr| fr.render_stateful_widget(&g, Rect::new(0, 0, 40, h), st));
     draw(&mut st);
-    let at = |x: u16, y: u16, kind| Pointer {
-        kind,
-        at: Position::new(x, y),
-    };
+    let at = |x: u16, y: u16, kind| Pointer::new(kind, Position::new(x, y));
     let grip = st.areas().iter().find(|(f, _)| *f == RepeatedFocus::Grip(0)).unwrap().1;
     assert_eq!(
         g.pointer(&mut st, at(grip.x, grip.y, PointerKind::Press)),

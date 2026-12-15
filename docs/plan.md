@@ -197,8 +197,13 @@ the contract say so that it does?
   close), maximize with Escape restoring; a tab carried from the keyboard to a tab, a pane's end,
   a strip or an empty pane's drop edge, the insert mark and the drop ring, Escape putting it back;
   the phone's strips and a pane open over the documents. The layout is plain data (`DockValue`,
-  `whole`, `reduce`, `place`) the app holds. On the `dock` sheet. Not yet: a tab dragged by the
-  pointer, a double click on a tab, remembering the layout under an id (the app's).
+  `whole`, `reduce`, `place`) the app holds. A tab dragged by the pointer from its strip (pane
+  tabs' `Carry` and `Drop`) to a tab, a pane, a strip or a drop edge, back where it was over none
+  or on Escape, the status line its copy; a double click on a tab maximizing its pane or giving
+  it back, and on an edge resetting its size; the layout kept under an id
+  (`app::read_dock_layout`, `app::write_dock_layout`: `dock-layout.<id>` in `layout.json` beside
+  the kept look, `DockValue::to_json` and `from_json` in the web's shape). On the `dock` sheet
+  (proposal c84).
 - The scene add-on, `crates/scene` (`sokkel-tui-scene`), in preview (proposals c51 and c54 to
   c56 read it in cells): the bars over a 3D viewport the app draws, as sokkel-ui's scene package and
   sokkel-egui's `sokkel-egui-scene` hold them. The core never depends on it.
@@ -403,6 +408,11 @@ the contract say so that it does?
   hits (a row, its box, the head's box, a head, a card) and acts on a press; the menu, the select's
   list and the palette say which row is under it; every part already reports where its controls
   landed. The wheel moves the active row; hover highlights. A press focuses without the ring.
+  The pointer's plumbing is one place (proposal c84): `PointerReader` counts a double click by
+  its own clock (`Pointer::clicks`, `DOUBLE_CLICK_MS`, a press on the same cell within 500 ms),
+  `Pointer::ctrl` and `Pointer::shift` carry what SGR reporting holds with a press, the right
+  button is `PointerKind::RightPress`, and `Held` is the one drag threshold (a drag once the
+  pointer leaves the pressed cell). `run` reads every event through the reader.
 - `meter`, `rating`, `tags_field`, `notification_inbox`: four parts in preview (contract 0.37.2),
   drawn by their specs' `cells` notes (from proposal c9, in sokkel-design fda381b and 4309a15). The
   meter's label, value and `rule-heavy` track in its tone; the rating's stars, shown (a fraction

@@ -1,15 +1,21 @@
 //! The dock sheet: the dock layout, in preview. Tidevann's workspace with the runs and jobs on
 //! the left, the hosts on the right and the console below the documents: at rest with focus on a
 //! tab; the left pane's edge focused; the right pane folded to its strip and the bottom one too, a
-//! title without an icon down its strip; a tab carried to the bottom pane's tabs, and to an empty
-//! pane's drop edge; the bottom pane maximized; the bottom spanning the whole workspace with its
+//! title without an icon down its strip; a tab carried to the bottom pane's tabs, one dragged by the
+//! pointer over the left pane, and one carried to an empty pane's drop edge; the bottom pane maximized; the bottom spanning the whole workspace with its
 //! pane menu open; and on a phone, the side panes as strips, one open over the documents. Below
 //! 90 columns every frame is the phone's.
 
-use ratatui::{Frame, layout::Rect, style::Style};
+use ratatui::{
+    Frame,
+    buffer::Buffer,
+    layout::{Position, Rect},
+    style::Style,
+    widgets::StatefulWidget,
+};
 use sokkel_tui::{
     BottomSpan, Carry, DockAction, DockFocus, DockLayout, DockPane, DockPanel, DockSide, DockState, DockTarget,
-    DockValue, Key, KeyPress, Look, PaneAction, PaneFocus, TextRole, text,
+    DockValue, Key, KeyPress, Look, PaneAction, PaneFocus, PaneHit, Pointer, PointerKind, TextRole, text,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -174,6 +180,38 @@ pub fn draw(f: &mut Frame, look: &Look) {
         w,
         h,
         "Runs carried from the keyboard, before Problems",
+        &dock,
+        &mut st,
+    );
+
+    // The same carry by the pointer: Console pressed on its tab and dragged over the left pane (its
+    // strip on a phone). The frame is drawn once out of sight for the tabs' places.
+    let dock = DockLayout::new(look, panels(look), &value());
+    let mut st = DockState::new();
+    let area = Rect::new(x, y + 1, w, h);
+    let mut scratch = Buffer::empty(f.area());
+    (&dock).render(area, &mut scratch, &mut st);
+    let console = st.tabs[2]
+        .areas()
+        .iter()
+        .find(|(hit, _)| *hit == PaneHit::Tab(0))
+        .map(|&(_, r)| Position::new(r.x + 1, r.y));
+    if let Some(console) = console {
+        let window = f.area();
+        let _ = dock.pointer(&mut st, window, Pointer::new(PointerKind::Press, console));
+        let over = Position::new(x + 1, y + 4);
+        let _ = dock.pointer(&mut st, window, Pointer::new(PointerKind::Drag, over));
+        (&dock).render(area, &mut scratch, &mut st);
+        let _ = dock.pointer(&mut st, window, Pointer::new(PointerKind::Drag, over));
+    }
+    frame(
+        f,
+        look,
+        x,
+        &mut y,
+        w,
+        h,
+        "Console dragged by the pointer over the left pane",
         &dock,
         &mut st,
     );

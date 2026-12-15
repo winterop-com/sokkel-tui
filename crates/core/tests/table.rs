@@ -533,10 +533,7 @@ fn a_resizable_columns_edge_follows_a_drag_and_the_keys() {
     let hit = table.hit(area, Position::new(edge, head_y), &s);
     assert_eq!(hit, Some(TableHit::Edge(0)));
     table.press(&mut s, hit.unwrap());
-    let at = |kind, x| Pointer {
-        kind,
-        at: Position::new(x, head_y),
-    };
+    let at = |kind, x| Pointer::new(kind, Position::new(x, head_y));
     table.drag(area, &mut s, at(PointerKind::Drag, 30));
     let w = s.sizes[&0];
     let (_, lines) = draw(&table, 80, 6, &mut s);
@@ -685,24 +682,10 @@ fn a_rows_grip_takes_a_press_and_a_drag() {
     assert_eq!(table.hit(area, Position::new(2, 3), &s), Some(TableHit::Grip(0)));
     table.press(&mut s, TableHit::Grip(0));
     assert_eq!(s.lifted, Some(0));
-    let ev = table.drag(
-        area,
-        &mut s,
-        Pointer {
-            kind: PointerKind::Drag,
-            at: Position::new(2, 5),
-        },
-    );
+    let ev = table.drag(area, &mut s, Pointer::new(PointerKind::Drag, Position::new(2, 5)));
     assert_eq!(ev, TableEvent::Reordered { from: 0, to: 2 });
     assert_eq!(s.lifted, Some(2));
-    table.drag(
-        area,
-        &mut s,
-        Pointer {
-            kind: PointerKind::Release,
-            at: Position::new(2, 5),
-        },
-    );
+    table.drag(area, &mut s, Pointer::new(PointerKind::Release, Position::new(2, 5)));
     assert_eq!(s.lifted, None);
 }
 

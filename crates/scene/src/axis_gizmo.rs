@@ -638,10 +638,7 @@ mod tests {
         assert_eq!(buf[(at.x, at.y)].symbol(), "X");
         assert_eq!(at.y, 2);
         assert!(at.x > 4);
-        let press = Pointer {
-            kind: PointerKind::Press,
-            at,
-        };
+        let press = Pointer::new(PointerKind::Press, at);
         assert_eq!(g.pointer(&mut st, press), GizmoEvent::Look(SceneView::Right));
         assert_eq!(buf[(3, 5)].symbol(), "r");
     }

@@ -43,7 +43,7 @@
 //!   wherever the pointer is.
 
 use crate::button::{Button, ButtonSize, ButtonVariant, Tip};
-use crate::keys::{Key, KeyPress, Pointer, PointerKind};
+use crate::keys::{Held, Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
 use crate::menu::{DropdownMenu, MenuEvent, MenuState};
 use crate::popup::{MenuAlign, PopupRow};
@@ -250,7 +250,7 @@ pub struct PaneTabsState {
     open: Option<Open>,
     areas: Vec<(PaneHit, Rect)>,
     /// The tab the main button went down on, and whether it has been dragged since.
-    pressed: Option<(usize, bool)>,
+    pressed: Option<Held<usize>>,
 }
 
 impl PaneTabsState {
@@ -276,7 +276,18 @@ impl PaneTabsState {
     /// The tab a drag carries, by its place: the app sends the strip the pointer until the
     /// release, wherever it is.
     pub fn carrying(&self) -> Option<usize> {
-        self.pressed.filter(|&(_, moved)| moved).map(|(k, _)| k)
+        self.pressed.filter(|h| h.dragged).map(|h| h.on)
+    }
+
+    /// The tab the main button is down on, dragged or not: the app sends the strip the pointer
+    /// until the release.
+    pub fn pressing(&self) -> Option<usize> {
+        self.pressed.map(|h| h.on)
+    }
+
+    /// Let go of the press without a drop (Escape while a tab is carried).
+    pub fn let_go(&mut self) {
+        self.pressed = None;
     }
 
     fn area_of(&self, hit: PaneHit) -> Option<Rect> {
@@ -751,16 +762,19 @@ impl<'a> PaneTabs<'a> {
         }
         // A drag that started on a tab carries it until the main button comes up, wherever the
         // pointer goes.
-        if let Some((k, moved)) = state.pressed {
+        if let Some(mut held) = state.pressed {
             match p.kind {
                 PointerKind::Drag => {
-                    state.pressed = Some((k, true));
-                    return PaneEvent::Carry(k, p.at);
+                    if !held.drag(&p) {
+                        return PaneEvent::Ignored;
+                    }
+                    state.pressed = Some(held);
+                    return PaneEvent::Carry(held.on, p.at);
                 }
                 PointerKind::Release => {
                     state.pressed = None;
-                    return if moved {
-                        PaneEvent::Drop(k, p.at)
+                    return if held.dragged {
+                        PaneEvent::Drop(held.on, p.at)
                     } else {
                         PaneEvent::Ignored
                     };
@@ -790,7 +804,7 @@ impl<'a> PaneTabs<'a> {
             PointerKind::Press => match under {
                 Some(hit) => {
                     if let PaneHit::Tab(k) = hit {
-                        state.pressed = Some((k, false));
+                        state.pressed = Some(Held::new(k, &p));
                     }
                     state.focus = match hit {
                         PaneHit::Tab(k) | PaneHit::Close(k) => PaneFocus::Tab(k),

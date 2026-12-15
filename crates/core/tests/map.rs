@@ -28,10 +28,7 @@ fn row(buf: &Buffer, y: u16) -> String {
 }
 
 fn press(x: u16, y: u16) -> Pointer {
-    Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(x, y),
-    }
+    Pointer::new(PointerKind::Press, Position::new(x, y))
 }
 
 const HARBOR: LonLat = LonLat { lon: 10.4, lat: 59.9 };
@@ -727,17 +724,11 @@ use sokkel_tui::{
 };
 
 fn drag(x: u16, y: u16) -> Pointer {
-    Pointer {
-        kind: PointerKind::Drag,
-        at: Position::new(x, y),
-    }
+    Pointer::new(PointerKind::Drag, Position::new(x, y))
 }
 
 fn release(x: u16, y: u16) -> Pointer {
-    Pointer {
-        kind: PointerKind::Release,
-        at: Position::new(x, y),
-    }
+    Pointer::new(PointerKind::Release, Position::new(x, y))
 }
 
 #[test]

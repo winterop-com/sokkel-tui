@@ -43,10 +43,7 @@ fn find(buf: &Buffer, words: &str) -> Option<(u16, u16)> {
 }
 
 fn press(at: (u16, u16)) -> Pointer {
-    Pointer {
-        kind: PointerKind::Press,
-        at: Position::new(at.0, at.1),
-    }
+    Pointer::new(PointerKind::Press, Position::new(at.0, at.1))
 }
 
 // JSON tree
@@ -447,15 +444,9 @@ fn sortable_grid_drags_with_the_pointer() {
     let mut buf = Buffer::empty(area);
     (&grid).render(area, &mut buf, &mut st);
     assert_eq!(grid.pointer(&mut st, press((2, 1))), SortEvent::Picked(0));
-    let drag = Pointer {
-        kind: PointerKind::Drag,
-        at: Position::new(60, 1),
-    };
+    let drag = Pointer::new(PointerKind::Drag, Position::new(60, 1));
     assert_eq!(grid.pointer(&mut st, drag), SortEvent::Move { from: 0, to: 2 });
-    let up = Pointer {
-        kind: PointerKind::Release,
-        at: Position::new(60, 1),
-    };
+    let up = Pointer::new(PointerKind::Release, Position::new(60, 1));
     assert_eq!(grid.pointer(&mut st, up), SortEvent::Dropped(2));
     let off = SortableGrid::new(&look, ["harbor"], 1).disabled(true);
     let mut st = SortState::new().focused(true);

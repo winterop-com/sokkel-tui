@@ -3442,6 +3442,46 @@ asks (`LoadReferences`, the field's pointer, what is typed and whether it is the
 draws what the app last answered for it, one answer serving the form since one list is open at a
 time. Asked for: the pieces in the note.
 
+## (c84) The pointer in a terminal: double click, modifiers, the right button and a drag
+
+Several cells notes read the terminal's pointer as reporting no time and no modifier:
+parts/dock-layout's `menu` (maximize is the pane menu's alone, "whose pointer reports no double
+click"), parts/tree's `renameField` and `row`, parts/asset-grid's note. Mouse capture asks for SGR
+reporting (xterm's modes 1000, 1002 and 1006, which every current terminal speaks, kitty, iTerm2,
+WezTerm, Alacritty, foot and the Windows terminal among them), and that reports more than the notes
+grant:
+
+1. **A double click.** The terminal sends each press alone, with no time; the program has a clock.
+   sokkel-tui counts a press on the same cell as the last within 500 ms (the usual system default;
+   the web leaves it to the system) as the next in a row, so a double click is read as the web's
+   `dblclick`, and every press still acts as one first, as on the web. A drag or the pointer
+   leaving the cell between them starts the count again.
+2. **Modifiers with a press.** SGR reporting carries Shift, Alt and Ctrl on a press, a drag and a
+   release. Cmd never reaches a terminal, so Mod is Ctrl, as for keys. Many terminals keep Shift
+   with a press for their own selection while the mouse is captured (xterm, kitty, iTerm2,
+   WezTerm), and macOS's Terminal sends Ctrl with a press as the right button, so a part reads a
+   modifier where it comes and keeps a key for the same act (Shift with the arrows for a run,
+   Space for one more), as every note already does.
+3. **The right button.** Captured, the right button is the program's (c79 read the middle one):
+   a part with a context menu opens it on a right press, as the web's `contextmenu`. Not
+   captured, it stays the terminal's own.
+4. **A drag.** A terminal reports a drag a cell at a time, so the drag threshold is a cell: a
+   press becomes a drag once the pointer leaves the pressed cell, and a press let go on it is a
+   click. The web's few pixels are less than a cell.
+
+sokkel-tui keeps this in one place (`PointerReader`, `Pointer::clicks`, `ctrl`, `shift`,
+`PointerKind::RightPress`, `Held`), and its parts read it: parts/dock-layout drags a tab between
+panes by the pointer (from parts/pane-tabs' carry, c80), back where it was when let go over no place
+or on Escape, the status line its copy as its note says; a double click on a tab maximizes its
+pane or gives it back, and on an edge gives the pane its side's default size. Remembering the
+layout under `id` is kept where the app keeps its look: `dock-layout.<id>` in its `layout.json`,
+the web's key and shape, beside the rail's width.
+
+Asked for: a cells rule that a terminal's pointer reports a double click by the program's clock,
+Mod (Ctrl) and Shift with a press where the terminal sends them, the right button while captured,
+and a drag past a cell; dock-layout's `menu` note to keep maximize in the menu and add the double
+click on a tab and on an edge; and its `id` read as the layout kept beside the app's look.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
