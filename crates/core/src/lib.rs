@@ -317,7 +317,7 @@ pub use map_controls::{
 };
 pub use map_layers::{
     Cluster, Cone, CoverageLayer, Dash, Link, LinkLayer, LinkPath, LinkWords, MapPick, RangeRings, Sweep, Track,
-    TrackLayer, Zone, ZoneFill, ZoneLayer,
+    TrackLayer, TrackMotion, Zone, ZoneFill, ZoneLayer,
 };
 pub use map_tools::{
     AreaFocus, AreaHandle, AreaShape, Bounds, DrawnArea, MapArea, MapAreaEvent, MapAreaState, MapAreaWords,

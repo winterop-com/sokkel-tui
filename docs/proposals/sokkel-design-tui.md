@@ -3746,6 +3746,46 @@ Tab from the tile reaches it, the status line says `Drag {name}`, and while carr
 faint and the status line its name. Asked for: parts/asset-grid's grip and the keyboard carry in
 cells, read from the web's `DragDrop`, with the cell row counted as two columns in `carriedTo`.
 
+## (c104) A track's motion between reports in cells
+
+parts/track-layer's note (c17) draws a track where the app reports it. sokkel-ui's track layer moves
+it between reports, frame by frame: a track with a speed and a heading goes on along its heading at
+its speed for at most `coast` (a minute) and settles onto each new report over `blend` (a second),
+easing out and never moving back (one drawn ahead of its report waits for its course to reach it,
+unless it is further ahead than it could have run in a coast); any other track glides from where it
+was drawn to its new report over `transition` (600 ms); with motion reduced nothing moves but to
+where it was reported. sokkel-tui now reads it the same way (`TrackMotion`), the course reckoned on
+the sphere as sokkel-ui's `plotCourse` and `follow` reckon it:
+
+1. **The clock.** A terminal has no frame clock: the app hands each report with the time on its
+   clock (`report`) and asks where the tracks are drawn at its now (`tracks`), drawing what that
+   gives with the layer, as the code editor's hover is told by the app's clock (c90). While a track
+   has not come to rest (`resting`), the app draws a frame each `motion-fast`, as a spinner turns.
+2. **A cell a step.** The symbol stands in the cell its drawn position falls in, so it moves a cell
+   at a time when it crosses into the next: at a panel's zoom a vessel takes seconds to minutes a
+   cell, an aircraft less. The web's quarter pixel before the map is told has no reading in cells.
+   The leader turns with the heading as it settles, in its eight ways.
+3. **The trail.** Once a track has gone on past where its report put it, its trail runs on through
+   that point to where it is drawn, as the web's head line does, a `grid-dot` a cell.
+4. **Reduced motion.** A terminal reports no `prefers-reduced-motion`; the app says it
+   (`reduced_motion`), as the alert ticker's is.
+
+Asked for: the note's reading of motion (the app's clock, a cell a step, the trail through the
+report), and whether the contract names how a terminal app learns that motion is reduced (a
+setting, or an environment variable every renderer reads alike).
+
+## (c105) The problem's technical row under the pointer in cells
+
+c11 left the technical row's hover undrawn: the web washes the row in `hover` (its Unfoldable's
+`hover:bg-hover`), and `unfoldable.base.hover.row` is resolved flat over the page, the card, the
+popover and the sidebar, not over the problem box's tint (`critical/6`, `warning/6`), which a cell
+cannot mix (principle 20). sokkel-tui now draws the row under the pointer by its ink: the chevron
+and words.technical in `foreground` where they rest in `muted-foreground`, the box's ground kept, as
+the code editor's fold mark takes `foreground` under the pointer. It reads at every depth with
+color; without color nothing changes, as no hover is relied on (e, 1). Asked for: a `flatOn` for
+`problem.base.<rest|warning>.box` on `unfoldable.base.hover.row`, so the web's wash can be drawn
+over the box, or this ink as the cells note's hover.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

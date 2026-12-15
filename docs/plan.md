@@ -448,7 +448,8 @@ the contract say so that it does?
   remove button, the choice list's one stop and arrows, the unfoldable's content laid out for the
   app, the issue count's list above its face, the API link's copy and links as events for the app.
   On the `simple` sheet. The chip's menu (`Chip::menu`): a dropdown menu under the chip, at least
-  its width and 16 columns, opened by a press, Enter, Space or Down (proposal c61).
+  its width and 16 columns, opened by a press, Enter, Space or Down (proposal c61). The problem's
+  technical row under the pointer, its chevron and words in `foreground` (proposal c105).
 - The second batch of fields (contract e2ecabf), each in the text field's frame, on the `fields`
   sheet: `yes_no_field`, `time_field`, `date_field`, `computed_field`, `secret_field` (the masked
   input finished to its spec: the reveal, sealed, Replace and Cancel), `color_field`,
@@ -559,8 +560,12 @@ the contract say so that it does?
   selection, labels and clusters; coverage cones, range rings and a sweep; links with measures and
   arcs; zones solid, hatched or none), `track` (glyph, card, roster) and `playback_timeline` (a
   tick on Shift with an arrow where the terminal reports it, its PageUp, PageDown, Home and End
-  being its own; `index.json`'s cell rule since sokkel-design a13fe9c). On the `map` sheet. Not yet: motion (a track's coasting and gliding, the ripple, pulse, halo and the
-  flow are the app's frames or blends), a toned area's fill.
+  being its own; `index.json`'s cell rule since sokkel-design a13fe9c), and `TrackMotion` (proposal
+  c104): a track with a speed and a heading coasting on for a minute and settling onto each new
+  report over a second without going back, any other gliding to it over 600 ms, as sokkel-ui's
+  track layer reckons them on the sphere, by the app's clock, a cell a step, nothing moving with
+  motion reduced. On the `map` sheet. Not yet: the ripple, pulse, halo and glow (blends), a toned
+  area's fill.
 - More of the map's parts, in preview from contract 0.41.7 (`map_tools`, proposals c73 to c76):
   `MapNote` (a box of words in its corner, wrapping, the icon before them), `MapLayerToggle` (a map
   button pressed while its layer shows, its name in the status line), `MapSearch` (the go-to

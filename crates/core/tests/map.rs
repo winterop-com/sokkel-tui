@@ -1097,6 +1097,126 @@ fn the_area_is_a_heavy_edge_with_its_handles_and_no_wash_in_sixteen_colors() {
     assert!(row(&buf, 0).trim_end().ends_with("[o]"));
 }
 
+// Motion between reports (proposal c104), as sokkel-ui's track layer moves its tracks.
+
+use sokkel_tui::TrackMotion;
+use sokkel_tui::map_layers::{COAST_MS, GLIDE_MS};
+
+fn near(a: LonLat, b: LonLat) -> bool {
+    distance(a, b) < 0.5
+}
+
+#[test]
+fn a_moving_track_coasts_on_its_heading_for_a_minute_then_stops() {
+    let at = LonLat::new(10.4, 59.9);
+    // Due east at 10 m/s.
+    let tracks = [Track::new("v", at, Affiliation::Friend, TrackKind::Vessel)
+        .heading(90.0)
+        .speed(10.0)];
+    let mut motion = TrackMotion::new();
+    motion.report(&tracks, 1_000);
+    assert!(near(motion.tracks(1_000)[0].position, at), "where it was reported");
+    let later = motion.tracks(11_000)[0].position;
+    assert!((distance(at, later) - 100.0).abs() < 0.5, "100 m in ten seconds");
+    assert!(later.lon > at.lon && (later.lat - at.lat).abs() < 1e-4, "eastward");
+    assert!(!motion.resting(11_000));
+    let end = motion.tracks(1_000 + COAST_MS)[0].position;
+    assert!(
+        near(motion.tracks(1_000 + COAST_MS * 2)[0].position, end),
+        "it stops after the coast"
+    );
+    assert!(motion.resting(1_000 + COAST_MS));
+    // Once it has gone past its report, the trail runs on through where the report put it.
+    let drawn = &motion.tracks(11_000)[0];
+    assert_eq!(drawn.trail.last(), Some(&at));
+    // Reduced, it stands where it was reported.
+    let mut still = TrackMotion::new().reduced_motion(true);
+    still.report(&tracks, 0);
+    assert!(near(still.tracks(30_000)[0].position, at));
+    assert!(still.resting(0));
+}
+
+#[test]
+fn a_new_report_is_settled_onto_without_going_back() {
+    let at = LonLat::new(10.4, 59.9);
+    let first = [Track::new("v", at, Affiliation::Friend, TrackKind::Vessel)
+        .heading(0.0)
+        .speed(10.0)];
+    let mut motion = TrackMotion::new();
+    motion.report(&first, 0);
+    // Ten seconds on it is drawn 100 m north; a report puts it 50 m north: it is drawn ahead, and
+    // waits there for its course to reach it rather than move back.
+    let drawn = motion.tracks(10_000)[0].position;
+    let behind = map_dest(at, 0.0, 50.0);
+    let second = [Track::new("v", behind, Affiliation::Friend, TrackKind::Vessel)
+        .heading(0.0)
+        .speed(10.0)];
+    motion.report(&second, 10_000);
+    assert!(near(motion.tracks(10_000)[0].position, drawn), "no jump at the report");
+    let a = motion.tracks(10_300)[0].position;
+    assert!(a.lat >= drawn.lat - 1e-9, "never back");
+    // Settled, it is on the new course: 50 m on from its report after five seconds.
+    let settled = motion.tracks(10_000 + 5_000)[0].position;
+    assert!((distance(behind, settled) - 50.0).abs() < 0.5);
+}
+
+#[test]
+fn a_track_without_speed_glides_to_its_new_report() {
+    let a = LonLat::new(10.4, 59.9);
+    let b = LonLat::new(10.41, 59.9);
+    let mut motion = TrackMotion::new();
+    motion.report(&[Track::new("s", a, Affiliation::Neutral, TrackKind::Sensor)], 0);
+    motion.report(&[Track::new("s", b, Affiliation::Neutral, TrackKind::Sensor)], 1_000);
+    assert!(near(motion.tracks(1_000)[0].position, a), "from where it was drawn");
+    let mid = motion.tracks(1_000 + GLIDE_MS / 2)[0].position;
+    let gone = distance(a, mid) / distance(a, b);
+    assert!(
+        (gone - 0.75).abs() < 0.01,
+        "easing out: three quarters at half the glide, {gone}"
+    );
+    assert!(near(motion.tracks(1_000 + GLIDE_MS)[0].position, b));
+    assert!(motion.resting(1_000 + GLIDE_MS));
+    assert!(!motion.resting(1_000 + GLIDE_MS / 2));
+    // A glide of 0 moves it at once; a gone track leaves.
+    let mut at_once = TrackMotion::new().glide(0);
+    at_once.report(&[Track::new("s", a, Affiliation::Neutral, TrackKind::Sensor)], 0);
+    at_once.report(&[Track::new("s", b, Affiliation::Neutral, TrackKind::Sensor)], 1_000);
+    assert!(near(at_once.tracks(1_000)[0].position, b));
+    at_once.report(&[], 2_000);
+    assert!(at_once.tracks(2_000).is_empty());
+}
+
+#[test]
+fn a_coasting_track_steps_a_cell_at_a_time_on_the_layer() {
+    let look = look();
+    let v = view();
+    let at = LonLat::new(10.4, 59.9);
+    let c = v.cell(at).unwrap();
+    // Fast enough to cross cells in seconds at this view.
+    let tracks = [Track::new("a", at, Affiliation::Hostile, TrackKind::Aircraft)
+        .heading(90.0)
+        .speed(400.0)];
+    let mut motion = TrackMotion::new();
+    motion.report(&tracks, 0);
+    let mut seen = Vec::new();
+    for t in (0..=20_000).step_by(2_000) {
+        let drawn = motion.tracks(t);
+        let buf = draw(40, 20, |f| {
+            f.render_widget(&TrackLayer::new(&look, v, &drawn), f.area())
+        });
+        let x = (0..40).find(|&x| buf[(x, c.y)].symbol() == "►");
+        seen.push(x);
+    }
+    assert_eq!(seen[0], Some(c.x));
+    let xs: Vec<u16> = seen.iter().flatten().copied().collect();
+    assert!(xs.windows(2).all(|w| w[1] >= w[0]), "it only goes on: {xs:?}");
+    assert!(xs.last() > xs.first(), "it moved: {xs:?}");
+}
+
+fn map_dest(p: LonLat, bearing: f64, meters: f64) -> LonLat {
+    sokkel_tui::map::destination(p, bearing, meters)
+}
+
 #[test]
 fn the_drawing_button_is_reverse_video_in_sixteen_colors() {
     // `drawing` is among the states colorDepth.ansi16.reverse lists, as the ruler's `on` is.
