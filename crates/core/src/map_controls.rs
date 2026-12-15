@@ -37,7 +37,7 @@ use ratatui::widgets::{StatefulWidget, Widget};
 
 /// A map button: three columns, the glyph between its edge, on its ground; focus the ring beside
 /// each end.
-fn map_button(look: &Look, buf: &mut Buffer, r: Rect, key: &str, glyph: &str, ink: Rgba, focused: bool) {
+pub(crate) fn map_button(look: &Look, buf: &mut Buffer, r: Rect, key: &str, glyph: &str, ink: Rgba, focused: bool) {
     let r = r.intersection(buf.area);
     if r.width < 3 || r.height == 0 {
         return;
@@ -72,8 +72,42 @@ fn map_button(look: &Look, buf: &mut Buffer, r: Rect, key: &str, glyph: &str, in
     }
 }
 
+/// A map button that stays pressed (a layer's toggle, the area tool's button), drawn in `key`'s
+/// paint for its state. Without color, pressed is its face in reverse video, as a segmented's
+/// chosen option is, and keyboard focus the ring's typed glyphs beside it, so the two stay apart.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn pressed_button(
+    look: &Look,
+    buf: &mut Buffer,
+    r: Rect,
+    key: &str,
+    glyph: &str,
+    ink: Rgba,
+    focused: bool,
+    pressed: bool,
+) {
+    let bare = look.depth() == Depth::None;
+    map_button(look, buf, r, key, glyph, ink, focused && !bare);
+    let r = r.intersection(buf.area);
+    if !bare || r.width < 3 || r.height == 0 {
+        return;
+    }
+    if pressed {
+        buf[(r.x + 1, r.y)].modifier.insert(Modifier::REVERSED);
+    }
+    if focused {
+        let g = look.glyphs();
+        if r.x > buf.area.x {
+            buf[(r.x - 1, r.y)].set_symbol(g.ring_start);
+        }
+        if r.x + 3 < buf.area.right() {
+            buf[(r.x + 3, r.y)].set_symbol(g.ring_end);
+        }
+    }
+}
+
 /// A map button's width: its glyph and its edge.
-const BUTTON_W: u16 = 3;
+pub(crate) const BUTTON_W: u16 = 3;
 
 /// The compass's words, with the spec's English default.
 #[derive(Debug, Clone, PartialEq, Eq)]

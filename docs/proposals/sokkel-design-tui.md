@@ -3107,6 +3107,87 @@ and the context chips' (`context`, `onRemoveContext`), which sokkel-tui has not 
 read them as the files' one-row chips in a row over the text, each a Tab stop with its remove
 where `onRemoveContext` is given.
 
+## (c73) The map note in cells
+
+parts/map-note has no `cells` note. sokkel-tui draws it in its corner (the top left by default), a
+column in from the side and no row from the edge, as the map's controls stand (c17, 5): one row a
+line of its words, wrapping at the map's width less two columns, as wide as its words on one line
+otherwise. Padded a column across (8 px) and no row down (4 px is under a row); the app's icon in
+`muted-foreground` and a column (6 px) before the words, which are in `card-foreground` on the
+note's flat `card` ground. Its 1 px ring is the one-row edge in its pad cells, down every row, in
+the ring's flat color, as a chip's on the map is (c17, 4); the surface's shadow is not drawn. The
+words are said as a status by the app's own means: a terminal has no live region. Asked for: the
+pieces in a `cells` note.
+
+## (c74) The map layer toggle in cells
+
+parts/map-layer-toggle has no `cells` note. sokkel-tui draws it as the map's buttons are (c17, 5):
+one row three columns wide, the layer's icon between the edge's glyphs, in its corner (the top right
+under the map's own by default), on `map-layer-toggle.<rest|hover|on>.button`. Pressed (the layer
+shown) is the `on` paint, which sixteen colors draw in reverse video (`accent` is `reverse`).
+Without color a pressed toggle draws its face in reverse video, as a segmented's chosen option, and
+keyboard focus is then the ring's typed glyphs beside it (`>` and `<`) rather than reverse video,
+so pressed and focused stay apart. Enter or Space turns it; its name (the tooltip) is said in the
+status line under focus or the pointer. The app's icon is one cell. Asked for: the pieces in a
+`cells` note, and the no-color reading of pressed for every map button that stays pressed (the
+ruler's and the area tool's too).
+
+## (c75) The map search in cells
+
+parts/map-search has no `cells` note, and the page search it is built on has no part of its own.
+sokkel-tui draws it in the go-to card's shape (c17, 5): 224 px (27 columns) at most, in its corner
+(the top left by default), on the container's flat ground; a column of padding (4 px is under a
+column, so the least, one), the field's one-row control with the `search` icon at its start and the
+clear (`x`, `search.clear`) at its end, inside the edge, once there is text, then a column of
+padding. The card's 1 px ring is left out beside the field's own edge. While it is open the places
+stand under the field inside the card: `words.places` in the badge role and `muted-foreground`,
+then a row each place, its icon (or two blank columns), its title in `card-foreground` with the
+words typed underlined (a highlight wash does not read in every depth, and an underline does), its
+fact (`meta`) at the row's end in `muted-foreground`, at most a third of the row; its line
+(`detail`) a second row in the help role. The highlighted place is on `accent` with
+`accent-foreground`, from inside the pad; the pad column holds `focus-mark` in `ring`, so it reads
+without color and is never taken by reverse video. Searching (the spinner's first frame, still, as a
+pulse is drawn), nothing matches (`search.empty`), too short (`search.tooShort`) and the failed
+search (`search.failed`, then Retry at the row's end, underlined in `primary-ink`, which Enter or a
+press asks again) are one row each. The list shows as many places as the map has rows under the
+field, the highlighted kept in view. The app runs the search: the part hands it the query once
+typing has paused (`debounce`, 150 ms as the palette's) and holds `minQuery` characters, and takes
+its places, an older query's answer dropped as an aborted one is. A chosen place flies the map:
+bounds framed with 48 px round them (6 columns and 3 rows) no deeper than `zoom`, a position at
+`zoom` unless the map is in closer; the field keeps the place's title. Asked for: the pieces in a
+`cells` note, and whether the page search's result row (title, line, fact, the typed words marked)
+is the one the command palette and other searches share in cells.
+
+## (c76) The map area tool in cells
+
+parts/map-area has no `cells` note. sokkel-tui draws it so. Its button is a map button (c17, 5),
+`square-dashed` for a box and a dashed circle for a circle, which glyphs.json does not hold yet
+(sokkel-tui draws `◌`, ASCII `o`), pressed while drawing on `map-area.drawing.button`, read without
+color as c74 reads a pressed toggle. The area's edge is 2 px, a heavy line (c17, 1) in the area's
+`edge` (`map-selection`): a box with the heavy box's corners and sides (`┏━┓`, ASCII `+-+`), a
+circle its 64 steps stepped through cells; the 4 px casing in `card` at 80 percent is a blend under
+the line and is not drawn. The inside takes the area's flat ground in 24-bit and 256 colors, a box's
+the cells between its drawn edges and a circle's the cells whose middles are inside, as a plain
+zone's fill does (c17, 2), and none in sixteen colors or without color
+(`colorDepth.ansi16.mapWash`). A handle (14 px) is one cell on the handle's flat `card` ground in
+its edge's ink: a box's corners `swatch` (square, as radius-mini), its middle, a circle's center and
+the point due east on its edge `status-dot` (round); they are hidden while drawing. A handle with
+keyboard focus takes the ring's glyphs in the cells beside it, as a one-row control does, and
+without color its cell in reverse video; the surface's shadow is not drawn. The keys: Tab through
+the button and the handles, Enter or Space on the button, Escape stops drawing, Enter while drawing
+and the map has focus draws an area in the middle (a box half the view's shorter side across, a
+circle reaching a quarter of it). A handle moves a cell a press of an arrow (4 px is under a cell,
+so the least step is a whole cell, to the next cell's middle), and the larger step (24 px with
+Shift) three columns across and two rows down, which PageUp and PageDown (up and down) and Home and
+End (left and right) reach too, as `cells.rules` reads a point in two axes; Delete or Backspace
+clears the area, focus going back to the button. A press while drawing and a drag draw the area
+once the pointer leaves the cell it pressed (a drag shorter than 4 px is under a cell); a press on
+a handle and a drag adjust it, handed out when it is let go of. The pointer's shape over a handle is
+the terminal's. In sixteen colors the button's `drawing` ground (`accent`) takes `default`, since
+`drawing` is not among the states `colorDepth.ansi16.reverse` lists, so drawing is carried by the
+edge in `primary` alone. Asked for: the pieces in a `cells` note, `circle-dashed` in glyphs.json,
+and `drawing` in `colorDepth.ansi16.reverse`, so the pressed button reads as the ruler's `on` does.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

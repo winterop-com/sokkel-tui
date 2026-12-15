@@ -718,3 +718,390 @@ fn a_track_label_moves_before_its_symbol_off_earlier_words() {
     assert!(line.contains("harbor"), "{line}");
     assert!(line.contains("Ada  ◆"), "the label stands before the symbol: {line}");
 }
+
+// The note, the layer toggle, the place search and the area tool (proposals c73 to c76).
+
+use sokkel_tui::{
+    AreaFocus, AreaHandle, AreaShape, Bounds, DrawnArea, MapArea, MapAreaEvent, MapAreaState, MapAreaWords,
+    MapLayerToggle, MapNote, MapPlace, MapSearch, MapSearchAnswer, MapSearchEvent, MapSearchState, MapSearchWords,
+};
+
+fn drag(x: u16, y: u16) -> Pointer {
+    Pointer {
+        kind: PointerKind::Drag,
+        at: Position::new(x, y),
+    }
+}
+
+fn release(x: u16, y: u16) -> Pointer {
+    Pointer {
+        kind: PointerKind::Release,
+        at: Position::new(x, y),
+    }
+}
+
+#[test]
+fn a_note_stands_in_its_corner_and_wraps_its_words() {
+    let look = look();
+    let map = Rect::new(0, 0, 40, 12);
+    let note = MapNote::new(&look, "Press the map to set the start").icon("⌖");
+    let a = note.area(map);
+    assert_eq!((a.x, a.y), (1, 0), "the top left, a column in");
+    assert_eq!(a.width, 1 + 2 + 30 + 1, "a column each side, the icon and a column");
+    assert_eq!(a.height, 1);
+    let buf = draw(40, 12, |f| f.render_widget(&note, a));
+    assert_eq!(row(&buf, 0).trim_end(), " ▏⌖ Press the map to set the start▕");
+    assert_eq!(
+        buf[(1, 0)].fg,
+        look.fill("map-note.base.rest.note", "ring"),
+        "the ring as the edge"
+    );
+    assert_eq!(buf[(2, 0)].fg, look.fill("map-note.base.rest.icon", "ink"));
+    assert_eq!(buf[(4, 0)].bg, look.fill("map-note.base.rest.note", "ground"));
+    // Narrow, it wraps; in the bottom right it stands a column in from the side.
+    let narrow = Rect::new(0, 0, 20, 12);
+    let note = note.corner(Corner::BottomRight, 0);
+    let a = note.area(narrow);
+    assert_eq!(a.width, 18);
+    assert_eq!(a.height, 3);
+    assert_eq!((a.right(), a.bottom()), (19, 12));
+    let buf = draw(20, 12, |f| f.render_widget(&note, a));
+    assert!(row(&buf, 9).contains("Press the map"), "{}", row(&buf, 9));
+    assert!(row(&buf, 11).starts_with(" ▏"), "the ring down every row");
+}
+
+#[test]
+fn a_layer_toggle_shows_or_hides_its_layer() {
+    let look = look();
+    let map = Rect::new(0, 0, 40, 12);
+    let shown = MapLayerToggle::new(&look, "Zones", "◇", true).corner(Corner::TopRight, 1);
+    let a = shown.area(map);
+    assert_eq!(a, Rect::new(36, 1, 3, 1));
+    assert_eq!(shown.handle(KeyPress::new(Key::Enter)), None, "not focused");
+    let focused = shown.clone().focused(true);
+    assert_eq!(focused.handle(KeyPress::new(Key::Enter)), Some(false));
+    assert_eq!(focused.handle(KeyPress::new(Key::Char(' '))), Some(false));
+    assert_eq!(focused.tip().as_deref(), Some("Zones"));
+    assert_eq!(shown.tip(), None);
+    assert_eq!(shown.pointer(a, press(37, 1)), Some(false));
+    let hidden = MapLayerToggle::new(&look, "Zones", "◇", false);
+    assert_eq!(hidden.pointer(a, press(37, 1)), Some(true));
+    // Pressed on the on paint, at rest on the rest paint.
+    let buf = draw(40, 3, |f| {
+        f.render_widget(&shown, Rect::new(1, 0, 3, 1));
+        f.render_widget(&hidden, Rect::new(1, 2, 3, 1));
+    });
+    assert_eq!(row(&buf, 0).trim_end(), " ▏◇▕");
+    assert_eq!(buf[(2, 0)].bg, look.fill("map-layer-toggle.base.on.button", "ground"));
+    assert_eq!(buf[(2, 2)].bg, look.fill("map-layer-toggle.base.rest.button", "ground"));
+    // Without color, pressed is its face in reverse video and focus the ring's typed glyphs.
+    let bare = look
+        .clone()
+        .with_depth(Depth::None)
+        .with_charset(sokkel_tui::Charset::Ascii);
+    let both = MapLayerToggle::new(&bare, "Zones", "z", true).focused(true);
+    let off = MapLayerToggle::new(&bare, "Zones", "z", false);
+    let buf = draw(8, 2, |f| {
+        f.render_widget(&both, Rect::new(1, 0, 3, 1));
+        f.render_widget(&off, Rect::new(1, 1, 3, 1));
+    });
+    assert_eq!(row(&buf, 0).trim_end(), ">[z]<");
+    assert!(buf[(2, 0)].modifier.contains(ratatui::style::Modifier::REVERSED));
+    assert_eq!(row(&buf, 1).trim_end(), " [z]");
+    assert!(!buf[(2, 1)].modifier.contains(ratatui::style::Modifier::REVERSED));
+}
+
+fn places() -> Vec<MapPlace> {
+    vec![
+        MapPlace::new("harbor", "Harbor quay")
+            .detail("Tidevann")
+            .meta("2 km")
+            .position(HARBOR),
+        MapPlace::new("juniper", "Juniper bay")
+            .meta("31 km")
+            .bounds(Bounds::new(10.8, 60.06, 11.1, 60.18)),
+        MapPlace::new("larkspur", "Larkspur point").position(LonLat::new(9.85, 59.7)),
+    ]
+}
+
+fn typed_search(s: &MapSearch, st: &mut MapSearchState, words: &str) {
+    for c in words.chars() {
+        s.handle(st, KeyPress::new(Key::Char(c)));
+    }
+}
+
+#[test]
+fn the_place_search_asks_once_typing_pauses_and_drops_an_older_answer() {
+    let look = look();
+    let s = MapSearch::new(&look);
+    let mut st = MapSearchState::new().focused(true);
+    typed_search(&s, &mut st, "h");
+    assert_eq!(s.poll(&mut st, 0), None);
+    assert_eq!(s.poll(&mut st, 200), None, "one character is under minQuery");
+    let map = Rect::new(0, 0, 40, 12);
+    assert_eq!(s.area(map, &st).height, 2, "too short says so");
+    let buf = draw(40, 12, |f| f.render_stateful_widget(&s, s.area(map, &st), &mut st));
+    assert!(row(&buf, 1).contains("Type 2 characters"), "{}", row(&buf, 1));
+    typed_search(&s, &mut st, "ar");
+    assert_eq!(s.poll(&mut st, 1_000), None, "the pause starts");
+    assert_eq!(s.poll(&mut st, 1_100), None);
+    assert_eq!(s.poll(&mut st, 1_150).as_deref(), Some("har"));
+    assert_eq!(st.answer, MapSearchAnswer::Searching("har".into()));
+    let buf = draw(40, 12, |f| f.render_stateful_widget(&s, s.area(map, &st), &mut st));
+    assert!(row(&buf, 1).contains("Searching"));
+    // An older query's answer is dropped.
+    st.answer("ha", Some(Vec::new()));
+    assert_eq!(st.answer, MapSearchAnswer::Searching("har".into()));
+    st.answer("har", Some(places()));
+    assert_eq!(st.places().len(), 3);
+    assert!(st.open);
+    assert_eq!(s.tip(&st).as_deref(), Some("Harbor quay, Tidevann"));
+}
+
+#[test]
+fn the_place_search_lists_moves_chooses_and_flies() {
+    let look = look();
+    let s = MapSearch::new(&look);
+    let mut st = MapSearchState::new().focused(true);
+    typed_search(&s, &mut st, "bay");
+    s.poll(&mut st, 0);
+    s.poll(&mut st, 500);
+    st.answer("bay", Some(places()));
+    for (w, h) in [(120u16, 20u16), (80, 20)] {
+        let map = Rect::new(0, 0, w, h);
+        let a = s.area(map, &st);
+        assert_eq!(a.width, 27, "224 px at most");
+        assert_eq!(a.height, 1 + 1 + 2 + 1 + 1, "the field, the head, then the places");
+        let buf = draw(w, h, |f| f.render_stateful_widget(&s, a, &mut st));
+        assert!(row(&buf, 0).contains("⌕ bay"), "{}", row(&buf, 0));
+        assert!(row(&buf, 0).contains('×'), "the clear once there is text");
+        assert!(row(&buf, 1).contains("Places"));
+        assert!(row(&buf, 2).starts_with(" ▌") && row(&buf, 2).contains("Harbor quay"));
+        assert!(row(&buf, 2).contains("2 km"));
+        assert!(row(&buf, 3).contains("Tidevann"), "the line under the title");
+        assert_eq!(buf[(3, 2)].bg, look.token("accent"), "the highlighted place");
+        assert_eq!(buf[(3, 4)].bg, look.fill("map-search.base.rest.container", "ground"));
+        // The words typed are underlined in the title.
+        let x = (0..w).find(|&x| buf[(x, 4)].symbol() == "b").unwrap();
+        assert!(buf[(x, 4)].modifier.contains(ratatui::style::Modifier::UNDERLINED));
+    }
+    assert_eq!(s.handle(&mut st, KeyPress::new(Key::Down)), MapSearchEvent::Moved);
+    assert_eq!(s.handle(&mut st, KeyPress::new(Key::Down)), MapSearchEvent::Moved);
+    assert_eq!(s.handle(&mut st, KeyPress::new(Key::Up)), MapSearchEvent::Moved);
+    assert_eq!(st.highlighted, 1);
+    let MapSearchEvent::Chose(place) = s.handle(&mut st, KeyPress::new(Key::Enter)) else {
+        panic!("Enter chooses the highlighted place");
+    };
+    assert_eq!(place.id, "juniper");
+    assert_eq!(st.query(), "Juniper bay", "the field keeps the place's name");
+    assert!(!st.open);
+    // Bounds are framed, no deeper than the zoom; a position alone is flown to.
+    let v = MapView::new(Rect::new(0, 0, 80, 24), HARBOR, 6.0);
+    let framed = s.fly(v, &place).unwrap();
+    assert!(framed.zoom() <= 12.0 && framed.zoom() > 6.0);
+    let inside = |p: LonLat| framed.cell(p).is_some();
+    assert!(inside(LonLat::new(10.8, 60.06)) && inside(LonLat::new(11.1, 60.18)));
+    let flown = s.fly(v, &places()[0]).unwrap();
+    assert_eq!((flown.center(), flown.zoom()), (HARBOR, 12.0));
+    let close = MapView::new(Rect::new(0, 0, 80, 24), HARBOR, 14.0);
+    assert_eq!(s.fly(close, &places()[0]).unwrap().zoom(), 14.0, "in closer already");
+    // Escape closes, then clears, then is the app's.
+    assert_eq!(s.handle(&mut st, KeyPress::new(Key::Down)), MapSearchEvent::Opened);
+    assert_eq!(s.handle(&mut st, KeyPress::new(Key::Escape)), MapSearchEvent::Closed);
+    assert_eq!(s.handle(&mut st, KeyPress::new(Key::Escape)), MapSearchEvent::Cleared);
+    assert_eq!(st.query(), "");
+    assert_eq!(s.handle(&mut st, KeyPress::new(Key::Escape)), MapSearchEvent::Escape);
+}
+
+#[test]
+fn the_place_search_says_nothing_matches_and_retries_a_failed_search() {
+    let look = look();
+    let s = MapSearch::new(&look);
+    let mut st = MapSearchState::new().focused(true);
+    typed_search(&s, &mut st, "zz");
+    s.poll(&mut st, 0);
+    assert_eq!(s.poll(&mut st, 150).as_deref(), Some("zz"));
+    st.answer("zz", Some(Vec::new()));
+    let map = Rect::new(0, 0, 40, 10);
+    let buf = draw(40, 10, |f| f.render_stateful_widget(&s, s.area(map, &st), &mut st));
+    assert!(row(&buf, 1).contains("Nothing matches “zz”."), "{}", row(&buf, 1));
+    st.answer = MapSearchAnswer::Searching("zz".into());
+    st.answer("zz", None);
+    let buf = draw(40, 10, |f| f.render_stateful_widget(&s, s.area(map, &st), &mut st));
+    assert!(
+        row(&buf, 1).contains("did not") && row(&buf, 1).contains("Retry"),
+        "{}",
+        row(&buf, 1)
+    );
+    assert_eq!(
+        s.handle(&mut st, KeyPress::new(Key::Enter)),
+        MapSearchEvent::Ask("zz".into())
+    );
+    let w = MapSearchWords::default();
+    assert_eq!(w.by_id("mapSearch.places"), Some("Places"));
+    assert_eq!(w.by_id("search.retry"), Some("Retry"));
+}
+
+fn area_view() -> MapView {
+    MapView::new(Rect::new(0, 0, 60, 24), HARBOR, 10.0)
+}
+
+#[test]
+fn the_area_tool_draws_in_the_middle_and_moves_its_handles() {
+    let look = look();
+    let tool = MapArea::new(&look, area_view());
+    let mut st = MapAreaState::new().focused(AreaFocus::Button);
+    assert_eq!(tool.tip(&st).as_deref(), Some("Draw an area"));
+    assert_eq!(
+        tool.handle(&mut st, KeyPress::new(Key::Enter)),
+        MapAreaEvent::ActiveChange(true)
+    );
+    assert!(st.drawing);
+    assert_eq!(
+        tool.handle(&mut st, KeyPress::new(Key::Escape)),
+        MapAreaEvent::ActiveChange(false)
+    );
+    tool.handle(&mut st, KeyPress::new(Key::Enter));
+    st.focus = AreaFocus::Map;
+    let MapAreaEvent::AreaChange(Some(area)) = tool.handle(&mut st, KeyPress::new(Key::Enter)) else {
+        panic!("Enter on the map draws an area");
+    };
+    assert!(!st.drawing, "drawing an area ends drawing");
+    assert_eq!(area.shape, AreaShape::Box);
+    assert_eq!(area.positions.len(), 5);
+    // Half the shorter side across: 24 rows of 16.8 px, a quarter each way from the middle.
+    let v = area_view();
+    let nw = v.cell(LonLat::new(area.bounds.west, area.bounds.north)).unwrap();
+    let se = v.cell(LonLat::new(area.bounds.east, area.bounds.south)).unwrap();
+    assert_eq!((nw.x, nw.y), (30, 12));
+    assert!(se.y - nw.y == 6 || se.y - nw.y == 5, "{se:?}");
+    // The stops: the button, then the corners and the middle.
+    let stops = tool.stops(&st);
+    assert_eq!(stops.len(), 6);
+    assert_eq!(stops[1], AreaFocus::Handle(AreaHandle::Northwest));
+    st.focus = AreaFocus::Button;
+    tool.handle(&mut st, KeyPress::new(Key::Tab));
+    tool.handle(&mut st, KeyPress::new(Key::Tab));
+    assert_eq!(st.focus, AreaFocus::Handle(AreaHandle::Northeast));
+    assert_eq!(tool.tip(&st).as_deref(), Some("Northeast corner"));
+    // A cell an arrow; the larger step three columns, by Shift or by Home and End.
+    let before = tool.handle_cells(&st);
+    let ne = |cells: &[(AreaHandle, Position)]| cells.iter().find(|(h, _)| *h == AreaHandle::Northeast).unwrap().1;
+    let at = ne(&before);
+    assert!(matches!(
+        tool.handle(&mut st, KeyPress::new(Key::Right)),
+        MapAreaEvent::AreaChange(Some(_))
+    ));
+    assert_eq!(ne(&tool.handle_cells(&st)).x, at.x + 1);
+    tool.handle(&mut st, KeyPress::shift(Key::Right));
+    assert_eq!(ne(&tool.handle_cells(&st)).x, at.x + 4);
+    tool.handle(&mut st, KeyPress::new(Key::End));
+    assert_eq!(ne(&tool.handle_cells(&st)).x, at.x + 7);
+    tool.handle(&mut st, KeyPress::new(Key::PageUp));
+    assert_eq!(ne(&tool.handle_cells(&st)).y, at.y - 2);
+    // The middle moves it whole.
+    st.focus = AreaFocus::Handle(AreaHandle::Move);
+    let w = st.area.as_ref().unwrap().bounds;
+    tool.handle(&mut st, KeyPress::new(Key::Down));
+    let moved = st.area.as_ref().unwrap().bounds;
+    assert!(moved.north < w.north && moved.south < w.south);
+    assert!(((moved.east - moved.west) - (w.east - w.west)).abs() < 1e-9);
+    // Delete clears it.
+    assert_eq!(
+        tool.handle(&mut st, KeyPress::new(Key::Delete)),
+        MapAreaEvent::AreaChange(None)
+    );
+    assert!(st.area.is_none());
+    assert_eq!(st.focus, AreaFocus::Button);
+    assert_eq!(MapAreaWords::default().by_id("mapArea.radius"), Some("Radius"));
+}
+
+#[test]
+fn a_corner_dragged_past_its_opposite_turns_the_box_over() {
+    let a = DrawnArea::boxed(LonLat::new(10.0, 59.0), LonLat::new(11.0, 60.0));
+    let turned = a.moved(AreaHandle::Northwest, LonLat::new(11.5, 58.5));
+    assert_eq!(turned.bounds, Bounds::new(11.0, 58.5, 11.5, 59.0));
+    let c = DrawnArea::circle(HARBOR, 5_000.0);
+    assert_eq!(c.positions.len(), 65);
+    let edge = c.handles()[1].1;
+    assert!((sokkel_tui::map::distance(HARBOR, edge) - 5_000.0).abs() < 1.0);
+    let wider = c.moved(AreaHandle::Radius, sokkel_tui::map::destination(HARBOR, 90.0, 8_000.0));
+    assert!((wider.radius.unwrap() - 8_000.0).abs() < 1.0);
+}
+
+#[test]
+fn the_area_tool_draws_by_a_drag_and_adjusts_by_a_handle() {
+    let look = look();
+    let tool = MapArea::new(&look, area_view()).shape(AreaShape::Circle);
+    let mut st = MapAreaState::new();
+    let b = tool.button_area();
+    assert_eq!(
+        tool.pointer(&mut st, press(b.x + 1, b.y)),
+        MapAreaEvent::ActiveChange(true)
+    );
+    assert_eq!(tool.pointer(&mut st, press(30, 12)), MapAreaEvent::Moved);
+    assert_eq!(
+        tool.pointer(&mut st, drag(30, 12)),
+        MapAreaEvent::Ignored,
+        "still in the cell pressed"
+    );
+    assert_eq!(tool.pointer(&mut st, drag(36, 12)), MapAreaEvent::Drafted);
+    assert!(st.shown().is_some() && st.area.is_none());
+    let MapAreaEvent::AreaChange(Some(circle)) = tool.pointer(&mut st, release(36, 12)) else {
+        panic!("letting go draws the area");
+    };
+    assert_eq!(circle.shape, AreaShape::Circle);
+    assert!(!st.drawing);
+    // The edge's handle, due east, dragged further out.
+    let cells = tool.handle_cells(&st);
+    assert_eq!(cells.len(), 2);
+    let (h, at) = cells[1];
+    assert_eq!(h, AreaHandle::Radius);
+    assert_eq!(tool.pointer(&mut st, press(at.x, at.y)), MapAreaEvent::Moved);
+    assert_eq!(st.focus, AreaFocus::Handle(AreaHandle::Radius));
+    tool.pointer(&mut st, drag(at.x + 4, at.y));
+    let MapAreaEvent::AreaChange(Some(wider)) = tool.pointer(&mut st, release(at.x + 4, at.y)) else {
+        panic!("letting go of a handle hands the area out");
+    };
+    assert!(wider.radius.unwrap() > circle.radius.unwrap());
+}
+
+#[test]
+fn the_area_is_a_heavy_edge_with_its_handles_and_no_wash_in_sixteen_colors() {
+    for depth in [Depth::TrueColor, Depth::Ansi16] {
+        let look = look().with_depth(depth);
+        let tool = MapArea::new(&look, area_view());
+        let mut st = MapAreaState::new().with_area(DrawnArea::boxed(
+            area_view().position(Position::new(10, 5)).unwrap(),
+            area_view().position(Position::new(30, 15)).unwrap(),
+        ));
+        st.focus = AreaFocus::Handle(AreaHandle::Southeast);
+        let mut buf = draw(60, 24, |f| f.render_stateful_widget(&tool, f.area(), &mut st));
+        look.finish(&mut buf);
+        assert_eq!(buf[(10, 5)].symbol(), "■", "a corner's handle");
+        assert_eq!(buf[(20, 5)].symbol(), "━");
+        assert_eq!(buf[(10, 10)].symbol(), "┃");
+        assert_eq!(buf[(20, 10)].symbol(), "●", "the middle's handle");
+        assert_eq!(buf[(31, 15)].symbol(), "┃", "focus the ring beside the handle");
+        assert!(row(&buf, 0).trim_end().ends_with("▏⬚▕"), "the button in the corner");
+        let inside = buf[(15, 8)].bg;
+        if depth == Depth::Ansi16 {
+            assert_eq!(inside, Color::Reset, "no wash over the map in sixteen colors");
+        } else {
+            assert_eq!(inside, look.fill("map-area.base.rest.area", "ground"));
+        }
+    }
+    let ascii = look().with_charset(sokkel_tui::Charset::Ascii).with_depth(Depth::None);
+    let tool = MapArea::new(&ascii, area_view()).shape(AreaShape::Circle);
+    let mut st = MapAreaState::new()
+        .with_area(DrawnArea::circle(HARBOR, 4_000.0))
+        .focused(AreaFocus::Handle(AreaHandle::Move));
+    st.drawing = false;
+    let buf = draw(60, 24, |f| f.render_stateful_widget(&tool, f.area(), &mut st));
+    let text = snapshot::text(&buf);
+    assert!(text.is_ascii(), "{text}");
+    let c = area_view().cell(HARBOR).unwrap();
+    assert_eq!(buf[(c.x, c.y)].symbol(), "*");
+    assert!(buf[(c.x, c.y)].modifier.contains(ratatui::style::Modifier::REVERSED));
+    assert!(row(&buf, 0).trim_end().ends_with("[o]"));
+}
