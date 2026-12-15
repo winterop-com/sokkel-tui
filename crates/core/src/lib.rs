@@ -278,7 +278,7 @@ pub use detection_gallery::{
 };
 pub use detection_overlay::{DetectionOverlay, DetectionOverlayWords, MarkLook, OverlayEvent, OverlayState};
 pub use detection_timeline::{
-    DetectionTimeline, DetectionTimelineEvent, DetectionTimelineState, DetectionTimelineWords,
+    DetectionTimeline, DetectionTimelineEvent, DetectionTimelineFocus, DetectionTimelineState, DetectionTimelineWords,
 };
 pub use detections::{Detection, DetectionSpan, Picture, Sample, Share};
 pub use dialog::{Confirm, Dialog, DialogEvent, DialogFocus, DialogLayout, DialogWidth, DialogWords};

@@ -13,9 +13,9 @@ use sokkel_tui::{
     Affiliation, Camera, CameraControl, CameraControlState, CameraControlWords, CameraEvent, CameraFact, CameraFocus,
     CameraHeld, CameraPreset, CameraState, CameraWall, CameraWallEvent, CameraWallState, CameraWallWords, Charset,
     Depth, Detection, DetectionGallery, DetectionGalleryWords, DetectionOverlay, DetectionOverlayWords, DetectionSpan,
-    DetectionTimeline, DetectionTimelineEvent, DetectionTimelineState, DetectionTimelineWords, GalleryEvent,
-    GalleryState, Key, KeyPress, Look, MarkLook, OverlayEvent, OverlayState, Pointer, PointerKind, Rgba, Sample,
-    Scheme, Sighting, VideoFollow, VideoFollowEvent, VideoFollowState, VideoFollowWords, WallMin, snapshot,
+    DetectionTimeline, DetectionTimelineEvent, DetectionTimelineFocus, DetectionTimelineState, DetectionTimelineWords,
+    GalleryEvent, GalleryState, Key, KeyPress, Look, MarkLook, OverlayEvent, OverlayState, Pointer, PointerKind, Rgba,
+    Sample, Scheme, Sighting, VideoFollow, VideoFollowEvent, VideoFollowState, VideoFollowWords, WallMin, snapshot,
 };
 
 fn look() -> Look {
@@ -187,10 +187,12 @@ fn the_timeline_seeks_by_tab_enter_and_press() {
     let mut buf = Buffer::empty(Rect::new(0, 0, 60, 4));
     tl.render(buf.area, &mut buf, &mut st);
     assert_eq!(tl.handle(&mut st, key(Key::Tab)), DetectionTimelineEvent::Moved);
+    assert_eq!(st.focus, DetectionTimelineFocus::Playhead, "the playhead first");
+    assert_eq!(tl.handle(&mut st, key(Key::Tab)), DetectionTimelineEvent::Moved);
     assert_eq!(
         tl.handle(&mut st, key(Key::Enter)),
         DetectionTimelineEvent::Seek(50.0),
-        "the alert first"
+        "then the alert"
     );
     assert_eq!(tl.tip(&st).as_deref(), Some("Go to person p-31 at 0:50"));
     tl.handle(&mut st, key(Key::Tab));
@@ -201,11 +203,12 @@ fn the_timeline_seeks_by_tab_enter_and_press() {
         DetectionTimelineEvent::Ignored,
         "past the last"
     );
-    // A press on the bare lane seeks to that column's moment.
+    // A press on the bare lane seeks to that column's moment, and the playhead takes focus.
     match tl.pointer(&mut st, at(PointerKind::Press, 8 + 26, 1)) {
         DetectionTimelineEvent::Seek(t) => assert!((t - 50.0).abs() < 0.01, "{t}"),
         e => panic!("{e:?}"),
     }
+    assert_eq!(st.focus, DetectionTimelineFocus::Playhead);
     // Without seeking, the keys are the app's.
     let quiet = DetectionTimeline::new(&look, &s, 100.0);
     assert_eq!(
@@ -219,7 +222,7 @@ fn the_timeline_rings_a_focused_span_beside_it() {
     let look = look();
     let s = spans();
     let tl = DetectionTimeline::new(&look, &s, 100.0).seeks(true);
-    let mut st = DetectionTimelineState::default().focused(2);
+    let mut st = DetectionTimelineState::default().focused(DetectionTimelineFocus::Span(2));
     let mut buf = Buffer::empty(Rect::new(0, 0, 60, 4));
     tl.render(buf.area, &mut buf, &mut st);
     let (x, w) = tl.span_columns(Rect::new(8, 2, 52, 1), &s[1]);
@@ -235,6 +238,61 @@ fn the_timeline_rings_a_focused_span_beside_it() {
         "without color a span is the swatch"
     );
     assert!(buf[(x, 2)].modifier.contains(Modifier::REVERSED) || buf[(x - 1, 2)].symbol() == bare.glyphs().ring_start);
+}
+
+#[test]
+fn the_playhead_is_a_slider_the_keys_move() {
+    let look = look();
+    let s = spans();
+    let seek = |tl: &DetectionTimeline, st: &mut DetectionTimelineState, k: KeyPress| match tl.handle(st, k) {
+        DetectionTimelineEvent::Seek(t) => t,
+        e => panic!("{e:?}"),
+    };
+    let tl = DetectionTimeline::new(&look, &s, 100.0).time(40.0).seeks(true);
+    let mut st = DetectionTimelineState::default().focused(DetectionTimelineFocus::Playhead);
+    assert_eq!(seek(&tl, &mut st, key(Key::Right)), 41.0, "a step, a second by default");
+    assert_eq!(seek(&tl, &mut st, key(Key::Up)), 41.0);
+    assert_eq!(seek(&tl, &mut st, key(Key::Left)), 39.0);
+    assert_eq!(seek(&tl, &mut st, key(Key::Down)), 39.0);
+    assert_eq!(tl.tick_step(), 30.0);
+    assert_eq!(
+        seek(&tl, &mut st, KeyPress::shift(Key::Right)),
+        70.0,
+        "Shift, a tick of the axis"
+    );
+    assert_eq!(seek(&tl, &mut st, key(Key::PageUp)), 50.0, "ten steps");
+    assert_eq!(seek(&tl, &mut st, key(Key::PageDown)), 30.0);
+    assert_eq!(seek(&tl, &mut st, key(Key::Home)), 0.0);
+    assert_eq!(seek(&tl, &mut st, key(Key::End)), 100.0);
+    assert_eq!(tl.tip(&st).as_deref(), Some("Time shown: 0:40"));
+    // Held inside the video, and by its own step.
+    let near = DetectionTimeline::new(&look, &s, 100.0)
+        .time(98.0)
+        .step(5.0)
+        .seeks(true);
+    assert_eq!(seek(&near, &mut st, key(Key::Right)), 100.0);
+    assert_eq!(seek(&near, &mut st, key(Key::PageDown)), 48.0);
+    assert_eq!(
+        near.handle(&mut st, key(Key::Enter)),
+        DetectionTimelineEvent::Ignored,
+        "Enter is a span's"
+    );
+    // Its column in reverse video in each lane's row while it has focus.
+    let mut buf = Buffer::empty(Rect::new(0, 0, 60, 4));
+    tl.render(buf.area, &mut buf, &mut st);
+    let head = 8 + (0.4f64 * 52.0).floor() as u16;
+    for y in 0..3 {
+        assert!(buf[(head, y)].modifier.contains(Modifier::REVERSED), "row {y}");
+        assert_eq!(buf[(head, y)].symbol(), look.glyphs().scroll_track);
+    }
+    assert!(!buf[(head + 1, 1)].modifier.contains(Modifier::REVERSED));
+    // Without seeking the keys are the app's.
+    let quiet = DetectionTimeline::new(&look, &s, 100.0).time(40.0);
+    assert_eq!(quiet.handle(&mut st, key(Key::Right)), DetectionTimelineEvent::Ignored);
+    assert_eq!(
+        DetectionTimelineWords::default().by_id("detectionTimeline.position"),
+        Some("Time shown")
+    );
 }
 
 #[test]
@@ -286,6 +344,45 @@ fn a_held_key_moves_until_its_presses_stop() {
     st.focus = CameraFocus::ZoomOut;
     assert_eq!(cc.handle(&mut st, key(Key::Enter)), CameraEvent::Zoom(-1));
     assert_eq!(cc.advance(&mut st, 600), CameraEvent::Zoom(0));
+}
+
+#[test]
+fn home_on_the_pad_sends_the_camera_home_and_space_held_zooms() {
+    let look = look();
+    let cc = CameraControl::new(&look);
+    let mut st = CameraControlState::default().focused(CameraFocus::Pad);
+    assert_eq!(cc.handle(&mut st, key(Key::Home)), CameraEvent::Home);
+    assert_eq!(st.held(), None, "Home holds nothing");
+    // Space held on a zoom button zooms while its presses keep coming, and stops at its release.
+    st.focus = CameraFocus::ZoomIn;
+    let space = key(Key::Char(' '));
+    assert_eq!(cc.handle(&mut st, space), CameraEvent::Zoom(1));
+    for _ in 0..4 {
+        assert_eq!(cc.advance(&mut st, 300), CameraEvent::Ignored);
+        assert_eq!(cc.handle(&mut st, space), CameraEvent::Zoom(1), "the terminal's repeat");
+    }
+    assert_eq!(st.held(), Some(CameraHeld::Zoom(1)));
+    assert_eq!(cc.release(&mut st, Key::Enter), CameraEvent::Ignored);
+    assert_eq!(cc.release(&mut st, Key::Char(' ')), CameraEvent::Zoom(0));
+    // Held by the pointer, the keys wait for its release.
+    let mut buf = Buffer::empty(Rect::new(0, 0, 20, 3));
+    (&cc).render(buf.area, &mut buf, &mut st);
+    cc.pointer(&mut st, at(PointerKind::Press, 15, 0));
+    st.focus = CameraFocus::ZoomOut;
+    assert_eq!(cc.handle(&mut st, key(Key::Enter)), CameraEvent::Ignored);
+    assert_eq!(st.held(), Some(CameraHeld::Zoom(1)));
+    // Without a home place, the home button is off and no stop, and Home does nothing.
+    let homeless = CameraControl::new(&look).home(false);
+    let mut st = CameraControlState::default().focused(CameraFocus::Pad);
+    assert_eq!(homeless.handle(&mut st, key(Key::Home)), CameraEvent::Ignored);
+    assert_eq!(homeless.handle(&mut st, key(Key::Tab)), CameraEvent::Moved);
+    assert_eq!(st.focus, CameraFocus::ZoomIn, "past the home button");
+    let mut buf = Buffer::empty(Rect::new(0, 0, 20, 3));
+    (&homeless).render(buf.area, &mut buf, &mut st);
+    assert_eq!(
+        homeless.pointer(&mut st, at(PointerKind::Press, 6, 1)),
+        CameraEvent::Ignored
+    );
 }
 
 #[test]
@@ -1489,7 +1586,7 @@ mod picture_zones {
     use super::{at, key, look, row};
     use ratatui::buffer::Buffer;
     use ratatui::layout::Rect;
-    use ratatui::style::Color;
+    use ratatui::style::{Color, Modifier};
     use ratatui::widgets::StatefulWidget;
     use sokkel_tui::{
         Key, KeyPress, PictureZone, PictureZones, PictureZonesEvent, PictureZonesState, PictureZonesWords, PointerKind,
@@ -1520,9 +1617,12 @@ mod picture_zones {
         assert_eq!(w.by_id("pictureZones.zones"), Some("Zones"));
         assert_eq!(
             w.by_id("pictureZones.drawing"),
-            Some("Click to add points, then press Enter to finish")
+            Some("Click or press Enter to add points; Enter on the last point finishes")
         );
         assert_eq!(w.point("Quay", 2), "Point 2 of Quay");
+        assert_eq!(w.cursor(50, 25), "Cursor at 50% across, 25% down");
+        assert_eq!(w.placed(3), "Point 3 placed");
+        assert_eq!(w.by_id("pictureZones.placed"), Some("Point {place} placed"));
     }
 
     #[test]
@@ -1703,7 +1803,7 @@ mod picture_zones {
         let part = PictureZones::new(&look, &zs).draws(Some(ZoneKind::Region));
         let mut st = PictureZonesState::default();
         let buf = draw(&part, &mut st);
-        assert!(row(&buf, 8).contains("Click to add points"), "{:?}", row(&buf, 8));
+        assert!(row(&buf, 8).contains("Click or press Enter"), "{:?}", row(&buf, 8));
         assert!(matches!(
             part.pointer(&mut st, at(PointerKind::Press, 5, 1)),
             PictureZonesEvent::Point(_)
@@ -1725,7 +1825,110 @@ mod picture_zones {
         assert!(st.drawn.is_empty());
         assert_eq!(
             part.tip(&st).as_deref(),
-            Some("Click to add points, then press Enter to finish")
+            Some("Click or press Enter to add points; Enter on the last point finishes")
         );
+    }
+
+    #[test]
+    fn the_cursor_moves_a_cell_and_enter_places_a_point_at_it() {
+        let look = look();
+        let zs = zones();
+        let part = PictureZones::new(&look, &zs).draws(Some(ZoneKind::Line));
+        let mut st = PictureZonesState::default().focused(ZonesFocus::Draw);
+        let buf = draw(&part, &mut st);
+        // In the middle cell at the start, in reverse video.
+        assert_eq!(st.cursor(), (0.5, 0.5));
+        assert!(buf[(20, 5)].modifier.contains(Modifier::REVERSED));
+        assert_eq!(part.handle(&mut st, key(Key::Left)), PictureZonesEvent::Moved);
+        assert_eq!(st.cursor(), (19.5 / 40.0, 5.5 / 10.0), "a cell, to its middle");
+        assert_eq!(part.tip(&st).as_deref(), Some("Cursor at 49% across, 55% down"));
+        assert_eq!(
+            part.handle(&mut st, KeyPress::shift(Key::Left)),
+            PictureZonesEvent::Moved
+        );
+        assert_eq!(st.cursor().0, 14.5 / 40.0, "five with Shift");
+        part.handle(&mut st, key(Key::PageUp));
+        assert_eq!(st.cursor().1, 0.5 / 10.0, "five up, kept inside");
+        part.handle(&mut st, key(Key::End));
+        assert_eq!(st.cursor().0, 19.5 / 40.0);
+        let PictureZonesEvent::Point(p) = part.handle(&mut st, key(Key::Enter)) else {
+            panic!("Enter places a point at the cursor");
+        };
+        assert_eq!(p, st.cursor());
+        assert_eq!(part.tip(&st).as_deref(), Some("Point 1 placed"));
+        for _ in 0..3 {
+            part.handle(&mut st, key(Key::Down));
+        }
+        assert!(matches!(
+            part.handle(&mut st, key(Key::Enter)),
+            PictureZonesEvent::Point(_)
+        ));
+        assert_eq!(st.drawn.len(), 2);
+        // On the last point's cell Enter finishes.
+        let PictureZonesEvent::Drawn(points) = part.handle(&mut st, key(Key::Enter)) else {
+            panic!("Enter on the last point finishes");
+        };
+        assert_eq!(points.len(), 2);
+        // A press moves the cursor to its point.
+        part.pointer(&mut st, at(PointerKind::Press, 30, 8));
+        assert_eq!(st.cursor(), (30.5 / 40.0, 8.5 / 10.0));
+    }
+
+    #[test]
+    fn the_names_are_a_list_of_one_tab_stop() {
+        let look = look();
+        let zs = vec![
+            PictureZone::new("quay", "Quay", ZoneKind::Region, [(0.1, 0.5), (0.3, 0.5), (0.2, 0.9)]),
+            PictureZone::new("gate", "Gate", ZoneKind::Region, [(0.6, 0.5), (0.8, 0.5), (0.7, 0.9)]),
+            PictureZone::new("fence", "Fence", ZoneKind::Line, [(0.1, 0.2), (0.9, 0.2)]),
+        ];
+        let part = PictureZones::new(&look, &zs)
+            .selects(true)
+            .selected("gate")
+            .changes(true);
+        let mut st = PictureZonesState::default();
+        draw(&part, &mut st);
+        assert_eq!(part.handle(&mut st, key(Key::Tab)), PictureZonesEvent::Moved);
+        assert_eq!(st.focus, Some(ZonesFocus::List), "the list first, on the picked zone");
+        assert_eq!(part.tip(&st).as_deref(), Some("Zones: Gate"));
+        assert_eq!(part.handle(&mut st, key(Key::Down)), PictureZonesEvent::Moved);
+        assert_eq!(part.tip(&st).as_deref(), Some("Zones: Fence"));
+        part.handle(&mut st, key(Key::Right));
+        assert_eq!(part.tip(&st).as_deref(), Some("Zones: Fence"), "stopping at the end");
+        part.handle(&mut st, key(Key::Home));
+        assert_eq!(part.tip(&st).as_deref(), Some("Zones: Quay"));
+        part.handle(&mut st, key(Key::Up));
+        assert_eq!(part.tip(&st).as_deref(), Some("Zones: Quay"), "stopping at the start");
+        part.handle(&mut st, key(Key::End));
+        part.handle(&mut st, key(Key::Left));
+        assert_eq!(
+            part.handle(&mut st, key(Key::Enter)),
+            PictureZonesEvent::Select(None),
+            "the picked one let go"
+        );
+        part.handle(&mut st, key(Key::Up));
+        assert_eq!(
+            part.handle(&mut st, key(Key::Char(' '))),
+            PictureZonesEvent::Select(Some("quay".into()))
+        );
+        // One stop: Tab goes on to the picked zone's handles.
+        assert_eq!(part.handle(&mut st, key(Key::Tab)), PictureZonesEvent::Moved);
+        assert_eq!(st.focus, Some(ZonesFocus::Handle(0)));
+        assert_eq!(part.handle(&mut st, key(Key::BackTab)), PictureZonesEvent::Moved);
+        assert_eq!(st.focus, Some(ZonesFocus::List));
+        // Its name ringed beside its chip, the list's place kept.
+        let buf = draw(&part, &mut st);
+        let y = (0..10).find(|y| row(&buf, *y).contains("Quay")).expect("Quay's name");
+        let x = row(&buf, y).split("Quay").next().unwrap().chars().count() as u16;
+        let g = look.glyphs();
+        assert_eq!(buf[(x - 2, y)].symbol(), g.ring_start, "{:?}", row(&buf, y));
+        assert_eq!(buf[(x + 5, y)].symbol(), g.ring_end);
+        // Without onSelect, or while drawing, there is no list.
+        let quiet = PictureZones::new(&look, &zs);
+        let mut st = PictureZonesState::default();
+        assert_eq!(quiet.handle(&mut st, key(Key::Tab)), PictureZonesEvent::Ignored);
+        let drawing = PictureZones::new(&look, &zs).selects(true).draws(Some(ZoneKind::Line));
+        drawing.handle(&mut st, key(Key::Tab));
+        assert_eq!(st.focus, Some(ZonesFocus::Draw));
     }
 }
