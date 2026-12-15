@@ -100,8 +100,8 @@ the contract say so that it does?
     options as wide as the widest labelled face, dots, icons, counts, an icon alone, an off option
     still a stop, the chosen one on its ground (reverse video without color), the focus ring in
     the cells either side, `fill`, wrapping onto even rows where the room is narrower, disabled out
-    of the tab order, the hint in the status line. Not yet: md's two-wide grid below
-    breakpoint-md.
+    of the tab order, the hint in the status line, md's two-wide grid below breakpoint-md as the
+    app gives the window's width (`Segmented::window`, proposal c77).
   - `number_field`: `NumberField`, the labeled field or bare, the prefix and suffix, the stepper
     shut at its bound, Up and Down (ten steps with Shift), PageUp and PageDown, what is typed read
     at once and said once left (`unreadable`, `whole`), the bounds said with `Use {bound}` (Enter
@@ -117,8 +117,10 @@ the contract say so that it does?
     a scrub handle, an emptied axis keeping its number, `precision`, read only and disabled.
   - `reference_field`: `ReferenceField`, the thing's icon and name or None, Clear and the pick, the
     search list under the field narrowed to the kinds it takes and by every word typed, the chosen
-    thing checked, a drop said by the app (`drop_over`, `takes`, `dropped`), invalid and disabled.
-    Not yet: `loadOptions`, things found as typed.
+    thing checked, a drop said by the app (`drop_over`, `takes`, `dropped`), invalid and disabled,
+    `loadOptions` as the app's search between frames (`ReferenceField::load`, `ReferenceEvent::Load`
+    on opening, typing and reaching the last thing with a next page; the note row searching,
+    loading more, nothing matches, or failed with its retry; proposal c78).
   - `property_row`: `PropertyGroup` and `PropertyRow`, the shared label column (`labelWidth` in
     steps), the label cut with the ellipsis, required, the scrub handle underlined and lit under
     the pointer, a press on the label focusing the control, the hint in the status line.
@@ -221,7 +223,8 @@ the contract say so that it does?
     overlays over a stand-in scene, its states, the gizmo in several views, and the bars in their
     states, for `make specimens`.
 - `prompt`: `Prompt`, a dialog asking for one value (a masked field for a token), Enter submits,
-  Escape cancels, Tab between the field and the verbs, paste, the pointer.
+  Escape cancels, Tab between the field and the verbs, paste, the pointer; `secret`, the secret
+  field with its Show and Hide reveal as a stop of its own, read only while busy.
 - `app` passes a paste (bracketed) to what types: the palette, the settings' search, the top bar's
   search, the app (`ShellApp::paste`).
 - `app` scrolls a page taller than its view (`ShellApp::page_rows`): the wheel, PageUp and PageDown,

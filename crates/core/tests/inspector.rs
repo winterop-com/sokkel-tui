@@ -167,6 +167,41 @@ fn segmented_wraps_into_even_rows_and_fill_stretches() {
 }
 
 #[test]
+fn segmented_md_in_a_narrow_window_is_a_two_wide_grid() {
+    use sokkel_tui::SegmentedSize;
+    use sokkel_tui::cells::Width;
+    let look = look();
+    let md = || {
+        Segmented::new(
+            &look,
+            "Schedule",
+            ["Hourly", "Nightly", "Weekly", "By hand", "Never"].map(|p| Segment::new(p, p)),
+        )
+        .size(SegmentedSize::Md)
+    };
+    // Wide, or sm: one row where it fits.
+    assert_eq!(md().window(Width::Wide).height(70), 1);
+    assert_eq!(
+        md().size(sokkel_tui::SegmentedSize::Sm)
+            .window(Width::Narrow)
+            .height(70),
+        1
+    );
+    // md below breakpoint-md: two a row, the odd last spanning both, even where one row fits.
+    let grid = md().window(Width::Narrow);
+    assert!(grid.is_grid());
+    assert_eq!(grid.lines(70), vec![vec![0, 1], vec![2, 3], vec![4]]);
+    let mut st = SegmentedState::new();
+    buffer(40, 3, |f| {
+        f.render_stateful_widget(&grid, Rect::new(0, 0, 40, 3), &mut st)
+    });
+    // A row's two halves share the room less the ends and the cell between.
+    assert_eq!((st.areas()[0].width, st.areas()[1].width), (19, 18));
+    assert_eq!(st.areas()[4].width, 38, "the odd last spans both");
+    assert_eq!(st.areas()[4].y, 2);
+}
+
+#[test]
 fn segmented_disabled_takes_no_stop_and_an_icon_alone_keeps_its_width() {
     let look = look();
     let s = runs(&look).disabled(true);
@@ -588,6 +623,70 @@ fn reference_clear_and_pick() {
     assert_eq!(st.focus, ReferenceFocus::Pick);
     f.handle(&mut st, key(Key::Enter));
     assert_eq!(f.handle(&mut st, key(Key::Escape)), ReferenceEvent::Closed);
+}
+
+#[test]
+fn reference_loads_its_things_from_the_app() {
+    use sokkel_tui::ReferenceAnswer;
+    let look = look();
+    let window = Rect::new(0, 0, 50, 20);
+    let field = |answer: ReferenceAnswer| ReferenceField::new(&look, None).accept(["job"]).load(answer);
+    let draw = |f: &ReferenceField, st: &mut ReferenceState| {
+        buffer(50, 20, |fr| {
+            fr.render_stateful_widget(f, Rect::new(0, 0, 40, 1), st);
+            f.render_list(window, fr.buffer_mut(), st);
+        })
+    };
+    // Opening asks for the first page; typing asks again with the query.
+    let mut st = ReferenceState::new().focused(ReferenceFocus::Pick);
+    let searching = field(ReferenceAnswer::searching());
+    let ask = |query: &str, more| ReferenceEvent::Load {
+        query: query.into(),
+        more,
+    };
+    assert_eq!(searching.handle(&mut st, key(Key::Enter)), ask("", false));
+    assert!(st.is_open());
+    assert_eq!(searching.handle(&mut st, key(Key::Char('n'))), ask("n", false));
+    assert_eq!(searching.paste(&mut st, "ight"), ask("night", false));
+    let text = snapshot::text(&draw(&searching, &mut st));
+    assert!(text.contains("Searching"), "{text}");
+    // The answer is shown as given (the kinds it takes), not narrowed again by the words.
+    let page = field(ReferenceAnswer::new(jobs()).more(true));
+    assert_eq!(page.matches(&st).len(), 3, "the host is not a job");
+    let text = snapshot::text(&draw(&page, &mut st));
+    assert!(text.contains("sync-inventory") && !text.contains("Searching"), "{text}");
+    // Down to the last thing asks for the next page, once.
+    assert_eq!(page.handle(&mut st, key(Key::Down)), ReferenceEvent::Marked);
+    assert_eq!(page.handle(&mut st, key(Key::Down)), ask("night", true));
+    let loading = field(ReferenceAnswer::new(jobs()).more(true).loading_more(true));
+    assert_eq!(loading.handle(&mut st, key(Key::Up)), ReferenceEvent::Marked);
+    assert_eq!(loading.handle(&mut st, key(Key::Down)), ReferenceEvent::Marked);
+    assert!(snapshot::text(&draw(&loading, &mut st)).contains("Loading more"));
+    // Failed with nothing listed: said with its retry, which Enter and a press ask again.
+    let failed = field(ReferenceAnswer::failed());
+    let text = snapshot::text(&draw(&failed, &mut st));
+    assert!(
+        text.contains("The search did not answer.") && text.contains("↻ │"),
+        "the retry's glyph alone where narrow: {text}"
+    );
+    assert_eq!(
+        failed.tip(&st).map(|t| t.words),
+        Some("The search did not answer. Try again".into())
+    );
+    assert_eq!(failed.handle(&mut st, key(Key::Enter)), ask("night", false));
+    let note = (0..20u16)
+        .find(|&y| row(&draw(&failed, &mut st), y).contains("did not answer"))
+        .unwrap();
+    assert_eq!(failed.pointer(&mut st, window, press(10, note)), ask("night", false));
+    // Answered with nothing: Nothing matches.
+    let none = field(ReferenceAnswer::new([]));
+    assert!(snapshot::text(&draw(&none, &mut st)).contains("Nothing matches."));
+    // Choosing from the answer sets the value: the highlight is where it was left.
+    let page = field(ReferenceAnswer::new(jobs()));
+    assert_eq!(
+        page.handle(&mut st, key(Key::Enter)),
+        ReferenceEvent::ValueChange(Some(jobs()[2].clone()))
+    );
 }
 
 #[test]

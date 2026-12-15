@@ -1,16 +1,17 @@
 //! The inspector sheet: the scene editor's form parts in their states. The segmented control in
 //! its four looks (with dots, icons, counts, an icon alone, an off option, focus, fill, wrapped,
-//! disabled), the number field (a unit, the stepper at a bound, a scrub handle, an issue, bare,
+//! md's two-wide grid in a narrow window, disabled), the number field (a unit, the stepper at a bound, a scrub handle, an issue, bare,
 //! read only, disabled), the slider field (stacked, inline, editable, disabled), the vector field
 //! (three axes, two, four wrapped, disabled), the reference field (set, none, a drop over it,
-//! invalid, its list open), and an inspector: component sections of property rows, one folded,
+//! invalid, its list open, loaded by the app with more to come and failed), and an inspector: component sections of property rows, one folded,
 //! one off, one with its menu open.
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
-    ComponentSection, FieldSize, Look, NumberField, NumberFocus, NumberState, PropertyGroup, Reference, ReferenceField,
-    ReferenceFocus, ReferenceState, RequiredMark, SectionFocus, SectionState, Segment, Segmented, SegmentedSize,
-    SegmentedState, SegmentedVariant, SliderField, SliderFocus, SliderState, TextRole, VectorField, VectorState,
+    ComponentSection, FieldSize, Look, NumberField, NumberFocus, NumberState, PropertyGroup, Reference,
+    ReferenceAnswer, ReferenceField, ReferenceFocus, ReferenceState, RequiredMark, SectionFocus, SectionState, Segment,
+    Segmented, SegmentedSize, SegmentedState, SegmentedVariant, SliderField, SliderFocus, SliderState, TextRole,
+    VectorField, VectorState,
     popup::{Item, PopupRow},
     text,
 };
@@ -125,6 +126,24 @@ fn segmented(f: &mut Frame, look: &Look, c: &mut Column) {
             SegmentedState::new(),
         ),
         (
+            "md below breakpoint-md: a grid two wide, the odd last spanning both",
+            Segmented::new(
+                look,
+                "Schedule",
+                [
+                    Segment::new("hourly", "Hourly"),
+                    Segment::new("nightly", "Nightly"),
+                    Segment::new("weekly", "Weekly"),
+                    Segment::new("hand", "By hand"),
+                    Segment::new("never", "Never"),
+                ],
+            )
+            .size(SegmentedSize::Md)
+            .window(sokkel_tui::cells::Width::Narrow)
+            .value(Some("nightly")),
+            SegmentedState::new().focused(3),
+        ),
+        (
             "disabled",
             Segmented::new(
                 look,
@@ -139,7 +158,13 @@ fn segmented(f: &mut Frame, look: &Look, c: &mut Column) {
     for (what, s, mut st) in rows {
         c.note(f, look, what);
         // The wrapped one is drawn narrow on purpose.
-        let w = if what.starts_with("wrapped") { 30 } else { c.w - 2 };
+        let w = if what.starts_with("wrapped") {
+            30
+        } else if what.starts_with("md below") {
+            (c.w - 2).min(40)
+        } else {
+            c.w - 2
+        };
         let h = s.height(w);
         if let Some(mut r) = c.take(f, h) {
             r.width = r.width.min(w);
@@ -365,6 +390,33 @@ fn reference(f: &mut Frame, look: &Look, c: &mut Column) {
     }
     // The open list stands over the rows under the field.
     c.y += 6;
+    // loadOptions: the app's search answers between frames; here a page with more to come, the
+    // next loading, and a search that did not answer.
+    let found: Vec<Reference> = all.iter().take(3).cloned().collect();
+    let shown: Vec<(&str, ReferenceAnswer, u16)> = vec![
+        (
+            "loadOptions: a page found for \"in\", the next loading",
+            ReferenceAnswer::new(found).more(true).loading_more(true),
+            7,
+        ),
+        ("loadOptions: the search did not answer", ReferenceAnswer::failed(), 4),
+    ];
+    for (what, answer, below) in shown {
+        c.note(f, look, what);
+        let field = ReferenceField::new(look, None)
+            .accept(["job"])
+            .load(answer)
+            .elapsed(240);
+        let mut st = ReferenceState::new().focused(ReferenceFocus::Pick);
+        field.handle(&mut st, sokkel_tui::KeyPress::new(sokkel_tui::Key::Enter));
+        field.paste(&mut st, "in");
+        if let Some(r) = c.take(f, 1) {
+            f.render_stateful_widget(&field, r, &mut st);
+            let window = f.area();
+            field.render_list(window, f.buffer_mut(), &mut st);
+        }
+        c.y += below;
+    }
 }
 
 fn inspector(f: &mut Frame, look: &Look, c: &mut Column) {

@@ -6,7 +6,7 @@
 //!
 //! Usage: cargo run --example 09_dashboard [-- light] [-- [arrange] [hover] --frame <cols> <rows> <out> [keys...]]
 //! Keys: the runtime's (Ctrl+K, `,`, `?`, Tab); `r` retries the failed panel; `d` drops the connection
-//! and brings it back (a banner, the panels marked stale); `t` opens the token prompt (a masked
+//! and brings it back (a banner, the panels marked stale); `t` opens the token prompt (a secret
 //! field; an empty token is turned down); `x`, or a press on its expand tool, expands Runs per hour
 //! over the page; `a` arranges the panels under the tiles (a grip, a size menu and remove in each
 //! head, configure on Hosts too, Tab reaching them: `,` and `.` or the arrows on a grip move its
@@ -438,7 +438,7 @@ impl ShellApp for Overview {
         let p = token_prompt(cx.look, cx.window, busy, failed);
         let r = p.area(cx.window, state);
         p.render(r, f.buffer_mut(), state);
-        if let Some(at) = state.field.cursor_position() {
+        if let Some(at) = p.cursor_position(state) {
             f.set_cursor_position(at);
         }
         self.prompt_at = r;
@@ -769,11 +769,12 @@ impl ShellApp for Overview {
     }
 }
 
-/// The token prompt: a masked field for a bearer token.
+/// The token prompt: a secret field for a bearer token.
 fn token_prompt(look: &Look, window: Rect, busy: Option<u64>, failed: bool) -> Prompt<'_> {
     Prompt::new(look, "Sign in to https://api.example.org", "Bearer token")
         .description("The daemon asks for a token.")
-        .field(|f| f.masked(true).help("Paste works; Enter signs in, Escape cancels."))
+        .secret(true)
+        .field(|f| f.help("Paste works; Enter signs in, Escape cancels."))
         .submit("Sign in")
         .busy(busy)
         .failed(failed.then(|| Some("api.example.org refused the token.".to_string())))

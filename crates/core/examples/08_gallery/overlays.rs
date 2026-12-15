@@ -1,12 +1,12 @@
 //! The overlays sheet: a dropdown menu open with a submenu, selects closed, open and quiet, and
-//! dialogs confirming, busy past release, shut, and closing from the corner. Below md the dialogs
-//! are sheets filling their room.
+//! dialogs confirming, busy past release, shut, and closing from the corner, and prompts asking for
+//! a secret, masked and shown. Below md the dialogs are sheets filling their room.
 
 use ratatui::{Frame, layout::Rect, style::Style, widgets::Widget};
 use sokkel_tui::cells::Width;
 use sokkel_tui::{
     Button, ButtonVariant, Confirm, Dialog, DialogFocus, DialogWidth, DropdownMenu, Item, Look, MenuAlign, MenuState,
-    PopupRow, Select, SelectOption, SelectState, SelectVariant, TextRole,
+    PopupRow, Prompt, PromptState, Select, SelectOption, SelectState, SelectVariant, TextRole,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -171,7 +171,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
     let two = area.width >= 100;
     let room_w = if two { (area.width - 6) / 2 } else { area.width - 4 };
     let room_h = 15;
-    let rooms: Vec<Rect> = (0..4)
+    let rooms: Vec<Rect> = (0..6)
         .map(|i| {
             let (c, r) = if two { (i % 2, i / 2) } else { (0, i) };
             Rect::new(
@@ -222,7 +222,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
             "Owned by ada. Three jobs, two hosts.",
         ),
     ];
-    for ((name, dialog, words), room) in dialogs.into_iter().zip(rooms) {
+    for ((name, dialog, words), room) in dialogs.into_iter().zip(rooms.iter().copied()) {
         if room.bottom() >= area.bottom() {
             break;
         }
@@ -241,6 +241,41 @@ pub fn draw(f: &mut Frame, look: &Look) {
         }
         if let Some(tip) = dialog.tip() {
             note(f, look, room.x, room.bottom(), &format!("status line: {tip}"));
+        }
+    }
+
+    // Prompts asking for a secret: the secret field with its reveal, masked as typed, then shown
+    // with the reveal focused.
+    let prompts = [
+        ("prompt, secret: masked as it is typed", false),
+        ("prompt, secret: shown, the reveal focused", true),
+    ];
+    for ((name, shown), room) in prompts.into_iter().zip(rooms.into_iter().skip(4)) {
+        if room.bottom() >= area.bottom() {
+            break;
+        }
+        note(f, look, room.x, room.y.saturating_sub(1), name);
+        let prompt = Prompt::new(look, "API token for api.example.org", "Token")
+            .description("Jobs on harbor send it with each export.")
+            .secret(true)
+            .field(|t| t.help("Paste works; Enter submits."));
+        let mut state = PromptState::default();
+        prompt.paste(&mut state, "tdv_4f2a9c1e");
+        if shown {
+            prompt.handle(&mut state, sokkel_tui::Key::Tab.into());
+            prompt.handle(&mut state, sokkel_tui::Key::Enter.into());
+        }
+        let r = prompt.area(room, &state);
+        prompt.render(r, f.buffer_mut(), &mut state);
+        if let Some(tip) = prompt.tip(&state) {
+            let keys = tip.shortcut.map(|k| format!("  {k}")).unwrap_or_default();
+            note(
+                f,
+                look,
+                room.x,
+                room.bottom(),
+                &format!("status line: {}{keys}", tip.words),
+            );
         }
     }
 }

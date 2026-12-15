@@ -3325,6 +3325,36 @@ the terminal's. In sixteen colors the button's `drawing` ground (`accent`) takes
 edge in `primary` alone. Asked for: the pieces in a `cells` note, `circle-dashed` in glyphs.json,
 and `drawing` in `colorDepth.ansi16.reverse`, so the pressed button reads as the ruler's `on` does.
 
+## (c77) Segmented md's grid below breakpoint-md in cells
+
+parts/segmented's `cells` note reads md's two-wide grid below breakpoint-md as not drawn, since a
+part in a terminal does not know the window's width; the wrap alone stands in for it. sokkel-tui
+draws it as a dialog's and the prompt's phone fit are drawn: the app says the window's width class
+(`Segmented::window`, `Width::of(window)`), and `md` in a narrow window is a grid two options wide
+across the width it is given, a row each two, an odd last option spanning both, each row its own
+frame as a wrapped row is. The options share a row evenly, an icon alone too, as the web's grid
+cells do; at a finger tall each is still one row. Without the window the part reads it as wide, so
+an app that says nothing keeps today's wrap. Asked for: the grid in the note in place of "not
+drawn", with the window's width as what the app gives a part that changes with it.
+
+## (c78) The reference field's loadOptions in cells
+
+parts/reference-field's `cells` note has no reading of `loadOptions` (things found as typed). A
+terminal app answers a search itself, between frames, so sokkel-tui reads it as the mention list's
+search (c16, 9): the field asks (`Load`, with what is typed, and whether it is the next page) as the
+list opens and as the search changes, the async select's 250 ms wait being the app's, and draws
+what the app last answered: the things it takes, not narrowed again by the words. Highlighting the
+last thing while a next page is there asks for it, once. A note row ends the list, as the async
+select's note line, a row: the spinner and `asyncSelect.loading` while the first page loads, the
+spinner and `loadingMore` while the next does, `empty` with nothing to show (with `options` too), in
+`muted-foreground`; failed, `failed` in `critical-ink` with `rotate-cw` and `retry` at the row's
+end in the list's ink, the glyph alone where the words would cut the failure short (its words then
+said in the status line). A press on that row, Enter with nothing listed, or Down on the last thing
+asks again. The web's rule over the failure and loading-more lines is not drawn: a row of rule for
+a 1 px border is a row the list does not have. Asked for: the note row and the asking in the note,
+and whether the async select's words are the reference field's (`asyncSelect.*`), as sokkel-tui
+reads them.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
