@@ -151,8 +151,11 @@ the contract say so that it does?
     scrolled to the shown or focused tab), the inset focus ring in the tab's own end columns, the
     shown tab's actions, add (or its add menu) and more as ghost icon buttons, the menus down from
     a side pane and up from a bottom one, columns kept for the app's end controls
-    (`PaneTabs::end`), the panel under the strip (`PaneTabsLayout::content`). Not yet: a middle
-    click (the parts read the main button alone), `renderTab` (a drag in a dock layout).
+    (`PaneTabs::end`), the panel under the strip (`PaneTabsLayout::content`), a middle click on a
+    closable tab closing it (`PointerKind::MiddlePress`, proposal c79), `renderTab` as each tab's
+    cells handed to the app (`PaneTabs::render_with`) and a drag from a tab handed out
+    (`PaneEvent::Carry`, `PaneEvent::Drop`, `PaneTabsState::carrying`; proposal c80). The dock
+    layout does not carry a tab by the pointer yet.
   - `swatch_picker`: `SwatchPicker`, tiles at the size's least width sharing the row's rest, the
     picture's ring a box round it (heavy and in primary once chosen), the name cut with the
     ellipsis, the picture's cells the app's (`SwatchPicker::pictures`), hover, the focus ring
@@ -491,8 +494,10 @@ the contract say so that it does?
   with its duration (`Attachment::duration`) and no waveform, as sokkel-design 47b3025 (C37)
   reads it. `10_composer` runs it in a terminal. The mention list's
   avatar is left out, as its `cells` note reads (the picture is the app's). The composer's note
-  (`Composer::note`, under the controls in the help role, opening the pill; proposal c63). Not
-  yet: the composer's context chips.
+  (`Composer::note`, under the controls in the help role, opening the pill; proposal c63). The
+  context chips (`Composer::context`, `ComposerContext`): sm info chips over the files and the
+  text, wrapping, each a Tab stop with its `x` under `Composer::remove_context`
+  (`ComposerEvent::RemoveContext`), opening the pill, as the cells note reads them.
 - The code and time parts, in preview, from their specs at contract 5cddba1, none with a `cells`
   note yet (proposals c68 to c71 are sokkel-tui's reading): `one_time_code_field`
   (`OneTimeCodeField`, the places in groups with the minus between, the active place's edges and

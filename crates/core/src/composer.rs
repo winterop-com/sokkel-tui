@@ -35,6 +35,13 @@
 //!
 //! - A note (`note`, proposal c63) is the help role in `muted-foreground` under the controls'
 //!   row, inside the box, wrapping at its width; inline it opens the pill.
+//! - Context (`context`, as its cells note reads it from proposal c63): parts/chip's one-row chips
+//!   at `sm` in the info tone, the icon before the label, cut with the ellipsis, a column apart and
+//!   wrapping, in rows over the files and the text. With `onRemoveContext`
+//!   ([`Composer::remove_context`]) each ends in its `x` and is one Tab stop, before the files:
+//!   Enter, Space, Delete or Backspace on it, or a press on its `x`, is
+//!   [`ComposerEvent::RemoveContext`]; without it the chips take no focus. Inline, any opens the
+//!   pill into the box.
 //!
 //! Keys (the spec's `keyboard`): Enter sends while the composer is ready, and does nothing
 //! otherwise. A terminal does not report Shift with Enter (only the kitty keyboard protocol does),
@@ -103,6 +110,30 @@ pub enum AttachmentKind {
     File,
     Audio,
     Video,
+}
+
+/// What the message is about (`context`): the object chosen, a file open. A chip over the text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComposerContext {
+    pub id: String,
+    pub label: String,
+    /// A glyph before the label.
+    pub icon: Option<String>,
+}
+
+impl ComposerContext {
+    pub fn new(id: impl Into<String>, label: impl Into<String>) -> ComposerContext {
+        ComposerContext {
+            id: id.into(),
+            label: label.into(),
+            icon: None,
+        }
+    }
+
+    pub fn icon(mut self, glyph: impl Into<String>) -> Self {
+        self.icon = Some(glyph.into());
+        self
+    }
 }
 
 /// A file waiting to go.
@@ -395,6 +426,8 @@ impl Default for ComposerWords {
 /// Which stop of the composer has focus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ComposerFocus {
+    /// A context chip, by its index: its remove button.
+    Context(usize),
     /// A file's chip, by its index: its remove button.
     File(usize),
     #[default]
@@ -411,6 +444,8 @@ pub enum ComposerFocus {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ComposerHit {
     Text,
+    Context(usize),
+    ContextRemove(usize),
     File(usize),
     Remove(usize),
     Attach,
@@ -437,6 +472,8 @@ pub enum ComposerEvent {
     Remove(String),
     /// An uploading file's cancel pressed (`onCancel`), by its id.
     Cancel(String),
+    /// A context chip's remove pressed (`onRemoveContext`), by its id.
+    RemoveContext(String),
     /// A paste of nothing but paths to files that exist, the terminal's drop: the files `accept`
     /// takes (`onAttach`; [`Attachment::from_file`] makes each a chip) and the rest (`onRefuse`).
     Files {
@@ -545,6 +582,7 @@ impl ComposerState {
 #[derive(Debug, Clone, Default)]
 struct Placed {
     pill: bool,
+    context: Vec<Rect>,
     files: Vec<Rect>,
     text: Rect,
     attach: Option<Rect>,
@@ -576,6 +614,8 @@ pub struct Composer<'a> {
     accept: String,
     dictation: Option<Dictation>,
     note: Option<String>,
+    context: Vec<ComposerContext>,
+    remove_context: bool,
 }
 
 impl<'a> Composer<'a> {
@@ -597,7 +637,52 @@ impl<'a> Composer<'a> {
             accept: String::new(),
             dictation: None,
             note: None,
+            context: Vec::new(),
+            remove_context: false,
         }
+    }
+
+    /// What the message is about (`context`): chips over the text. Inline, any opens the pill.
+    pub fn context(mut self, items: impl IntoIterator<Item = ComposerContext>) -> Self {
+        self.context = items.into_iter().collect();
+        self
+    }
+
+    /// The context chips can be removed (`onRemoveContext`): each ends in its `x` and is a stop.
+    pub fn remove_context(mut self, on: bool) -> Self {
+        self.remove_context = on;
+        self
+    }
+
+    /// A context chip as drawn, its focus and the pointer on its remove.
+    fn context_chip<'s>(&'s self, k: usize, state: &ComposerState) -> Option<crate::chip::Chip<'s>> {
+        use crate::chip::{Chip, ChipPart, ChipSize, ChipTone};
+        let c = self.context.get(k)?;
+        let mut chip = Chip::new(self.look, c.label.clone())
+            .size(ChipSize::Sm)
+            .tone(ChipTone::Info)
+            .removable(self.remove_context && !self.disabled);
+        if let Some(g) = &c.icon {
+            chip = chip.icon(g);
+        }
+        if self.focused && state.keyboard && state.focus == ComposerFocus::Context(k) {
+            chip = chip.focused(Some(ChipPart::Remove));
+        }
+        if state.hover == Some(ComposerHit::ContextRemove(k)) {
+            chip = chip.hovered(Some(ChipPart::Remove));
+        }
+        Some(chip)
+    }
+
+    /// The context chips' rows and places in `width` columns: each its row, column and width.
+    fn place_context(&self, width: u16) -> Vec<(u16, u16, u16)> {
+        let state = ComposerState::default();
+        let widths = (0..self.context.len()).map(|k| self.context_chip(k, &state).map_or(0, |c| c.width()));
+        wrap_row(widths, width)
+    }
+
+    fn context_rows(&self, inner_w: u16) -> u16 {
+        self.place_context(inner_w).last().map_or(0, |&(r, _, _)| r + 1)
     }
 
     /// A short line under the controls (`note`), such as where the message's changes apply: in
@@ -794,19 +879,7 @@ impl<'a> Composer<'a> {
 
     /// The chips' rows and places in `width` columns: each its row, column and width.
     fn place_files(&self, width: u16) -> Vec<(u16, u16, u16)> {
-        let (mut row, mut x) = (0u16, 0u16);
-        let mut out = Vec::new();
-        for a in &self.attachments {
-            let w = self.chip_width(a).min(width);
-            if x > 0 && x + 1 + w > width {
-                row += 1;
-                x = 0;
-            }
-            let at = if x == 0 { 0 } else { x + 1 };
-            out.push((row, at, w));
-            x = at + w;
-        }
-        out
+        wrap_row(self.attachments.iter().map(|a| self.chip_width(a)), width)
     }
 
     /// The room an inline pill leaves its text in a box `width` wide.
@@ -821,6 +894,7 @@ impl<'a> Composer<'a> {
     fn pill(&self, state: &ComposerState, width: u16) -> bool {
         if self.layout != ComposerLayout::Inline
             || !self.attachments.is_empty()
+            || !self.context.is_empty()
             || self.hearing()
             || self.failure().is_some()
             || self.note.is_some()
@@ -864,6 +938,11 @@ impl<'a> Composer<'a> {
             return p;
         }
         let mut y = area.y + 1;
+        let context = self.place_context(inner_w);
+        for &(row, at, w) in &context {
+            p.context.push(Rect::new(inner_x + at, y + row, w, 1));
+        }
+        y += context.last().map_or(0, |&(r, _, _)| r + 1);
         let files = self.place_files(inner_w);
         for &(row, at, w) in &files {
             p.files.push(Rect::new(inner_x + at, y + row, w, 1));
@@ -910,7 +989,8 @@ impl<'a> Composer<'a> {
         }
         let inner_w = width.saturating_sub(4);
         let files = self.place_files(inner_w).last().map_or(0, |&(r, _, _)| r + 1);
-        2 + files
+        2 + self.context_rows(inner_w)
+            + files
             + state.draft.rows(inner_w, 1, TEXT_MAX_ROWS)
             + self.failure_rows(inner_w)
             + 1
@@ -919,10 +999,16 @@ impl<'a> Composer<'a> {
 
     /// The stops in Tab's order.
     fn stops(&self) -> Vec<ComposerFocus> {
-        let mut s: Vec<ComposerFocus> = (0..self.attachments.len())
-            .filter(|&k| self.removable(&self.attachments[k]))
-            .map(ComposerFocus::File)
-            .collect();
+        let mut s: Vec<ComposerFocus> = if self.remove_context {
+            (0..self.context.len()).map(ComposerFocus::Context).collect()
+        } else {
+            Vec::new()
+        };
+        s.extend(
+            (0..self.attachments.len())
+                .filter(|&k| self.removable(&self.attachments[k]))
+                .map(ComposerFocus::File),
+        );
         s.push(ComposerFocus::Text);
         if self.attach || self.hearing() {
             s.push(ComposerFocus::Attach);
@@ -1001,6 +1087,14 @@ impl<'a> Composer<'a> {
         )
     }
 
+    /// A context chip's remove pressed.
+    fn unset(&self, k: usize) -> ComposerEvent {
+        match self.context.get(k) {
+            Some(c) if self.remove_context => ComposerEvent::RemoveContext(c.id.clone()),
+            _ => ComposerEvent::Ignored,
+        }
+    }
+
     fn remove(&self, k: usize) -> ComposerEvent {
         match self.attachments.get(k) {
             Some(a) if a.uploading && self.cancel => ComposerEvent::Cancel(a.id.clone()),
@@ -1072,6 +1166,10 @@ impl<'a> Composer<'a> {
             }
             ComposerFocus::File(k) => match key.key {
                 Key::Enter | Key::Char(' ') | Key::Delete | Key::Backspace if !key.ctrl => self.remove(k),
+                _ => ComposerEvent::Ignored,
+            },
+            ComposerFocus::Context(k) => match key.key {
+                Key::Enter | Key::Char(' ') | Key::Delete | Key::Backspace if !key.ctrl => self.unset(k),
                 _ => ComposerEvent::Ignored,
             },
             ComposerFocus::Attach if key.is_press() => self.attach_pressed(),
@@ -1218,11 +1316,12 @@ impl<'a> Composer<'a> {
                         state.focus = ComposerFocus::File(k);
                         self.play(state, k)
                     }
-                    Some(ComposerHit::Text) | Some(ComposerHit::File(_)) => {
+                    Some(ComposerHit::Text) | Some(ComposerHit::File(_)) | Some(ComposerHit::Context(_)) => {
                         state.focus = ComposerFocus::Text;
                         ComposerEvent::Moved
                     }
                     Some(ComposerHit::Remove(k)) => self.remove(k),
+                    Some(ComposerHit::ContextRemove(k)) => self.unset(k),
                     Some(ComposerHit::Attach) => {
                         state.focus = ComposerFocus::Attach;
                         self.attach_pressed()
@@ -1268,6 +1367,10 @@ impl<'a> Composer<'a> {
                     None => format!("{verb} {}", a.name),
                 }
             }),
+            ComposerFocus::Context(k) => self
+                .context
+                .get(k)
+                .map(|c| format!("{} {}", self.words.remove, c.label)),
             ComposerFocus::Attach if self.hearing() => Some(said.cancel.clone()),
             ComposerFocus::Attach => Some(format!("{}  {}", self.words.attach, self.words.drop)),
             ComposerFocus::Dictate => self.dictation.as_ref().map(|d| match d.phase {
@@ -1502,6 +1605,21 @@ impl StatefulWidget for &Composer<'_> {
             }
         }
 
+        // The context chips, over the files.
+        for (k, &r) in p.context.iter().enumerate() {
+            if r.y >= inner.bottom() {
+                break;
+            }
+            if let Some(chip) = self.context_chip(k, state) {
+                (&chip).render(r, buf);
+                // The remove after the chip: the pointer finds the last drawn first.
+                state.hits.push((ComposerHit::Context(k), r));
+                if let Some(x) = chip.remove_area(r) {
+                    state.hits.push((ComposerHit::ContextRemove(k), x));
+                }
+            }
+        }
+
         // The files.
         let card = look.paint("composer.base.rest.fileChip", "ground").unwrap_or(field);
         let card_edge = look.paint("composer.base.rest.fileChip", "edge");
@@ -1547,6 +1665,8 @@ impl StatefulWidget for &Composer<'_> {
                 let st = TextRole::Help.style(look).patch(legible(look, Some(card), quiet));
                 chat::put(buf, x + 1, r.y, &d, room, st);
             }
+            // The chip before its remove: the pointer finds the last drawn first.
+            state.hits.push((ComposerHit::File(k), r));
             if rm {
                 let rk = if state.hover == Some(ComposerHit::Remove(k)) {
                     "composer.base.hover.remove"
@@ -1560,7 +1680,6 @@ impl StatefulWidget for &Composer<'_> {
                     .set_style(legible(look, Some(card), rink));
                 state.hits.push((ComposerHit::Remove(k), Rect::new(rx, r.y, 1, 1)));
             }
-            state.hits.push((ComposerHit::File(k), r));
         }
 
         // The text.
@@ -1658,6 +1777,24 @@ impl StatefulWidget for &Composer<'_> {
 }
 
 /// `s` cut at its start to `max` cells, the `ellipsis` where it was cut: its end kept.
+/// Places a row of one-row chips `width` columns wide, a column apart, wrapping: each its row,
+/// column and width.
+fn wrap_row(widths: impl Iterator<Item = u16>, width: u16) -> Vec<(u16, u16, u16)> {
+    let (mut row, mut x) = (0u16, 0u16);
+    let mut out = Vec::new();
+    for w in widths {
+        let w = w.min(width);
+        if x > 0 && x + 1 + w > width {
+            row += 1;
+            x = 0;
+        }
+        let at = if x == 0 { 0 } else { x + 1 };
+        out.push((row, at, w));
+        x = at + w;
+    }
+    out
+}
+
 fn keep_end(s: &str, max: usize, ellipsis: &str) -> String {
     if text::width(s) <= max {
         return s.to_string();
