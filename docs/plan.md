@@ -65,10 +65,14 @@ the contract say so that it does?
   grouped and stacked, in eighth blocks; a gauge on the meter's track; a heatmap in the scale's
   flat colors (one in four shades, several from the first's two); a donut and a pie as a bar of
   their slices; a funnel; a waterfall (at most 5 columns, its total in `chart-2`); and
-  `BarGauge`, a row a reading. Not yet: the kinds C36 leaves out (scatter, histogram,
-  boxplot, bullet, radar, rose, rings, dual, treemap, sunburst, sankey, calendar, parallel,
-  stream, range, fan, linked, candlestick), the stat tile's arranged tools, the arranged grid's
-  widget palette and its end drop zone.
+  `BarGauge`, a row a reading. The later round's kinds as proposal c98 reads them, on the `plots`
+  sheet: a scatter (`Points`, each a square of two by two braille dots, both axes valued, named by
+  `axis_names`), a histogram (`Bins`: round edges, the bins' bands whole), a box plot
+  (`samples`: the box in the lightest shade, the median a heavy rule, whiskers to their caps,
+  outliers hollow dots, up or along) and a bullet (its bands in shades darkest first, the figure a
+  bar of eighths, the target a heavy tick; along, or up). Not yet: radar, rose, rings, dual,
+  treemap, sunburst, sankey, calendar, parallel, stream, range, fan, linked, candlestick, the stat
+  tile's arranged tools, the arranged grid's widget palette and its end drop zone.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
   page over the status line, for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.
@@ -778,7 +782,7 @@ the contract say so that it does?
   drawn from a JSON Schema, in the grid or the inline rows (Ctrl+L), submitted by Ctrl+S.
 - `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
   the kiosk frame, full screen from the start; `--frame` draws one frame.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `dashboard`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`, `assets`, `dock`, `money`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `plots`, `dashboard`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`, `assets`, `dock`, `money`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

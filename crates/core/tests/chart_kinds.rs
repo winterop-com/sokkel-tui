@@ -315,3 +315,128 @@ fn a_pie_is_the_donuts_bar_without_the_total() {
     assert!(text.contains("■ ok 3  ■ failed 1"), "{text}");
     assert_eq!(p.say(1).as_deref(), Some("failed  1 (25.0%)"));
 }
+
+// The later round (proposal c98): a scatter, a histogram, a box plot and a bullet.
+
+use sokkel_tui::{Bins, Points};
+
+#[test]
+fn a_scatters_points_are_braille_squares_and_say_their_axes() {
+    let look = look();
+    let p = ChartPanel::new(DashboardPanel::new(&look, "Rows"), ChartKind::Scatter, [""; 0])
+        .points([
+            Points::new("harbor", [(10.0, 2.0), (40.0, 9.0)]),
+            Points::new("juniper", [(20.0, 5.0)]),
+        ])
+        .axis_names(Some("rows"), Some("minutes"));
+    let text = draw(40, 18, &p);
+    assert!(
+        text.contains('⣀') || text.contains('⠛') || text.contains('⠶') || text.contains('⣤'),
+        "{text}"
+    );
+    assert!(
+        text.contains("minutes") && text.contains("rows"),
+        "the axes' names:\n{text}"
+    );
+    assert_eq!(p.say(2).as_deref(), Some("juniper  rows 20, minutes 5"));
+    // The point under the pointer, and a hidden group leaves the plot.
+    let area = Rect::new(0, 0, 40, 18);
+    let mut buf = Buffer::empty(area);
+    (&p).render(area, &mut buf);
+    let at = buf
+        .content()
+        .iter()
+        .position(|c| {
+            c.symbol()
+                .starts_with(|ch: char| ('\u{2801}'..='\u{28ff}').contains(&ch))
+        })
+        .map(|k| Position::new(k as u16 % 40, k as u16 / 40))
+        .unwrap();
+    assert!(p.category_at(area, at).is_some());
+    let ascii = Look::new("tidevann", Scheme::Dark)
+        .unwrap()
+        .with_charset(Charset::Ascii);
+    let hidden = ChartPanel::new(DashboardPanel::new(&ascii, "Rows"), ChartKind::Scatter, [""; 0])
+        .points([Points::new("harbor", [(10.0, 2.0)])])
+        .hidden(["harbor"]);
+    assert!(!draw(40, 18, &hidden).lines().any(|l| l.contains(" * ")));
+}
+
+#[test]
+fn a_histogram_counts_into_round_bins_drawn_as_whole_bands() {
+    let look = look();
+    let p = ChartPanel::new(DashboardPanel::new(&look, "Durations"), ChartKind::Histogram, [""; 0])
+        .series([Series::new("runs", [1.0, 2.0, 7.0, 8.0, 9.0, 12.0])])
+        .bins(Bins::Width(5.0));
+    let text = draw(40, 18, &p);
+    assert!(
+        text.contains("0–5") && text.contains("10–15"),
+        "the bins' edges:\n{text}"
+    );
+    assert_eq!(p.say(1).as_deref(), Some("5–10  runs 3"));
+    assert_eq!(p.say(2).as_deref(), Some("10–15  runs 1"));
+}
+
+#[test]
+fn a_box_plot_has_its_quartiles_median_whiskers_and_outliers() {
+    let look = look();
+    let mut figures: Vec<f64> = (1..=20).map(f64::from).collect();
+    figures.push(60.0);
+    let samples = vec![figures];
+    let p = ChartPanel::new(DashboardPanel::new(&look, "Duration"), ChartKind::Boxplot, ["harbor"])
+        .samples(samples.clone());
+    let text = draw(40, 18, &p);
+    for g in ["┬", "┴", "━", "░", "○"] {
+        assert!(text.contains(g), "{g} in:\n{text}");
+    }
+    assert_eq!(
+        p.say(0).as_deref(),
+        Some("harbor  High 20, Upper quartile 16, Median 11, Lower quartile 6, Low 1, Count 21")
+    );
+    let along = ChartPanel::new(DashboardPanel::new(&look, "Duration"), ChartKind::Boxplot, ["harbor"])
+        .samples(samples)
+        .horizontal(true);
+    let text = draw(40, 10, &along);
+    for g in ["├", "┤", "┃", "○", "harbor │"] {
+        assert!(text.contains(g), "{g} in:\n{text}");
+    }
+}
+
+#[test]
+fn a_bullet_draws_its_bands_darkest_first_its_bar_and_its_target() {
+    let look = look();
+    let bullet = |look| {
+        ChartPanel::new(
+            DashboardPanel::new(look, "Orders"),
+            ChartKind::Bullet,
+            ["harbor", "juniper"],
+        )
+        .series([
+            Series::new("imported", [72.0, 40.0]),
+            Series::new("target", [80.0, 60.0]),
+        ])
+        .thresholds([
+            Threshold::new(None, "muted-foreground").label("poor"),
+            Threshold::new(Some(60.0), "muted-foreground").label("good"),
+        ])
+    };
+    let p = bullet(&look);
+    let text = draw(50, 12, &p);
+    assert!(text.contains("harbor │████"), "the bar along from the axis:\n{text}");
+    assert!(
+        text.contains('┃') && text.contains('░'),
+        "the target and the good band:\n{text}"
+    );
+    assert!(text.contains("■ imported  ■ Target  ▒ poor  ░ good"), "{text}");
+    assert_eq!(p.say(0).as_deref(), Some("harbor  imported 72, Target 80"));
+    // Its scale ends at a round figure over every figure (80 is one).
+    assert!(text.contains(" 80 "), "{text}");
+    // Standing, the target is a heavy rule across the strip.
+    let up = bullet(&look).horizontal(false);
+    let text = draw(50, 16, &up);
+    assert!(text.contains("━━━"), "{text}");
+    // A hidden band leaves the next one to run from the start.
+    let hidden = bullet(&look).hidden(["poor"]);
+    let text = draw(50, 12, &hidden);
+    assert!(!text.contains('▒') || text.contains("□ poor"), "{text}");
+}
