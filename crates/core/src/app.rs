@@ -333,6 +333,13 @@ pub trait ShellApp {
     fn toast_event(&mut self, _event: crate::toast::ToastEvent) {}
     /// The rail, the top bar and the status line, this frame.
     fn chrome<'a>(&'a self, look: &'a Look) -> Chrome<'a>;
+    /// How the frame draws the rail (`railMode`), whatever the reader holds: as the app keeps it
+    /// ([`crate::RailMode::App`]), narrowed to its icons, hidden behind the menu button as the
+    /// drawer at every width, or not at all (no rail, no drawer, no menu button), for a frame
+    /// with no places to go. A screen asks it while it is shown.
+    fn rail_mode(&self) -> crate::RailMode {
+        crate::RailMode::App
+    }
     /// Draw the page in `area`, naming its stops in `cx.focus` as it draws them (after the
     /// frame's: the rail's entries, the search, the palette button).
     fn page(&mut self, f: &mut Frame, area: Rect, cx: &mut Cx);
@@ -373,6 +380,23 @@ pub trait ShellApp {
     /// A closable tab ([`crate::side_panel::PanelTab::closable`]) was closed: its close button
     /// pressed, or Delete or Backspace on it (`onRemove`). The app drops it from its tabs.
     fn remove_panel_tab(&mut self, _tab: usize) {}
+    /// Whether the side panel's head draws the add button (`onAdd`): at its end, before the
+    /// panel toggle's room, a stop after the tabs. Its press, or Enter or Space on it, calls
+    /// [`ShellApp::add_panel_tab`].
+    fn panel_add(&self) -> bool {
+        false
+    }
+    /// The side panel's add button was pressed (`onAdd`): the app adds a tab, and shows it.
+    fn add_panel_tab(&mut self) {}
+    /// The rows of the side panel's menu (`menu`): with any, the head draws the more button, a stop
+    /// after the tabs and add; its press, or Enter or Space on it, opens them under it as a
+    /// dropdown menu, which the runtime keeps; a row chosen is [`ShellApp::panel_menu_row`].
+    fn panel_menu(&self) -> Vec<PopupRow> {
+        Vec::new()
+    }
+    /// A row of the side panel's menu was chosen: its place among [`ShellApp::panel_menu`]'s rows,
+    /// and its place in a submenu.
+    fn panel_menu_row(&mut self, _row: usize, _sub: Option<usize>) {}
     /// The side panel's sheet (below lg) was closed by Escape or a press outside it, or the panel
     /// toggle hid the panel: the app stops asking for the panel ([`ShellApp::panel_width`] answers
     /// None).
@@ -544,6 +568,8 @@ enum Layer {
     Settings,
     Account,
     Shortcuts,
+    /// The side panel's menu, under its head's more button.
+    PanelMenu,
     /// A collapsed parent's children, beside the rail: by its group and place.
     Flyout(usize, usize),
 }
@@ -631,6 +657,12 @@ fn panel_edge_stop() -> FocusId {
 fn panel_tab_stop(k: usize) -> FocusId {
     FocusId::new("sokkel.panel-tab").child(k as u64)
 }
+fn panel_add_stop() -> FocusId {
+    FocusId::new("sokkel.panel-add")
+}
+fn panel_more_stop() -> FocusId {
+    FocusId::new("sokkel.panel-more")
+}
 fn strip_tab_stop(k: usize) -> FocusId {
     FocusId::new("sokkel.panel-strip").child(k as u64)
 }
@@ -648,6 +680,8 @@ fn panel_head_of<'l, A: ShellApp>(app: &A, look: &'l Look) -> Option<crate::side
         crate::side_panel::SidePanel::new(look, tabs)
             .active(app.panel_tab())
             .sole_tab(app.panel_sole_tab())
+            .add_button(app.panel_add())
+            .menu(app.panel_menu())
     })
 }
 
@@ -1123,6 +1157,13 @@ impl<A: ShellApp> Host<A> {
             .iter()
             .map(|(k, _)| *k)
             .find(|&k| self.focus.ring(panel_tab_stop(k)));
+        self.shell.panel_button_focus = if self.focus.ring(panel_add_stop()) {
+            Some(crate::side_panel::SidePanelHit::Add)
+        } else if self.focus.ring(panel_more_stop()) {
+            Some(crate::side_panel::SidePanelHit::More)
+        } else {
+            None
+        };
         self.shell.strip_focus = self
             .shell
             .strip_tabs()
@@ -1144,6 +1185,7 @@ impl<A: ShellApp> Host<A> {
             let chrome = self.app.chrome(look);
             let banner = banner_of(&self.app, look, &self.focus);
             Shell::new(look, chrome.rail, chrome.top, chrome.foot)
+                .rail_mode(self.app.rail_mode())
                 .banner(banner)
                 .panel(self.panel_open_width())
                 .panel_head(panel_head_of(&self.app, look))
@@ -1305,6 +1347,12 @@ impl<A: ShellApp> Host<A> {
         }
         for &(k, r) in self.shell.panel_tabs() {
             cx.focus.stop(panel_tab_stop(k), r);
+        }
+        if let Some(r) = self.shell.panel_add_area() {
+            cx.focus.stop(panel_add_stop(), r);
+        }
+        if let Some(r) = self.shell.panel_more_area() {
+            cx.focus.stop(panel_more_stop(), r);
         }
         // The side panel, after the page: its stops follow the page's. Taller than the panel, its
         // content is drawn whole off screen and shown from its scroll, as the page is.
@@ -1586,6 +1634,14 @@ impl<A: ShellApp> Host<A> {
         }
         if key.is_press() && self.focus.is(panel_toggle_stop()) {
             self.toggle_panel();
+            return true;
+        }
+        if key.is_press() && self.focus.is(panel_add_stop()) {
+            self.app.add_panel_tab();
+            return true;
+        }
+        if (key.is_press() || key.is(Key::Down)) && self.focus.is(panel_more_stop()) {
+            self.open(Layer::PanelMenu);
             return true;
         }
         if key.is_press() && self.focus.is(account_stop()) {
@@ -1927,6 +1983,23 @@ impl<A: ShellApp> Host<A> {
         (rows, acts)
     }
 
+    /// What the side panel's menu did: a row chosen goes to the app, the menu closing; closed,
+    /// focus goes back to the more button.
+    fn panel_menu_event(&mut self, event: MenuEvent) {
+        match event {
+            MenuEvent::Closed => {
+                self.layer = Layer::None;
+                self.focus.set(panel_more_stop());
+            }
+            MenuEvent::Action(i, sub) => {
+                self.layer = Layer::None;
+                self.focus.set(panel_more_stop());
+                self.app.panel_menu_row(i, sub);
+            }
+            _ => {}
+        }
+    }
+
     fn account_event(&mut self, event: MenuEvent, acts: &[AccountAct]) {
         match event {
             MenuEvent::Closed => self.layer = Layer::None,
@@ -1965,6 +2038,14 @@ impl<A: ShellApp> Host<A> {
         self.settings = SettingsState::default();
         if layer == Layer::Account {
             let (rows, _) = self.account_menu();
+            self.account = MenuState {
+                open: true,
+                highlight: crate::popup::stops(&rows).first().copied().unwrap_or(0),
+                sub: None,
+            };
+        } else if layer == Layer::PanelMenu {
+            // The account's menu state serves the panel's: the two are never open together.
+            let rows = self.app.panel_menu();
             self.account = MenuState {
                 open: true,
                 highlight: crate::popup::stops(&rows).first().copied().unwrap_or(0),
@@ -2136,7 +2217,7 @@ impl<A: ShellApp> Program for Host<A> {
                     self.key(k);
                 }
             }
-            Layer::Account | Layer::Shortcuts | Layer::Flyout(..) => {}
+            Layer::Account | Layer::PanelMenu | Layer::Shortcuts | Layer::Flyout(..) => {}
             Layer::None if self.shell.searching => {
                 for k in typed().collect::<Vec<_>>() {
                     self.shell.key(k);
@@ -2265,6 +2346,13 @@ impl<A: ShellApp> Program for Host<A> {
                 let event = DropdownMenu::new(&self.look, rows).handle(&mut st, key);
                 self.account = st;
                 self.account_event(event, &acts);
+                return false;
+            }
+            Layer::PanelMenu => {
+                let mut st = self.account;
+                let event = DropdownMenu::new(&self.look, self.app.panel_menu()).handle(&mut st, key);
+                self.account = st;
+                self.panel_menu_event(event);
                 return false;
             }
             Layer::None => {}
@@ -2450,6 +2538,18 @@ impl<A: ShellApp> Program for Host<A> {
                 self.account = st;
                 self.account_event(event, &acts);
             }
+            Layer::PanelMenu => {
+                let Some(anchor) = self.shell.panel_more_area() else {
+                    self.layer = Layer::None;
+                    return;
+                };
+                let mut st = self.account;
+                let event = DropdownMenu::new(&self.look, self.app.panel_menu())
+                    .align(crate::popup::MenuAlign::End)
+                    .pointer(&mut st, self.window, anchor, p);
+                self.account = st;
+                self.panel_menu_event(event);
+            }
             Layer::None => {
                 if matches!(p.kind, PointerKind::Move) {
                     self.hover = Some(p.at);
@@ -2468,6 +2568,20 @@ impl<A: ShellApp> Program for Host<A> {
                         self.focus.press(p.at);
                         self.toggle_panel();
                         return;
+                    }
+                    // A press on the side panel's add or more button: the app's add, the menu.
+                    match self.shell.panel_hit(p.at) {
+                        Some(crate::side_panel::SidePanelHit::Add) => {
+                            self.focus.press(p.at);
+                            self.app.add_panel_tab();
+                            return;
+                        }
+                        Some(crate::side_panel::SidePanelHit::More) => {
+                            self.focus.press(p.at);
+                            self.open(Layer::PanelMenu);
+                            return;
+                        }
+                        _ => {}
                     }
                     // A press on a side panel's tab shows it; outside the sheet, it closes it.
                     if let Some(k) = self
@@ -2689,6 +2803,13 @@ impl<A: ShellApp> Program for Host<A> {
                 if let Some(anchor) = self.account_anchor() {
                     let (rows, _) = self.account_menu();
                     DropdownMenu::new(&self.look, rows).render(window, anchor, f.buffer_mut(), &self.account);
+                }
+            }
+            Layer::PanelMenu => {
+                if let Some(anchor) = self.shell.panel_more_area() {
+                    DropdownMenu::new(&self.look, self.app.panel_menu())
+                        .align(crate::popup::MenuAlign::End)
+                        .render(window, anchor, f.buffer_mut(), &self.account);
                 }
             }
             Layer::None => {}

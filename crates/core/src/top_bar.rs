@@ -5,7 +5,8 @@
 //! lives here, never in the page header (principle 8).
 //!
 //! In cells (the part's `cells` note) the bar is one row, a column of padding at each end, its
-//! groups two columns apart. The menu button is three columns, below md only. The search field is
+//! groups two columns apart. The menu button is three columns, below md only (at every width or
+//! none, as the shell's `railMode` asks: [`TopBar::menu_button`]). The search field is
 //! 27 columns, 30 from lg. Crumbs have the chevron between them with a column each side; below md
 //! the last crumb stands alone, after `chevron-left` when there is a way back. The palette's button
 //! carries its keys; below md it is the search icon alone. The rule under the bar is a row at
@@ -89,6 +90,7 @@ pub struct TopBar<'a> {
     focus: TopBarFocus,
     words: TopBarWords,
     panel_toggle: bool,
+    menu: Option<bool>,
 }
 
 impl<'a> TopBar<'a> {
@@ -106,7 +108,20 @@ impl<'a> TopBar<'a> {
             focus: TopBarFocus::None,
             words: TopBarWords::default(),
             panel_toggle: false,
+            menu: None,
         }
+    }
+
+    /// Whether the bar draws the menu button that opens the rail as the drawer, whatever the
+    /// window's width: the shell's `railMode` hidden draws it at every width, none at none. Left
+    /// alone, it is drawn below md.
+    pub fn menu_button(mut self, on: bool) -> Self {
+        self.menu = Some(on);
+        self
+    }
+
+    fn has_menu(&self) -> bool {
+        self.menu.unwrap_or(self.narrow)
     }
 
     /// The places above the page, the page itself last.
@@ -207,10 +222,11 @@ impl<'a> TopBar<'a> {
         let mut out = TopBarLayout::default();
         let y = area.y;
         let mut x = area.x + 1;
-        if self.narrow {
+        if self.has_menu() {
             out.menu = Some(Rect::new(x, y, 3, 1));
             x += 3 + 2;
-        } else if self.search.is_some() {
+        }
+        if !self.narrow && self.search.is_some() {
             let w = self.search_w().min(area.width / 3);
             out.search = Some(Rect::new(x, y, w, 1));
             x += w + 2;

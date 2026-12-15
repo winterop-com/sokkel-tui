@@ -411,7 +411,7 @@ pub use settings::{
     Choice, Setting, SettingsDialog, SettingsEvent, SettingsFocus, SettingsGroup, SettingsLayout, SettingsSection,
     SettingsState, SettingsWords,
 };
-pub use shell::{Shell, ShellEvent, ShellLayout, ShellState, ShellWords};
+pub use shell::{RailMode, Shell, ShellEvent, ShellLayout, ShellState, ShellWords};
 pub use shell_panel::{ShellPanel, ShellPanelWords};
 pub use shortcuts::{Binding, KeyContext, Keys, ShortcutWords, Shortcuts};
 pub use side_panel::{

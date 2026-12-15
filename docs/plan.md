@@ -364,7 +364,9 @@ the contract say so that it does?
   `ShellApp::panel_tabs`; its end keeping 6 columns for the toggle, 1 in the sheet; tabs as pane
   tabs' in upper case, the shown one underlined in primary; closable tabs with their `x`, Delete
   or Backspace, `ShellApp::remove_panel_tab`; the add and more buttons and a left side on the part,
-  proposal c60), the panel
+  proposal c60, the runtime wiring add and more as stops after the tabs, `ShellApp::panel_add`,
+  `add_panel_tab`, `panel_menu` and `panel_menu_row`, the menu a dropdown under more; the sheet
+  below lg keeping the tabs, add and more, the panel strip's sheet the title alone), the panel
   toggle (`Shell::panel_toggle`, `ShellApp::panel_toggle`/`open_panel`: three columns in the
   window's top-right corner, over the top bar's end or in the head's corner, glyphs.json's
   `panel-right`, a stop after the top bar's, its name by message id in `ShellWords`; proposal c25,
@@ -375,7 +377,9 @@ the contract say so that it does?
   one stop, the arrows along the tabs), the rail narrowed to its icons from lg up to xl (150
   columns, `cells.breakpoints.xl` as `cells::XL_COLS`) while the panel is open as a column, its
   mark widening it again (`ShellState::narrowed`, `widened`; proposal c26, answered; the strip's
-  cells and paints are `cells.pieces.panelStrip`), and the
+  cells and paints are `cells.pieces.panelStrip`), `railMode` (`ShellApp::rail_mode`,
+  `RailMode`: narrowed to its icons, hidden behind the menu button as the drawer at every width,
+  or none, no rail, no drawer and no menu button), and the
   detail pane for it (`DetailPane`, `PaneSection`, with section actions and wide facts; no ground
   of its own, so it stands on the panel's or a dialog's). The rail's body (`Rail::body`: behind a
   back row or under the places; `ShellApp::rail_body`).

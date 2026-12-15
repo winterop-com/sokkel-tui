@@ -5,6 +5,11 @@
 //! strip each across the window. Below md (90 columns) the rail is a drawer over the content from
 //! the start, drawn expanded. The page sits in the content at the page inset, a blank row on top at
 //! regular (the pattern's `cells` note).
+//!
+//! `railMode` ([`Shell::rail_mode`], [`RailMode`]) narrows the rail to its icons whatever the app
+//! holds (its mark still widens it for the reader until the mode changes), hides it behind the top
+//! bar's menu button as the drawer at every width, or draws no rail, no drawer and no menu button
+//! at any width, for a frame with no places to go, such as an editor's.
 
 use crate::cells::{Width, XL_COLS, by_density, page_inset};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
@@ -17,6 +22,21 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Style;
 use ratatui::widgets::{Clear, Widget};
+
+/// How the shell draws the rail (`railMode`), whatever the app holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RailMode {
+    /// The rail as the app holds it: in the frame from md, the drawer below it.
+    #[default]
+    App,
+    /// Narrowed to its icons, as a work page with panes of its own asks; its mark widens it for
+    /// the reader until the mode changes.
+    Collapsed,
+    /// Not in the frame: the top bar's menu button opens it as the drawer at every width.
+    Hidden,
+    /// No rail, no drawer and no menu button at any width, for a frame with no places to go.
+    None,
+}
 
 /// Where the frame's parts go in a window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,6 +133,7 @@ pub struct Shell<'a> {
     words: ShellWords,
     page_needs: Option<u16>,
     flush: bool,
+    rail_mode: RailMode,
 }
 
 /// The words the frame says, with the spec's English defaults, each under its message id
@@ -199,6 +220,7 @@ pub struct ShellState {
     edge: Option<Rect>,
     cursor: Option<Position>,
     window: Rect,
+    /// The rail is the drawer this frame: below md, or at every width with railMode hidden.
     narrow: bool,
     entries: Vec<((usize, usize), Rect)>,
     collapse: Option<Rect>,
@@ -237,6 +259,14 @@ pub struct ShellState {
     panel_frame: Option<Rect>,
     panel_edge: Option<Rect>,
     panel_tabs: Vec<(usize, Rect)>,
+    /// The panel head's add and more buttons as drawn (`onAdd`, `menu`).
+    panel_add: Option<Rect>,
+    panel_more: Option<Rect>,
+    /// Keyboard focus on the head's add or more button, as the runtime's focus says: its ring
+    /// shows.
+    pub panel_button_focus: Option<crate::side_panel::SidePanelHit>,
+    /// The piece of the panel's head under the pointer: a tab, add or more.
+    panel_hit_hover: Option<crate::side_panel::SidePanelHit>,
     /// Keyboard focus on the panel toggle, as the runtime's focus says: its ring shows.
     pub panel_toggle_focus: bool,
     panel_toggle: Option<Rect>,
@@ -302,7 +332,15 @@ impl<'a> Shell<'a> {
             words: ShellWords::default(),
             page_needs: None,
             flush: false,
+            rail_mode: RailMode::App,
         }
+    }
+
+    /// How the rail is drawn (`railMode`), whatever the app holds: narrowed to its icons, hidden
+    /// behind the menu button as the drawer at every width, or not at all.
+    pub fn rail_mode(mut self, mode: RailMode) -> Self {
+        self.rail_mode = mode;
+        self
     }
 
     /// A banner in the shell's slot, between the top bar and the page, not scrolling: a state that
@@ -405,8 +443,10 @@ impl<'a> Shell<'a> {
         // From lg up to xl, the panel open as a column narrows the rail to its icons, so the page
         // between them keeps its room, whatever the app holds; the reader's expand widens it until
         // the narrowing ends (sokkel-ui's `railMode` collapsed, asked by the shell).
-        let narrowed =
-            self.panel.is_some() && !state.kiosk && Width::of(window) == Width::Wide && window.width < XL_COLS;
+        // railMode collapsed narrows it the same way, at every width it stands in the frame.
+        let narrowed = !state.kiosk
+            && (self.rail_mode == RailMode::Collapsed
+                || self.panel.is_some() && Width::of(window) == Width::Wide && window.width < XL_COLS);
         if narrowed != state.narrowed {
             state.narrowed = narrowed;
             state.widened = false;
@@ -414,10 +454,13 @@ impl<'a> Shell<'a> {
         if narrowed {
             rail = rail.collapsed(!state.widened, true);
         }
+        // railMode hidden and none keep the rail out of the frame; hidden opens it as the drawer.
+        let framed = matches!(self.rail_mode, RailMode::App | RailMode::Collapsed);
         // The rail gives way to a page that needs more room: narrower, down to minSize, then
         // collapsed to its icons. A width the reader dragged, or a rail they kept open, wins.
         state.gave_way = false;
         if let Some(need) = self.page_needs
+            && framed
             && !state.kiosk
             && !rail.is_collapsed()
             && !state.kept_open
@@ -455,7 +498,7 @@ impl<'a> Shell<'a> {
             }
         } else {
             // A top bar with a middle below md takes a second row for it.
-            let l = ShellLayout::new(look, window, rail.width());
+            let l = ShellLayout::new(look, window, if framed { rail.width() } else { 0 });
             let more = self
                 .top
                 .clone()
@@ -465,7 +508,13 @@ impl<'a> Shell<'a> {
             l.top_grown(more)
         };
         state.window = window;
-        state.narrow = shell.width == Width::Narrow;
+        // Where the rail is the drawer: below md, or at every width with railMode hidden; never
+        // with none.
+        state.narrow = match self.rail_mode {
+            RailMode::None => false,
+            RailMode::Hidden => true,
+            _ => shell.width == Width::Narrow,
+        };
         state.rail_collapsed = shell.rail.is_some() && rail.is_collapsed();
         // The edge: the rail's last column, resizing it while it is expanded beside the content.
         state.edge = shell
@@ -504,6 +553,8 @@ impl<'a> Shell<'a> {
         state.panel_edge = None;
         state.panel_frame = None;
         state.panel_tabs.clear();
+        state.panel_add = None;
+        state.panel_more = None;
         state.panel_sheet = false;
         let panel = self.panel.filter(|_| !state.kiosk && shell.content.width > 8);
         let sheet = shell.width != Width::Wide;
@@ -538,6 +589,9 @@ impl<'a> Shell<'a> {
             .clone()
             .window(shell.width)
             .panel_toggle(state.panel_toggle.is_some() && state.panel_frame.is_none());
+        if self.rail_mode != RailMode::App && self.rail_mode != RailMode::Collapsed {
+            top = top.menu_button(self.rail_mode == RailMode::Hidden);
+        }
         if top.has_search() {
             top = top.search(state.query.clone());
         }
@@ -575,6 +629,14 @@ impl<'a> Shell<'a> {
                 },
                 shortcut: None,
             });
+        // The panel head's add or more button's name while it has focus.
+        if tip.is_none()
+            && let (Some(hit), Some(h)) = (state.panel_button_focus, &self.panel_head)
+        {
+            tip = h
+                .button_tip(hit)
+                .map(|words| crate::button::Tip { words, shortcut: None });
+        }
         state.banner = None;
         if let Some(b) = &self.banner
             && shell.content.height > 1
@@ -621,11 +683,15 @@ impl<'a> Shell<'a> {
         }
         if let Some(r) = state.panel_frame {
             let inner = state.panel_inner(r);
-            let head = self.panel_head.as_ref().map(|h| h.clone().sheet(sheet));
+            let head = self
+                .panel_head
+                .as_ref()
+                .map(|h| h.clone().sheet(sheet).strip_sheet(state.rising()));
             let room = match &head {
                 Some(h) => {
                     let l = h.layout(inner);
                     state.panel_tabs = l.tabs;
+                    (state.panel_add, state.panel_more) = (l.add, l.more);
                     l.content
                 }
                 None => inner,
@@ -713,7 +779,10 @@ impl<'a> Shell<'a> {
         if let Some(h) = &self.panel_head {
             h.clone()
                 .sheet(state.panel_sheet)
+                .strip_sheet(rising)
                 .focused(state.panel_tab_focus)
+                .focused_button(state.panel_button_focus)
+                .hit_hovered(state.panel_hit_hover)
                 .render(state.panel_inner(r), buf, !rising);
             if lit {
                 // The tee keeps the edge's color while the edge is lit.
@@ -875,6 +944,11 @@ impl ShellState {
             let over = self.strip_hit(p.at).filter(|_| self.drawer_at.is_none());
             if over != self.strip_hover {
                 self.strip_hover = over;
+                return ShellEvent::Changed;
+            }
+            let on_head = self.panel_hit(p.at).filter(|_| self.drawer_at.is_none());
+            if on_head != self.panel_hit_hover {
+                self.panel_hit_hover = on_head;
                 return ShellEvent::Changed;
             }
         }
@@ -1171,6 +1245,32 @@ impl ShellState {
     /// The side panel's tabs as drawn, by their place.
     pub fn panel_tabs(&self) -> &[(usize, Rect)] {
         &self.panel_tabs
+    }
+
+    /// The side panel head's add button as drawn (`onAdd`).
+    pub fn panel_add_area(&self) -> Option<Rect> {
+        self.panel_add
+    }
+
+    /// The side panel head's more button as drawn (the panel's `menu`): the app's menu opens
+    /// under it.
+    pub fn panel_more_area(&self) -> Option<Rect> {
+        self.panel_more
+    }
+
+    /// The piece of the side panel's head at `at`: a tab, add or more.
+    pub fn panel_hit(&self, at: Position) -> Option<crate::side_panel::SidePanelHit> {
+        use crate::side_panel::SidePanelHit;
+        if self.panel_add.is_some_and(|r| r.contains(at)) {
+            return Some(SidePanelHit::Add);
+        }
+        if self.panel_more.is_some_and(|r| r.contains(at)) {
+            return Some(SidePanelHit::More);
+        }
+        self.panel_tabs
+            .iter()
+            .find(|(_, r)| r.contains(at))
+            .map(|(k, _)| SidePanelHit::Tab(*k))
     }
 
     /// Whether the side panel is a sheet over the page (below lg), and where it stands.

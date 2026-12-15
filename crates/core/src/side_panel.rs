@@ -19,12 +19,16 @@
 //! label in `foreground`, cut with the ellipsis. At the head's end, before the toggle's room, the
 //! add button (`plus`, `onAdd`) and the more button (`ellipsis`, the panel's `menu`) are ghost icon
 //! buttons three columns wide, a column apart ([`SidePanelLayout::add`], [`SidePanelLayout::more`]);
-//! the app opens the menu ([`SidePanel::menu_rows`]) under the more button. A left panel
+//! the app opens the menu ([`SidePanel::menu_rows`]) under the more button. Keyboard focus on one
+//! is the focus ring's bars beside it ([`SidePanel::focused_button`]). A left panel
 //! ([`PanelSide::Left`]) has its edge at its end: the rule meets it there.
 //!
 //! The head's end keeps 6 columns (`headEnd`, 48 px) for the shell's panel toggle, which stands in
 //! its corner while the panel is a column and open; in the sheet below lg it keeps 1 (`headEndSheet`,
-//! 8 px). A tab never runs under the toggle.
+//! 8 px). A tab never runs under the toggle. The sheet over the page below lg keeps the tabs, add
+//! and more, as sokkel-ui's side panel keeps its pane tabs there; only the sheet the shell's panel
+//! strip raises below md heads the panel with the shown tab's title alone
+//! ([`SidePanel::strip_sheet`]), the strip holding the tabs.
 
 use crate::keys::{Key, KeyPress};
 use crate::look::{Look, Rgba};
@@ -101,21 +105,27 @@ pub enum SoleTab {
 pub struct SidePanelWords {
     /// `sidePanel.resize`: the resize edge's name, said while it has focus.
     pub resize: String,
+    /// The head's pane tabs' words (`paneTabs.add`, `paneTabs.menu`): the add and more buttons'
+    /// names, said while they have focus.
+    pub tabs: crate::pane_tabs::PaneTabsWords,
 }
 
 impl Default for SidePanelWords {
     fn default() -> Self {
         SidePanelWords {
             resize: "Resize the side panel".into(),
+            tabs: crate::pane_tabs::PaneTabsWords::default(),
         }
     }
 }
 
 impl SidePanelWords {
-    /// A word by its message id (`sidePanel.resize`).
+    /// A word by its message id (`sidePanel.resize`, and the head's `paneTabs.add` and
+    /// `paneTabs.menu`).
     pub fn by_id(&self, id: &str) -> Option<&str> {
         match id {
             "sidePanel.resize" => Some(&self.resize),
+            "paneTabs.add" | "paneTabs.menu" => self.tabs.by_id(id),
             _ => None,
         }
     }
@@ -162,7 +172,9 @@ pub struct SidePanel<'a> {
     focus: Option<usize>,
     hover: Option<usize>,
     hit_hover: Option<SidePanelHit>,
+    button_focus: Option<SidePanelHit>,
     sheet: bool,
+    strip_sheet: bool,
     words: SidePanelWords,
     add: bool,
     menu: Vec<crate::popup::PopupRow>,
@@ -179,7 +191,9 @@ impl<'a> SidePanel<'a> {
             focus: None,
             hover: None,
             hit_hover: None,
+            button_focus: None,
             sheet: false,
+            strip_sheet: false,
             words: SidePanelWords::default(),
             add: false,
             menu: Vec::new(),
@@ -242,10 +256,37 @@ impl<'a> SidePanel<'a> {
         self
     }
 
-    /// Drawn in the shell's sheet below lg: the head names the shown tab.
+    /// Drawn in the shell's sheet below lg: on the sheet's ground, its end keeping a column for
+    /// the toggle. Its tabs, add and more stay (side-panel's `cells`, `actions`).
     pub fn sheet(mut self, on: bool) -> Self {
         self.sheet = on;
         self
+    }
+
+    /// Drawn in the sheet the shell's panel strip raises below md (patterns/shell `panelStrip`):
+    /// the head names the shown tab alone, the strip holding the tabs, without add or more.
+    pub fn strip_sheet(mut self, on: bool) -> Self {
+        self.strip_sheet = on;
+        if on {
+            self.sheet = true;
+        }
+        self
+    }
+
+    /// Keyboard focus on the add or the more button: its ring is drawn.
+    pub fn focused_button(mut self, hit: Option<SidePanelHit>) -> Self {
+        self.button_focus = hit.filter(|h| matches!(h, SidePanelHit::Add | SidePanelHit::More));
+        self
+    }
+
+    /// Whether the head draws the add button: `onAdd`, outside the panel strip's sheet.
+    pub fn has_add(&self) -> bool {
+        self.add && !self.strip_sheet
+    }
+
+    /// Whether the head draws the more button: a menu, outside the panel strip's sheet.
+    pub fn has_more(&self) -> bool {
+        !self.menu.is_empty() && !self.strip_sheet
     }
 
     pub fn words(mut self, words: SidePanelWords) -> Self {
@@ -281,10 +322,10 @@ impl<'a> SidePanel<'a> {
         2
     }
 
-    /// Whether the head is a title rather than a row of tabs: one tab with `soleTab` title, or
-    /// the shell's sheet.
+    /// Whether the head is a title rather than a row of tabs: one tab with `soleTab` title (and
+    /// neither add nor a menu), or the sheet the panel strip raises.
     pub fn titled(&self) -> bool {
-        self.sheet || self.tabs.len() == 1 && self.sole_tab == SoleTab::Title && !self.add && self.menu.is_empty()
+        self.strip_sheet || self.tabs.len() == 1 && self.sole_tab == SoleTab::Title && !self.add && self.menu.is_empty()
     }
 
     /// The columns its end keeps for the shell's panel toggle: 6 on a right panel, 1 in the sheet
@@ -299,10 +340,10 @@ impl<'a> SidePanel<'a> {
 
     fn buttons(&self) -> Vec<SidePanelHit> {
         let mut b = Vec::new();
-        if self.add && !self.sheet {
+        if self.has_add() {
             b.push(SidePanelHit::Add);
         }
-        if !self.menu.is_empty() && !self.sheet {
+        if self.has_more() {
             b.push(SidePanelHit::More);
         }
         b
@@ -442,6 +483,15 @@ impl<'a> SidePanel<'a> {
         }
     }
 
+    /// What the status line says while the add or the more button has focus: its name.
+    pub fn button_tip(&self, hit: SidePanelHit) -> Option<String> {
+        match hit {
+            SidePanelHit::Add => Some(self.words.tabs.add.clone()),
+            SidePanelHit::More => Some(self.words.tabs.menu.clone()),
+            _ => None,
+        }
+    }
+
     /// What the status line says while the tab `k` has focus: its label, when it stands as its
     /// icon.
     pub fn tip(&self, area: Rect, k: usize) -> Option<String> {
@@ -537,7 +587,8 @@ impl<'a> SidePanel<'a> {
                 crate::button::Button::icon(look, glyph, piece)
                     .variant(crate::button::ButtonVariant::Ghost)
                     .size(crate::button::ButtonSize::Xs)
-                    .hovered(lit),
+                    .hovered(lit)
+                    .focused(self.button_focus == Some(hit)),
                 r,
                 buf,
             );
