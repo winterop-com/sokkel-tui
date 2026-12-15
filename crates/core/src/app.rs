@@ -341,6 +341,14 @@ pub trait ShellApp {
     fn panel_width(&self) -> Option<u16> {
         None
     }
+    /// The screen's own side panel (parts/shell-panel), handed to the shell this frame in place of
+    /// the app's: while it answers one, the frame draws the panel toggle named by its words, the
+    /// panel is open as [`crate::ShellPanel::open`] says (or as the shell holds it: open from lg),
+    /// and [`ShellApp::panel`] draws its content. None: the app's own panel
+    /// ([`ShellApp::panel_width`]).
+    fn shell_panel(&self) -> Option<crate::shell_panel::ShellPanel> {
+        None
+    }
     /// Draw the rail's body (a tree with its search) in `area`, while the expanded rail shows it
     /// ([`crate::Rail::body`]), naming its stops in `cx.focus`.
     fn rail_body(&mut self, _f: &mut Frame, _area: Rect, _cx: &mut Cx) {}
@@ -716,6 +724,8 @@ struct Host<A> {
     panel_scroll: crate::scroll::Scroll,
     /// The drawer was drawn last frame: its focus layer is open.
     in_drawer: bool,
+    /// Whether a screen's panel the shell holds is open, by the screen panel's id.
+    held_panel: Option<(String, bool)>,
 }
 
 /// Run `app` in sokkel's frame, starting in `look`, or in the look it kept when it has an
@@ -853,6 +863,7 @@ impl<A: ShellApp> Host<A> {
             quit: false,
             panel_scroll: crate::scroll::Scroll::default(),
             in_drawer: false,
+            held_panel: None,
         };
         host.route = host.app.route();
         host.shell.kiosk = host.app.kiosk();
@@ -957,25 +968,85 @@ impl<A: ShellApp> Host<A> {
     /// A tab of the panel's strip pressed: it raises the sheet on that tab, or switches the sheet
     /// to it; the open tab lowers it.
     fn press_strip_tab(&mut self, k: usize) {
-        let open = self.app.panel_width().is_some();
+        let open = self.panel_open_width().is_some();
         if open && k == self.app.panel_tab() {
-            self.app.close_panel();
+            self.close_the_panel();
             return;
         }
         if k != self.app.panel_tab() {
             self.app.show_panel_tab(k);
         }
         if !open {
-            self.app.open_panel();
+            self.open_the_panel();
         }
+    }
+
+    /// The side panel's width while it is open, or None while it is closed: a screen's panel
+    /// (parts/shell-panel) as it or the shell holds it, else the app's own.
+    fn panel_open_width(&self) -> Option<u16> {
+        match self.app.shell_panel() {
+            Some(sp) => {
+                let open = sp.held_open().unwrap_or_else(|| {
+                    self.held_panel.as_ref().filter(|(id, _)| id == sp.id()).map_or_else(
+                        || crate::shell_panel::ShellPanel::opens_at(self.window.width),
+                        |&(_, o)| o,
+                    )
+                });
+                open.then(|| sp.columns())
+            }
+            None => self.app.panel_width(),
+        }
+    }
+
+    /// A screen's panel the shell holds, kept by its id; the first frame it is handed, open from lg.
+    fn hold_panel(&mut self, window: Rect) {
+        self.held_panel = match self.app.shell_panel() {
+            Some(sp) if sp.held_open().is_none() => match self.held_panel.take() {
+                Some((id, open)) if id == sp.id() => Some((id, open)),
+                _ => Some((
+                    sp.id().to_string(),
+                    crate::shell_panel::ShellPanel::opens_at(window.width),
+                )),
+            },
+            _ => None,
+        };
+    }
+
+    fn set_held_panel(&mut self, open: bool) {
+        if let Some((_, o)) = self.held_panel.as_mut() {
+            *o = open;
+        }
+    }
+
+    /// The side panel closed (`onOpenChange(false)`): the shell's own flag for a screen's panel it
+    /// holds, and the app told.
+    fn close_the_panel(&mut self) {
+        self.set_held_panel(false);
+        self.app.close_panel();
+    }
+
+    /// The side panel opened (`onOpenChange(true)`).
+    fn open_the_panel(&mut self) {
+        self.set_held_panel(true);
+        self.app.open_panel();
+    }
+
+    /// The frame's words: the panel toggle named by a screen's panel while one is handed.
+    fn shell_words(&self) -> crate::shell::ShellWords {
+        let mut words = crate::shell::ShellWords::default();
+        if let Some(sp) = self.app.shell_panel() {
+            words.show_panel = sp.get_words().show.clone();
+            words.hide_panel = sp.get_words().hide.clone();
+        }
+        words
     }
 
     /// The panel toggle: the side panel shown, or hidden while it shows.
     fn toggle_panel(&mut self) {
-        if self.app.panel_width().is_some() {
-            self.app.close_panel();
+        if self.panel_open_width().is_some() {
+            self.close_the_panel();
         } else {
-            self.app.open_panel();
+            self.open_the_panel();
         }
     }
 
@@ -1023,6 +1094,7 @@ impl<A: ShellApp> Host<A> {
             self.focus.set(id);
         }
         self.was_open = open;
+        self.hold_panel(f.area());
         let look = &self.look;
         let window = f.area();
         // The ring goes where the keyboard left focus, from the last frame's stops.
@@ -1072,9 +1144,10 @@ impl<A: ShellApp> Host<A> {
             let banner = banner_of(&self.app, look, &self.focus);
             Shell::new(look, chrome.rail, chrome.top, chrome.foot)
                 .banner(banner)
-                .panel(self.app.panel_width())
+                .panel(self.panel_open_width())
                 .panel_head(panel_head_of(&self.app, look))
-                .panel_toggle(self.app.panel_toggle())
+                .panel_toggle(self.app.panel_toggle() || self.app.shell_panel().is_some())
+                .words(self.shell_words())
                 .panel_strip(self.app.panel_strip())
                 .page_needs(self.app.page_width())
                 .page_flush(self.app.page_flush())
@@ -1135,6 +1208,7 @@ impl<A: ShellApp> Host<A> {
             }
         }
         let active = self.layer == Layer::None && !self.shell.searching && !self.shell.drawer;
+        let panel_width = self.panel_open_width();
         let mut cx = Cx {
             look,
             window,
@@ -1219,7 +1293,7 @@ impl<A: ShellApp> Host<A> {
             look.scrim(f.buffer_mut(), window);
             let chrome = self.app.chrome(look);
             Shell::new(look, chrome.rail, chrome.top, chrome.foot)
-                .panel(self.app.panel_width())
+                .panel(panel_width)
                 .panel_head(panel_head_of(&self.app, look))
                 .panel_strip(self.app.panel_strip())
                 .render_panel(f.buffer_mut(), &mut self.shell);
@@ -2301,7 +2375,7 @@ impl<A: ShellApp> Program for Host<A> {
             Flow::Quit => true,
             // Escape closes the side panel's sheet first.
             Flow::Ignored if key.is(Key::Escape) && self.shell.panel_sheet().is_some() => {
-                self.app.close_panel();
+                self.close_the_panel();
                 false
             }
             Flow::Ignored if key.is(Key::Escape) => {
@@ -2425,7 +2499,7 @@ impl<A: ShellApp> Program for Host<A> {
                         return;
                     }
                     if self.shell.panel_sheet().is_some_and(|r| !r.contains(p.at)) {
-                        self.app.close_panel();
+                        self.close_the_panel();
                         return;
                     }
                 }

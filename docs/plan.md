@@ -490,6 +490,18 @@ the contract say so that it does?
   avatar is left out, as its `cells` note reads (the picture is the app's). The composer's note
   (`Composer::note`, under the controls in the help role, opening the pill; proposal c63). Not
   yet: the composer's context chips.
+- The code and time parts, in preview, from their specs at contract 5cddba1, none with a `cells`
+  note yet (proposals c68 to c71 are sokkel-tui's reading): `one_time_code_field`
+  (`OneTimeCodeField`, the places in groups with the minus between, the active place's edges and
+  the terminal's cursor, digits or letters and digits, a paste taken whole, `onComplete` as
+  `OneTimeCodeEvent::Complete`, the issues below or behind the mark, `reason` and disabled),
+  `phone_number` (`PhoneNumber`, the glyph and the number underlined, `tel:` by `tel_href`, Enter
+  and a press follow it, `plain`), `code_readout` (`CodeReadout`, the label row with expired and
+  the copy button, the code in groups wrapping between them, the note, the tile) and `countdown`
+  (`Countdown`, the bar as the meter's track and the ring in one cell, critical, ended,
+  `expired` once for `onExpire`, the clock the app's). The shell panel (`ShellPanel`,
+  `ShellApp::shell_panel`; proposal c72): a screen's own side panel in place of the app's, the
+  toggle named by its words, held open by the screen or by the shell (open from lg).
 - The map's parts, from their specs at contract e2ecabf, none with a `cells` note yet (proposal
   c17 is sokkel-tui's reading): `map` (`MapView`, the projection over the app's own map, the
   corners, affiliations, kinds and the measures), `map_controls` (compass, coordinates with the

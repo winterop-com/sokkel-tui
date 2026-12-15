@@ -293,6 +293,12 @@ pub struct Glyphs {
     pub knob: &'static str,
     pub dashed_across: &'static str,
     pub dashed_down: &'static str,
+    /// sokkel-tui's own until glyphs.json holds it (proposal c69): a phone number's glyph
+    /// (`phone`).
+    pub phone: &'static str,
+    /// sokkel-tui's own until glyphs.json holds them (proposal c71): a countdown's ring in one cell
+    /// by the share left, empty, a quarter, a half, three quarters and full.
+    pub ring_levels: [&'static str; 5],
 }
 
 fn leak(s: &str) -> &'static str {
@@ -533,6 +539,14 @@ impl Glyphs {
             knob: glyph("playhead-knob"),
             dashed_across: glyph("dashed-across"),
             dashed_down: glyph("dashed-down"),
+            phone: own("\u{260E}", "T"),
+            ring_levels: [
+                own("\u{25CB}", "o"),
+                own("\u{25D4}", "."),
+                own("\u{25D1}", ":"),
+                own("\u{25D5}", "+"),
+                own("\u{25CF}", "@"),
+            ],
         }
     }
 }
