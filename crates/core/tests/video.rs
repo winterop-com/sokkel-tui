@@ -1875,6 +1875,37 @@ mod picture_zones {
     }
 
     #[test]
+    fn a_new_draw_starts_afresh_with_the_cursor_in_the_middle() {
+        let look = look();
+        let zs = zones();
+        let line = PictureZones::new(&look, &zs).draws(Some(ZoneKind::Line));
+        let mut st = PictureZonesState::default()
+            .focused(ZonesFocus::Draw)
+            .drawing([(0.2, 0.2)]);
+        draw(&line, &mut st);
+        assert_eq!(st.drawn.len(), 1, "the first draw keeps the points it was given");
+        line.handle(&mut st, key(Key::Left));
+        line.handle(&mut st, key(Key::Enter));
+        assert_ne!(st.cursor(), (0.5, 0.5));
+        assert_eq!(st.drawn.len(), 2);
+        // The same draw again keeps the cursor where it stands.
+        draw(&line, &mut st);
+        assert_ne!(st.cursor(), (0.5, 0.5));
+        // Another draw: the points go and the cursor is in the middle again.
+        let region = PictureZones::new(&look, &zs).draws(Some(ZoneKind::Region));
+        let buf = draw(&region, &mut st);
+        assert_eq!(st.cursor(), (0.5, 0.5));
+        assert!(st.drawn.is_empty());
+        assert!(buf[(20, 5)].modifier.contains(Modifier::REVERSED));
+        // Off and on again, from a key.
+        region.handle(&mut st, key(Key::Right));
+        let off = PictureZones::new(&look, &zs);
+        draw(&off, &mut st);
+        region.handle(&mut st, key(Key::Down));
+        assert_eq!(st.cursor(), (20.5 / 40.0, 6.5 / 10.0), "from the middle, a cell down");
+    }
+
+    #[test]
     fn the_names_are_a_list_of_one_tab_stop() {
         let look = look();
         let zs = vec![

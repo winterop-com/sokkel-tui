@@ -33,7 +33,8 @@
 //! are drawn in `searchField`'s paints and its buttons in `searchButton`'s, `hover`'s accent under
 //! the pointer. The query's `\n`, `\r`, `\t` and `\\` are the characters they name, as
 //! CodeMirror's unquoted query reads them. With regexp the query is a pattern (fancy-regex's, its
-//! lookarounds and backreferences included), a line at a time, or across the document where it can
+//! lookarounds and backreferences included; `\d`, `\w` and `\b` in ASCII as the web's `RegExp`
+//! without the `u` flag reads them), a line at a time, or across the document where it can
 //! match a line break (`\s`, `\W`, `\D`, `\n`, `[^`), as CodeMirror's `RegExpCursor` reads it; its
 //! replacement filling `$&` and `$1`; a pattern that does not read finds nothing (proposal c108).
 //! Ctrl+D selects the word at the caret, and with a selection brings its next occurrence into
@@ -1073,7 +1074,7 @@ impl EditorState {
         if !f.regexp {
             return Some(Query::Words(unquote(&f.query)));
         }
-        let re = fancy_regex::RegexBuilder::new(&f.query)
+        let re = fancy_regex::RegexBuilder::new(&ascii_classes(&f.query))
             .case_insensitive(!f.case)
             .multi_line(true)
             .backtrack_limit(BACKTRACK_LIMIT)
@@ -1264,6 +1265,68 @@ fn unquote(text: &str) -> String {
             }
         }
         out.push(c);
+    }
+    out
+}
+
+/// The word characters of a pattern on the web: CodeMirror's search builds a JavaScript `RegExp`
+/// without the `u` flag, where `\d`, `\w` and `\b` know ASCII only.
+const ASCII_WORD: &str = "0-9A-Za-z_";
+
+/// A pattern with `\d`, `\w`, `\b` and their opposites read as the web's search reads them, in
+/// ASCII (fancy-regex has no `(?-u)`): `\d` is `[0-9]`, `\w` `[0-9A-Za-z_]` (without the case
+/// folding that adds the Kelvin sign and the long s), and `\b` a lookaround on either side. In a
+/// class `\d` and `\w` are their ranges and `\D` and `\W` a nested class. Any other escape is
+/// kept as written.
+fn ascii_classes(pattern: &str) -> String {
+    let boundary = format!("(?-i:(?<![{ASCII_WORD}])(?=[{ASCII_WORD}])|(?<=[{ASCII_WORD}])(?![{ASCII_WORD}]))");
+    let not_boundary = format!("(?-i:(?<![{ASCII_WORD}])(?![{ASCII_WORD}])|(?<=[{ASCII_WORD}])(?=[{ASCII_WORD}]))");
+    let mut out = String::with_capacity(pattern.len());
+    let mut cs = pattern.chars().peekable();
+    // How deep in classes the pattern stands, as fancy-regex nests them.
+    let mut depth = 0usize;
+    while let Some(c) = cs.next() {
+        match c {
+            '\\' => {
+                let Some(n) = cs.next() else {
+                    out.push(c);
+                    break;
+                };
+                match (n, depth > 0) {
+                    ('d', false) => out.push_str("[0-9]"),
+                    ('D', _) => out.push_str("[^0-9]"),
+                    ('w', false) => out.push_str(&format!("(?-i:[{ASCII_WORD}])")),
+                    ('W', false) => out.push_str(&format!("(?-i:[^{ASCII_WORD}])")),
+                    ('W', true) => out.push_str(&format!("[^{ASCII_WORD}]")),
+                    ('d', true) => out.push_str("0-9"),
+                    ('w', true) => out.push_str(ASCII_WORD),
+                    ('b', false) => out.push_str(&boundary),
+                    ('B', false) => out.push_str(&not_boundary),
+                    _ => {
+                        out.push(c);
+                        out.push(n);
+                    }
+                }
+            }
+            '[' => {
+                depth += 1;
+                out.push(c);
+                if cs.peek() == Some(&'^') {
+                    out.push('^');
+                    cs.next();
+                }
+                // A `]` straight after the opening is a letter of the class.
+                if cs.peek() == Some(&']') {
+                    out.push(']');
+                    cs.next();
+                }
+            }
+            ']' if depth > 0 => {
+                depth -= 1;
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
     }
     out
 }
