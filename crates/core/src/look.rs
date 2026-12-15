@@ -932,7 +932,7 @@ fn ansi16_role(token: &str) -> Ansi16 {
 /// A paint's ground in sixteen colors (`colorDepth.ansi16.faintWash`, `reverse`). A ground that
 /// holds under half of its token, or one the map gives `reverse`, tells a state: it draws in
 /// reverse video where it differs from the piece's rest ground in a state the reader acts in
-/// (hover, selected, open, chosen, pressed, on or off, shown, a focused cell), and takes the terminal's
+/// (hover, selected, open, chosen, pressed, on or off, shown, drawing, a focused cell), and takes the terminal's
 /// default where it is the rest ground. A tone (`toneCritical`, `warning`, `down`) is the piece at
 /// rest in its tone, as the contract's toned row is, so it keeps the plain ground. A mark on a run
 /// of text draws in reverse video. Any other ground keeps its token's role.
@@ -948,7 +948,7 @@ fn ground_role(sources: &serde_json::Map<String, Value>, key: &str, source: &str
         ("code-editor", "lineMark"),
         ("tree-select", "match"),
     ];
-    const ACTED: [&str; 17] = [
+    const ACTED: [&str; 18] = [
         "hover",
         "selected",
         "open",
@@ -961,6 +961,7 @@ fn ground_role(sources: &serde_json::Map<String, Value>, key: &str, source: &str
         "off",
         "shown",
         "active",
+        "drawing",
         "focus",
         "cellFocus",
         "holding",
@@ -1116,12 +1117,7 @@ fn is_mark(symbol: &str) -> bool {
         walk(crate::tokens::glyphs(), &mut out);
         out
     });
-    // sokkel-tui's own marks until glyphs.json holds them: a countdown's ring partly left (c71).
-    const OWN: [&str; 3] = ["\u{25D4}", "\u{25D1}", "\u{25D5}"];
-    is_block(symbol)
-        || symbol.chars().any(|c| ('\u{2500}'..='\u{257f}').contains(&c))
-        || marks.contains(symbol)
-        || OWN.contains(&symbol)
+    is_block(symbol) || symbol.chars().any(|c| ('\u{2500}'..='\u{257f}').contains(&c)) || marks.contains(symbol)
 }
 
 fn is_block(symbol: &str) -> bool {

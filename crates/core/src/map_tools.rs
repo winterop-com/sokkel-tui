@@ -27,8 +27,9 @@
 //!   once typing has paused (`debounce`), and [`MapSearchState::answer`] takes its places, an
 //!   older query's dropped. The list shows as many places as the map has rows under the field,
 //!   the highlighted kept in view.
-//! - [`MapArea`] (proposal c76): its button a map button with `square-dashed` (a box) or a dashed
-//!   circle (sokkel-tui's own glyph until glyphs.json holds one), pressed while drawing. The area's
+//! - [`MapArea`] (proposal c76): its button a map button with `square-dashed` (a box) or
+//!   `circle-dashed` (a circle), pressed while drawing: its `drawing` ground in reverse video in
+//!   sixteen colors, drawing being among the states `colorDepth.ansi16.reverse` lists. The area's
 //!   edge is a heavy line (2 px) in the area's `edge`, `map-selection`: a box drawn with the heavy
 //!   box's corners and sides, a circle its 64 steps stepped through cells; the 4 px casing in
 //!   `card` is a blend under a line and is not drawn. Its inside takes the area's flat ground in
