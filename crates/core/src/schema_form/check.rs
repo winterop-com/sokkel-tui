@@ -4,12 +4,71 @@
 //! sokkel-tui's checker reads the keywords a form's fields draw: `required`, `type`, `enum`,
 //! `const`, `minimum`, `maximum` and their exclusive forms, `minLength`, `maxLength`, `minItems`,
 //! `maxItems`, `uniqueItems`, `additionalProperties: false`, `deprecated`, and the formats
-//! `email`, `date`, `date-time`, `time`, `uuid` and `ipv4`. `pattern` is not checked yet: the
-//! crate carries no regular expressions.
+//! `email`, `date`, `date-time`, `time`, `uuid` and `ipv4`, and `pattern` (proposal c81): read by
+//! the `regex` crate, whose matching takes time linear in the text, so no pattern can stall a form
+//! (sokkel-ui guards its backtracking engine by the text's length for the same end). A pattern the
+//! engine cannot read (a look-around, a back-reference) leaves the value unchecked: one issue at
+//! the root, said in the form's banner, and the form fails closed, as sokkel-ui's does when its
+//! checker cannot compile a schema.
 
-use super::read::{SchemaPath, field_schema, given, literal, pointer, properties, types};
+use super::read::{SchemaPath, field_schema, given, literal, pointer, properties, scalar_union, types};
 use crate::text_field::{Issue, Tone};
+use regex::Regex;
 use serde_json::Value;
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+thread_local! {
+    static PATTERNS: RefCell<HashMap<String, Result<Regex, String>>> = RefCell::new(HashMap::new());
+}
+
+/// A schema's `pattern` read as a regular expression, or why it cannot be (the engine's last
+/// line); each pattern is read once.
+pub fn compiled(pattern: &str) -> Result<Regex, String> {
+    PATTERNS.with(|p| {
+        p.borrow_mut()
+            .entry(pattern.to_string())
+            .or_insert_with(|| {
+                Regex::new(pattern).map_err(|e| {
+                    let said = e.to_string();
+                    let last = said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or(&said);
+                    last.trim().trim_start_matches("error: ").to_string()
+                })
+            })
+            .clone()
+    })
+}
+
+/// Every `pattern` in a schema, its `$defs` and its branches, with whether each is read.
+fn patterns(at: &Value, out: &mut Vec<String>) {
+    match at {
+        Value::Object(m) => {
+            for (k, v) in m {
+                if k == "pattern"
+                    && let Some(p) = v.as_str()
+                {
+                    out.push(p.to_string());
+                } else if k != "enum" && k != "const" && k != "default" && k != "examples" {
+                    patterns(v, out);
+                }
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|v| patterns(v, out)),
+        _ => {}
+    }
+}
+
+/// Whether a color field carries its alpha (`#rrggbbaa`): `x-alpha` says so, else a `pattern`
+/// that takes eight hex digits.
+pub fn color_alpha(at: &Value) -> bool {
+    if let Some(a) = at.get("x-alpha").and_then(Value::as_bool) {
+        return a;
+    }
+    at.get("pattern")
+        .and_then(Value::as_str)
+        .and_then(|p| compiled(p).ok())
+        .is_some_and(|r| r.is_match("#00000000"))
+}
 
 /// The words an issue is said in, with sokkel-ui's English defaults. `{limit}`, `{count}`,
 /// `{value}`, `{type}`, `{format}` and `{property}` are written in.
@@ -40,6 +99,14 @@ pub struct SchemaIssueWords {
     pub unique: String,
     pub deprecated: (String, String),
     pub additional: String,
+    /// A string not in its pattern's form; the detail names the pattern (`{pattern}`) where the
+    /// field has no description to say it.
+    pub pattern: (String, String),
+    /// The value cannot be checked (a pattern the engine cannot read): said in the banner, the
+    /// reason its detail.
+    pub unchecked: String,
+    /// A map's key given twice.
+    pub repeated_key: String,
 }
 
 impl Default for SchemaIssueWords {
@@ -72,6 +139,9 @@ impl Default for SchemaIssueWords {
             unique: "Each value only once".into(),
             deprecated: pair("Deprecated", "Still accepted, and may be removed in a later version."),
             additional: "No field {property} is allowed here".into(),
+            pattern: pair("Not in the expected form", "It must match {pattern}."),
+            unchecked: "The values cannot be checked, so the form cannot be sent".into(),
+            repeated_key: "Each key only once".into(),
         }
     }
 }
@@ -219,6 +289,13 @@ impl Checker<'_> {
             let (t, d) = &w.deprecated;
             self.put(path, Tone::Warning, t.clone(), Some(d.clone()), None);
         }
+        if let Some(kinds) = scalar_union(&at, &self.root)
+            && !kinds.iter().any(|t| type_fits(t, value))
+        {
+            let text = w.r#type.replace("{type}", &kinds.join(" or "));
+            self.put(path, Tone::Critical, text, None, None);
+            return;
+        }
         let (main, _) = types(&at);
         if !main.is_empty() && !main.iter().any(|t| type_fits(t, value)) {
             let text = match main[0].as_str() {
@@ -322,6 +399,16 @@ impl Checker<'_> {
                     _ => (w.format.replace("{format}", f), String::new()),
                 };
                 self.put(path, Tone::Critical, text, (!detail.is_empty()).then_some(detail), None);
+            } else if let Some(p) = at.get("pattern").and_then(Value::as_str)
+                && compiled(p).is_ok_and(|r| !r.is_match(s))
+            {
+                // Said once: a failed format says it before the pattern does.
+                let (text, detail) = &w.pattern;
+                let detail = at
+                    .get("description")
+                    .and_then(Value::as_str)
+                    .map_or_else(|| detail.replace("{pattern}", p), String::from);
+                self.put(path, Tone::Critical, text.clone(), Some(detail), None);
             }
         }
         if let Some(list) = value.as_array() {
@@ -370,6 +457,16 @@ impl Checker<'_> {
                 }
                 path.pop();
             }
+            if let Some(extra) = at.get("additionalProperties").filter(|a| a.is_object()) {
+                let known = at.get("properties").and_then(Value::as_object);
+                for (k, v) in map {
+                    if !known.is_some_and(|p| p.contains_key(k)) && given(Some(v)) {
+                        path.push(k.clone());
+                        self.check(extra, v, path);
+                        path.pop();
+                    }
+                }
+            }
             if at.get("additionalProperties") == Some(&Value::Bool(false)) {
                 let known = at.get("properties").and_then(Value::as_object);
                 for k in map.keys() {
@@ -386,6 +483,21 @@ impl Checker<'_> {
 /// Everything the schema finds wrong with the value, each at its field's pointer, in the order of
 /// the schema's fields. Empty strings are read as absent, the way a form leaves a cleared field.
 pub fn schema_issues(schema: &Value, value: &Value, words: &SchemaIssueWords) -> Vec<SchemaIssue> {
+    let mut found = Vec::new();
+    patterns(schema, &mut found);
+    if let Some(reason) = found
+        .iter()
+        .find_map(|p| compiled(p).err().map(|e| format!("{p}: {e}")))
+    {
+        return vec![SchemaIssue {
+            at: String::new(),
+            tone: Tone::Critical,
+            text: words.unchecked.clone(),
+            detail: Some(reason),
+            fix: None,
+            missing: false,
+        }];
+    }
     let mut c = Checker {
         root: schema.clone(),
         words,

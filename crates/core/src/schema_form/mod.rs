@@ -39,14 +39,18 @@
 //! - **Scrolling.** Taller than its room, the form scrolls by the wheel and keeps the focused field
 //!   in view; a field the top edge cuts is left out until it is scrolled in.
 
+mod blocks;
 mod check;
 mod read;
 
-pub use check::{SchemaIssue, SchemaIssueWords, schema_issues};
+pub use blocks::{OwnField, SchemaField};
+pub use check::{SchemaIssue, SchemaIssueWords, color_alpha, schema_issues};
 pub use read::{
-    Kind, SchemaPath, SchemaWidget, accept_of, field_schema, given, initial_value, kind_of, label_of, pointer, set_at,
-    short, types, unset_choice, value_at, vector_length, widget_of,
+    Kind, SchemaPath, SchemaWidget, accept_of, blank_item, field_schema, given, initial_value, kind_of, label_of,
+    pointer, read_scalar, scalar_union, set_at, short, types, unset_choice, value_at, vector_length, widget_of,
 };
+
+use blocks::{MapRows, Sink, Tool};
 
 use crate::button::{Button, ButtonSize, ButtonVariant, IconPlace, Tip};
 use crate::cells;
@@ -58,6 +62,7 @@ use crate::look::{Look, Rgba};
 use crate::number_field::{FieldSize, NumberEvent, NumberField, NumberFocus, NumberState};
 use crate::property_row::PropertyGroup;
 use crate::reference_field::{Reference, ReferenceEvent, ReferenceField, ReferenceFocus, ReferenceState};
+use crate::repeated_group::RepeatedState;
 use crate::select::{Select, SelectEvent, SelectOption, SelectState};
 use crate::slider_field::{SliderEvent, SliderField, SliderFocus, SliderState};
 use crate::switch::{Switch, SwitchField};
@@ -98,6 +103,26 @@ pub struct SchemaFormWords {
     pub more: Plural,
     pub fewer: String,
     pub marks: String,
+    pub add: String,
+    pub remove: String,
+    /// `Item {place}`: a list's item or a record, counted from 1.
+    pub item: String,
+    /// `{action}: {item}`: an item's button's name.
+    pub item_action: String,
+    pub move_up: String,
+    pub move_down: String,
+    pub first: String,
+    pub last: String,
+    pub key: String,
+    pub value: String,
+    /// `{field} key {row}`: a map row's key box.
+    pub map_key: String,
+    /// `{field} value {row}`: a map row's value control.
+    pub map_value: String,
+    /// `Remove {field} {key}`: a map row's Remove once its key is set.
+    pub remove_entry: String,
+    /// `Remove {field} row {row}`: a map row's Remove before its key is set.
+    pub remove_row: String,
     /// How each issue the schema finds is said.
     pub issues: SchemaIssueWords,
     /// The fields' own words (`Error: `, `Warning: `).
@@ -118,6 +143,20 @@ impl Default for SchemaFormWords {
             more: Plural::new("{count} more field", "{count} more fields"),
             fewer: "Fewer fields".into(),
             marks: "Issues in this form".into(),
+            add: "Add".into(),
+            remove: "Remove".into(),
+            item: "Item {place}".into(),
+            item_action: "{action}: {item}".into(),
+            move_up: "Move up".into(),
+            move_down: "Move down".into(),
+            first: "Already first".into(),
+            last: "Already last".into(),
+            key: "Key".into(),
+            value: "Value".into(),
+            map_key: "{field} key {row}".into(),
+            map_value: "{field} value {row}".into(),
+            remove_entry: "Remove {field} {key}".into(),
+            remove_row: "Remove {field} row {row}".into(),
             issues: SchemaIssueWords::default(),
             field: FieldWords::default(),
         }
@@ -133,6 +172,9 @@ pub enum SchemaFormEvent {
     Moved,
     /// The value changed (`onChange`): [`SchemaFormState::value`] holds it.
     Changed,
+    /// The key or the press is for the app's own control at this pointer ([`SchemaForm::field`]):
+    /// the form did nothing with it.
+    Own(String),
 }
 
 /// A control's state between frames.
@@ -147,6 +189,8 @@ enum Ctl {
     Reference(ReferenceState),
     /// What is typed, and whether it reads as JSON.
     Json(FieldState),
+    /// A set of choices: the checkbox with focus, by its place.
+    Choices(usize),
     None,
 }
 
@@ -155,6 +199,8 @@ enum Ctl {
 enum StopKey {
     Field(String),
     Section(String),
+    /// A list's, a record group's or a map's Add, or an item's Move up, Move down or Remove.
+    Tool(String, Tool),
     More,
 }
 
@@ -169,6 +215,12 @@ pub struct SchemaFormState {
     focus: Option<StopKey>,
     ctl: HashMap<String, Ctl>,
     sections: HashMap<String, SectionState>,
+    /// Each block's head and record group, by its pointer.
+    groups: HashMap<String, RepeatedState>,
+    /// Each map's rows as typed, by its pointer.
+    maps: HashMap<String, MapRows>,
+    /// The app's own controls as drawn last frame: the control's area, and the rows under it.
+    own_at: Vec<(String, Rect, Option<Rect>)>,
     open: HashMap<String, bool>,
     more_open: bool,
     scroll: u16,
@@ -191,6 +243,9 @@ impl SchemaFormState {
             focus: None,
             ctl: HashMap::new(),
             sections: HashMap::new(),
+            groups: HashMap::new(),
+            maps: HashMap::new(),
+            own_at: Vec::new(),
             open: HashMap::new(),
             more_open: false,
             scroll: 0,
@@ -210,6 +265,13 @@ impl SchemaFormState {
     pub fn set_value(&mut self, value: Value) {
         self.value = value;
         self.ctl.clear();
+        self.maps.clear();
+    }
+
+    /// Where the app draws its own control for the field at `at` ([`SchemaForm::field`]), and the
+    /// rows it asked for under it, as drawn last frame; none while it is scrolled out.
+    pub fn own_area(&self, at: &str) -> Option<(Rect, Option<Rect>)> {
+        self.own_at.iter().find(|(k, _, _)| k == at).map(|&(_, c, b)| (c, b))
     }
 
     /// A field left: its issues are said from now on.
@@ -265,6 +327,16 @@ struct Node {
     required: bool,
     locked: bool,
     children: Vec<Node>,
+    /// The block an item belongs to (a list, a record group, a map), by its pointer.
+    parent: Option<String>,
+    /// An item's place in its list.
+    item: Option<usize>,
+    /// Drawn as its control alone: a list's item, a map's key and value.
+    bare: bool,
+    /// Where its value is kept.
+    sink: Sink,
+    /// The app's own control, where [`SchemaForm::field`] gives one.
+    own: Option<OwnField>,
 }
 
 impl Node {
@@ -291,6 +363,19 @@ enum PlaceKind {
     Field,
     /// A nested object's box (grid) or component section (inline).
     Object,
+    /// What is wrong with the value as a whole: the banner over the fields.
+    Banner,
+    /// A list's or a map's head (its label, mark and Add) and description.
+    Head,
+    /// A record group: its head, and a box per record with the record's fields inside.
+    Records,
+    /// A record's Move up, Move down (where its group's records move) and Remove, drawn by its
+    /// group: the record's place.
+    Record(usize, bool),
+    /// A list item's or a map row's buttons, after its control.
+    Tools(usize),
+    /// A map's Key and Value captions over its rows.
+    Captions,
     More,
 }
 
@@ -316,6 +401,7 @@ pub struct SchemaForm<'a> {
     fallbacks: bool,
     fold: bool,
     references: Vec<Reference>,
+    own: Option<blocks::OwnRenderer<'a>>,
     words: SchemaFormWords,
 }
 
@@ -330,6 +416,7 @@ impl<'a> SchemaForm<'a> {
             fallbacks: false,
             fold: false,
             references: Vec::new(),
+            own: None,
             words: SchemaFormWords::default(),
         }
     }
@@ -383,18 +470,21 @@ impl<'a> SchemaForm<'a> {
 
     // Reading.
 
-    fn read(&self, at: &Value, path: SchemaPath, name: &str, required: bool, locked: bool) -> Node {
+    fn read(
+        &self,
+        state: &SchemaFormState,
+        at: &Value,
+        path: SchemaPath,
+        name: &str,
+        required: bool,
+        locked: bool,
+    ) -> Node {
         let at = field_schema(at, self.schema);
         let kind = kind_of(&at, self.schema);
         let widget = widget_of(&at, self.schema);
         let (label, mono, hint) = label_of(&at, name);
         let locked = locked || at.get("readOnly").and_then(Value::as_bool) == Some(true);
-        let children = if kind == Kind::Object && widget.is_none() {
-            self.children(&at, &path, locked)
-        } else {
-            Vec::new()
-        };
-        Node {
+        let mut node = Node {
             key: pointer(&path),
             path,
             at,
@@ -405,17 +495,32 @@ impl<'a> SchemaForm<'a> {
             hint,
             required,
             locked,
-            children,
+            children: Vec::new(),
+            parent: None,
+            item: None,
+            bare: false,
+            sink: Sink::Path,
+            own: None,
+        };
+        node.own = self.own_of(state, &node);
+        if node.own.is_some() {
+            return node;
         }
+        node.children = match (kind, widget) {
+            (Kind::Object, None) => self.children(state, &node.at, &node.path, locked),
+            (Kind::List | Kind::Records | Kind::Map, None) => self.items(state, &node),
+            _ => Vec::new(),
+        };
+        node
     }
 
-    fn children(&self, at: &Value, path: &SchemaPath, locked: bool) -> Vec<Node> {
+    fn children(&self, state: &SchemaFormState, at: &Value, path: &SchemaPath, locked: bool) -> Vec<Node> {
         read::properties(at)
             .into_iter()
             .map(|(k, s, req)| {
                 let mut p = path.clone();
                 p.push(k.clone());
-                self.read(&s, p, &k, req, locked)
+                self.read(state, &s, p, &k, req, locked)
             })
             .collect()
     }
@@ -423,7 +528,7 @@ impl<'a> SchemaForm<'a> {
     /// The top-level fields: those shown, and those behind the fold.
     fn fields(&self, state: &SchemaFormState) -> (Vec<Node>, Vec<Node>) {
         let root = field_schema(self.schema, self.schema);
-        let all = self.children(&root, &Vec::new(), false);
+        let all = self.children(state, &root, &Vec::new(), false);
         if !self.fold {
             return (all, Vec::new());
         }
@@ -436,13 +541,29 @@ impl<'a> SchemaForm<'a> {
 
     /// Everything the schema finds wrong with the form's value, each at its field.
     pub fn issues(&self, state: &SchemaFormState) -> Vec<SchemaIssue> {
-        schema_issues(self.schema, &state.value, &self.words.issues)
+        let mut all = schema_issues(self.schema, &state.value, &self.words.issues);
+        // A map's key typed twice: the map's own issue, as the schema cannot see the rows.
+        for (at, rows) in &state.maps {
+            if blocks::repeated_keys(&rows.rows).is_empty() {
+                continue;
+            }
+            all.push(SchemaIssue {
+                at: at.clone(),
+                tone: Tone::Critical,
+                text: self.words.issues.repeated_key.clone(),
+                detail: None,
+                fix: None,
+                missing: false,
+            });
+        }
+        all
     }
 
-    /// The issues shown for a field: once it has been left with a value, or the form submitted.
+    /// The issues shown for a field: once it has been left with a value, or the form submitted;
+    /// what is wrong with the value as a whole (at the root) at once.
     fn shown(&self, state: &SchemaFormState, all: &[SchemaIssue], key: &str) -> Vec<Issue> {
         all.iter()
-            .filter(|i| i.at == key && (state.submitted || (!i.missing && state.left.contains(key))))
+            .filter(|i| i.at == key && (key.is_empty() || state.submitted || (!i.missing && state.left.contains(key))))
             .map(|i| i.issue(&self.words.r#use))
             .collect()
     }
@@ -484,6 +605,15 @@ impl<'a> SchemaForm<'a> {
     }
 
     fn field_height(&self, node: &Node, w: u16) -> u16 {
+        if let Some(own) = &node.own {
+            return self.own_height(node, own, w);
+        }
+        if node.bare {
+            return 1;
+        }
+        if node.kind == Kind::Choices && node.widget.is_none() {
+            return self.choices_height(node, w);
+        }
         let fallback = self
             .label_note(node)
             .map_or(0, |t| text::wrap(&t, w as usize).len() as u16);
@@ -524,7 +654,18 @@ impl<'a> SchemaForm<'a> {
         let mut bottom = y;
         let mut half: Option<(u16, u16)> = None;
         for node in nodes {
-            if node.kind == Kind::Object && node.widget.is_none() {
+            if node.own.is_none()
+                && node.widget.is_none()
+                && matches!(node.kind, Kind::List | Kind::Records | Kind::Map)
+            {
+                if let Some((ry, rh)) = half.take() {
+                    next = ry + rh + gap;
+                }
+                bottom = self.lay_block(state, node, x, w, next, out);
+                next = bottom + gap;
+                continue;
+            }
+            if node.kind == Kind::Object && node.widget.is_none() && node.own.is_none() {
                 if let Some((ry, rh)) = half.take() {
                     next = ry + rh + gap;
                 }
@@ -602,7 +743,26 @@ impl<'a> SchemaForm<'a> {
     fn places(&self, state: &SchemaFormState, w: u16) -> (Vec<Place>, u16) {
         let (shown, folded) = self.fields(state);
         let mut out = Vec::new();
-        let mut h = self.lay(state, &shown, 0, w, 0, &mut out);
+        // What is wrong with the value as a whole: the banner over the fields.
+        let whole = self.shown(state, &self.issues(state), "");
+        let top = if whole.is_empty() {
+            0
+        } else {
+            let bh = self.banner_rows(&whole, w);
+            out.push(Place {
+                kind: PlaceKind::Banner,
+                node: None,
+                x: 0,
+                y: 0,
+                w,
+                h: bh,
+            });
+            bh + self.row_gap().max(1)
+        };
+        let mut h = self.lay(state, &shown, 0, w, top, &mut out);
+        if shown.is_empty() {
+            h = h.max(top.saturating_sub(self.row_gap().max(1)));
+        }
         if !folded.is_empty() {
             let gap = self.row_gap();
             let y = if out.is_empty() { 0 } else { h + gap };
@@ -640,11 +800,11 @@ impl<'a> SchemaForm<'a> {
     fn stops_of(&self, places: &[Place]) -> Vec<StopKey> {
         places
             .iter()
-            .filter_map(|p| match (&p.kind, &p.node) {
-                (PlaceKind::More, _) => Some(StopKey::More),
-                (PlaceKind::Object, Some(n)) if self.inline() => Some(StopKey::Section(n.key.clone())),
-                (PlaceKind::Field, Some(n)) => Some(StopKey::Field(n.key.clone())),
-                _ => None,
+            .flat_map(|p| match (&p.kind, &p.node) {
+                (PlaceKind::More, _) => vec![StopKey::More],
+                (PlaceKind::Object, Some(n)) if self.inline() => vec![StopKey::Section(n.key.clone())],
+                (PlaceKind::Field, Some(n)) => vec![StopKey::Field(n.key.clone())],
+                _ => Self::block_stops(p),
             })
             .collect()
     }
@@ -680,7 +840,7 @@ impl<'a> SchemaForm<'a> {
             Kind::LongText | Kind::Json => f = f.multiline(4, 4),
             _ => {}
         }
-        if self.inline() && !matches!(node.kind, Kind::LongText | Kind::Json) {
+        if node.bare || (self.inline() && !matches!(node.kind, Kind::LongText | Kind::Json)) {
             f = f.bare(true);
         }
         f
@@ -771,7 +931,8 @@ impl<'a> SchemaForm<'a> {
             .issues(issues.iter().cloned())
             .disabled(node.locked)
             .field_words(self.words.field.clone())
-            .bare(self.inline());
+            .alpha(check::color_alpha(&node.at))
+            .bare(self.inline() || node.bare);
         if node.required {
             c = c.required(self.required_mark);
         }
@@ -808,11 +969,14 @@ impl<'a> SchemaForm<'a> {
 
     /// The control's state, made at its first use.
     fn ctl<'s>(&self, state: &'s mut SchemaFormState, node: &Node) -> &'s mut Ctl {
-        let value = value_at(&state.value, &node.path).cloned();
+        let value = Self::held(state, node);
         state
             .ctl
             .entry(node.key.clone())
             .or_insert_with(|| match (node.widget, node.kind) {
+                _ if node.own.is_some() => Ctl::None,
+                (None, Kind::Choices) => Ctl::Choices(0),
+                (None, Kind::Scalars) => Ctl::Text(FieldState::new(read::scalar_text(value.as_ref()))),
                 (Some(SchemaWidget::Vector), _) => Ctl::Vector(Box::default()),
                 (Some(SchemaWidget::Slider), _) => Ctl::Slider(SliderState::new()),
                 (Some(SchemaWidget::Color), _) => Ctl::Color(ColorState::new()),
@@ -840,12 +1004,11 @@ impl<'a> SchemaForm<'a> {
     }
 
     fn set(state: &mut SchemaFormState, node: &Node, next: Option<Value>) -> SchemaFormEvent {
-        let before = value_at(&state.value, &node.path).cloned();
-        if before == next {
-            return SchemaFormEvent::Moved;
+        if Self::set_held(state, node, next) {
+            SchemaFormEvent::Changed
+        } else {
+            SchemaFormEvent::Moved
         }
-        set_at(&mut state.value, &node.path, next);
-        SchemaFormEvent::Changed
     }
 
     // Focus.
@@ -854,6 +1017,7 @@ impl<'a> SchemaForm<'a> {
     fn enter(&self, state: &mut SchemaFormState, stop: StopKey, back: bool) {
         state.focus = Some(stop.clone());
         match stop {
+            StopKey::Tool(..) => {}
             StopKey::Section(k) => {
                 let s = state.sections.entry(k).or_default();
                 s.focus = SectionFocus::Chevron;
@@ -863,8 +1027,9 @@ impl<'a> SchemaForm<'a> {
                 let Some(node) = self.find(state, &k) else { return };
                 let all = self.issues(state);
                 let issues = self.shown(state, &all, &k);
-                let value = value_at(&state.value, &node.path).cloned();
+                let value = Self::held(state, &node);
                 let text_mark = !issues.is_empty();
+                let choices = Self::choice_count(&node, self.schema);
                 match self.ctl(state, &node) {
                     Ctl::Text(f) | Ctl::Json(f) => {
                         f.focus = if back && text_mark {
@@ -874,6 +1039,7 @@ impl<'a> SchemaForm<'a> {
                         };
                     }
                     Ctl::Number(n) => n.focus = NumberFocus::Input,
+                    Ctl::Choices(k) => *k = if back { choices.saturating_sub(1) } else { 0 },
                     Ctl::Select(_) | Ctl::None => {}
                     Ctl::Vector(v) => {
                         let n = vector_length(&node.at, self.schema).unwrap_or(3);
@@ -914,6 +1080,7 @@ impl<'a> SchemaForm<'a> {
     fn leave(&self, state: &mut SchemaFormState) {
         let Some(stop) = state.focus.take() else { return };
         match stop {
+            StopKey::Tool(..) => {}
             StopKey::Section(k) => {
                 if let Some(s) = state.sections.get_mut(&k) {
                     s.focus = SectionFocus::None;
@@ -923,7 +1090,7 @@ impl<'a> SchemaForm<'a> {
             StopKey::Field(k) => {
                 state.left.insert(k.clone());
                 let Some(node) = self.find(state, &k) else { return };
-                let value = value_at(&state.value, &node.path).cloned();
+                let value = Self::held(state, &node);
                 match self.ctl(state, &node) {
                     Ctl::Text(f) | Ctl::Json(f) => {
                         f.focus = FieldFocus::None;
@@ -942,7 +1109,7 @@ impl<'a> SchemaForm<'a> {
                         c.open = false;
                     }
                     Ctl::Reference(r) => r.focus = ReferenceFocus::None,
-                    Ctl::None => {}
+                    Ctl::Choices(_) | Ctl::None => {}
                 }
             }
         }
@@ -1010,7 +1177,15 @@ impl<'a> SchemaForm<'a> {
                 }
             }
             Some(StopKey::Section(k)) => self.section_key(state, &k, key),
+            Some(StopKey::Tool(k, t)) if key.is_press() => self.tool(state, &k, t),
+            Some(StopKey::Tool(..)) => SchemaFormEvent::Ignored,
+            // The app's own control takes every key but Tab and Shift+Tab.
             Some(StopKey::Field(k)) => match self.find(state, &k) {
+                Some(node) if node.own.is_some() => match key.key {
+                    Key::Tab | Key::BackTab => SchemaFormEvent::Ignored,
+                    _ => SchemaFormEvent::Own(k),
+                },
+                Some(node) if node.kind == Kind::Choices => self.choices_key(state, &node, key),
                 Some(node) => self.field_key(state, &node, key),
                 None => SchemaFormEvent::Ignored,
             },
@@ -1045,7 +1220,7 @@ impl<'a> SchemaForm<'a> {
     fn field_key(&self, state: &mut SchemaFormState, node: &Node, key: KeyPress) -> SchemaFormEvent {
         let all = self.issues(state);
         let issues = self.shown(state, &all, &node.key);
-        let value = value_at(&state.value, &node.path).cloned();
+        let value = Self::held(state, node);
         let v = value.as_ref();
         let integer = node.integer();
         match (node.widget, node.kind) {
@@ -1177,7 +1352,23 @@ impl<'a> SchemaForm<'a> {
                     return Self::said(ev);
                 }
                 let typed = st.value().to_string();
-                Self::set(state, node, (!typed.is_empty()).then_some(Value::String(typed)))
+                let next = match (node.kind, &node.sink) {
+                    (Kind::Scalars, _) => {
+                        let kinds = read::scalar_union(&node.at, self.schema).unwrap_or_default();
+                        read::read_scalar(&typed, &kinds)
+                    }
+                    // A list's text item and a map's key keep what is typed, empty too.
+                    (_, Sink::MapKey(_)) => Some(Value::String(typed)),
+                    _ if node.item.is_some()
+                        && node.bare
+                        && node.parent.is_some()
+                        && matches!(node.sink, Sink::Path) =>
+                    {
+                        Some(Value::String(typed))
+                    }
+                    _ => (!typed.is_empty()).then_some(Value::String(typed)),
+                };
+                Self::set(state, node, next)
             }
         }
     }
@@ -1284,7 +1475,12 @@ impl<'a> SchemaForm<'a> {
                     _ => SchemaFormEvent::Moved,
                 }
             }
+            StopKey::Tool(k, t) if p.kind == PointerKind::Press => self.tool(state, &k, t),
+            StopKey::Tool(..) => SchemaFormEvent::Ignored,
             StopKey::Field(k) => match self.find(state, &k) {
+                Some(node) if node.own.is_some() && p.kind == PointerKind::Press => SchemaFormEvent::Own(k),
+                Some(node) if node.own.is_some() => SchemaFormEvent::Ignored,
+                Some(node) if node.kind == Kind::Choices => self.choices_pointer(state, &node, rect, p),
                 Some(node) => self.field_pointer(state, &node, window, rect, p),
                 None => SchemaFormEvent::Ignored,
             },
@@ -1311,7 +1507,7 @@ impl<'a> SchemaForm<'a> {
         rect: Rect,
         p: Pointer,
     ) -> SchemaFormEvent {
-        let value = value_at(&state.value, &node.path).cloned();
+        let value = Self::held(state, node);
         let v = value.as_ref();
         let integer = node.integer();
         let all = self.issues(state);
@@ -1414,6 +1610,11 @@ impl<'a> SchemaForm<'a> {
 
     /// Text pasted into the focused field.
     pub fn paste(&self, state: &mut SchemaFormState, text: &str) -> SchemaFormEvent {
+        if let Some(StopKey::Field(k)) = &state.focus
+            && self.find(state, k).is_some_and(|n| n.own.is_some())
+        {
+            return SchemaFormEvent::Own(k.clone());
+        }
         let mut ev = SchemaFormEvent::Ignored;
         for c in text.chars().filter(|c| !c.is_control()) {
             let e = self.handle(state, KeyPress::new(Key::Char(c)));
@@ -1437,11 +1638,25 @@ impl<'a> SchemaForm<'a> {
         }
     }
 
-    /// What the status line says: the focused control's words, else its field's description.
+    /// What the status line says: the focused control's words, else its field's description; with
+    /// nothing focused, the banner's.
     pub fn tip(&self, state: &SchemaFormState) -> Option<Tip> {
         let plain = |words: String| Tip { words, shortcut: None };
-        match state.focus.as_ref()? {
+        let Some(focus) = state.focus.as_ref() else {
+            // Nothing has focus: the banner's words whole, which its row may cut.
+            let whole = self.shown(state, &self.issues(state), "");
+            let said: Vec<String> = whole
+                .iter()
+                .map(|i| match &i.detail {
+                    Some(d) => format!("{}. {d}", i.text),
+                    None => i.text.clone(),
+                })
+                .collect();
+            return (!said.is_empty()).then(|| plain(said.join(" ")));
+        };
+        match focus {
             StopKey::More => None,
+            StopKey::Tool(k, t) => self.tool_tip(state, k, *t),
             StopKey::Section(k) => {
                 let node = self.find(state, k)?;
                 let section = ComponentSection::new(self.look, node.label.clone());
@@ -1451,7 +1666,8 @@ impl<'a> SchemaForm<'a> {
                 let node = self.find(state, k)?;
                 let all = self.issues(state);
                 let issues = self.shown(state, &all, k);
-                let value = value_at(&state.value, &node.path);
+                let value = Self::held(state, &node);
+                let value = value.as_ref();
                 let frame = self.frame(&node);
                 let said = frame.said(&issues);
                 let own = match (state.ctl.get(k), node.widget, node.kind) {
@@ -1464,10 +1680,13 @@ impl<'a> SchemaForm<'a> {
                         self.color(&node, value, &issues).tip(s).map(plain)
                     }
                     (Some(Ctl::Number(s)), None, Kind::Number) => self.number_field(&node, value, &issues).tip(s),
+                    (_, None, Kind::Choices) => self.choices_tip(state, &node),
                     _ => None,
                 };
                 own.or_else(|| said.map(plain))
                     .or_else(|| node.description().map(|d| plain(format!("{}: {d}", node.label))))
+                    // A list's item and a map's boxes have no label row: their names are said.
+                    .or_else(|| node.bare.then(|| plain(node.label.clone())))
             }
         }
     }
@@ -1484,14 +1703,33 @@ impl<'a> SchemaForm<'a> {
     ) -> Rect {
         let look = self.look;
         let mut issues = self.shown(state, all, &node.key);
+        if let Some(own) = &node.own {
+            self.draw_own(buf, node, own, r, state, &issues);
+            return Rect { height: 1, ..r };
+        }
+        if node.kind == Kind::Choices && node.widget.is_none() {
+            self.draw_choices(buf, node, r, state, &issues);
+            return Rect { height: 1, ..r };
+        }
+        // A map's key given twice: its box in the critical edge while the map's issue shows.
+        if let Sink::MapKey(at) = &node.sink
+            && let Some(map) = state.maps.get(&at.map)
+            && let Some(k) = node.item
+            && blocks::repeated_keys(&map.rows).contains(&k)
+            && !self.shown(state, all, &at.map).is_empty()
+        {
+            issues.push(Issue::critical(self.words.issues.repeated_key.clone()));
+        }
         let focused = state.focus.as_ref() == Some(&StopKey::Field(node.key.clone()));
-        let value = value_at(&state.value, &node.path).cloned();
+        let value = Self::held(state, node);
         let v = value.as_ref();
         let worst = Frame::worst_of(&issues);
         let invalid = worst == Some(Tone::Critical);
         // The control's row: inline, after the row's label; in the grid, under the frame's head.
         let inline_block = self.inline() && matches!(node.kind, Kind::Json | Kind::LongText) && node.widget.is_none();
-        let (mut ctl_area, head) = if self.inline() && !inline_block {
+        let (mut ctl_area, head) = if node.bare {
+            (r, None)
+        } else if self.inline() && !inline_block {
             let group = PropertyGroup::new(look);
             let mut row = group
                 .row(node.label.clone())
@@ -1510,7 +1748,11 @@ impl<'a> SchemaForm<'a> {
             (r, Some(self.frame(node)))
         };
         let own_frame = matches!(node.widget, Some(SchemaWidget::Color))
-            || (node.widget.is_none() && matches!(node.kind, Kind::Text | Kind::LongText | Kind::Json | Kind::Boolean));
+            || (node.widget.is_none()
+                && matches!(
+                    node.kind,
+                    Kind::Text | Kind::LongText | Kind::Json | Kind::Boolean | Kind::Scalars
+                ));
         if let (Some(f), false) = (&head, own_frame) {
             let y = f.draw_head(buf, r);
             ctl_area = Rect::new(r.x, y, r.width, r.bottom().saturating_sub(y));
@@ -1620,7 +1862,7 @@ impl<'a> SchemaForm<'a> {
                 let on = v
                     .and_then(Value::as_bool)
                     .unwrap_or_else(|| node.at.get("default") == Some(&Value::Bool(true)));
-                if self.inline() {
+                if self.inline() || node.bare {
                     let sw = Switch::new(look, on, node.label.clone())
                         .focused(focused)
                         .disabled(node.locked);
@@ -1678,11 +1920,11 @@ impl<'a> SchemaForm<'a> {
                 let Ctl::Text(st) = self.ctl(state, node) else {
                     unreachable!()
                 };
-                let held = v.and_then(Value::as_str).unwrap_or("");
+                let held = read::scalar_text(v);
                 if st.focus == FieldFocus::None && st.value() != held {
                     st.set_value(held);
                 }
-                let at = if self.inline() && !inline_block {
+                let at = if node.bare || (self.inline() && !inline_block) {
                     Rect { height: 1, ..ctl_area }
                 } else {
                     r
@@ -1798,7 +2040,7 @@ impl<'a> SchemaForm<'a> {
         let Some(anchor) = state.anchors.get(&k).copied() else {
             return;
         };
-        let value = value_at(&state.value, &node.path).cloned();
+        let value = Self::held(state, &node);
         let v = value.as_ref();
         let all = self.issues(state);
         let issues = self.shown(state, &all, &k);
@@ -1865,6 +2107,7 @@ impl StatefulWidget for &SchemaForm<'_> {
         state.drawn.clear();
         state.anchors.clear();
         state.marks_at.clear();
+        state.own_at.clear();
         state.cursor_at = None;
         if area.width < 12 || area.height == 0 {
             return;
@@ -1872,7 +2115,7 @@ impl StatefulWidget for &SchemaForm<'_> {
         if state.set_at_start.is_none() {
             let mut set = HashSet::new();
             let root = field_schema(self.schema, self.schema);
-            for n in self.children(&root, &Vec::new(), false) {
+            for n in self.children(state, &root, &Vec::new(), false) {
                 if given(value_at(&state.value, &n.path)) {
                     set.insert(n.key.clone());
                 }
@@ -1887,16 +2130,23 @@ impl StatefulWidget for &SchemaForm<'_> {
         state.scroll = state.scroll.min(most);
         if let Some(f) = state.focus.clone() {
             let key = match &f {
-                StopKey::Field(k) | StopKey::Section(k) => Some(k.clone()),
+                StopKey::Field(k) | StopKey::Section(k) | StopKey::Tool(k, _) => Some(k.clone()),
                 StopKey::More => None,
             };
-            let at = places.iter().find(|p| match (&p.kind, &p.node) {
-                (PlaceKind::More, _) => key.is_none(),
-                (_, Some(n)) => Some(&n.key) == key.as_ref(),
+            let item = match &f {
+                StopKey::Tool(_, Tool::Up(i) | Tool::Down(i) | Tool::Remove(i)) => Some(*i),
+                _ => None,
+            };
+            let at = places.iter().find(|p| match (&p.kind, &p.node, item) {
+                (PlaceKind::More, _, _) => key.is_none(),
+                (PlaceKind::Tools(i), Some(n), Some(j)) => i == &j && Some(&n.key) == key.as_ref(),
+                (PlaceKind::Record(i, _), Some(n), Some(j)) => i == &j && n.parent.as_ref() == key.as_ref(),
+                (PlaceKind::Tools(_) | PlaceKind::Record(..), _, _) | (_, _, Some(_)) => false,
+                (_, Some(n), None) => Some(&n.key) == key.as_ref(),
                 _ => false,
             });
             if let Some(p) = at {
-                let h = if matches!(p.kind, PlaceKind::Object) {
+                let h = if matches!(p.kind, PlaceKind::Object | PlaceKind::Records | PlaceKind::Record(..)) {
                     1
                 } else {
                     p.h.min(area.height)
@@ -1928,6 +2178,20 @@ impl StatefulWidget for &SchemaForm<'_> {
                 drawn.insert(StopKey::Section(node.key.clone()), Rect { height: 1, ..r });
             }
         }
+        // Record groups too, drawn whole off screen and copied in by the rows in view.
+        for p in places.iter().filter(|p| matches!(p.kind, PlaceKind::Records)) {
+            let node = p.node.as_ref().expect("a record group's node");
+            if p.y + p.h <= scroll || p.y >= scroll + area.height {
+                continue;
+            }
+            let heights = self.record_heights(&places, node);
+            let issues = self.shown(state, &all, &node.key);
+            let full = Rect::new(area.x + p.x, 0, p.w, p.h);
+            let dy = area.y as i32 + p.y as i32 - scroll as i32;
+            for (stop, r) in self.draw_records(buf, node, heights, full, dy, area, state, issues) {
+                drawn.insert(stop, r);
+            }
+        }
         for p in &places {
             if p.y < scroll || p.y >= scroll + area.height {
                 continue;
@@ -1935,7 +2199,25 @@ impl StatefulWidget for &SchemaForm<'_> {
             let y = area.y + p.y - scroll;
             let r = Rect::new(area.x + p.x, y, p.w, p.h.min(area.bottom() - y));
             match p.kind {
-                PlaceKind::Object => {}
+                PlaceKind::Object | PlaceKind::Records | PlaceKind::Record(..) => {}
+                PlaceKind::Banner => {
+                    let whole = self.shown(state, &all, "");
+                    self.draw_banner(buf, r, &whole);
+                }
+                PlaceKind::Head => {
+                    let node = p.node.as_ref().expect("a block's node");
+                    let issues = self.shown(state, &all, &node.key);
+                    if let Some(add) = self.draw_head(buf, node, r, state, issues) {
+                        drawn.insert(StopKey::Tool(node.key.clone(), Tool::Add), add);
+                    }
+                }
+                PlaceKind::Tools(k) => {
+                    let node = p.node.as_ref().expect("a block's node");
+                    for (stop, br) in self.draw_tools(buf, node, k, r, state) {
+                        drawn.insert(stop, br);
+                    }
+                }
+                PlaceKind::Captions => self.draw_captions(buf, r),
                 PlaceKind::More => {
                     let (_, folded) = self.fields(state);
                     let open = self.more_open(state, &folded);
@@ -1965,7 +2247,10 @@ impl StatefulWidget for &SchemaForm<'_> {
         // The marks' strip.
         if self.marks && content > 0 {
             let x = area.right() - 1;
-            for p in places.iter().filter(|p| matches!(p.kind, PlaceKind::Field)) {
+            for p in places
+                .iter()
+                .filter(|p| matches!(p.kind, PlaceKind::Field | PlaceKind::Head | PlaceKind::Records))
+            {
                 let node = p.node.as_ref().expect("a field's node");
                 let issues = self.shown(state, &all, &node.key);
                 let Some(worst) = Frame::worst_of(&issues) else {

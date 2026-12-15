@@ -1356,6 +1356,7 @@ dependencies = [
  "jiff",
  "pulldown-cmark",
  "ratatui",
+ "regex",
  "serde_json",
 ]
 

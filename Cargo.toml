@@ -14,4 +14,6 @@ publish = false
 jiff = "1.1"
 pulldown-cmark = { version = "0.13", default-features = false }
 ratatui = "0.30"
+# A schema's `pattern`, checked in time linear in the text (no pattern can stall a form).
+regex = "1"
 serde_json = { version = "1", features = ["preserve_order"] }
