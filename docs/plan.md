@@ -477,7 +477,7 @@ the contract say so that it does?
   replace bar (`search`), as its `cells` note reads them since sokkel-design 47b3025 (C33: the
   pair on `matchingBracket`, the matches on `searchMatch`, the bar's fields and buttons in
   `searchField` and `searchButton`, Tab from the close into the text); `10_editor` drives them. The
-  find bar's regexp switch (the `regex` crate, `$&` and `$1` in a replacement) and its buttons'
+  find bar's regexp switch (`$&` and `$1` in a replacement) and its buttons'
   hover under the pointer; the pointer in the editor (a press puts the caret, a drag selects, a
   double click takes a word, the wheel scrolls); folding (`folding`: the fold gutter, Ctrl+. and
   Ctrl+Shift+., JSON's brackets, YAML's indent and markdown's headings) and markdown with its
@@ -499,9 +499,15 @@ the contract say so that it does?
   (`yaml_version`), tags, `?` keys and streams, each document checked on its own; the schema a
   document names asked of the app (`EditorEvent::Resolve`, `RESOLVE_MS`), the document read for
   it (`EditorEvent::Document`, `READ_MS`, `document`), and `SharedDocument`, one text and one
-  history for several editors, each with its own caret. Not yet: selecting every match (one
-  selection range, as the cells note allows), and the 2020-12 dialect's meta-schema, which the
-  tui does not carry (c96).
+  history for several editors, each with its own caret. The app's way in (proposal c108):
+  `CodeEditor::reveal` selects a line, columns, bytes or a JSON or YAML value's path (`Reveal`)
+  and brings it to the middle of the view, the text taking the focus (`10_editor`'s Ctrl+E);
+  jq's built-in filters and keywords offered beside the completions (`language_words`); the find
+  bar's pattern across lines where it can match a line break, read by fancy-regex with its
+  lookarounds and backreferences, and the query's `\n` a line break; Ctrl+D selecting the word at
+  the caret and bringing the selection's next occurrence into view. Not yet: selecting every
+  match (one selection range, as the cells note allows), and the 2020-12 dialect's meta-schema,
+  which the tui does not carry (c96).
 - `markdown_tree`, `markdown_view`, `json_tree`, `letter`, `item_card`, `task_card`,
   `sortable_grid`, `board_item_panel`: seven content parts, the JSON tree by its `cells` note and the
   rest by sokkel-tui's reading (proposal c13). The markdown tree read from text or from the

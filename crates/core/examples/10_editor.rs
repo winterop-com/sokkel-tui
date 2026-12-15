@@ -12,8 +12,9 @@
 //! Ctrl+Shift+, fold and unfold every block; a press puts the caret, a drag selects, the wheel
 //! scrolls; Ctrl+Space offers the schema's keys or values (typing in a key offers them too), Enter
 //! puts one in and Tab goes through a snippet's fields; the pointer resting on a key or a problem
-//! shows what it is; Ctrl+Enter or Ctrl+S (the app's own key) saves; Escape then Tab leaves the
-//! editor for Save.
+//! shows what it is; Ctrl+Enter or Ctrl+S (the app's own key) saves; Ctrl+E (the app's too) goes
+//! to the first problem, selected in the middle of the view (reveal); Ctrl+D selects the word at
+//! the caret; Escape then Tab leaves the editor for Save.
 //! Ctrl+Q quits, and Ctrl+C while nothing is selected.
 
 use ratatui::layout::Rect;
@@ -22,7 +23,7 @@ use ratatui::widgets::{StatefulWidget, Widget};
 use sokkel_tui::app;
 use sokkel_tui::{
     Button, CodeEditor, EditorEvent, EditorState, Fact, Focus, FocusId, Key, KeyPress, Language, Look, NoteTone,
-    Pointer, PointerKind, StatusLine, TextRole, Tip,
+    Pointer, PointerKind, Reveal, StatusLine, TextRole, Tip,
 };
 
 const EDITOR: &str = "editor";
@@ -97,7 +98,7 @@ fn editor<'a>(look: &'a Look, schema: &'a serde_json::Value) -> CodeEditor<'a> {
         .bracket_colors(true)
         .indent_guides(true)
         .wrap(true)
-        .keys(["Mod-s"])
+        .keys(["Mod-s", "Mod-e"])
         .runs(true)
 }
 
@@ -113,6 +114,15 @@ impl App {
             match editor.handle(&mut self.doc, key) {
                 EditorEvent::Run | EditorEvent::Bound(0) => self.saved = Some("Saved nightly-export.".into()),
                 EditorEvent::Copied => self.saved = Some("Copied.".into()),
+                EditorEvent::Bound(1) => {
+                    if let Some(m) = editor.problems(&self.doc).first() {
+                        let to = match m.range {
+                            Some((from, to)) => Reveal::columns(m.line, from, to),
+                            None => Reveal::line(m.line),
+                        };
+                        editor.reveal(&mut self.doc, &to);
+                    }
+                }
                 EditorEvent::Ignored if matches!(key.key, Key::Tab | Key::BackTab) => {
                     self.focus.handle(key);
                 }
