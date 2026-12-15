@@ -132,9 +132,332 @@ impl Track {
     }
 }
 
+/// How long a track keeps going on its last report, in ms (the web's `COAST`, a minute).
+pub const COAST_MS: u64 = 60_000;
+/// How long a moving track takes to settle onto a new report, in ms (the web's `BLEND`).
+pub const BLEND_MS: u64 = 1_000;
+/// How long a track that is not moved on glides to a new report, in ms (the web's `transition`).
+pub const GLIDE_MS: u64 = 600;
+
+/// A track's course from one report, as sokkel-ui's `plotCourse` sets it: where the report put it,
+/// how it goes on from there, and how far from that course it was drawn when the report came,
+/// which it sheds as it settles.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Course {
+    /// Where the report put it, its longitude the copy beside where it was drawn.
+    from: LonLat,
+    bearing: f64,
+    /// Meters a millisecond along its heading; 0 for a track not moved on.
+    pace: f64,
+    /// The direction `ahead` is measured along: its heading when moved on, north otherwise.
+    along: f64,
+    ahead: f64,
+    aside: f64,
+    turned: f64,
+    /// Whether it waits where it was drawn until its course reaches it, rather than move back.
+    hold: bool,
+    /// How long it takes to settle, in ms.
+    settle: f64,
+}
+
+/// Where a course has brought its track at one moment.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Drawn {
+    at: LonLat,
+    heading: f64,
+    /// Gone past where its report put it, on along its heading.
+    past: bool,
+    /// Settled on its course and gone on for as long as it may.
+    resting: bool,
+}
+
+/// The shortest turn from one heading to another, -180 to 180 degrees.
+fn turn(from: f64, to: f64) -> f64 {
+    (to - from + 180.0).rem_euclid(360.0) - 180.0
+}
+
+/// A longitude as the copy of it nearest another, which may lie past 180.
+fn near_longitude(lon: f64, to: f64) -> f64 {
+    let apart = lon - to;
+    if (-180.0..=180.0).contains(&apart) {
+        lon
+    } else {
+        to + (apart + 180.0).rem_euclid(360.0) - 180.0
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Pace {
+    moving: bool,
+    coast: f64,
+    blend: f64,
+    glide: f64,
+}
+
+fn plot_course(track: &Track, was: Option<(LonLat, Option<f64>, f64)>, pace: Pace) -> Course {
+    let lat = track.position.lat;
+    let mut lon = was.map_or(track.position.lon, |(w, _, _)| {
+        near_longitude(track.position.lon, w.lon)
+    });
+    if lon.abs() > 270.0 {
+        lon -= lon.signum() * 360.0;
+    }
+    let from = LonLat::new(lon, lat);
+    let speed = track.speed.filter(|s| s.is_finite()).unwrap_or(f64::NAN);
+    let headed = track.heading.is_some_and(f64::is_finite);
+    let reckoned = pace.moving && headed && speed.is_finite() && speed > 0.0;
+    let bearing = if headed { track.heading.unwrap_or(0.0) } else { 0.0 };
+    let along = if reckoned { bearing } else { 0.0 };
+    let run = if reckoned { speed / 1000.0 } else { 0.0 };
+    let settle = if reckoned { pace.blend } else { pace.glide };
+    let (mut ahead, mut aside, mut turned) = (0.0, 0.0, 0.0);
+    if let Some((w, heading, _)) = was
+        && settle > 0.0
+    {
+        let away = map::distance(from, w);
+        let toward = if away == 0.0 {
+            0.0
+        } else {
+            (map::bearing(from, w) - along).to_radians()
+        };
+        ahead = away * toward.cos();
+        aside = away * toward.sin();
+        turned = match heading {
+            Some(h) if headed => turn(bearing, h),
+            _ => 0.0,
+        };
+    }
+    let was_pace = was.map_or(0.0, |(_, _, p)| p);
+    let hold = reckoned && ahead > 0.0 && ahead <= run.max(was_pace) * pace.coast;
+    let off = ahead != 0.0 || aside != 0.0 || turned != 0.0;
+    Course {
+        from,
+        bearing,
+        pace: run,
+        along,
+        ahead,
+        aside,
+        turned,
+        hold,
+        settle: if off { settle } else { 0.0 },
+    }
+}
+
+/// sokkel-ui's `follow`: on along its heading for at most `coast`, and as much nearer its course as
+/// it has settled, easing out.
+fn follow(c: &Course, elapsed: f64, coast: f64) -> Drawn {
+    let since = elapsed.max(0.0);
+    let run = c.pace * since.min(coast);
+    let left = if since < c.settle {
+        (1.0 - since / c.settle).powi(2)
+    } else {
+        0.0
+    };
+    let mut ahead = run + c.ahead * left;
+    if c.hold && ahead < c.ahead {
+        ahead = c.ahead;
+    }
+    let aside = c.aside * left;
+    let far = ahead.hypot(aside);
+    let at = if far == 0.0 {
+        c.from
+    } else {
+        // That far along the great circle, toward where the two offsets point together.
+        let toward = c.along.to_radians() + aside.atan2(ahead);
+        let start = c.from.lat.to_radians();
+        let angle = far / map::EARTH_RADIUS;
+        let sine = (start.sin() * angle.cos() + start.cos() * angle.sin() * toward.cos()).clamp(-1.0, 1.0);
+        let turned = (toward.sin() * angle.sin() * start.cos()).atan2(angle.cos() - start.sin() * sine);
+        LonLat::new(c.from.lon + turned.to_degrees(), sine.asin().to_degrees())
+    };
+    Drawn {
+        at,
+        heading: if left == 0.0 {
+            c.bearing
+        } else {
+            (c.bearing + c.turned * left).rem_euclid(360.0)
+        },
+        past: c.pace > 0.0 && ahead > 0.0,
+        resting: left == 0.0 && (c.pace == 0.0 || since >= coast),
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Mover {
+    track: Track,
+    course: Course,
+    /// When its report came, on the app's clock.
+    at: u64,
+}
+
+/// Motion between reports, as sokkel-ui's track layer moves its tracks (proposal c104): a track
+/// with a speed and a heading goes on along its heading for at most [`COAST_MS`] (coasting) and
+/// settles onto each new report over [`BLEND_MS`] without ever going back; any other glides from
+/// where it was drawn to its new report over [`GLIDE_MS`], easing out. Reckoned on the sphere, so
+/// it holds by the poles and across the antimeridian.
+///
+/// A terminal has no frame clock of its own: the app hands each report with [`TrackMotion::report`]
+/// and asks where the tracks are drawn at its clock's now with [`TrackMotion::tracks`], drawing
+/// what that gives with a [`TrackLayer`]. A symbol moves when the cell its drawn position falls in
+/// changes, a cell a step; [`TrackMotion::resting`] tells the app when nothing moves any more, so
+/// it can stop asking for frames. With motion reduced every track stands where it was reported.
+#[derive(Debug, Clone)]
+pub struct TrackMotion {
+    moving: bool,
+    reduced_motion: bool,
+    coast: u64,
+    blend: u64,
+    glide: u64,
+    movers: Vec<Mover>,
+}
+
+impl Default for TrackMotion {
+    fn default() -> Self {
+        TrackMotion::new()
+    }
+}
+
+impl TrackMotion {
+    pub fn new() -> TrackMotion {
+        TrackMotion {
+            moving: true,
+            reduced_motion: false,
+            coast: COAST_MS,
+            blend: BLEND_MS,
+            glide: GLIDE_MS,
+            movers: Vec::new(),
+        }
+    }
+
+    /// Whether a track with a speed and a heading is moved on between reports (the web's
+    /// `motion`); off, every track glides to its report and stands there.
+    pub fn moving(mut self, on: bool) -> Self {
+        self.moving = on;
+        self
+    }
+
+    /// Motion reduced: nothing moves but to where it was reported, at once.
+    pub fn reduced_motion(mut self, on: bool) -> Self {
+        self.reduced_motion = on;
+        self
+    }
+
+    /// How long a track keeps going on its last report, in ms.
+    pub fn coast(mut self, ms: u64) -> Self {
+        self.coast = ms;
+        self
+    }
+
+    /// How long a moving track takes to settle onto a new report, in ms.
+    pub fn blend(mut self, ms: u64) -> Self {
+        self.blend = ms;
+        self
+    }
+
+    /// How long a track not moved on glides to a new report, in ms; 0 moves it at once (the web's
+    /// `transition`).
+    pub fn glide(mut self, ms: u64) -> Self {
+        self.glide = ms;
+        self
+    }
+
+    fn pace(&self) -> Pace {
+        Pace {
+            moving: self.moving && !self.reduced_motion,
+            coast: self.coast as f64,
+            blend: if self.reduced_motion { 0.0 } else { self.blend as f64 },
+            glide: if self.reduced_motion { 0.0 } else { self.glide as f64 },
+        }
+    }
+
+    /// Takes the tracks as the app now has them, at its clock's `now_ms`: a new one appears where
+    /// it was reported, a gone one leaves, and each moved one (its position, heading or speed) is
+    /// set on a new course from where it is drawn now.
+    pub fn report(&mut self, tracks: &[Track], now_ms: u64) {
+        let pace = self.pace();
+        let coast = pace.coast;
+        let mut next = Vec::with_capacity(tracks.len());
+        for track in tracks {
+            if next.iter().any(|m: &Mover| m.track.id == track.id) {
+                continue;
+            }
+            let known = self.movers.iter().find(|m| m.track.id == track.id);
+            let mover = match known {
+                None => Mover {
+                    track: track.clone(),
+                    course: plot_course(track, None, pace),
+                    at: now_ms,
+                },
+                Some(m) => {
+                    let was = &m.track;
+                    let moved = was.position != track.position
+                        || !same(was.heading, track.heading)
+                        || !same(was.speed, track.speed);
+                    if moved {
+                        let d = follow(&m.course, now_ms.saturating_sub(m.at) as f64, coast);
+                        let headed = was.heading.is_some_and(f64::is_finite);
+                        Mover {
+                            track: track.clone(),
+                            course: plot_course(track, Some((d.at, headed.then_some(d.heading), m.course.pace)), pace),
+                            at: now_ms,
+                        }
+                    } else {
+                        // What is not the motion (a label, the trail) is taken as it is.
+                        Mover {
+                            track: track.clone(),
+                            ..m.clone()
+                        }
+                    }
+                }
+            };
+            next.push(mover);
+        }
+        self.movers = next;
+    }
+
+    /// The tracks where they are drawn at `now_ms`: each at its drawn position and heading, its
+    /// trail running on through where its report put it once it has gone past it, as the web's
+    /// head does.
+    pub fn tracks(&self, now_ms: u64) -> Vec<Track> {
+        let coast = self.pace().coast;
+        self.movers
+            .iter()
+            .map(|m| {
+                let d = follow(&m.course, now_ms.saturating_sub(m.at) as f64, coast);
+                let mut t = m.track.clone();
+                t.position = LonLat::new((d.at.lon + 540.0).rem_euclid(360.0) - 180.0, d.at.lat);
+                if t.heading.is_some_and(f64::is_finite) {
+                    t.heading = Some(d.heading);
+                }
+                if d.past {
+                    t.trail.push(m.track.position);
+                }
+                t
+            })
+            .collect()
+    }
+
+    /// Whether every track has come to rest at `now_ms`: settled on its course, and gone on for as
+    /// long as it may. While one has not, the app draws a frame each `motion-fast`.
+    pub fn resting(&self, now_ms: u64) -> bool {
+        let coast = self.pace().coast;
+        self.movers
+            .iter()
+            .all(|m| follow(&m.course, now_ms.saturating_sub(m.at) as f64, coast).resting)
+    }
+}
+
+fn same(a: Option<f64>, b: Option<f64>) -> bool {
+    match (a, b) {
+        (Some(x), Some(y)) => x == y || (x.is_nan() && y.is_nan()),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 /// Moving things on a map, each a glyph for its kind in its affiliation's color, its label beside
-/// it and its trail behind it. Motion between reports is the app's: it hands the layer each
-/// track where it is drawn now.
+/// it and its trail behind it. Motion between reports is [`TrackMotion`]'s, the app handing the
+/// layer each track where it is drawn now.
 #[derive(Debug, Clone)]
 pub struct TrackLayer<'a> {
     look: &'a Look,
