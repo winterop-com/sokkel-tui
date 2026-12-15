@@ -4018,6 +4018,45 @@ color; without color nothing changes, as no hover is relied on (e, 1). Asked for
 `problem.base.<rest|warning>.box` on `unfoldable.base.hover.row`, so the web's wash can be drawn
 over the box, or this ink as the cells note's hover.
 
+## (c107) The video parts' keys in cells
+
+The keyboard of parts/camera-control, parts/detection-timeline and parts/picture-zones, as their
+specs and cells notes have had it since sokkel-design 6941523, now drawn in sokkel-tui as sokkel-ui
+reads it:
+
+1. **Home on the pad.** Home on the focused pad sends the camera home (`CameraEvent::Home`), as the
+   home button does. `CameraControl::home(false)` stands for an app with no `onHome`: the home
+   button is off and no stop, and Home does nothing, as the web disables the button. Enter or Space
+   on a zoom button zooms while its presses keep coming and stops 500 ms after the last or at a
+   reported release, as the note reads every hold; while the pointer holds a control the keys wait
+   for its release, as the web's do.
+2. **The playhead as a slider.** Tab reaches the playhead before the spans (with seeking, where a
+   lane is drawn); the arrows step (`step`, a second by default), Shift with an arrow a tick of the
+   axis where the terminal reports the Shift, PageUp and PageDown ten steps, Home and End the ends,
+   held inside the video. Its column is in reverse video in each lane's row while it has focus, at
+   the start where no time is given (the web's slider stands there). A press on a lane seeks and
+   puts focus on the playhead, so the keys go on from there. The status line says
+   `words.position` and the time shown (`Time shown: 0:40`).
+3. **The zones' names as one stop.** With `selects`, while not drawing, Tab reaches the names as
+   one stop, on the zone the arrows last reached, else the picked one, else the first; the arrows
+   move along the zones in the order given, stopping at the ends, Home and End to the first and the
+   last, Enter or Space picks or lets go; the handles follow it in Tab order. Keyboard focus on a
+   name is `focus-ring-start` and `focus-ring-end` in the focus ring's flat color in the columns
+   beside its chip (the columns the names keep apart), the chip in reverse video without color;
+   the status line says `words.zones` and the zone's name. A name left out for want of room shows
+   no focus; the status line still says it.
+4. **The drawing cursor.** As the draw piece says: a cell in reverse video, in the middle cell at
+   the start, moved a cell by an arrow (five with Shift, or PageUp, PageDown, Home and End), kept
+   inside the picture, standing on each point a press adds; Enter places a point at its cell's
+   middle, and on the last point's cell finishes. Before the picture is drawn a step is a
+   hundredth. The status line says `words.cursor` as it moves and `words.placed` as Enter places a
+   point, where the web's live region says them, and the hint's words until then.
+
+Asked for: in parts/picture-zones' cells note, the focused name's look (the ring beside its chip,
+reverse video without color), and whether the focused name is placed first so it is never left
+out; in parts/detection-timeline's, the focused playhead's column at the start where no time is
+given.
+
 ## (c108) The code editor's reveal, its language's words, a pattern across lines and Ctrl+D in cells
 
 parts/code-editor's drift lists `reveal`, `languageWords`, Ctrl+D and a pattern across lines as not

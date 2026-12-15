@@ -20,10 +20,13 @@
 //!   A pointer press holds until its release. The arrows on the focused pad move it; a diagonal is
 //!   reached only by its own button, since two arrows held at once never arrive. A held button is
 //!   drawn in its hover paint: the pointer is on it while it is held, and a cell has no active look.
-//! - Tab reaches the pad, home, zoom in, zoom out and each preset. Focus on a button is as on any
-//!   one-row control; on the pad, `focus-ring-start` and `focus-ring-end` in the pad's focus ring
-//!   down its padding columns (an inset ring has no rows to take here), reverse video without
-//!   color. The status line says the focused stop's name.
+//! - Tab reaches the pad, home, zoom in, zoom out and each preset. Home on the focused pad sends
+//!   the camera home, as the home button does; Enter or Space on a zoom button zooms while its
+//!   presses keep coming, as a held arrow turns. Without `home` (`onHome`) the home button is off
+//!   and no stop, and Home does nothing. Focus on a button is as on any one-row control; on the
+//!   pad, `focus-ring-start` and `focus-ring-end` in the pad's focus ring down its padding columns
+//!   (an inset ring has no rows to take here), reverse video without color. The status line says
+//!   the focused stop's name.
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::cells::gap_rows;
@@ -217,6 +220,7 @@ enum Stop {
 pub struct CameraControl<'a> {
     look: &'a Look,
     zoom: bool,
+    home: bool,
     presets: Vec<CameraPreset>,
     preset: Option<String>,
     disabled: bool,
@@ -228,6 +232,7 @@ impl<'a> CameraControl<'a> {
         CameraControl {
             look,
             zoom: true,
+            home: true,
             presets: Vec::new(),
             preset: None,
             disabled: false,
@@ -238,6 +243,13 @@ impl<'a> CameraControl<'a> {
     /// Whether the zoom is there (`onZoom`); it is by default.
     pub fn zoom(mut self, on: bool) -> Self {
         self.zoom = on;
+        self
+    }
+
+    /// Whether the camera has a home place to go to (`onHome`); it has by default. Without one
+    /// the home button is off and no stop, and Home on the pad does nothing.
+    pub fn home(mut self, on: bool) -> Self {
+        self.home = on;
         self
     }
 
@@ -294,7 +306,10 @@ impl<'a> CameraControl<'a> {
     }
 
     fn stops(&self) -> Vec<CameraFocus> {
-        let mut out = vec![CameraFocus::Pad, CameraFocus::Home];
+        let mut out = vec![CameraFocus::Pad];
+        if self.home {
+            out.push(CameraFocus::Home);
+        }
         if self.zoom {
             out.extend([CameraFocus::ZoomIn, CameraFocus::ZoomOut]);
         }
@@ -331,8 +346,9 @@ impl<'a> CameraControl<'a> {
     }
 
     /// A key while a stop has focus. Tab moves along the stops (past them it is the app's); an
-    /// arrow on the pad turns the camera while its presses keep coming; Enter or Space presses a
-    /// button, and holds a zoom while its presses keep coming.
+    /// arrow on the pad turns the camera while its presses keep coming, and Home sends it home;
+    /// Enter or Space presses a button, and holds a zoom while its presses keep coming. While the
+    /// pointer holds a control the keys wait for its release, as the web's do.
     pub fn handle(&self, state: &mut CameraControlState, key: KeyPress) -> CameraEvent {
         if self.disabled || key.ctrl || key.alt {
             return CameraEvent::Ignored;
@@ -365,7 +381,17 @@ impl<'a> CameraControl<'a> {
             quiet_ms: 0,
             key: key.key,
         };
+        if matches!(state.held, Some((_, HeldBy::Pointer))) {
+            return CameraEvent::Ignored;
+        }
         match state.focus {
+            CameraFocus::Pad if key.key == Key::Home => {
+                if self.home {
+                    CameraEvent::Home
+                } else {
+                    CameraEvent::Ignored
+                }
+            }
             CameraFocus::Pad => {
                 let (pan, tilt) = match key.key {
                     Key::Up => (0, -1),
@@ -376,9 +402,9 @@ impl<'a> CameraControl<'a> {
                 };
                 self.hold(state, CameraHeld::Move { pan, tilt }, by)
             }
-            CameraFocus::Home if key.is_press() => CameraEvent::Home,
-            CameraFocus::ZoomIn if key.is_press() => self.hold(state, CameraHeld::Zoom(1), by),
-            CameraFocus::ZoomOut if key.is_press() => self.hold(state, CameraHeld::Zoom(-1), by),
+            CameraFocus::Home if key.is_press() && self.home => CameraEvent::Home,
+            CameraFocus::ZoomIn if key.is_press() && self.zoom => self.hold(state, CameraHeld::Zoom(1), by),
+            CameraFocus::ZoomOut if key.is_press() && self.zoom => self.hold(state, CameraHeld::Zoom(-1), by),
             CameraFocus::Preset(k) if key.is_press() => match self.presets.get(k) {
                 Some(p) => CameraEvent::Preset(p.id.clone()),
                 None => CameraEvent::Ignored,
@@ -431,10 +457,11 @@ impl<'a> CameraControl<'a> {
                         };
                         self.hold(state, CameraHeld::Zoom(z), HeldBy::Pointer)
                     }
-                    Stop::Home => {
+                    Stop::Home if self.home => {
                         state.focus = CameraFocus::Home;
                         CameraEvent::Home
                     }
+                    Stop::Home => CameraEvent::Ignored,
                     Stop::Preset(k) => {
                         state.focus = CameraFocus::Preset(k);
                         CameraEvent::Preset(self.presets[k].id.clone())
@@ -517,7 +544,7 @@ impl StatefulWidget for &CameraControl<'_> {
                     } else {
                         ButtonVariant::Secondary
                     })
-                    .disabled(self.disabled)
+                    .disabled(self.disabled || (home && !self.home))
                     .hovered(held_here)
                     .focused(home && state.focus == CameraFocus::Home);
                 let r = Rect::new(pad.x + 1 + col * 4, pad.y + row, 3, 1);

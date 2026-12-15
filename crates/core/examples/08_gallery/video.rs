@@ -14,9 +14,9 @@ use sokkel_tui::{
     Affiliation, Arrival, ArrivalPlace, Camera, CameraControl, CameraControlState, CameraFact, CameraFocus, CameraHeld,
     CameraPreset, CameraState, CameraWall, CameraWallState, Clip, ClipColor, ClipFocus, ClipTimeline,
     ClipTimelineState, ClipTrack, ClipTrackKind, Detection, DetectionGallery, DetectionOverlay, DetectionSpan,
-    DetectionTimeline, DetectionTimelineState, GalleryState, Grip, Look, MarkLook, OverlayState, Picture, PictureZone,
-    PictureZones, PictureZonesState, Pointer, PointerKind, Sample, Sighting, TextRole, VideoFollow, VideoFollowState,
-    WallMin, ZoneKind, ZoneTone, ZonesFocus,
+    DetectionTimeline, DetectionTimelineFocus, DetectionTimelineState, GalleryState, Grip, Look, MarkLook,
+    OverlayState, Picture, PictureZone, PictureZones, PictureZonesState, Pointer, PointerKind, Sample, Sighting,
+    TextRole, VideoFollow, VideoFollowState, WallMin, ZoneKind, ZoneTone, ZonesFocus,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -104,7 +104,7 @@ fn timeline(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
         look,
         x,
         y + 1,
-        "the alerts lane first, a lane per kind, the playhead at 0:12, a span focused",
+        "the alerts lane first, a lane per kind, the playhead at 0:12, a span focused | the playhead focused",
     );
     let found = harbor();
     // The hostile person calls for a look: its span stands on the alerts lane.
@@ -114,13 +114,19 @@ fn timeline(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
     }
     spans.push(DetectionSpan::new("v-9", 96.0, 104.0).label("vehicle").alert(true));
     let tl = DetectionTimeline::new(look, &spans, 120.0).time(NOW).seeks(true);
-    let mut st = DetectionTimelineState::default().focused(3);
     let h = tl.height();
-    tl.render(Rect::new(x, y + 3, w, h), f.buffer_mut(), &mut st);
-    if let Some(tip) = tl.tip(&st) {
-        note(f, look, x, y + 3 + h, &format!("focus says: {tip}"));
+    for (k, focus) in [DetectionTimelineFocus::Span(3), DetectionTimelineFocus::Playhead]
+        .into_iter()
+        .enumerate()
+    {
+        let top = y + 3 + k as u16 * (h + 2);
+        let mut st = DetectionTimelineState::default().focused(focus);
+        tl.render(Rect::new(x, top, w, h), f.buffer_mut(), &mut st);
+        if let Some(tip) = tl.tip(&st) {
+            note(f, look, x, top + h, &format!("focus says: {tip}"));
+        }
     }
-    h + 5
+    2 * h + 7
 }
 
 fn controls(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
@@ -255,7 +261,7 @@ fn zones(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
         look,
         x,
         y + 1,
-        "over the app's picture, Quay picked, its second corner focused | no picture, Gate picked, a region drawn",
+        "over the app's picture, Quay picked, the names' list on Gate | no picture, Gate picked, a region drawn, the cursor",
     );
     let pw = (w - 2) / 2;
     let ph = sokkel_tui::cells::picture_rows(pw, 16.0, 9.0);
@@ -273,7 +279,7 @@ fn zones(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
         .selected("quay")
         .selects(true)
         .changes(true);
-    let mut st = PictureZonesState::default().focused(ZonesFocus::Handle(1));
+    let mut st = PictureZonesState::default().focused(ZonesFocus::List).current("gate");
     part.render(a, f.buffer_mut(), &mut st);
     let mut said = part.tip(&st);
     let b = Rect::new(x + pw + 2, y + 3, pw, ph);
@@ -281,10 +287,10 @@ fn zones(f: &mut Frame, look: &Look, x: u16, y: u16, w: u16) -> u16 {
         .picture(false)
         .selected("gate")
         .draws(Some(ZoneKind::Region));
-    let mut st =
-        PictureZonesState::default()
-            .focused(ZonesFocus::Draw)
-            .drawing([(0.18, 0.12), (0.4, 0.16), (0.44, 0.4)]);
+    let mut st = PictureZonesState::default()
+        .focused(ZonesFocus::Draw)
+        .drawing([(0.18, 0.12), (0.4, 0.16), (0.44, 0.4)])
+        .cursor_at((0.3, 0.5));
     part.render(b, f.buffer_mut(), &mut st);
     if let (Some(a), Some(b)) = (said.take(), part.tip(&st)) {
         note(f, look, x, y + 3 + ph, &format!("focus says: {a} | {b}"));
