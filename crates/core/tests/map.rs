@@ -1216,7 +1216,6 @@ fn a_coasting_track_steps_a_cell_at_a_time_on_the_layer() {
 fn map_dest(p: LonLat, bearing: f64, meters: f64) -> LonLat {
     sokkel_tui::map::destination(p, bearing, meters)
 }
-||||||| 0b8d41c
 
 #[test]
 fn the_drawing_button_is_reverse_video_in_sixteen_colors() {
