@@ -265,10 +265,12 @@ pub fn read_scalar(typed: &str, allowed: &[String]) -> Option<Value> {
     }
     let has = |k: &str| allowed.iter().any(|a| a == k);
     let digits = t.strip_prefix(['+', '-']).unwrap_or(t);
-    if has("integer") && !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) {
-        if let Ok(n) = t.trim_start_matches('+').parse::<i64>() {
-            return Some(Value::from(n));
-        }
+    if has("integer")
+        && !digits.is_empty()
+        && digits.chars().all(|c| c.is_ascii_digit())
+        && let Ok(n) = t.trim_start_matches('+').parse::<i64>()
+    {
+        return Some(Value::from(n));
     }
     if has("number")
         && let Ok(n) = t.parse::<f64>()

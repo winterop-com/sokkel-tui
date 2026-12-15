@@ -414,7 +414,7 @@ fn a_map_keeps_a_row_without_a_key_out_and_says_a_repeated_one() {
     for c in "REGION".chars() {
         form.handle(&mut st, key(Key::Char(c)));
     }
-    assert!(st.submit(&form) == false);
+    assert!(!st.submit(&form));
     assert!(
         form.issues(&st)
             .iter()
@@ -536,4 +536,45 @@ fn the_apps_own_control_takes_its_keys_and_says_its_room() {
     assert_eq!(st.value()["window"], json!("0 3 * * *"));
     form.handle(&mut st, key(Key::Tab));
     assert_eq!(st.focused_field(), Some("/note"));
+}
+
+#[test]
+fn a_reference_widget_asks_the_app_to_search_and_shows_its_answer() {
+    let look = look();
+    let s = json!({
+        "type": "object",
+        "properties": {"host": {"title": "Runs on", "type": "string", "x-widget": "reference"}}
+    });
+    let mut st = SchemaFormState::new(json!({}));
+    let form = SchemaForm::new(&look, &s).load_references(sokkel_tui::ReferenceAnswer::searching());
+    draw(&form, &mut st, 60, 12);
+    form.focus_field(&mut st, "/host");
+    let mut asked = None;
+    for k in [Key::Enter, Key::Down, Key::Char(' ')] {
+        if let SchemaFormEvent::LoadReferences { at, query, more } = form.handle(&mut st, key(k)) {
+            asked = Some((at, query, more));
+            break;
+        }
+    }
+    assert_eq!(asked, Some(("/host".to_string(), String::new(), false)));
+    let ev = form.paste(&mut st, "db");
+    assert_eq!(
+        ev,
+        SchemaFormEvent::LoadReferences {
+            at: "/host".into(),
+            query: "db".into(),
+            more: false
+        }
+    );
+    // The app's answer: the list shows it, and the pick writes the id.
+    let form =
+        SchemaForm::new(&look, &s).load_references(sokkel_tui::ReferenceAnswer::new([sokkel_tui::Reference::new(
+            "db1",
+            "db1.example.org",
+        )]));
+    let mut buf = draw(&form, &mut st, 60, 12);
+    form.render_overlays(Rect::new(0, 0, 60, 12), &mut buf, &mut st);
+    assert!(text(&buf).contains("db1.example.org"), "{}", text(&buf));
+    assert_eq!(form.handle(&mut st, key(Key::Enter)), SchemaFormEvent::Changed);
+    assert_eq!(st.value()["host"], json!("db1"));
 }

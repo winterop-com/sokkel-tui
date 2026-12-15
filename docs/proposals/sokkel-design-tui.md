@@ -3355,6 +3355,66 @@ a 1 px border is a row the list does not have. Asked for: the note row and the a
 and whether the async select's words are the reference field's (`asyncSelect.*`), as sokkel-tui
 reads them.
 
+## (c81) The schema form's blocks in cells
+
+parts/schema-form has no lists, records, sets of choices, maps or choices of scalar types in its
+`cells` note, which edits them as JSON. sokkel-tui draws each as its own block, as sokkel-ui's
+kindOf reads them, across the grid's two columns. A block's head is parts/repeated-group's head
+row: the label in the group label's role, the description under it, and Add (`words.add`, a ghost
+button at sm with `plus`) at the row's end. A list of scalars is a row an item: its control bare
+(a text field, a number field, the switch for a boolean), named in the status line (`Tags 2`),
+then up, down and remove as ghost icon buttons three columns each (`arrow-up`, `arrow-down`, `x`),
+each a Tab stop; up on the first and down on the last are shut and say why (`Already first`). A
+list of objects is a repeated group: each record its box, `Item {n}` at its head with up, down and
+Remove, its fields laid out inside as the form's own. A set of choices (an array whose items are an
+enum) is one stop: the checkbox glyphs (`checkbox-on`, `checkbox-off`, ASCII `[x]` and `[ ]`) and
+each choice's words in a row that wraps, Tab and Shift+Tab walking the choices before leaving it,
+Enter or Space turning the one with focus, which takes the ring's glyphs; a choice turned on goes
+at the end of the array, as sokkel-ui's does. A map of scalars is a row a key: a captions row (Key,
+Value) under the head, the key's field two fifths of the width, the value's control after it, and
+remove; the rows are held between frames, so a row with no key yet stays drawn and is left out of
+the value, and a key given twice says `Each key only once` on the map, its boxes on the critical
+edge, the value keeping the first. A choice of scalar types (`type: [integer, string]`) is one text
+field that writes the narrowest type the words read as (integer, then number, boolean and null,
+else the string), checked as `Enter a value of type {types}` where none fits. Moving an item moves
+its focus with it, and its fields' state. Asked for: the blocks in the note in place of "edited as
+JSON", with `Item {n}`, `Already first`, `Already last`, Key, Value and `Each key only once` among
+the form's words.
+
+## (c82) The schema form's pattern and its banner in cells
+
+parts/schema-form's note says `pattern` is not checked, a regular expression engine being needed.
+sokkel-tui checks it with the `regex` crate, whose matching takes time linear in the text, so no
+pattern can stall a form, where sokkel-ui bounds its backtracking engine by the text's length. A
+string not in its pattern's form says `Not in the expected form`, its detail the field's
+description where it has one, else `It must match {pattern}.`; a failed format says it first, and
+the pattern is then not checked. That engine reads no look-around and no back-references, which
+ECMAScript patterns may hold: a schema with a pattern it cannot read cannot be checked, and the
+form fails closed, as sokkel-ui's does with a schema that does not compile. It says so in the
+banner for the value as a whole (an issue at the root), drawn at once over the fields as
+parts/banner's one row in the issue's tone, as that part draws its cells, the pattern and why it
+cannot be read wrapped under it in the help role in `muted-foreground`, a blank row before the
+first field; the form is not sent (`submit` answers false), and the status line says the
+banner whole while nothing has focus. Asked for: pattern among the checks the note lists, the
+engine's limit (what a renderer does with a pattern it cannot read) in the contract, and the
+banner's row in the note.
+
+## (c83) The schema form's own control and loadReferences in cells
+
+parts/schema-form's `field` and `loadReferences` have no piece in its `cells` note. A terminal
+app draws its own control into the form's cells between frames, so sokkel-tui reads `field` as
+the form asking (`SchemaForm::field`, the field's pointer, path, schema, value and label) and the
+app answering with the rows it wants and a note, or nothing for the form's own control: the form
+draws the frame (the label row, the note after the label, the description under it; inline the
+property row) and leaves the control's rows to the app, saying where they are
+(`SchemaFormState::own_area`) after each frame. The field is one stop; while it has focus every key
+but Tab and Shift+Tab, a press and a paste go to the app (`Own`), which writes the value back
+(`set_field`) so the form checks it; the mark at its end and its issues are the form's.
+`loadReferences` is the reference field's `loadOptions` (c78) for a reference widget: the widget
+asks (`LoadReferences`, the field's pointer, what is typed and whether it is the next page) and
+draws what the app last answered for it, one answer serving the form since one list is open at a
+time. Asked for: the pieces in the note.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

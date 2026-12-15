@@ -3,9 +3,10 @@
 //! A form drawn from a JSON Schema: a field for each property in the schema's order, labeled by its
 //! title (or its key, a key's face being the terminal's one face), its description as help,
 //! checked against the schema as it is filled in, each issue said by the control's edge and a mark
-//! at its end. Strings, numbers, choices, switches and nested objects each get a control; the
-//! built-in widgets (a vector, a color, a slider, a reference) take the fields their schema picks;
-//! anything else is edited as JSON. It lays its fields out as a form's grid, or as an inspector's
+//! at its end. Strings, numbers, choices, switches, nested objects, lists, records, sets of
+//! choices, maps of scalars and choices of scalar types each get a control; the built-in widgets (a
+//! vector, a color, a slider, a reference) take the fields their schema picks, and the app's own
+//! control ([`SchemaForm::field`]) any field it asks for; anything else is edited as JSON. It lays its fields out as a form's grid, or as an inspector's
 //! compact rows ([`SchemaFormLayout::Inline`]).
 //!
 //! The spec has no `cells` note yet; this is sokkel-tui's reading (proposal c47):
@@ -38,6 +39,22 @@
 //!   while one of them has an issue to show.
 //! - **Scrolling.** Taller than its room, the form scrolls by the wheel and keeps the focused field
 //!   in view; a field the top edge cuts is left out until it is scrolled in.
+//! - **Blocks** (proposal c81). Across both columns, under parts/repeated-group's head (the label,
+//!   the description, Add at its end). A list of scalars a row an item, its control bare, then up,
+//!   down and remove as three-column icon buttons; a list of objects a repeated group, a box an
+//!   item (`Item {n}`, up, down, Remove) with its fields inside; a set of choices one stop of
+//!   checkboxes that wraps, Tab walking them, Enter or Space turning one; a map a captions row and
+//!   a row a key (the key two fifths, the value, remove), rows held between frames so a row with no
+//!   key stays drawn out of the value and a key given twice is said; a choice of scalar types one
+//!   text field writing the narrowest type it reads as.
+//! - **Pattern and the banner** (proposal c82). `pattern` is checked by the `regex` crate; a
+//!   pattern it cannot read makes the value uncheckable, said at once by the banner over the
+//!   fields (parts/banner), and the form is not sent.
+//! - **The app's own control** (proposal c83). [`SchemaForm::field`] asks per field; the form
+//!   draws the frame and leaves the rows the app asked for, at [`SchemaFormState::own_area`],
+//!   handing it keys, presses and pastes ([`SchemaFormEvent::Own`]) until Tab leaves; the app
+//!   writes back with [`SchemaForm::set_field`]. [`SchemaForm::load_references`] is a reference
+//!   widget's `loadOptions` ([`SchemaFormEvent::LoadReferences`]).
 
 mod blocks;
 mod check;
@@ -61,7 +78,9 @@ use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Look, Rgba};
 use crate::number_field::{FieldSize, NumberEvent, NumberField, NumberFocus, NumberState};
 use crate::property_row::PropertyGroup;
-use crate::reference_field::{Reference, ReferenceEvent, ReferenceField, ReferenceFocus, ReferenceState};
+use crate::reference_field::{
+    Reference, ReferenceAnswer, ReferenceEvent, ReferenceField, ReferenceFocus, ReferenceState,
+};
 use crate::repeated_group::RepeatedState;
 use crate::select::{Select, SelectEvent, SelectOption, SelectState};
 use crate::slider_field::{SliderEvent, SliderField, SliderFocus, SliderState};
@@ -175,6 +194,10 @@ pub enum SchemaFormEvent {
     /// The key or the press is for the app's own control at this pointer ([`SchemaForm::field`]):
     /// the form did nothing with it.
     Own(String),
+    /// With [`SchemaForm::load_references`]: the reference widget at `at` searches for `query`
+    /// (`loadReferences`), the first page or with `more` the next; the app answers in the next
+    /// frame's [`SchemaForm::load_references`].
+    LoadReferences { at: String, query: String, more: bool },
 }
 
 /// A control's state between frames.
@@ -401,6 +424,7 @@ pub struct SchemaForm<'a> {
     fallbacks: bool,
     fold: bool,
     references: Vec<Reference>,
+    load: Option<ReferenceAnswer>,
     own: Option<blocks::OwnRenderer<'a>>,
     words: SchemaFormWords,
 }
@@ -416,6 +440,7 @@ impl<'a> SchemaForm<'a> {
             fallbacks: false,
             fold: false,
             references: Vec::new(),
+            load: None,
             own: None,
             words: SchemaFormWords::default(),
         }
@@ -450,6 +475,15 @@ impl<'a> SchemaForm<'a> {
     }
 
     /// The things a reference widget can point at, narrowed to its `x-accept` kinds.
+    /// The app searches for a reference widget (`loadReferences`, as the reference field's
+    /// `loadOptions`): its list asks with [`SchemaFormEvent::LoadReferences`] and shows `answer`,
+    /// what the app last answered for it, in place of [`SchemaForm::references`]. One list is
+    /// open at a time, so one answer serves the form.
+    pub fn load_references(mut self, answer: ReferenceAnswer) -> Self {
+        self.load = Some(answer);
+        self
+    }
+
     pub fn references(mut self, things: impl IntoIterator<Item = Reference>) -> Self {
         self.references = things.into_iter().collect();
         self
@@ -947,6 +981,7 @@ impl<'a> SchemaForm<'a> {
         let found = id.map(|id| {
             self.references
                 .iter()
+                .chain(self.load.iter().flat_map(|a| a.items.iter()))
                 .find(|r| r.id == id)
                 .cloned()
                 .unwrap_or_else(|| Reference::new(id, id))
@@ -960,7 +995,23 @@ impl<'a> SchemaForm<'a> {
         if let Some(kinds) = accept_of(&node.at) {
             r = r.accept(kinds);
         }
+        if let Some(answer) = &self.load {
+            r = r.load(answer.clone());
+        }
         r
+    }
+
+    fn reference_event(state: &mut SchemaFormState, node: &Node, ev: ReferenceEvent) -> SchemaFormEvent {
+        match ev {
+            ReferenceEvent::Ignored => SchemaFormEvent::Ignored,
+            ReferenceEvent::ValueChange(r) => Self::set(state, node, r.map(|r| Value::String(r.id))),
+            ReferenceEvent::Load { query, more } => SchemaFormEvent::LoadReferences {
+                at: node.key.clone(),
+                query,
+                more,
+            },
+            _ => SchemaFormEvent::Moved,
+        }
     }
 
     fn json_text(value: Option<&Value>) -> String {
@@ -1265,11 +1316,8 @@ impl<'a> SchemaForm<'a> {
                 let Ctl::Reference(st) = self.ctl(state, node) else {
                     unreachable!()
                 };
-                match f.handle(st, key) {
-                    ReferenceEvent::Ignored => SchemaFormEvent::Ignored,
-                    ReferenceEvent::ValueChange(r) => Self::set(state, node, r.map(|r| Value::String(r.id))),
-                    _ => SchemaFormEvent::Moved,
-                }
+                let ev = f.handle(st, key);
+                Self::reference_event(state, node, ev)
             }
             (None, Kind::Number) => {
                 let f = self.number_field(node, v, &issues);
@@ -1555,11 +1603,8 @@ impl<'a> SchemaForm<'a> {
                 let Ctl::Reference(st) = self.ctl(state, node) else {
                     unreachable!()
                 };
-                match f.pointer(st, window, p) {
-                    ReferenceEvent::ValueChange(r) => Self::set(state, node, r.map(|r| Value::String(r.id))),
-                    ReferenceEvent::Ignored => SchemaFormEvent::Ignored,
-                    _ => SchemaFormEvent::Moved,
-                }
+                let ev = f.pointer(st, window, p);
+                Self::reference_event(state, node, ev)
             }
             (None, Kind::Number) => {
                 let f = self.number_field(node, v, &issues);
@@ -1618,7 +1663,11 @@ impl<'a> SchemaForm<'a> {
         let mut ev = SchemaFormEvent::Ignored;
         for c in text.chars().filter(|c| !c.is_control()) {
             let e = self.handle(state, KeyPress::new(Key::Char(c)));
-            if e == SchemaFormEvent::Changed || ev == SchemaFormEvent::Ignored {
+            // The last search asked for is the one the app answers.
+            if e == SchemaFormEvent::Changed
+                || ev == SchemaFormEvent::Ignored
+                || (ev != SchemaFormEvent::Changed && matches!(e, SchemaFormEvent::LoadReferences { .. }))
+            {
                 ev = e;
             }
         }
