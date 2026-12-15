@@ -192,6 +192,11 @@
             "unicode": "╲",
             "ascii": "\\",
             "means": "A line stepped through cells where it falls across a cell, as line-rising."
+        },
+        "ring-levels": {
+            "unicode": ["○", "◔", "◑", "◕", "●"],
+            "ascii": ["o", ".", ":", "+", "@"],
+            "means": "A small ring's share in one cell, none first: none, a quarter, a half, three quarters and all, in the fill's color (countdown's ring, c71). A share above none draws a quarter at least and one below all three quarters at most."
         }
     },
     "box": {
@@ -598,6 +603,20 @@
             "unicode": "▯",
             "ascii": "-",
             "note": "Any other file's kind, in muted-foreground (parts/asset-grid, c52)."
+        },
+        "copy": {
+            "nerdFont": "U+EBCC",
+            "nerdFontName": "nf-cod-copy",
+            "unicode": "⧉",
+            "ascii": "c",
+            "note": "A copy button's icon alone (parts/code-readout, c70; parts/api-link, c11), its words in the status line on focus."
+        },
+        "circle-dashed": {
+            "nerdFont": "U+EABC",
+            "nerdFontName": "nf-cod-circle",
+            "unicode": "◌",
+            "ascii": "o",
+            "note": "The area tool's circle (parts/map-area, c76); no codicon draws a dashed circle, the plain circle stands for it."
         }
     }
 }
