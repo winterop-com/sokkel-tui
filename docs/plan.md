@@ -454,9 +454,14 @@ the contract say so that it does?
   clipboard keys within the editor), the bracket matching the one at the caret and the find and
   replace bar (`search`), as its `cells` note reads them since sokkel-design 47b3025 (C33: the
   pair on `matchingBracket`, the matches on `searchMatch`, the bar's fields and buttons in
-  `searchField` and `searchButton`, Tab from the close into the text); `10_editor` drives them. Not
-  yet: the code editor's completion, hover, schema checks, folding, wiki links, bracket colors,
-  indent guides, a regexp query, a find bar button's hover and selecting every match.
+  `searchField` and `searchButton`, Tab from the close into the text); `10_editor` drives them. The
+  find bar's regexp switch (the `regex` crate, `$&` and `$1` in a replacement) and its buttons'
+  hover under the pointer; the pointer in the editor (a press puts the caret, a drag selects, a
+  double click takes a word, the wheel scrolls); folding (`folding`: the fold gutter, Ctrl+. and
+  Ctrl+Shift+., JSON's brackets, YAML's indent and markdown's headings) and markdown with its
+  `[[links]]` followed by Ctrl with a press (`follows`), on the `editor` sheet (proposal c89). Not
+  yet: the code editor's completion, hover, schema checks, bracket colors, indent guides and
+  selecting every match.
 - `markdown_tree`, `markdown_view`, `json_tree`, `letter`, `item_card`, `task_card`,
   `sortable_grid`, `board_item_panel`: seven content parts, the JSON tree by its `cells` note and the
   rest by sokkel-tui's reading (proposal c13). The markdown tree read from text or from the

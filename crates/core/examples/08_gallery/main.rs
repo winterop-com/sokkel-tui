@@ -10,7 +10,7 @@
 //! 80 columns, for `make specimens`.
 //!
 //! With arguments it writes one sheet out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|dashboard|kiosk|work|inspector|form|panes|tree|assets|dock|money|codes|schema> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
+//! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|dashboard|kiosk|work|inspector|form|panes|tree|assets|dock|money|codes|schema|editor> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
 //!
 //! `controls` is Button and TextField; `page` is PageState, PageHeader and Section; `table` is the
 //! table; `overlays` the dialog, the dropdown menu and the select; `palette` the command palette
@@ -39,7 +39,9 @@
 //! choice field and line items, in preview; `codes` the one-time code
 //! field, the phone number, the code readout and the countdown, in preview; `schema` the schema
 //! form's blocks (lists, sets of choices, maps, record groups, a choice of scalar types), a pattern,
-//! a color's alpha, the app's own control and the banner, in preview.
+//! a color's alpha, the app's own control and the banner, in preview; `editor` the code editor's
+//! find bar with regexp and a button under the pointer, folding and markdown's `[[links]]`, in
+//! preview.
 
 use ratatui::{
     Frame, Terminal,
@@ -62,6 +64,7 @@ mod codes;
 mod content;
 mod dashboard;
 mod dock;
+mod editor;
 mod fields;
 mod filters;
 mod form;
@@ -410,7 +413,7 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 
 /// The sheets, and the rows each takes at 120 and at 80 columns: the one list of them, which
 /// `make specimens` reads from `08_gallery sheets`.
-const SHEETS: [(&str, u16, u16); 29] = [
+const SHEETS: [(&str, u16, u16); 30] = [
     ("controls", 51, 73),
     ("page", 147, 198),
     ("table", 340, 340),
@@ -440,6 +443,7 @@ const SHEETS: [(&str, u16, u16); 29] = [
     ("money", 38, 68),
     ("codes", 62, 91),
     ("schema", 63, 93),
+    ("editor", 37, 47),
 ];
 
 /// The sheet drawn off screen, `cols` by `rows`.
@@ -489,6 +493,7 @@ fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {
         "money" => money::draw(f, look),
         "codes" => codes::draw(f, look),
         "schema" => schema::draw(f, look),
+        "editor" => editor::draw(f, look),
         _ => draw_controls(f, look),
     }
 }

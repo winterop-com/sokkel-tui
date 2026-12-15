@@ -17,8 +17,9 @@
 //! and scrolls both ways to keep the caret in view; a line cut at a side shows the `ellipsis`
 //! there, in `muted-foreground`, from the padding inward. A range mark is underlined in its tone; a
 //! line mark washes the line. Built in: JSON, YAML, SQL and shell, colored by a small scanner
-//! (strings, numbers, constants, keywords, comments, keys, punctuation, operators); any other
-//! language draws in the text's ink.
+//! (strings, numbers, constants, keywords, comments, keys, punctuation, operators), and markdown
+//! (headings, quotes and lists, code, links, `[[links]]`, highlights, comments and tags); plain
+//! text draws in the text's ink.
 //!
 //! The selection is its cells on the selection's flat ground, their inks kept; a selected line
 //! break is the cell after its line's last character. In sixteen colors it is reverse video, and
@@ -26,16 +27,30 @@
 //! caret and its partner take `matchingBracket`'s focused flat ground, underlined in its flat ring,
 //! while the text has focus; in sixteen colors reverse video and underlined. The find bar takes the
 //! top rows inside the box, across the gutters, on `searchPanel`'s ground: the query field, next,
-//! previous, match case and by word, then (editable) the replace field, replace and replace all,
-//! a column apart and wrapping as the web's flex does, the close (`x`, in `muted-foreground`) at
-//! the first row's end; a rule in `searchPanel`'s rule under it. Its fields are drawn in
-//! `searchField`'s paints and its buttons in `searchButton`'s. A match is on `searchMatch`'s
+//! previous, match case, regexp and by word, then (editable) the replace field, replace and
+//! replace all, a column apart and wrapping as the web's flex does, the close (`x`, in
+//! `muted-foreground`) at the first row's end; a rule in `searchPanel`'s rule under it. Its fields
+//! are drawn in `searchField`'s paints and its buttons in `searchButton`'s, `hover`'s accent under
+//! the pointer. With regexp the query is a pattern (the `regex` crate's), a line at a time, its
+//! replacement filling `$&` and `$1`; a pattern that does not read finds nothing. A match is on `searchMatch`'s
 //! ground and the current one (the selection, as CodeMirror selects it) on its `selected` ground;
 //! in sixteen colors and without color a match keeps the plain ground and is underlined in
-//! `warning`, the current one reverse video and underlined. Not yet: the schema checks,
-//! completion, hover, folding, wiki links, bracket colors, indent guides, a regexp query (no
-//! pattern engine here), a find bar button's hover (no pointer is tracked here), and selecting
-//! every match (a selection here is one range).
+//! `warning`, the current one reverse video and underlined.
+//!
+//! With `folding`, a fold gutter of two columns after the numbers: `chevron-down` on a line a
+//! block opens on, `chevron-right` on one folded, in `foldGutter`'s ink (`foreground` under the
+//! pointer); a folded row is the line to where its block opens, the `ellipsis` on
+//! `foldPlaceholder`'s ground, and the line it ends on from there (proposal c89). JSON folds its
+//! objects and lists, YAML by indent, markdown a heading's section. A folded block is stepped over
+//! whole; the caret landing inside one opens it. In markdown with `follows`, the `[[links]]` are
+//! underlined while the pointer reports Ctrl held over the editor, and Ctrl with a press follows
+//! one ([`EditorEvent::Follow`]).
+//!
+//! The pointer ([`CodeEditor::pointer`]): a press puts the caret (Shift extends the selection, a
+//! double click takes a word), a drag selects, the wheel scrolls; a press on a find bar control
+//! focuses and presses it, on a fold mark folds or unfolds. Not yet: the schema checks,
+//! completion, hover, bracket colors, indent guides, and selecting every match (a selection here
+//! is one range).
 //!
 //! Keys: the editing keys, Enter keeping the line's indent, Tab and Shift+Tab indenting and
 //! outdenting the line or the selected lines by two spaces, Ctrl+Z and Ctrl+Y undoing and redoing,
@@ -47,11 +62,18 @@
 //! opens the bar, F3 or Ctrl+G goes to the next match and Shift+F3 or Ctrl+Shift+G to the
 //! previous, Enter and Shift+Enter in the query do the same, Tab and Shift+Tab go through the bar's
 //! controls in their order (Tab from the close into the text, Shift+Tab from the query out of the
-//! editor backward), Escape closes the bar back into the text. Escape then Tab leaves the editor, as the
+//! editor backward), Escape closes the bar back into the text. With `folding`: Ctrl+. folds the
+//! block at the caret and Ctrl+Shift+. unfolds it, where the terminal reports them (proposal c89).
+//! Escape then Tab leaves the editor, as the
 //! status line says while an editable editor has focus (`words.leave`). In the line variant Tab and
 //! Shift+Tab move focus as from a field and no leave hint is said (contract 0.38.9).
 
-use crate::keys::{Key, KeyPress};
+mod fold;
+mod markdown;
+
+pub use markdown::WikiLink;
+
+use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
@@ -68,6 +90,8 @@ pub enum Language {
     Yaml,
     Sql,
     Shell,
+    /// Notes: headings, quotes, lists, code, links and `[[links]]` to other notes.
+    Markdown,
 }
 
 /// How the editor stands.
@@ -161,6 +185,35 @@ pub enum EditorEvent {
     /// Ctrl+C copied the selection into the editor's clipboard ([`EditorState::clipboard`]), which
     /// the app may hand on to the system's.
     Copied,
+    /// A `[[link]]` pressed with Ctrl held (`onFollowLink`): [`EditorState::followed`].
+    Follow,
+}
+
+/// What the pointer stands over that has a hover of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Hovered {
+    /// A find bar button.
+    Bar(FindFocus),
+    /// A line's fold mark.
+    Fold(usize),
+}
+
+/// A piece of a drawn row: a line and the bytes of it shown. A row is one line, or with a fold
+/// the line to where the block opens, the placeholder, and the line where it ends from there on.
+type Seg = (usize, usize, usize);
+
+/// Where the last frame drew the editor's pieces, for the pointer.
+#[derive(Debug, Clone, Default)]
+struct Drawn {
+    area: Rect,
+    /// The text's first cell and its rows.
+    text: Rect,
+    /// The rows drawn, from the top.
+    rows: Vec<Vec<Seg>>,
+    left: usize,
+    /// The fold gutter's column.
+    fold_x: Option<u16>,
+    bar: Vec<(FindFocus, Rect)>,
 }
 
 /// A stop in the find bar, in its Tab order.
@@ -170,6 +223,8 @@ pub enum FindFocus {
     Next,
     Previous,
     MatchCase,
+    /// The query read as a regular expression.
+    Regexp,
     ByWord,
     Replace,
     ReplaceOne,
@@ -188,6 +243,7 @@ struct Find {
     replace_at: usize,
     case: bool,
     word: bool,
+    regexp: bool,
     focus: Option<FindFocus>,
 }
 
@@ -215,6 +271,17 @@ pub struct EditorState {
     find: Option<Find>,
     /// What the last key did that the status line says once (`replaced $ matches`).
     said: Option<String>,
+    /// The lines whose blocks are folded.
+    folds: Vec<usize>,
+    hover: Option<Hovered>,
+    /// Ctrl is held over the editor, as the pointer last reported it: the links are underlined.
+    held: bool,
+    followed: Option<WikiLink>,
+    drawn: Drawn,
+    /// The wheel moved the view: the caret may stand out of it until the next key.
+    scrolled: bool,
+    /// A press in the text is held: a drag selects.
+    dragging: bool,
 }
 
 impl Default for EditorState {
@@ -241,6 +308,13 @@ impl EditorState {
             clip: String::new(),
             find: None,
             said: None,
+            folds: Vec::new(),
+            hover: None,
+            held: false,
+            followed: None,
+            drawn: Drawn::default(),
+            scrolled: false,
+            dragging: false,
         }
     }
 
@@ -335,6 +409,18 @@ impl EditorState {
 
     pub fn cursor_position(&self) -> Option<Position> {
         self.cursor_at
+    }
+
+    /// The `[[link]]` the last [`EditorEvent::Follow`] followed.
+    pub fn followed(&self) -> Option<&WikiLink> {
+        self.followed.as_ref()
+    }
+
+    /// The lines whose blocks are folded, each from 1.
+    pub fn folded(&self) -> Vec<usize> {
+        let mut out: Vec<usize> = self.folds.iter().map(|l| l + 1).collect();
+        out.sort_unstable();
+        out
     }
 
     fn spot(&self, line: usize, col: usize) -> Spot {
@@ -513,9 +599,21 @@ impl EditorState {
         let Some(f) = self.find.as_ref().filter(|f| !f.query.is_empty()) else {
             return Vec::new();
         };
+        let pattern = if f.regexp {
+            match regex::RegexBuilder::new(&f.query).case_insensitive(!f.case).build() {
+                Ok(re) => Some(re),
+                Err(_) => return Vec::new(),
+            }
+        } else {
+            None
+        };
         let mut out = Vec::new();
         for (l, line) in self.lines.iter().enumerate() {
-            for (a, b) in find_in(line, &f.query, f.case, f.word) {
+            let found = match &pattern {
+                Some(re) => find_pattern(line, re, f.word),
+                None => find_in(line, &f.query, f.case, f.word),
+            };
+            for (a, b) in found {
                 out.push((l, a, b));
                 if out.len() >= 10_000 {
                     return out;
@@ -523,6 +621,23 @@ impl EditorState {
             }
         }
         out
+    }
+
+    /// What a match at a line's bytes `a..b` is replaced with: the replace field's words, and with
+    /// regexp its `$&` and `$1` filled from the match.
+    fn replacement(&self, l: usize, a: usize, b: usize) -> String {
+        let Some(f) = self.find.as_ref() else {
+            return String::new();
+        };
+        if !f.regexp {
+            return f.replace.clone();
+        }
+        let Ok(re) = regex::RegexBuilder::new(&f.query).case_insensitive(!f.case).build() else {
+            return f.replace.clone();
+        };
+        re.captures_iter(&self.lines[l])
+            .find(|c| c.get(0).is_some_and(|m| m.start() == a && m.end() == b))
+            .map_or_else(|| f.replace.clone(), |c| expand(&f.replace, &c))
     }
 
     /// Select the next match after the selection (or the caret), or the previous before it,
@@ -576,6 +691,57 @@ fn find_in(line: &str, query: &str, case: bool, word: bool) -> Vec<(usize, usize
     out
 }
 
+/// Where a regular expression matches on a line: byte ranges, empty matches left out, as
+/// CodeMirror's `RegExpQuery` leaves them; with `word` a match stands between non-word characters.
+fn find_pattern(line: &str, re: &regex::Regex, word: bool) -> Vec<(usize, usize)> {
+    let bounded = |a: usize, b: usize| {
+        !word
+            || (line[..a].chars().next_back().is_none_or(|c| !is_word(c))
+                && line[b..].chars().next().is_none_or(|c| !is_word(c)))
+    };
+    re.find_iter(line)
+        .filter(|m| m.start() < m.end() && bounded(m.start(), m.end()))
+        .map(|m| (m.start(), m.end()))
+        .collect()
+}
+
+/// A replacement as CodeMirror's `RegExpQuery` writes it: `$&` the match, `$1` to `$99` its
+/// groups, `$$` a dollar sign.
+fn expand(with: &str, caps: &regex::Captures) -> String {
+    let mut out = String::new();
+    let mut cs = with.char_indices().peekable();
+    while let Some((_, c)) = cs.next() {
+        if c != '$' {
+            out.push(c);
+            continue;
+        }
+        match cs.peek().map(|x| x.1) {
+            Some('$') => {
+                cs.next();
+                out.push('$');
+            }
+            Some('&') => {
+                cs.next();
+                out.push_str(caps.get(0).map_or("", |m| m.as_str()));
+            }
+            Some(d) if d.is_ascii_digit() => {
+                let mut n = String::new();
+                while let Some(&(_, d)) = cs.peek()
+                    && d.is_ascii_digit()
+                    && n.len() < 2
+                {
+                    n.push(d);
+                    cs.next();
+                }
+                let i: usize = n.parse().unwrap_or(0);
+                out.push_str(caps.get(i).map_or("", |m| m.as_str()));
+            }
+            _ => out.push('$'),
+        }
+    }
+    out
+}
+
 /// The scanner's token kinds, each a `syntax-*` paint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Token {
@@ -588,6 +754,14 @@ enum Token {
     Constant,
     Comment,
     Property,
+    Heading,
+    Link,
+    /// A note's `#tag`.
+    Tag,
+    /// A `==highlight==`.
+    Inserted,
+    /// A backslash and the character it keeps plain.
+    Escape,
 }
 
 impl Token {
@@ -602,6 +776,11 @@ impl Token {
             Token::Constant => "syntax-constant",
             Token::Comment => "syntax-comment",
             Token::Property => "syntax-property",
+            Token::Heading => "syntax-heading",
+            Token::Link => "syntax-link",
+            Token::Tag => "syntax-attribute",
+            Token::Inserted => "syntax-inserted",
+            Token::Escape => "syntax-regexp",
         })
     }
 }
@@ -624,6 +803,9 @@ fn scan(lang: Language, line: &str) -> Vec<(usize, usize, Token)> {
     if lang == Language::Text {
         out.push((0, line.len(), Token::Plain));
         return out;
+    }
+    if lang == Language::Markdown {
+        return markdown::scan(line);
     }
     let b = line.as_bytes();
     let mut i = 0;
@@ -728,7 +910,7 @@ fn scan(lang: Language, line: &str) -> Vec<(usize, usize, Token)> {
 fn brackets(lang: Language, line: &str) -> Vec<(usize, u8)> {
     let is = |c: u8| b"()[]{}".contains(&c);
     let b = line.as_bytes();
-    if lang == Language::Text {
+    if matches!(lang, Language::Text | Language::Markdown) {
         return b
             .iter()
             .enumerate()
@@ -759,6 +941,7 @@ pub struct CodeEditorWords {
     pub next: String,
     pub previous: String,
     pub match_case: String,
+    pub regexp: String,
     pub by_word: String,
     /// The button that replaces the current match (`replace`).
     pub replace_one: String,
@@ -778,6 +961,7 @@ impl Default for CodeEditorWords {
             next: "next".into(),
             previous: "previous".into(),
             match_case: "match case".into(),
+            regexp: "regexp".into(),
             by_word: "by word".into(),
             replace_one: "replace".into(),
             replace_all: "replace all".into(),
@@ -805,6 +989,8 @@ pub struct CodeEditor<'a> {
     placeholder: Option<String>,
     runs: bool,
     search: bool,
+    folding: bool,
+    follows: bool,
     words: CodeEditorWords,
 }
 
@@ -822,6 +1008,8 @@ impl<'a> CodeEditor<'a> {
             placeholder: None,
             runs: false,
             search: false,
+            folding: false,
+            follows: false,
             words: CodeEditorWords::default(),
         }
     }
@@ -881,6 +1069,19 @@ impl<'a> CodeEditor<'a> {
         self
     }
 
+    /// A fold gutter and the fold keys, for the languages that know their blocks (`folding`).
+    pub fn folding(mut self, on: bool) -> Self {
+        self.folding = on;
+        self
+    }
+
+    /// In markdown, a `[[link]]` pressed with Ctrl held is followed (`onFollowLink`): the press is
+    /// [`EditorEvent::Follow`] and the link [`EditorState::followed`].
+    pub fn follows(mut self, on: bool) -> Self {
+        self.follows = on;
+        self
+    }
+
     pub fn words(mut self, words: CodeEditorWords) -> Self {
         self.words = words;
         self
@@ -922,6 +1123,152 @@ impl<'a> CodeEditor<'a> {
         (digits + 2).max(crate::cells::cols(40.0))
     }
 
+    fn folds(&self) -> bool {
+        self.folding && self.variant != EditorVariant::Line
+    }
+
+    fn fold_width(&self) -> u16 {
+        if self.folds() { crate::cells::cols(16.0) } else { 0 }
+    }
+
+    /// The block line `l` folds, while it is folded.
+    fn folded_block(&self, state: &EditorState, l: usize) -> Option<fold::Block> {
+        if !state.folds.contains(&l) {
+            return None;
+        }
+        fold::block(self.language, &state.lines, l)
+    }
+
+    /// The document as drawn: a row a line, a folded block's lines joined into the row it opens
+    /// on, the hidden lines left out.
+    fn rows(&self, state: &EditorState) -> Vec<Vec<Seg>> {
+        let mut out = Vec::new();
+        let mut l = 0;
+        while l < state.lines.len() {
+            let mut segs = Vec::new();
+            let (mut line, mut from) = (l, 0);
+            loop {
+                match self.folded_block(state, line).filter(|b| b.from >= from) {
+                    Some(b) => {
+                        segs.push((line, from, b.from));
+                        (line, from) = b.to;
+                    }
+                    None => {
+                        segs.push((line, from, state.lines[line].len()));
+                        break;
+                    }
+                }
+            }
+            out.push(segs);
+            l = line + 1;
+        }
+        out
+    }
+
+    /// The placeholder's width in cells.
+    fn placeholder_width(&self) -> usize {
+        text::width(self.look.glyphs().ellipsis)
+    }
+
+    /// The row a place stands on and its column there, in cells.
+    fn row_of(&self, state: &EditorState, rows: &[Vec<Seg>], at: Spot) -> (usize, usize) {
+        let ph = self.placeholder_width();
+        for (r, segs) in rows.iter().enumerate() {
+            let mut col = 0;
+            for (i, &(l, a, b)) in segs.iter().enumerate() {
+                if l == at.0 && a <= at.1 && at.1 <= b {
+                    return (r, col + text::width(&state.lines[l][a..at.1]));
+                }
+                col += text::width(&state.lines[l][a..b]);
+                if i + 1 < segs.len() {
+                    col += ph;
+                }
+            }
+        }
+        (
+            rows.iter()
+                .position(|s| s[0].0 >= at.0)
+                .unwrap_or(rows.len().saturating_sub(1)),
+            0,
+        )
+    }
+
+    /// The place a column of a row stands for: in a placeholder, where its block opens.
+    fn spot_in(&self, state: &EditorState, segs: &[Seg], col: usize) -> Spot {
+        let ph = self.placeholder_width();
+        let mut at = 0;
+        for (i, &(l, a, b)) in segs.iter().enumerate() {
+            let piece = &state.lines[l][a..b];
+            let w = text::width(piece);
+            if col < at + w {
+                return (l, a + EditorState::to_col(piece, col - at));
+            }
+            at += w;
+            if i + 1 < segs.len() {
+                if col < at + ph {
+                    return (l, b);
+                }
+                at += ph;
+            }
+        }
+        let &(l, _, b) = segs.last().unwrap_or(&(0, 0, 0));
+        (l, b)
+    }
+
+    /// Up and Down by drawn rows, past folded blocks.
+    fn vertical_rows(&self, state: &mut EditorState, by: isize) {
+        let rows = self.rows(state);
+        let (r, col) = self.row_of(state, &rows, (state.line, state.col));
+        let to = (r as isize + by).clamp(0, rows.len() as isize - 1) as usize;
+        (state.line, state.col) = self.spot_in(state, &rows[to], col);
+    }
+
+    /// Open the folds that hide the caret, and forget those whose block is gone.
+    fn reveal(&self, state: &mut EditorState) {
+        let caret = (state.line, state.col);
+        let (lang, lines) = (self.language, &state.lines);
+        state.folds.retain(|&l| {
+            l < lines.len() && fold::block(lang, lines, l).is_some_and(|b| !(caret > (l, b.from) && caret < b.to))
+        });
+    }
+
+    /// Fold the block that opens on the caret's row (Ctrl+.).
+    fn fold_here(&self, state: &mut EditorState) -> EditorEvent {
+        let rows = self.rows(state);
+        let (r, _) = self.row_of(state, &rows, (state.line, state.col));
+        let Some(l) = rows[r]
+            .iter()
+            .map(|s| s.0)
+            .find(|&l| !state.folds.contains(&l) && fold::block(self.language, &state.lines, l).is_some())
+        else {
+            return EditorEvent::Ignored;
+        };
+        state.folds.push(l);
+        let caret = (state.line, state.col);
+        if let Some(b) = fold::block(self.language, &state.lines, l)
+            && caret > (l, b.from)
+            && caret <= b.to
+        {
+            (state.line, state.col) = (l, b.from);
+            state.anchor = None;
+        }
+        EditorEvent::Moved
+    }
+
+    /// Unfold the blocks folded on the caret's row (Ctrl+Shift+.).
+    fn unfold_here(&self, state: &mut EditorState) -> EditorEvent {
+        let rows = self.rows(state);
+        let (r, _) = self.row_of(state, &rows, (state.line, state.col));
+        let lines: Vec<usize> = rows[r].iter().map(|s| s.0).collect();
+        let before = state.folds.len();
+        state.folds.retain(|l| !lines.contains(l));
+        if state.folds.len() == before {
+            EditorEvent::Ignored
+        } else {
+            EditorEvent::Moved
+        }
+    }
+
     fn lint_width(&self) -> u16 {
         if self.variant != EditorVariant::Line && self.marks.iter().any(|m| m.message.is_some()) {
             crate::cells::cols(16.0)
@@ -932,6 +1279,40 @@ impl<'a> CodeEditor<'a> {
 
     /// Answer a key while the editor has focus.
     pub fn handle(&self, state: &mut EditorState, key: KeyPress) -> EditorEvent {
+        state.scrolled = false;
+        let before = state.lines.len();
+        let at = state.span().map_or(state.line, |(a, _)| a.0).min(state.line);
+        let event = self.key(state, key);
+        if event == EditorEvent::ValueChange && !state.folds.is_empty() {
+            // The folds below the edit move with their lines.
+            let by = state.lines.len() as isize - before as isize;
+            state.folds = state
+                .folds
+                .iter()
+                .filter_map(|&l| {
+                    let to = if l <= at { l as isize } else { l as isize + by };
+                    (l <= at || to > at as isize).then_some(to as usize)
+                })
+                .collect();
+        }
+        if event == EditorEvent::Moved && matches!(key.key, Key::Left | Key::Right) {
+            // A folded block is stepped over whole, as CodeMirror's atomic ranges are.
+            let caret = (state.line, state.col);
+            for &l in &state.folds {
+                if let Some(b) = fold::block(self.language, &state.lines, l)
+                    && caret > (l, b.from)
+                    && caret < b.to
+                {
+                    (state.line, state.col) = if key.key == Key::Right { b.to } else { (l, b.from) };
+                    break;
+                }
+            }
+        }
+        self.reveal(state);
+        event
+    }
+
+    fn key(&self, state: &mut EditorState, key: KeyPress) -> EditorEvent {
         if key.alt {
             return EditorEvent::Ignored;
         }
@@ -959,6 +1340,11 @@ impl<'a> CodeEditor<'a> {
         if key.ctrl && !matches!(key.key, Key::Home | Key::End | Key::Left | Key::Right) {
             return match key.key {
                 Key::Enter if self.runs => EditorEvent::Run,
+                // Ctrl+. folds the block at the caret and Ctrl+Shift+. unfolds it, where the
+                // terminal reports them (proposal c89); `>` is what Shift+. types on a US layout.
+                Key::Char('.') if self.folds() && key.shift => self.unfold_here(state),
+                Key::Char('.') if self.folds() => self.fold_here(state),
+                Key::Char('>') if self.folds() => self.unfold_here(state),
                 Key::Char('z') if edit => match state.undo.pop() {
                     Some((lines, l, c)) => {
                         state
@@ -1140,6 +1526,150 @@ impl<'a> CodeEditor<'a> {
         }
     }
 
+    /// Answer the pointer, where the last frame drew the editor. Over a find bar button it is that
+    /// button's hover, over a fold mark the mark's; with Ctrl held the links are underlined. A
+    /// press on a bar control focuses it and presses a button or a switch; on a fold mark it folds
+    /// or unfolds the block; in the text it puts the caret there (Shift: extends the selection, a
+    /// double click: selects the word), a drag selecting, and with Ctrl held on a `[[link]]` it
+    /// follows the link ([`EditorEvent::Follow`]). The wheel scrolls three rows, the caret left
+    /// where it is until the next key.
+    pub fn pointer(&self, state: &mut EditorState, p: Pointer) -> EditorEvent {
+        let d = state.drawn.clone();
+        let inside = d.area.contains(p.at);
+        let held = inside && p.ctrl;
+        let bar = d.bar.iter().find(|(_, r)| r.contains(p.at)).map(|b| b.0);
+        let row = (p.at.y >= d.text.y && p.at.y < d.text.bottom())
+            .then(|| d.rows.get((p.at.y - d.text.y) as usize))
+            .flatten();
+        let on_fold = d.fold_x.is_some_and(|x| p.at.x == x || p.at.x == x + 1);
+        let hover = match (bar, row) {
+            (
+                Some(stop @ (FindFocus::Next | FindFocus::Previous | FindFocus::ReplaceOne | FindFocus::ReplaceAll)),
+                _,
+            ) => Some(Hovered::Bar(stop)),
+            (None, Some(segs)) if on_fold && fold::block(self.language, &state.lines, segs[0].0).is_some() => {
+                Some(Hovered::Fold(segs[0].0))
+            }
+            _ => None,
+        };
+        let seen = (state.hover, state.held);
+        if !matches!(p.kind, PointerKind::ScrollUp | PointerKind::ScrollDown) {
+            (state.hover, state.held) = (hover, held && self.follows);
+        }
+        let changed = if (state.hover, state.held) != seen {
+            EditorEvent::Moved
+        } else {
+            EditorEvent::Ignored
+        };
+        let spot = |state: &EditorState| {
+            row.filter(|_| p.at.x >= d.text.x)
+                .map(|segs| self.spot_in(state, segs, (p.at.x - d.text.x) as usize + d.left))
+        };
+        match p.kind {
+            PointerKind::Press if inside => {
+                state.scrolled = false;
+                if let Some(stop) = bar {
+                    if let Some(f) = state.find.as_mut() {
+                        f.focus = Some(stop);
+                    }
+                    return match stop {
+                        FindFocus::Query | FindFocus::Replace => EditorEvent::Moved,
+                        _ => self.bar_key(state, KeyPress::new(Key::Enter)),
+                    };
+                }
+                if let Some(segs) = row
+                    && on_fold
+                {
+                    let l = segs[0].0;
+                    if state.folds.contains(&l) {
+                        state.folds.retain(|x| *x != l);
+                    } else if fold::block(self.language, &state.lines, l).is_some() {
+                        state.folds.push(l);
+                        let caret = (state.line, state.col);
+                        if let Some(b) = fold::block(self.language, &state.lines, l)
+                            && caret > (l, b.from)
+                            && caret <= b.to
+                        {
+                            (state.line, state.col, state.anchor) = (l, b.from, None);
+                        }
+                    }
+                    return EditorEvent::Moved;
+                }
+                let Some(at) = spot(state) else {
+                    return changed;
+                };
+                if p.ctrl
+                    && self.follows
+                    && self.language == Language::Markdown
+                    && let Some(link) = markdown::links(&state.lines[at.0], at.0)
+                        .into_iter()
+                        .find(|k| k.from <= at.1 && at.1 < k.to)
+                {
+                    state.followed = Some(link);
+                    return EditorEvent::Follow;
+                }
+                if let Some(f) = state.find.as_mut() {
+                    f.focus = None;
+                }
+                if p.is_double() {
+                    let line = &state.lines[at.0];
+                    let start = line[..at.1]
+                        .char_indices()
+                        .rev()
+                        .take_while(|c| is_word(c.1))
+                        .last()
+                        .map_or(at.1, |c| c.0);
+                    let end = at.1
+                        + line[at.1..]
+                            .chars()
+                            .take_while(|c| is_word(*c))
+                            .map(char::len_utf8)
+                            .sum::<usize>();
+                    state.anchor = (start < end).then_some((at.0, start));
+                    (state.line, state.col) = (at.0, end);
+                } else {
+                    if p.shift {
+                        state.anchor.get_or_insert((state.line, state.col));
+                    } else {
+                        state.anchor = Some(at);
+                    }
+                    (state.line, state.col) = at;
+                    state.dragging = true;
+                }
+                self.reveal(state);
+                EditorEvent::Moved
+            }
+            PointerKind::Drag if state.dragging => {
+                let Some(at) = spot(state) else {
+                    return changed;
+                };
+                (state.line, state.col) = at;
+                self.reveal(state);
+                EditorEvent::Moved
+            }
+            PointerKind::Release => {
+                state.dragging = false;
+                changed
+            }
+            PointerKind::ScrollUp | PointerKind::ScrollDown if inside => {
+                let rows = self.rows(state);
+                let (top, _) = self.row_of(state, &rows, (state.top, 0));
+                let to = if p.kind == PointerKind::ScrollUp {
+                    top.saturating_sub(3)
+                } else {
+                    (top + 3).min(rows.len().saturating_sub(d.text.height as usize).max(top))
+                };
+                if to == top {
+                    return EditorEvent::Ignored;
+                }
+                state.top = rows[to][0].0;
+                state.scrolled = true;
+                EditorEvent::Moved
+            }
+            _ => changed,
+        }
+    }
+
     /// The caret's moves, Shift extending the selection from where it stood. Without Shift a
     /// selection goes, Left and Right putting the caret at its start or its end.
     fn movement(&self, state: &mut EditorState, key: KeyPress) -> Option<EditorEvent> {
@@ -1178,6 +1708,28 @@ impl<'a> CodeEditor<'a> {
             }
             (_, Right) if state.col < state.here().len() => state.col = state.next(),
             (_, Right) if state.line + 1 < state.lines.len() => (state.line, state.col) = (state.line + 1, 0),
+            (_, Home | End) if !state.folds.is_empty() => {
+                // The drawn row's ends: where a folded row's first line starts, or its last piece ends.
+                let rows = self.rows(state);
+                let (r, _) = self.row_of(state, &rows, (state.line, state.col));
+                let (first, last) = (rows[r][0], rows[r][rows[r].len() - 1]);
+                if key.key == End {
+                    (state.line, state.col) = (last.0, last.2);
+                } else {
+                    let line = &state.lines[first.0];
+                    let indent = line.len() - line.trim_start().len();
+                    let at = if (state.line, state.col) == (first.0, indent) {
+                        0
+                    } else {
+                        indent
+                    };
+                    (state.line, state.col) = (first.0, at);
+                }
+            }
+            (_, Up) if !state.folds.is_empty() => self.vertical_rows(state, -1),
+            (_, Down) if !state.folds.is_empty() => self.vertical_rows(state, 1),
+            (_, PageUp) if !state.folds.is_empty() => self.vertical_rows(state, -10),
+            (_, PageDown) if !state.folds.is_empty() => self.vertical_rows(state, 10),
             (_, Up) if state.line > 0 => state.vertical(state.line - 1),
             (_, Down) if state.line + 1 < state.lines.len() => state.vertical(state.line + 1),
             (_, PageUp) => state.vertical(state.line.saturating_sub(10)),
@@ -1215,7 +1767,7 @@ impl<'a> CodeEditor<'a> {
     /// The find bar's stops, in Tab order: replace's three only where the text is editable.
     fn stops(&self) -> Vec<FindFocus> {
         use FindFocus::*;
-        let mut s = vec![Query, Next, Previous, MatchCase, ByWord];
+        let mut s = vec![Query, Next, Previous, MatchCase, Regexp, ByWord];
         if !self.read_only {
             s.extend([Replace, ReplaceOne, ReplaceAll]);
         }
@@ -1287,12 +1839,12 @@ impl<'a> CodeEditor<'a> {
             _ if !press => EditorEvent::Ignored,
             FindFocus::Next => self.step(state, true),
             FindFocus::Previous => self.step(state, false),
-            FindFocus::MatchCase | FindFocus::ByWord => {
+            FindFocus::MatchCase | FindFocus::Regexp | FindFocus::ByWord => {
                 if let Some(f) = state.find.as_mut() {
-                    if at == FindFocus::MatchCase {
-                        f.case = !f.case;
-                    } else {
-                        f.word = !f.word;
+                    match at {
+                        FindFocus::MatchCase => f.case = !f.case,
+                        FindFocus::Regexp => f.regexp = !f.regexp,
+                        _ => f.word = !f.word,
                     }
                 }
                 EditorEvent::Moved
@@ -1312,11 +1864,11 @@ impl<'a> CodeEditor<'a> {
         if self.read_only {
             return EditorEvent::Ignored;
         }
-        let with = state.find.as_ref().map(|f| f.replace.clone()).unwrap_or_default();
         if let Some((a, b)) = state.span()
             && a.0 == b.0
             && state.matches().contains(&(a.0, a.1, b.1))
         {
+            let with = state.replacement(a.0, a.1, b.1);
             state.keep();
             state.cut_out();
             state.put(&with);
@@ -1332,10 +1884,10 @@ impl<'a> CodeEditor<'a> {
         if self.read_only || all.is_empty() {
             return EditorEvent::Ignored;
         }
-        let with = state.find.as_ref().map(|f| f.replace.clone()).unwrap_or_default();
+        let with: Vec<String> = all.iter().map(|&(l, a, b)| state.replacement(l, a, b)).collect();
         state.keep();
-        for &(l, a, b) in all.iter().rev() {
-            state.lines[l].replace_range(a..b, &with);
+        for (&(l, a, b), with) in all.iter().zip(&with).rev() {
+            state.lines[l].replace_range(a..b, with);
         }
         state.anchor = None;
         state.col = EditorState::fit(&state.lines[state.line], state.col);
@@ -1448,7 +2000,7 @@ impl<'a> CodeEditor<'a> {
             }
             let w = match stop {
                 FindFocus::Query | FindFocus::Replace => FIND_FIELD.min(limit / 3).max(12).min(limit.saturating_sub(1)),
-                FindFocus::MatchCase | FindFocus::ByWord => {
+                FindFocus::MatchCase | FindFocus::Regexp | FindFocus::ByWord => {
                     self.check_lead() + text::width(self.check_word(stop)) as u16
                 }
                 _ => text::width(self.button_word(stop)) as u16 + 2,
@@ -1469,10 +2021,10 @@ impl<'a> CodeEditor<'a> {
     }
 
     fn check_word(&self, stop: FindFocus) -> &str {
-        if stop == FindFocus::MatchCase {
-            &self.words.match_case
-        } else {
-            &self.words.by_word
+        match stop {
+            FindFocus::MatchCase => &self.words.match_case,
+            FindFocus::Regexp => &self.words.regexp,
+            _ => &self.words.by_word,
         }
     }
 
@@ -1569,8 +2121,12 @@ impl<'a> CodeEditor<'a> {
                         caret = Some(Position::new(x + 2, y));
                     }
                 }
-                FindFocus::MatchCase | FindFocus::ByWord => {
-                    let checked = if stop == FindFocus::MatchCase { f.case } else { f.word };
+                FindFocus::MatchCase | FindFocus::Regexp | FindFocus::ByWord => {
+                    let checked = match stop {
+                        FindFocus::MatchCase => f.case,
+                        FindFocus::Regexp => f.regexp,
+                        _ => f.word,
+                    };
                     let mark = if checked {
                         glyphs.checkbox_on
                     } else {
@@ -1595,9 +2151,14 @@ impl<'a> CodeEditor<'a> {
                 }
                 _ => {
                     // A one-row control in searchButton's paint: its edge in the padding column at
-                    // each end, its phrase between (no pointer is tracked here, so never its hover).
+                    // each end, its phrase between; accent under the pointer.
                     let key = "code-editor.base.rest.searchButton";
-                    let ground = look.paint(key, "ground").unwrap_or_else(|| look.color("background"));
+                    let hovered = state.hover == Some(Hovered::Bar(stop));
+                    let ground = hovered
+                        .then(|| look.paint("code-editor.base.hover.searchButton", "ground"))
+                        .flatten()
+                        .or_else(|| look.paint(key, "ground"))
+                        .unwrap_or_else(|| look.color("background"));
                     let edge = look.paint(key, "edge").unwrap_or_else(|| look.color("border"));
                     let ink = look.paint(key, "ink").unwrap_or_else(|| look.color("foreground"));
                     let face = Style::new().bg(t(ground));
@@ -1668,6 +2229,7 @@ impl StatefulWidget for &CodeEditor<'_> {
     fn render(self, area: Rect, buf: &mut Buffer, state: &mut EditorState) {
         let area = area.intersection(buf.area);
         state.cursor_at = None;
+        state.drawn = Drawn::default();
         if area.width < 8 || area.height == 0 {
             return;
         }
@@ -1725,25 +2287,37 @@ impl StatefulWidget for &CodeEditor<'_> {
 
         let lint = self.lint_width();
         let gutter = self.gutter_width(state);
-        let text_x = inner_x + lint + gutter + 1;
+        let fold_w = self.fold_width();
+        let text_x = inner_x + lint + gutter + fold_w + 1;
         let text_room = (inner_x + inner_w).saturating_sub(text_x + 1) as usize;
 
-        // Keep the caret in view.
-        if state.line < state.top {
-            state.top = state.line;
-        } else if state.line >= state.top + rows {
-            state.top = state.line + 1 - rows;
+        // The rows as drawn, folded blocks joined into their first row; keep the caret's in view
+        // unless the wheel has just moved it.
+        self.reveal(state);
+        let all = self.rows(state);
+        let (caret_row, caret_col) = self.row_of(state, &all, (state.line, state.col));
+        let mut top = all
+            .iter()
+            .position(|s| s.last().is_some_and(|l| l.0 >= state.top))
+            .unwrap_or(0);
+        if !state.scrolled {
+            if caret_row < top {
+                top = caret_row;
+            } else if caret_row >= top + rows {
+                top = caret_row + 1 - rows;
+            }
         }
+        state.top = all[top][0].0;
         // A line cut at either side shows the ellipsis there, from its padding column inward; the
         // caret keeps clear of it (ASCII's is three columns).
         let ell = glyphs.ellipsis;
         let ell_in = text::width(ell).saturating_sub(1);
-        let caret_col = text::width(&state.lines[state.line][..state.col]);
         if caret_col < state.left + if state.left > 0 { ell_in } else { 0 } {
             state.left = caret_col.saturating_sub(ell_in);
         } else if text_room > ell_in && caret_col >= state.left + text_room - ell_in {
             state.left = caret_col + 1 - (text_room - ell_in);
         }
+        let ph = self.placeholder_width();
 
         let gk = |s: &str| format!("code-editor.base.{s}.gutter");
         let gutter_ground = look.paint(&gk("rest"), "ground").unwrap_or(ground);
@@ -1751,6 +2325,12 @@ impl StatefulWidget for &CodeEditor<'_> {
             .paint(&gk("rest"), "ink")
             .unwrap_or_else(|| look.color("muted-foreground"));
         let gutter_lit = look.paint(&gk("focus"), "ink").unwrap_or(gutter_ink);
+        let fold_ink = look
+            .paint("code-editor.base.rest.foldGutter", "ink")
+            .unwrap_or(gutter_ink);
+        let fold_lit = look
+            .paint("code-editor.base.hover.foldGutter", "ink")
+            .unwrap_or(gutter_lit);
         let shaded = match self.active_line {
             ActiveLine::Off => false,
             ActiveLine::On => text_focus,
@@ -1770,6 +2350,18 @@ impl StatefulWidget for &CodeEditor<'_> {
             .paint("code-editor.base.rest.text", "ink")
             .unwrap_or_else(|| look.color("foreground"));
         let empty = state.lines.len() == 1 && state.lines[0].is_empty();
+        let fenced = if self.language == Language::Markdown {
+            markdown::fenced(&state.lines)
+        } else {
+            Vec::new()
+        };
+        let underline_links = state.held && self.follows && self.language == Language::Markdown;
+        let placeholder_ground = look
+            .paint("code-editor.base.rest.foldPlaceholder", "ground")
+            .unwrap_or_else(|| look.color("muted"));
+        let placeholder_ink = look
+            .paint("code-editor.base.rest.foldPlaceholder", "ink")
+            .unwrap_or_else(|| look.color("muted-foreground"));
 
         // The selection, the bracket pair and the find bar's matches.
         let span = state.span();
@@ -1807,12 +2399,16 @@ impl StatefulWidget for &CodeEditor<'_> {
             if bare { st.add_modifier(Modifier::REVERSED) } else { st }
         };
 
+        let mut drawn_rows = Vec::new();
         for r in 0..rows {
-            let k = state.top + r;
+            let ri = top + r;
             let y = text_y + r as u16;
-            if k >= state.lines.len() {
+            let Some(segs) = all.get(ri) else {
                 break;
-            }
+            };
+            drawn_rows.push(segs.clone());
+            let k = segs[0].0;
+            let kl = segs[segs.len() - 1].0;
             let line_mark = self
                 .marks
                 .iter()
@@ -1820,7 +2416,7 @@ impl StatefulWidget for &CodeEditor<'_> {
                 .map(|m| m.tone)
                 .max();
             let mut lg = ground;
-            if shaded && k == state.line {
+            if shaded && ri == caret_row {
                 lg = active;
             }
             if let Some(tone) = line_mark {
@@ -1856,7 +2452,7 @@ impl StatefulWidget for &CodeEditor<'_> {
                 let g = Rect::new(inner_x + lint, y, gutter, 1);
                 buf.set_style(g, Style::new().bg(t(gutter_ground)));
                 let n = (k + 1).to_string();
-                let lit = k == state.line && (shaded || text_focus);
+                let lit = ri == caret_row && (shaded || text_focus);
                 let ink = if lit { gutter_lit } else { gutter_ink };
                 buf.set_string(
                     g.right() - 1 - n.len() as u16,
@@ -1864,6 +2460,26 @@ impl StatefulWidget for &CodeEditor<'_> {
                     &n,
                     Style::new().bg(t(gutter_ground)).fg(t(ink)),
                 );
+            }
+            // The fold gutter: the open block's mark, or the folded one's.
+            if fold_w > 0 {
+                let fx = inner_x + lint + gutter;
+                buf.set_style(Rect::new(fx, y, fold_w, 1), Style::new().bg(t(gutter_ground)));
+                let mark = if state.folds.contains(&k) && segs.len() > 1 {
+                    Some(glyphs.chevron)
+                } else if fold::block(self.language, &state.lines, k).is_some() {
+                    Some(glyphs.chevron_down)
+                } else {
+                    None
+                };
+                if let Some(mark) = mark {
+                    let ink = if state.hover == Some(Hovered::Fold(k)) {
+                        fold_lit
+                    } else {
+                        fold_ink
+                    };
+                    buf.set_string(fx, y, mark, Style::new().bg(t(gutter_ground)).fg(t(ink)));
+                }
             }
             if empty {
                 if let Some(p) = &self.placeholder {
@@ -1874,15 +2490,13 @@ impl StatefulWidget for &CodeEditor<'_> {
                 }
                 continue;
             }
-            let line = &state.lines[k];
-            let ranges: Vec<&Mark> = self
-                .marks
+            let wide: usize = segs
                 .iter()
-                .filter(|m| m.line == k + 1 && m.range.is_some())
-                .collect();
-            let found_here: Vec<(usize, usize)> = matches.iter().filter(|m| m.0 == k).map(|m| (m.1, m.2)).collect();
+                .map(|&(l, a, b)| text::width(&state.lines[l][a..b]))
+                .sum::<usize>()
+                + ph * (segs.len() - 1);
             let cut_start = state.left > 0;
-            let cut_end = text::width(line) > state.left + text_room;
+            let cut_end = wide > state.left + text_room;
             let from = state.left + if cut_start { ell_in } else { 0 };
             let to = (state.left + text_room).saturating_sub(if cut_end { ell_in } else { 0 });
             let quiet = look.color("muted-foreground");
@@ -1898,65 +2512,127 @@ impl StatefulWidget for &CodeEditor<'_> {
                 );
             }
             let mut col = 0usize;
-            for (a, b, kind) in scan(self.language, line) {
-                let ink = kind
-                    .piece()
-                    .and_then(|p| look.paint(&format!("code-editor.base.rest.{p}"), "ink"))
-                    .unwrap_or(text_ink);
-                let mut st = TextRole::Body.style(look).bg(t(lg)).fg(t(ink));
-                if kind == Token::Comment {
-                    st = st.add_modifier(Modifier::ITALIC);
-                }
-                for (o, ch) in line[a..b].char_indices() {
-                    let byte = a + o;
-                    let w = text::char_width(ch);
-                    let at = col;
-                    col += w;
-                    if at < from || at + w > to {
+            for (si, &(sl, a0, b0)) in segs.iter().enumerate() {
+                let line = &state.lines[sl];
+                let ranges: Vec<&Mark> = self
+                    .marks
+                    .iter()
+                    .filter(|m| m.line == sl + 1 && m.range.is_some())
+                    .collect();
+                let found_here: Vec<(usize, usize)> =
+                    matches.iter().filter(|m| m.0 == sl).map(|m| (m.1, m.2)).collect();
+                let links: Vec<(usize, usize)> = if underline_links && !fenced[sl] {
+                    markdown::links(line, sl).iter().map(|k| (k.from, k.to)).collect()
+                } else {
+                    Vec::new()
+                };
+                let tokens = if fenced.get(sl).copied().unwrap_or(false) {
+                    vec![(0, line.len(), Token::String)]
+                } else {
+                    scan(self.language, line)
+                };
+                // The line's own column, which the marks count in.
+                let mut own = text::width(&line[..a0]);
+                for (a, b, kind) in tokens {
+                    if b <= a0 || a >= b0 {
                         continue;
                     }
-                    let mut cs = st;
-                    if let Some(m) = ranges.iter().find(|m| {
-                        let (f, to) = m.range.unwrap_or((0, 0));
-                        at + 1 >= f && at + 1 < to.max(f + 1)
-                    }) {
-                        let mk = look
-                            .paint(&format!("code-editor.base.{}.rangeMark", m.tone.key()), "mark")
-                            .unwrap_or(ink);
-                        cs = cs.add_modifier(Modifier::UNDERLINED).underline_color(t(mk));
+                    let ink = kind
+                        .piece()
+                        .and_then(|p| look.paint(&format!("code-editor.base.rest.{p}"), "ink"))
+                        .unwrap_or(text_ink);
+                    let mut st = TextRole::Body.style(look).bg(t(lg)).fg(t(ink));
+                    if kind == Token::Comment {
+                        st = st.add_modifier(Modifier::ITALIC);
                     }
-                    let sel = selected((k, byte));
-                    let hit = found_here.iter().find(|&&(fa, fb)| byte >= fa && byte < fb);
-                    let current = hit.is_some_and(|&(fa, fb)| span == Some(((k, fa), (k, fb))));
-                    if current {
-                        cs = lit(cs, current_ground.unwrap_or(selection), lg);
-                    } else if sel {
-                        cs = lit(cs, selection, lg);
-                    } else if hit.is_some()
-                        && !underline_found
-                        && let Some(g) = match_ground
-                    {
-                        cs = cs.bg(t(g));
+                    for (o, ch) in line[a..b].char_indices() {
+                        let byte = a + o;
+                        if byte < a0 || byte >= b0 {
+                            continue;
+                        }
+                        let w = text::char_width(ch);
+                        let at = col;
+                        let line_at = own;
+                        col += w;
+                        own += w;
+                        if at < from || at + w > to {
+                            continue;
+                        }
+                        let mut cs = st;
+                        if let Some(m) = ranges.iter().find(|m| {
+                            let (f, to) = m.range.unwrap_or((0, 0));
+                            line_at + 1 >= f && line_at + 1 < to.max(f + 1)
+                        }) {
+                            let mk = look
+                                .paint(&format!("code-editor.base.{}.rangeMark", m.tone.key()), "mark")
+                                .unwrap_or(ink);
+                            cs = cs.add_modifier(Modifier::UNDERLINED).underline_color(t(mk));
+                        }
+                        if links.iter().any(|&(f, e)| byte >= f && byte < e) {
+                            cs = cs.add_modifier(Modifier::UNDERLINED).underline_color(t(ink));
+                        }
+                        let sel = selected((sl, byte));
+                        let hit = found_here.iter().find(|&&(fa, fb)| byte >= fa && byte < fb);
+                        let current = hit.is_some_and(|&(fa, fb)| span == Some(((sl, fa), (sl, fb))));
+                        if current {
+                            cs = lit(cs, current_ground.unwrap_or(selection), lg);
+                        } else if sel {
+                            cs = lit(cs, selection, lg);
+                        } else if hit.is_some()
+                            && !underline_found
+                            && let Some(g) = match_ground
+                        {
+                            cs = cs.bg(t(g));
+                        }
+                        if hit.is_some() && underline_found {
+                            cs = cs.add_modifier(Modifier::UNDERLINED).underline_color(found);
+                        }
+                        if pair.is_some_and(|(p, q)| p == (sl, byte) || q == (sl, byte)) {
+                            cs = lit(cs, paired, lg)
+                                .add_modifier(Modifier::UNDERLINED)
+                                .underline_color(t(pair_ring));
+                        }
+                        let x = text_x + (at - state.left) as u16;
+                        let mut b4 = [0u8; 4];
+                        buf[(x, y)].set_symbol(ch.encode_utf8(&mut b4)).set_style(cs);
                     }
-                    if hit.is_some() && underline_found {
-                        cs = cs.add_modifier(Modifier::UNDERLINED).underline_color(found);
+                }
+                // A folded block's placeholder: the ellipsis on its muted ground.
+                if si + 1 < segs.len() {
+                    let at = col;
+                    col += ph;
+                    if at >= from && at + ph <= to {
+                        let mut st = Style::new().bg(t(placeholder_ground)).fg(t(placeholder_ink));
+                        if bare {
+                            st = st.add_modifier(Modifier::REVERSED);
+                        }
+                        buf.set_string(text_x + (at - state.left) as u16, y, ell, st);
                     }
-                    if pair.is_some_and(|(p, q)| p == (k, byte) || q == (k, byte)) {
-                        cs = lit(cs, paired, lg)
-                            .add_modifier(Modifier::UNDERLINED)
-                            .underline_color(t(pair_ring));
-                    }
-                    let x = text_x + (at - state.left) as u16;
-                    let mut b4 = [0u8; 4];
-                    buf[(x, y)].set_symbol(ch.encode_utf8(&mut b4)).set_style(cs);
                 }
             }
             // A selected line break: the cell after the line's last character.
-            if span.is_some_and(|(a, b)| a <= (k, line.len()) && b.0 > k) && col >= from && col < to {
+            let end = state.lines[kl].len();
+            if span.is_some_and(|(a, b)| a <= (kl, end) && b.0 > kl) && col >= from && col < to {
                 let x = text_x + (col - state.left) as u16;
                 buf[(x, y)].set_symbol(" ").set_style(lit(Style::new(), selection, lg));
             }
         }
+        state.drawn = Drawn {
+            area,
+            text: Rect::new(text_x, text_y, text_room as u16, drawn_rows.len() as u16),
+            rows: drawn_rows,
+            left: state.left,
+            fold_x: (fold_w > 0).then_some(inner_x + lint + gutter),
+            bar: if bar > 0 {
+                self.bar_layout(inner_w)
+                    .into_iter()
+                    .filter(|p| p.1 < bar)
+                    .map(|(stop, row, x, w)| (stop, Rect::new(inner_x + x, area.y + row, w, 1)))
+                    .collect()
+            } else {
+                Vec::new()
+            },
+        };
         if bar > 0 {
             let at = self.draw_bar(Rect::new(inner_x, area.y, inner_w, bar), buf, state);
             if rule > 0 {
@@ -1973,14 +2649,11 @@ impl StatefulWidget for &CodeEditor<'_> {
                 state.cursor_at = at;
             }
         }
-        if text_focus {
-            let r = state.line - state.top;
-            if r < rows {
-                state.cursor_at = Some(Position::new(
-                    text_x + (caret_col - state.left) as u16,
-                    text_y + r as u16,
-                ));
-            }
+        if text_focus && caret_row >= top && caret_row < top + rows {
+            state.cursor_at = Some(Position::new(
+                text_x + (caret_col - state.left) as u16,
+                text_y + (caret_row - top) as u16,
+            ));
         }
     }
 }
