@@ -3871,6 +3871,75 @@ and asks for it in the note:
 Asked for: the bands as shades by their order, the bar and the tick over them, and a band's
 swatch as its shade.
 
+## (c100) A range, a fan and a stream in cells
+
+parts/chart's `cells` note leaves range, fan and stream for a later round. sokkel-tui draws them in
+`ChartPanel` by this reading and asks for it in the note:
+
+1. **Range.** Per series its band from the low to the high, a column a step of the categories
+   joined straight (the web's area between two lines), each covered cell the lightest of `shades`
+   in the series' color: the glyph's coverage standing for the web's fill at 18 percent, which has
+   no resolved paint. The middle is the series' braille line through it, its cells on the panel's
+   ground so the line reads as a gap in the shade. The value axis fits the figures (`scale`).
+   Said: `10  harbor 29 min (19 to 42 min)`, the low without its unit as the web writes it.
+2. **Fan.** Its bands from the outermost in, each a shade deepening inward (`░`, `▒`, then `▓`), as
+   the web's opacity deepens from 12 to 22 percent; the median its braille line, drawn from the
+   last figure of `history` where the forecast starts (`bridge`); the history a braille line and
+   the points (`points`) squares of two by two dots, both in `foreground`; `marks` dashed down
+   with their labels. One fan's legend names its median, each band (its swatch its own shade) and
+   Observed; several fans' name each fan and Observed once, as sokkel-ui's `fanLegend` does, and
+   hiding one hides its part. Said: `10  Median 50, 5-95 40 to 60, 25-75 46 to 54, Observed 55`.
+3. **ASCII.** The lightest shade (`.`) is the grid's dot there, so bands start at `:`, as a box
+   plot's box does (c98).
+4. **Stream.** Each column a step of the categories joined straight, the shown series' figures
+   stacked as segments of `spark-levels` eighths about the plot's middle, the widest column
+   filling the plot (the web's theme river), each boundary inside a cell drawn as stacked bars draw
+   it (C36); without color each series its shade. The category axis under it; the web's value axis
+   has no figures, so none are drawn. Said: each series' figure at the category.
+
+Asked for: the bands as shades by their depth, the line through them on the panel's ground, the
+truth in `foreground`, and the stream as stacked eighths about the middle.
+
+## (c101) A two-axis chart, linked panels and a candlestick in cells
+
+parts/chart's `cells` note leaves dual, linked and the candlestick for a later round. sokkel-tui
+draws them by this reading and asks for it in the note:
+
+1. **Two axes** (`dual`). Each series a layer (`layers`; by default the first bars on the start's
+   axis and the rest lines on the end's): bars up in their band as grouped bars are, lines in
+   braille through the bands' middles (a dashed series dashed), each on its side's axis from zero.
+   The start's figures and grid as every kind's; the end's figures after the plot at its top,
+   middle and foot, without a grid (the web keeps the start's). Said: each series with its side's
+   unit (`Wed  runs 130, failure rate 17 %`).
+2. **Linked panels.** A panel a shown series, stacked on one category axis: its name in a row over
+   it in `muted-foreground` (the web's axis name over each panel), its own value axis from zero
+   with its figures at its top and foot and the grid across its top, its rows its share of the
+   plot by `weight` (at least two). A line in braille, an area as eighths up from zero, bars in
+   their band; a hanging panel (`hang`) runs from zero at its top, its bars starting at the top
+   and ending inside a cell by the ground's block over the bar's color, as a bar below zero ends.
+   The categories under the last panel; a hidden series drops its panel. Said: each panel's figure.
+3. **Candlestick.** A category's band, its candle one column in the middle (the web's 14 px is
+   under two): the wick the box's `down` from the high's row to the low's, the body from the open
+   to the close in `spark-levels` eighths over it (at least an eighth), in the rise's tone or the
+   fall's (`colors` for the words, else `good` and `critical`, `candleRise` and `candleFall`). Without
+   color the fall takes the second of `shades` (`+` in ASCII), in the bodies, the volume and the
+   legend, so the two still part.
+   OHLC bars (`ohlc.style` bars) are the wick with the open's tick (`across`) a column before at
+   its row and the close's a column after. The moving averages braille lines in the palette's
+   order. The volume a panel a quarter of the rows (at least two) under the candles, its name in
+   the row over it, its top figure and zero at the start, each bar in its candle's tone: the web's
+   45 percent into the card has no resolved paint, and its own panel keeps it apart. The value
+   axis fits the figures shown. The legend is Rise, Fall and each average. Said: `4  Open 46,
+   High 49, Low 38, Close 41, Average 3 45, runs 131`.
+4. **Zoom.** The linked and candlestick zoom (a slider under the last panel, a drag across a
+   panel, Ctrl and the wheel) is not drawn: a slider of two handles under a plot reads in cells as
+   a range on a ruler, but the keys that move a window over the categories have no reading yet.
+   Asked for: whether the zoom in cells is the window's two ends as a slider's thumbs (the arrows
+   moving the one with focus, PageUp and PageDown the window whole), or left to the app.
+
+Asked for: the end's figures without a grid, a panel's name row and its own axis, the candle in one
+column with its wick and body, the volume in its candle's flat tone, and a reading of the zoom.
+
 ## (c104) A track's motion between reports in cells
 
 parts/track-layer's note (c17) draws a track where the app reports it. sokkel-ui's track layer moves

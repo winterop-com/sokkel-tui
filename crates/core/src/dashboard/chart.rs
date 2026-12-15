@@ -42,16 +42,25 @@
 //!   quartile with the median a heavy rule across it, whiskers out to their caps and outliers
 //!   hollow dots (proposal c98); a bullet is a row a category of its bands in shades, darkest
 //!   first, the figure a bar of left eighths over them and the target a heavy tick (proposal c99).
+//! - A range is its band in the lightest shade with its middle a braille line through it; a fan
+//!   its bands in shades deepening inward, the median a line, the truth in `foreground`; a stream
+//!   each series a band of eighths stacked about the plot's middle (proposal c100).
+//! - A two-axis chart is its bars on the start's axis and its lines on the end's; linked panels
+//!   stack on one category axis, each with its own value axis; a candlestick is a column a
+//!   category, its wick the box's down and its body eighths, its volume a panel of bars under it
+//!   and its averages braille lines (proposal c101).
 //! - The tooltip is said in the status line ([`ChartPanel::say`]); the legend is a row of entries
 //!   that hide their series (or slices, or stages), as the time series' does: a hidden one's
 //!   swatch `swatch-hollow` and its name struck, both in `chart.base.hidden.legendItem`'s faded
 //!   ink.
 
 use super::{
-    ChartLine, ChartWords, DashboardPanel, Legend, PanelRead, Points, SERIES_ORDER, Series, Threshold, format_value,
-    threshold_color,
+    Candle, ChartBand, ChartLayer, ChartLine, ChartWords, DashboardPanel, Legend, LinkedPanel, PanelRead, Points,
+    SERIES_ORDER, Series, Threshold, format_value, threshold_color,
 };
 
+mod bands;
+mod panels;
 mod spread;
 use crate::cells::cols;
 use crate::glyphs::Charset;
@@ -587,6 +596,41 @@ impl Dots {
         }
     }
 
+    /// A line through `points` (dots across and down, `None` a gap), each joined to the next by
+    /// the dots between, as a time series' line is drawn; `dashed` leaves every other pair out.
+    pub(super) fn line(&mut self, points: &[Option<(usize, usize)>], color: Rgba, dashed: bool) {
+        let mut last: Option<(usize, usize)> = None;
+        for p in points {
+            let Some((x, y)) = *p else {
+                last = None;
+                continue;
+            };
+            let (x0, y0) = last.unwrap_or((x, y));
+            for xx in x0.min(x)..=x0.max(x) {
+                if dashed && (xx / 2) % 2 == 1 {
+                    continue;
+                }
+                let at = |k: usize| -> usize {
+                    if x == x0 {
+                        y
+                    } else {
+                        let f = (k as f64 - x0 as f64) / (x as f64 - x0 as f64);
+                        (y0 as f64 + (y as f64 - y0 as f64) * f.clamp(0.0, 1.0)).round() as usize
+                    }
+                };
+                let (a, b) = if xx == x0 || x == x0 {
+                    (at(xx), if x == x0 { y0 } else { at(xx) })
+                } else {
+                    (at(xx - 1), at(xx))
+                };
+                for yy in a.min(b)..=a.max(b) {
+                    self.dot(xx, yy, color);
+                }
+            }
+            last = Some((x, y));
+        }
+    }
+
     /// The dots into the buffer. Over a bar's block a cell takes the block's color as its ground,
     /// so the dots read across it (stacked time series, c4); over a shade, a grid dot or nothing,
     /// the panel's ground.
@@ -684,6 +728,21 @@ pub enum ChartKind {
     /// Each category's figure (the first series) against its target (the second) and the bands
     /// the thresholds draw; along by default, up with `horizontal(false)`.
     Bullet,
+    /// A band along the categories per series ([`ChartPanel::bands`]) with the series' figures
+    /// a line through it.
+    Range,
+    /// A forecast: per series its bands from the outermost in, its median the series' line, the
+    /// truth ([`ChartPanel::history`], [`ChartPanel::observed`]) in `foreground`.
+    Fan,
+    /// Each series a band flowing along the categories, stacked about the middle.
+    Stream,
+    /// Bars on the start's value axis and lines on the end's ([`ChartPanel::layers`]).
+    Dual,
+    /// A panel a series on one category axis, each with its own value axis
+    /// ([`ChartPanel::panels`]).
+    Linked,
+    /// A candle a category ([`ChartPanel::candles`]), its volume under it and its moving averages.
+    Candlestick,
 }
 
 /// A histogram's bins (`bins`): about `count` of them on round edges, or each `width` wide.
@@ -725,6 +784,17 @@ pub struct ChartPanel<'a> {
     axis_names: (Option<String>, Option<String>),
     /// A histogram's bars fill their band, the web's 6 percent gap being under a cell.
     whole_bands: bool,
+    bands: Vec<ChartBand>,
+    history: Vec<Series>,
+    observed: Vec<Series>,
+    marks: Vec<ChartLine>,
+    layers: Vec<(String, ChartLayer)>,
+    right_unit: Option<String>,
+    panels: Vec<(String, LinkedPanel)>,
+    candles: Vec<Option<Candle>>,
+    averages: Vec<usize>,
+    ohlc_bars: bool,
+    volume: Option<String>,
 }
 
 /// Where a chart put its plot in its panel's body, and its value axis' ends.
@@ -768,7 +838,88 @@ impl<'a> ChartPanel<'a> {
             fit: false,
             axis_names: (None, None),
             whole_bands: false,
+            bands: Vec::new(),
+            history: Vec::new(),
+            observed: Vec::new(),
+            marks: Vec::new(),
+            layers: Vec::new(),
+            right_unit: None,
+            panels: Vec::new(),
+            candles: Vec::new(),
+            averages: Vec::new(),
+            ohlc_bars: false,
+            volume: None,
         }
+    }
+
+    /// A range's or a fan's bands, each naming the series it belongs to; a fan's from the
+    /// outermost in.
+    pub fn bands(mut self, bands: impl IntoIterator<Item = ChartBand>) -> Self {
+        self.bands = bands.into_iter().collect();
+        self
+    }
+
+    /// A fan's truth before the forecast (`history`), a line in `foreground`, each named for its
+    /// fan; its median is drawn from the last of it (`bridge`).
+    pub fn history(mut self, series: impl IntoIterator<Item = Series>) -> Self {
+        self.history = series.into_iter().collect();
+        self
+    }
+
+    /// A fan's truth as it came (`points`), dots in `foreground`, each named for its fan.
+    pub fn observed(mut self, series: impl IntoIterator<Item = Series>) -> Self {
+        self.observed = series.into_iter().collect();
+        self
+    }
+
+    /// Lines down at categories (`marks`: where a forecast starts), dashed, their labels at the
+    /// top.
+    pub fn marks(mut self, marks: impl IntoIterator<Item = ChartLine>) -> Self {
+        self.marks = marks.into_iter().collect();
+        self
+    }
+
+    /// How a two-axis chart draws each series, by name; by default the first is bars on the start's
+    /// axis and the rest lines on the end's.
+    pub fn layers(mut self, layers: impl IntoIterator<Item = (impl Into<String>, ChartLayer)>) -> Self {
+        self.layers = layers.into_iter().map(|(n, l)| (n.into(), l)).collect();
+        self
+    }
+
+    /// The unit of a two-axis chart's end axis (`unit`'s second).
+    pub fn right_unit(mut self, unit: impl Into<String>) -> Self {
+        self.right_unit = Some(unit.into());
+        self
+    }
+
+    /// How a linked chart draws each panel, by its series' name; by default a line of weight 1.
+    pub fn panels(mut self, panels: impl IntoIterator<Item = (impl Into<String>, LinkedPanel)>) -> Self {
+        self.panels = panels.into_iter().map(|(n, p)| (n.into(), p)).collect();
+        self
+    }
+
+    /// A candlestick's candles, one a category of `x` (`None` where it has none).
+    pub fn candles(mut self, candles: impl IntoIterator<Item = Option<Candle>>) -> Self {
+        self.candles = candles.into_iter().collect();
+        self
+    }
+
+    /// A candlestick's moving averages of the closes, one line a span in categories.
+    pub fn averages(mut self, spans: impl IntoIterator<Item = usize>) -> Self {
+        self.averages = spans.into_iter().collect();
+        self
+    }
+
+    /// A candlestick's candles drawn as OHLC bars (`ohlc.style` bars).
+    pub fn ohlc_bars(mut self, on: bool) -> Self {
+        self.ohlc_bars = on;
+        self
+    }
+
+    /// A candlestick's volume panel under its candles, named (`ohlc.volume`, `fieldNames`).
+    pub fn volume(mut self, name: impl Into<String>) -> Self {
+        self.volume = Some(name.into());
+        self
     }
 
     /// A scatter's points, a group a series.
@@ -1031,6 +1182,12 @@ impl<'a> ChartPanel<'a> {
                 8 + 2 + names + legend
             }
             ChartKind::Histogram => 0,
+            ChartKind::Range | ChartKind::Fan | ChartKind::Stream | ChartKind::Dual => 8 + 2 + legend,
+            ChartKind::Candlestick => 8 + 2 + legend + if self.has_volume() { 4 } else { 0 },
+            ChartKind::Linked => {
+                let n = self.linked_panels().len() as u16;
+                n * 5 + 2 + legend
+            }
         };
         frame + body
     }
@@ -1153,6 +1310,23 @@ impl<'a> ChartPanel<'a> {
                 .map(|(k, p)| entry(&p.name, series_color(look, p.color.as_deref(), k), None, None))
                 .collect(),
             ChartKind::Bullet => self.bullet_entries(look),
+            ChartKind::Fan => self.fan_entries(look),
+            ChartKind::Candlestick => self.candle_entries(look),
+            ChartKind::Range | ChartKind::Stream | ChartKind::Dual | ChartKind::Linked => self
+                .series
+                .iter()
+                .enumerate()
+                .map(|(k, s)| {
+                    // A series drawn in blocks takes its shade without color, as bars do.
+                    let blocks = self.kind == ChartKind::Stream || self.blocks(k);
+                    entry(
+                        &s.name,
+                        series_color(look, s.color.as_deref(), k),
+                        None,
+                        blocks.then_some(k),
+                    )
+                })
+                .collect(),
             ChartKind::Gauge | ChartKind::Heatmap | ChartKind::Boxplot | ChartKind::Histogram => Vec::new(),
         }
     }
@@ -1204,6 +1378,9 @@ impl<'a> ChartPanel<'a> {
             ChartKind::Boxplot => return self.box_bounds(),
             ChartKind::Bullet => return self.bullet_bounds(),
             ChartKind::Scatter => return self.scatter_bounds().1,
+            ChartKind::Range | ChartKind::Fan => return self.band_bounds(),
+            ChartKind::Dual => return self.side_bounds(false),
+            ChartKind::Candlestick => return self.candle_bounds(),
             _ => figures.extend(self.series.iter().flat_map(|s| s.values.iter().flatten().copied())),
         }
         let lines = self
@@ -1235,6 +1412,9 @@ impl<'a> ChartPanel<'a> {
         }
         let look = self.frame.look;
         let legend_h = self.legend_rows(look, body.width);
+        if let Some(g) = self.panel_geo(body, legend_h) {
+            return (g.plot.width >= 4 && g.plot.height >= 1).then_some(g);
+        }
         let legend_at = |rows_above: u16| {
             Rect::new(
                 body.x,
@@ -1371,7 +1551,7 @@ impl<'a> ChartPanel<'a> {
 
     /// The categories' bands across a vertical plot (or down a horizontal one): each one's start
     /// and its cells.
-    fn bands(&self, start: u16, cells: u16, n: usize) -> Vec<(u16, u16)> {
+    fn category_bands(&self, start: u16, cells: u16, n: usize) -> Vec<(u16, u16)> {
         let n = n.max(1) as u32;
         (0..n)
             .map(|i| {
@@ -1448,6 +1628,31 @@ impl<'a> ChartPanel<'a> {
         let p = g.plot;
         match self.kind {
             ChartKind::Scatter => self.point_at(g, at),
+            ChartKind::Range | ChartKind::Fan | ChartKind::Stream | ChartKind::Linked => {
+                let band = Rect {
+                    height: g.legend.y.saturating_sub(p.y).max(p.height),
+                    ..p
+                };
+                if !band.contains(at) {
+                    return None;
+                }
+                let n = self.x.len();
+                let f = (at.x - p.x) as f64 / p.width.saturating_sub(1).max(1) as f64;
+                let i = (f * n.saturating_sub(1) as f64).round() as usize;
+                (i < n).then_some(i)
+            }
+            ChartKind::Dual | ChartKind::Candlestick => {
+                let band = Rect {
+                    height: g.legend.y.saturating_sub(p.y).max(p.height),
+                    ..p
+                };
+                if !band.contains(at) {
+                    return None;
+                }
+                self.category_bands(p.x, p.width, self.x.len())
+                    .iter()
+                    .position(|(a, w)| at.x >= *a && at.x < a + w)
+            }
             ChartKind::Waterfall | ChartKind::Bar | ChartKind::Boxplot | ChartKind::Bullet
                 if self.kind == ChartKind::Waterfall || !self.sideways() =>
             {
@@ -1458,7 +1663,7 @@ impl<'a> ChartPanel<'a> {
                 if !band.contains(at) {
                     return None;
                 }
-                self.bands(p.x, p.width, self.categories().len())
+                self.category_bands(p.x, p.width, self.categories().len())
                     .iter()
                     .position(|(a, w)| at.x >= *a && at.x < a + w)
             }
@@ -1524,6 +1729,11 @@ impl<'a> ChartPanel<'a> {
             ChartKind::Scatter => self.say_point(category),
             ChartKind::Boxplot => self.say_box(category),
             ChartKind::Bullet => self.say_bullet(category),
+            ChartKind::Range => self.say_range(category),
+            ChartKind::Fan => self.say_fan(category),
+            ChartKind::Stream | ChartKind::Linked => self.say_series(category),
+            ChartKind::Dual => self.say_dual(category),
+            ChartKind::Candlestick => self.say_candle(category),
             ChartKind::Bar | ChartKind::Heatmap => {
                 let x = self.x.get(category)?;
                 let figures: Vec<String> = self
@@ -1775,6 +1985,11 @@ impl Widget for &ChartPanel<'_> {
             ChartKind::Scatter => self.draw_scatter(buf, look, &inks, g),
             ChartKind::Boxplot => self.draw_box(buf, look, &inks, g),
             ChartKind::Bullet => self.draw_bullet(buf, look, &inks, g),
+            ChartKind::Range | ChartKind::Fan => self.draw_bands(buf, look, &inks, g),
+            ChartKind::Stream => self.draw_stream(buf, look, &inks, g),
+            ChartKind::Dual => self.draw_dual(buf, look, &inks, g),
+            ChartKind::Linked => self.draw_linked(buf, look, &inks, g),
+            ChartKind::Candlestick => self.draw_candles(buf, look, &inks, g),
             ChartKind::Histogram => {}
             ChartKind::Gauge => self.draw_gauge(buf, look, &inks, g),
             ChartKind::Heatmap => self.draw_heatmap(buf, look, &inks, g),
@@ -1798,7 +2013,7 @@ impl ChartPanel<'_> {
         let figure = |v: f64| self.figure(v);
         value_axis(buf, look, inks, g.body.x, g.label_w, p, (g.lo, g.hi), &figure);
         let names = self.categories();
-        let bands = self.bands(p.x, p.width, names.len());
+        let bands = self.category_bands(p.x, p.width, names.len());
         let levels = &look.glyphs().spark;
         let mut column = |x: u16, segs: &[Seg]| {
             bar_run(

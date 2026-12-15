@@ -1,9 +1,14 @@
-//! The plots sheet: the chart's kinds of the later round as chart's cells would read them
-//! (proposal c98): a scatter with named axes and a hidden group, histograms of one and of two
-//! groups, box plots up and along, bullets along and up; then what the status line says for each.
+//! The plots sheet: the chart's kinds of the later round as chart's cells would read them:
+//! a scatter with named axes and a hidden group, histograms of one and of two
+//! groups, box plots up and along, bullets along and up (proposals c98, c99); a range, a fan with
+//! its truth and a mark, a stream, a two-axis chart, linked panels with one hanging, a candlestick
+//! with its volume and an average (proposals c100, c101); then what the status line says for each.
 
 use ratatui::{Frame, layout::Rect, widgets::Widget};
-use sokkel_tui::{Bins, ChartKind, ChartPanel, DashboardPanel, Look, Points, Series, TextRole, Threshold, text};
+use sokkel_tui::{
+    Bins, Candle, ChartBand, ChartKind, ChartLine, ChartMark, ChartPanel, DashboardPanel, LinkedPanel, Look, Points,
+    Series, TextRole, Threshold, text,
+};
 
 fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
     if y < f.area().bottom() {
@@ -144,6 +149,153 @@ fn plots(look: &Look) -> Vec<(ChartPanel<'_>, usize)> {
             .horizontal(false)
             .legend_focus(Some(1)),
         2,
+    ));
+    let hours: Vec<String> = (0..12).map(|h| format!("{:02}", h * 2)).collect();
+    let middle: Vec<f64> = (0..12)
+        .map(|h| 18.0 + 10.0 * ((h as f64) / 2.0).sin() + h as f64)
+        .collect();
+    out.push((
+        ChartPanel::new(panel(look, "Duration by hour", "10th to 90th"), ChartKind::Range, hours)
+            .series([Series::new("harbor", middle.clone())])
+            .bands([ChartBand::new(
+                "harbor",
+                "10-90",
+                middle.iter().map(|m| Some(m - 6.0 - (m / 8.0))),
+                middle.iter().map(|m| Some(m + 8.0 + (m / 6.0))),
+            )])
+            .unit("min"),
+        5,
+    ));
+    let days: Vec<String> = (1..=14).map(|d| format!("{d}")).collect();
+    let truth: Vec<f64> = (0..14)
+        .map(|d| 40.0 + 6.0 * ((d as f64) * 0.9).sin() + d as f64)
+        .collect();
+    let forecast = |d: usize, k: f64| (d >= 7).then_some(47.0 + (d as f64 - 7.0) * 1.5 + k * (d as f64 - 6.0) * 1.6);
+    out.push((
+        ChartPanel::new(
+            panel(look, "Queue forecast", "sync-inventory"),
+            ChartKind::Fan,
+            days.clone(),
+        )
+        .series([Series {
+            name: "queue".into(),
+            values: (0..14).map(|d| forecast(d, 0.0)).collect(),
+            color: Some("chart-3".into()),
+            dashed: false,
+        }])
+        .bands([
+            ChartBand::new(
+                "queue",
+                "5-95",
+                (0..14).map(|d| forecast(d, -2.0)),
+                (0..14).map(|d| forecast(d, 2.0)),
+            ),
+            ChartBand::new(
+                "queue",
+                "25-75",
+                (0..14).map(|d| forecast(d, -0.8)),
+                (0..14).map(|d| forecast(d, 0.8)),
+            ),
+        ])
+        .history([Series {
+            name: "queue".into(),
+            values: (0..14).map(|d| (d < 7).then_some(truth[d])).collect(),
+            color: None,
+            dashed: false,
+        }])
+        .observed([Series {
+            name: "queue".into(),
+            values: (0..14).map(|d| (7..11).contains(&d).then_some(truth[d])).collect(),
+            color: None,
+            dashed: false,
+        }])
+        .marks([ChartLine::new(6.0).label("forecast")]),
+        9,
+    ));
+    let states = [
+        ("succeeded", "status-succeeded", 60.0),
+        ("failed", "status-failed", 9.0),
+        ("cancelled", "status-cancelled", 5.0),
+        ("running", "status-running", 14.0),
+    ];
+    out.push((
+        ChartPanel::new(
+            panel(look, "Runs by state", "two weeks"),
+            ChartKind::Stream,
+            days.clone(),
+        )
+        .series(states.iter().enumerate().map(|(k, (name, token, base))| {
+            Series::new(
+                *name,
+                (0..14).map(move |d| base * (1.0 + 0.5 * ((d as f64 * 0.7 + k as f64).sin()))),
+            )
+            .color(*token)
+        })),
+        4,
+    ));
+    out.push((
+        ChartPanel::new(
+            panel(look, "Runs and failure rate", "this week"),
+            ChartKind::Dual,
+            ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+        )
+        .series([
+            Series::new("runs", [132.0, 146.0, 130.0, 150.0, 141.0, 63.0, 49.0]),
+            Series::new("failure rate", [6.1, 9.6, 16.9, 4.0, 6.4, 3.2, 2.0]).color("status-failed"),
+        ])
+        .right_unit("%"),
+        2,
+    ));
+    out.push((
+        ChartPanel::new(panel(look, "Harbor's queue", "linked"), ChartKind::Linked, days.clone())
+            .series([
+                Series::new("queued", truth.clone()).color("chart-2"),
+                Series::new("workers", (0..14).map(|d| 8.0 + ((d * 5) % 7) as f64)).color("chart-4"),
+                Series::new("failed", (0..14).map(|d| ((d * 3) % 5) as f64)).color("status-failed"),
+            ])
+            .panels([
+                (
+                    "queued",
+                    LinkedPanel {
+                        mark: ChartMark::Area,
+                        hang: false,
+                        weight: 2.0,
+                    },
+                ),
+                (
+                    "failed",
+                    LinkedPanel {
+                        mark: ChartMark::Bar,
+                        hang: true,
+                        weight: 1.0,
+                    },
+                ),
+            ]),
+        3,
+    ));
+    let candles = (0..14).map(|d| {
+        let open = truth[d];
+        let close = truth[(d + 1) % 14];
+        Some(
+            Candle::new(
+                open,
+                open.max(close) + 3.0 + (d % 3) as f64,
+                open.min(close) - 2.0 - (d % 2) as f64,
+                close,
+            )
+            .volume(80.0 + ((d * 37) % 60) as f64),
+        )
+    });
+    out.push((
+        ChartPanel::new(
+            panel(look, "Queue depth by day", "open, high, low, close"),
+            ChartKind::Candlestick,
+            days,
+        )
+        .candles(candles)
+        .averages([3])
+        .volume("runs"),
+        3,
     ));
     out
 }

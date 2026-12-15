@@ -31,7 +31,8 @@
 //! overlay, the video follow and the picture zones over a stand-in for the app's picture, the
 //! camera wall, the detection gallery and the clip timeline; `charts` the chart's kinds beyond the
 //! time series (bars, a waterfall, gauges, a bar gauge, heatmaps, a donut, a funnel); `plots` the
-//! chart's kinds of the later round (a scatter, histograms, box plots, bullets); `dashboard`
+//! chart's kinds of the later round (a scatter, histograms, box plots, bullets, a range, a fan, a
+//! stream, a two-axis chart, linked panels, a candlestick); `dashboard`
 //! the stat tile's change and a panel's headline figure; `kiosk` the wall's frame; `work` the board
 //! and the toasts; `inspector` the scene editor's form parts, in preview; `form` the switch, the
 //! bare text field and the schema form in both layouts, in preview; `panes` a workspace
@@ -433,7 +434,7 @@ const SHEETS: [(&str, u16, u16); 31] = [
     ("calendar", 74, 126),
     ("video", 192, 175),
     ("charts", 131, 211),
-    ("plots", 83, 131),
+    ("plots", 154, 256),
     ("dashboard", 46, 46),
     ("kiosk", 80, 80),
     ("work", 145, 145),

@@ -264,9 +264,9 @@ pub use countdown::{
     countdown_text,
 };
 pub use dashboard::{
-    ArrangeWords, Arranged, BarGauge, Bins, ChartKind, ChartLine, ChartPanel, ChartWords, ColorMode, DashboardPanel,
-    Fill, GaugeBar, Legend, PanelEvent, PanelFigure, PanelLayout, PanelRead, PanelTool, PanelWords, Points, Series,
-    Span, StatPanel, Threshold, TimeSeriesPanel,
+    ArrangeWords, Arranged, BarGauge, Bins, Candle, ChartBand, ChartKind, ChartLayer, ChartLine, ChartMark, ChartPanel,
+    ChartWords, ColorMode, DashboardPanel, Fill, GaugeBar, Legend, LinkedPanel, PanelEvent, PanelFigure, PanelLayout,
+    PanelRead, PanelTool, PanelWords, Points, Series, Span, StatPanel, Threshold, TimeSeriesPanel,
 };
 pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, DateState, DateWords, Day};
 pub use departure_board::{BoardSize, Departure, DepartureBoard, DepartureBoardWords, DepartureStatus, DepartureTone};

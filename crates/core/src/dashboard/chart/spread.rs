@@ -284,7 +284,7 @@ impl ChartPanel<'_> {
         }
         let figure = |v: f64| self.figure(v);
         value_axis(buf, look, inks, g.body.x, g.label_w, p, (g.lo, g.hi), &figure);
-        let bands = self.bands(p.x, p.width, self.x.len());
+        let bands = self.category_bands(p.x, p.width, self.x.len());
         let row = |v: f64| row_of(p, g.lo, g.hi, v);
         for (i, &(a, w)) in bands.iter().enumerate() {
             let Some(s) = &spreads[i] else { continue };
@@ -465,7 +465,7 @@ impl ChartPanel<'_> {
         }
         let figure = |v: f64| self.figure(v);
         value_axis(buf, look, inks, g.body.x, g.label_w, p, (g.lo, g.hi), &figure);
-        let places = self.bands(p.x, p.width, self.x.len());
+        let places = self.category_bands(p.x, p.width, self.x.len());
         for (i, &(a, w)) in places.iter().enumerate() {
             let sw = if w >= 3 { (w - (w / 5).max(1)).min(5) } else { w.max(1) };
             let x0 = a + w.saturating_sub(sw) / 2;
