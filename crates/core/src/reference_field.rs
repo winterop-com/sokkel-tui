@@ -22,6 +22,16 @@
 //!   ([`ReferenceField::drop_over`], a board's or a listing's carried row), and the field draws its
 //!   drop-over paint with `dashed-down` for its ends and `Drop to set {item}`; [`ReferenceField::takes`]
 //!   tells the app whether a thing's kind is accepted.
+//! - **loadOptions** (proposal c78). A terminal app answers a search itself, between frames: with
+//!   [`ReferenceField::load`] the field asks ([`ReferenceEvent::Load`]) as the list opens and as
+//!   the search changes (the 250 ms wait is the app's), and draws what the app last answered
+//!   ([`ReferenceAnswer`]), the things it takes, unnarrowed. Highlighting the last thing while a
+//!   next page is there asks for it. A note row ends the list, as the async select's note: the
+//!   spinner and `Searching` while the first page loads, the spinner and `Loading more` while the
+//!   next does, `Nothing matches.` with nothing to show (with `options` too), each in
+//!   `muted-foreground`; failed, `The search did not answer.` in `critical-ink` with `retry` and
+//!   `Try again` at the row's end in `foreground`, which a press, or Enter with nothing listed (or
+//!   Down on the last thing), asks again.
 
 use crate::button::Tip;
 use crate::field_frame::{self, ButtonLook, LineEdit, LineInput};
@@ -68,7 +78,72 @@ impl Reference {
     }
 }
 
-/// The words a reference field says, with the spec's English defaults.
+/// What the app's search last answered (`loadOptions`): the things found, and where it stands.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReferenceAnswer {
+    pub items: Vec<Reference>,
+    /// The first page is being searched for.
+    pub searching: bool,
+    /// A next page is there to ask for.
+    pub more: bool,
+    /// The next page is being fetched.
+    pub loading_more: bool,
+    /// The search did not answer: the first page, or the next where things are listed.
+    pub failed: bool,
+}
+
+impl ReferenceAnswer {
+    /// The things found, the last page.
+    pub fn new(items: impl IntoIterator<Item = Reference>) -> ReferenceAnswer {
+        ReferenceAnswer {
+            items: items.into_iter().collect(),
+            ..ReferenceAnswer::default()
+        }
+    }
+
+    /// The first page is being searched for.
+    pub fn searching() -> ReferenceAnswer {
+        ReferenceAnswer {
+            searching: true,
+            ..ReferenceAnswer::default()
+        }
+    }
+
+    /// The search did not answer.
+    pub fn failed() -> ReferenceAnswer {
+        ReferenceAnswer {
+            failed: true,
+            ..ReferenceAnswer::default()
+        }
+    }
+
+    pub fn more(mut self, on: bool) -> Self {
+        self.more = on;
+        self
+    }
+
+    pub fn loading_more(mut self, on: bool) -> Self {
+        self.loading_more = on;
+        self
+    }
+
+    pub fn with_failed(mut self, on: bool) -> Self {
+        self.failed = on;
+        self
+    }
+}
+
+/// The note row that ends the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Note {
+    Searching,
+    LoadingMore,
+    Failed,
+    Empty,
+}
+
+/// The words a reference field says, with the spec's English defaults (its list's are the async
+/// select's, `asyncSelect.*`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReferenceWords {
     pub none: String,
@@ -76,6 +151,12 @@ pub struct ReferenceWords {
     pub clear: String,
     /// `{item}` written in.
     pub drop: String,
+    /// While the first page is searched for (`asyncSelect.loading`).
+    pub searching: String,
+    pub empty: String,
+    pub failed: String,
+    pub retry: String,
+    pub loading_more: String,
 }
 
 impl Default for ReferenceWords {
@@ -85,6 +166,11 @@ impl Default for ReferenceWords {
             pick: "Pick".into(),
             clear: "Clear".into(),
             drop: "Drop to set {item}".into(),
+            searching: "Searching".into(),
+            empty: "Nothing matches.".into(),
+            failed: "The search did not answer.".into(),
+            retry: "Try again".into(),
+            loading_more: "Loading more".into(),
         }
     }
 }
@@ -92,11 +178,20 @@ impl Default for ReferenceWords {
 impl ReferenceWords {
     /// A word by its message id's key (`referenceField.drop` is `drop`).
     pub fn by_id(&self, id: &str) -> Option<&str> {
-        Some(match id.strip_prefix("referenceField.").unwrap_or(id) {
+        let key = id
+            .strip_prefix("referenceField.")
+            .or_else(|| id.strip_prefix("asyncSelect."))
+            .unwrap_or(id);
+        Some(match key {
             "none" => &self.none,
             "pick" => &self.pick,
             "clear" => &self.clear,
             "drop" => &self.drop,
+            "loading" => &self.searching,
+            "empty" => &self.empty,
+            "failed" => &self.failed,
+            "retry" => &self.retry,
+            "loadingMore" => &self.loading_more,
             _ => return None,
         })
     }
@@ -128,6 +223,12 @@ pub enum ReferenceEvent {
     Marked,
     /// What is typed in the search changed.
     Searched,
+    /// With [`ReferenceField::load`]: search for `query` (`loadOptions`), the first page, or with
+    /// `more` the next one after those answered. The app answers in [`ReferenceAnswer`].
+    Load {
+        query: String,
+        more: bool,
+    },
 }
 
 /// The focus, the open list and its search: what lives between frames.
@@ -197,6 +298,8 @@ pub struct ReferenceField<'a> {
     invalid: bool,
     drop_over: Option<Reference>,
     words: ReferenceWords,
+    load: Option<ReferenceAnswer>,
+    elapsed_ms: u64,
 }
 
 impl<'a> ReferenceField<'a> {
@@ -212,7 +315,52 @@ impl<'a> ReferenceField<'a> {
             invalid: false,
             drop_over: None,
             words: ReferenceWords::default(),
+            load: None,
+            elapsed_ms: 0,
         }
+    }
+
+    /// The app searches (`loadOptions`): the list asks with [`ReferenceEvent::Load`] and shows
+    /// what the app last answered, in place of `options`.
+    pub fn load(mut self, answer: ReferenceAnswer) -> Self {
+        self.load = Some(answer);
+        self
+    }
+
+    /// The spinner's frame while the app's search runs, after `elapsed_ms`.
+    pub fn elapsed(mut self, elapsed_ms: u64) -> Self {
+        self.elapsed_ms = elapsed_ms;
+        self
+    }
+
+    fn note(&self, state: &ReferenceState) -> Option<Note> {
+        match &self.load {
+            Some(a) if a.failed => Some(Note::Failed),
+            Some(a) if a.searching => Some(Note::Searching),
+            Some(a) if a.loading_more => Some(Note::LoadingMore),
+            _ if self.matches(state).is_empty() => Some(Note::Empty),
+            _ => None,
+        }
+    }
+
+    fn ask(&self, state: &ReferenceState, more: bool) -> ReferenceEvent {
+        ReferenceEvent::Load {
+            query: state.query().to_string(),
+            more,
+        }
+    }
+
+    /// Whether the next page is asked for: there is one, none is loading, nothing failed.
+    fn wants_more(&self) -> bool {
+        self.load
+            .as_ref()
+            .is_some_and(|a| a.more && !a.loading_more && !a.searching && !a.failed)
+    }
+
+    /// Asked again after a failure: the next page where things are listed, else the first.
+    fn retry(&self, state: &ReferenceState) -> ReferenceEvent {
+        let more = self.load.as_ref().is_some_and(|a| !a.items.is_empty() && a.more);
+        self.ask(state, more)
     }
 
     /// Every thing it can point at, narrowed as the search is typed.
@@ -279,6 +427,9 @@ impl<'a> ReferenceField<'a> {
 
     /// The things the list shows: those it takes, with every word typed in their name.
     pub fn matches(&self, state: &ReferenceState) -> Vec<&Reference> {
+        if let Some(a) = &self.load {
+            return a.items.iter().filter(|o| self.takes(o)).collect();
+        }
         let words: Vec<String> = state.query().split_whitespace().map(str::to_lowercase).collect();
         self.options
             .iter()
@@ -330,6 +481,12 @@ impl<'a> ReferenceField<'a> {
                 words: named(&self.words.pick),
                 shortcut: Some("Enter Space".into()),
             }),
+            ReferenceFocus::Search if self.note(state) == Some(Note::Failed) && self.matches(state).is_empty() => {
+                Some(Tip {
+                    words: format!("{} {}", self.words.failed, self.words.retry),
+                    shortcut: Some("Enter".into()),
+                })
+            }
             ReferenceFocus::Search => self.matches(state).get(state.highlight).map(|r| Tip {
                 words: format!("{}: {}", self.words.pick, r.label),
                 shortcut: None,
@@ -349,6 +506,9 @@ impl<'a> ReferenceField<'a> {
             .and_then(|v| matches.iter().position(|m| m.id == v.id))
             .unwrap_or(0);
         state.top = state.highlight.saturating_sub(REFERENCE_ROWS as usize - 1);
+        if self.load.is_some() {
+            return self.ask(state, false);
+        }
         ReferenceEvent::Opened
     }
 
@@ -416,7 +576,11 @@ impl<'a> ReferenceField<'a> {
         let rows = REFERENCE_ROWS as usize;
         let to = match key.key {
             Key::Escape | Key::Tab | Key::BackTab => return self.close(state),
+            Key::Enter if n == 0 && self.note(state) == Some(Note::Failed) => return self.retry(state),
             Key::Enter => return self.choose(state, state.highlight),
+            Key::Down if n > 0 && state.highlight + 1 == n && self.note(state) == Some(Note::Failed) => {
+                return self.retry(state);
+            }
             Key::Down if n > 0 => (state.highlight + 1).min(n - 1),
             Key::Up => state.highlight.saturating_sub(1),
             Key::PageDown if n > 0 => (state.highlight + rows).min(n - 1),
@@ -426,6 +590,9 @@ impl<'a> ReferenceField<'a> {
                     LineEdit::Edited => {
                         state.highlight = 0;
                         state.top = 0;
+                        if self.load.is_some() {
+                            return self.ask(state, false);
+                        }
                         ReferenceEvent::Searched
                     }
                     LineEdit::Moved => ReferenceEvent::Moved,
@@ -439,6 +606,10 @@ impl<'a> ReferenceField<'a> {
         } else if to >= state.top + rows {
             state.top = to + 1 - rows;
         }
+        // The last thing highlighted while a next page is there: ask for it.
+        if n > 0 && to + 1 == n && self.wants_more() {
+            return self.ask(state, true);
+        }
         ReferenceEvent::Marked
     }
 
@@ -447,6 +618,9 @@ impl<'a> ReferenceField<'a> {
         if state.open && state.query.paste(text) {
             state.highlight = 0;
             state.top = 0;
+            if self.load.is_some() {
+                return self.ask(state, false);
+            }
             ReferenceEvent::Searched
         } else {
             ReferenceEvent::Ignored
@@ -457,8 +631,9 @@ impl<'a> ReferenceField<'a> {
     pub fn list_area(&self, state: &ReferenceState, window: Rect) -> Option<Rect> {
         let anchor = state.control_at?;
         let n = self.matches(state).len().min(REFERENCE_ROWS as usize) as u16;
+        let note = u16::from(self.note(state).is_some());
         let w = anchor.width.max(crate::cells::cols(192.0) + 2);
-        Some(field_frame::place_under(anchor, window, w, n.max(1) + 4))
+        Some(field_frame::place_under(anchor, window, w, (n + note).max(1) + 4))
     }
 
     /// A pointer event, the field drawn last frame in a window of `window`: a press on a button
@@ -470,13 +645,23 @@ impl<'a> ReferenceField<'a> {
         if state.open
             && let Some(list) = self.list_area(state, window)
         {
+            let note = self.note(state);
             let rows = Rect::new(
                 list.x + 1,
                 list.y + 3,
                 list.width.saturating_sub(2),
-                list.height.saturating_sub(4),
+                list.height.saturating_sub(4 + u16::from(note.is_some())),
             );
-            if rows.contains(p.at) {
+            // A press on the failed note's row asks again.
+            if note == Some(Note::Failed)
+                && p.kind == PointerKind::Press
+                && p.at.y == rows.bottom()
+                && p.at.x >= rows.x
+                && p.at.x < rows.right()
+            {
+                return self.retry(state);
+            }
+            if rows.contains(p.at) && state.top + ((p.at.y - rows.y) as usize) < self.matches(state).len() {
                 let k = state.top + (p.at.y - rows.y) as usize;
                 return match p.kind {
                     PointerKind::Move if state.hover_row != Some(k) => {
@@ -559,9 +744,11 @@ impl<'a> ReferenceField<'a> {
         let matches = self.matches(state);
         let bare = look.depth() == Depth::None;
         let ring = look.color("ring");
+        let note = self.note(state);
+        let rows_end = inner.bottom().saturating_sub(u16::from(note.is_some()));
         for (row, k) in (state.top..matches.len()).enumerate() {
             let y = ry + 1 + row as u16;
-            if y >= inner.bottom() {
+            if y >= rows_end {
                 break;
             }
             let r = matches[k];
@@ -600,7 +787,48 @@ impl<'a> ReferenceField<'a> {
                 buf.set_string(inner.right() - 2, y, glyphs.check, style);
             }
         }
+        if let Some(note) = note {
+            let y = rows_end;
+            let help = TextRole::Help.style(look).patch(base);
+            let x = inner.x + 1;
+            let room = inner.right().saturating_sub(x + 1);
+            let spin = format!("{} ", look.spinner_frame(self.elapsed_ms));
+            let (words, ink) = match note {
+                Note::Searching => (format!("{spin}{}", self.words.searching), quiet),
+                Note::LoadingMore => (format!("{spin}{}", self.words.loading_more), quiet),
+                Note::Empty => (self.words.empty.clone(), quiet),
+                Note::Failed => (self.words.failed.clone(), look.color("critical-ink")),
+            };
+            let mut end = x + room;
+            if note == Note::Failed {
+                // The retry at the row's end: its glyph, a column, its words; its glyph alone
+                // where the words would cut the failure short (its words said in the status line).
+                let full = format!("{} {}", glyphs.retry, self.words.retry);
+                let fits = text::width(&words) + 1 + text::width(&full) <= room as usize;
+                let retry = if fits { full } else { glyphs.retry.to_string() };
+                let w = text::width(&retry) as u16;
+                if w + 2 < room {
+                    end = x + room - w;
+                    buf.set_string(end, y, &retry, help.fg(t(ink_fg(look))));
+                    end = end.saturating_sub(1);
+                }
+            }
+            let room = end.saturating_sub(x) as usize;
+            buf.set_stringn(
+                x,
+                y,
+                text::truncate(&words, room, glyphs.ellipsis),
+                room,
+                help.fg(t(ink)),
+            );
+        }
     }
+}
+
+/// The retry's ink: the list's foreground.
+fn ink_fg(look: &Look) -> Rgba {
+    look.paint("select.base.rest.list", "ink")
+        .unwrap_or_else(|| look.color("popover-foreground"))
 }
 
 impl StatefulWidget for &ReferenceField<'_> {

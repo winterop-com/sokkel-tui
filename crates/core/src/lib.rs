@@ -380,7 +380,9 @@ pub use reaction_bar::{
     ChipsEvent, ChipsState, Reaction, ReactionBar, ReactionChip, ReactionChips, ReactionEvent, ReactionSize,
     ReactionState, ReactionWords, quick_reactions,
 };
-pub use reference_field::{Reference, ReferenceEvent, ReferenceField, ReferenceFocus, ReferenceState, ReferenceWords};
+pub use reference_field::{
+    Reference, ReferenceAnswer, ReferenceEvent, ReferenceField, ReferenceFocus, ReferenceState, ReferenceWords,
+};
 pub use repeat_field::{
     Frequency, RepeatEnd, RepeatEvent, RepeatField, RepeatRule, RepeatState, RepeatStop, RepeatWords,
 };

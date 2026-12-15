@@ -2,7 +2,9 @@
 //! It is parts/dialog with parts/text-field in its body, put together so an app does not wire the
 //! pair itself: Enter submits from the field or Submit, Escape cancels, Tab moves between the field
 //! and the verbs, a paste lands in the field, and the pointer works on the field and the verbs.
-//! The field can be masked ([`TextField::masked`]).
+//! With [`Prompt::secret`] the field is parts/secret-field: masked, with its Show and Hide reveal a
+//! stop of its own after the input (Enter or Space on it turns it, Enter in the input submits),
+//! read only while busy as the pattern's `readOnly={busy}` holds it.
 //!
 //! It follows sokkel-design's `patterns/prompt`: Submit is shut while the field is empty (unless
 //! [`Prompt::allow_empty`]) or the app refuses the value ([`Prompt::refuse`], shown once something
@@ -12,8 +14,9 @@
 
 use crate::cells::Width;
 use crate::dialog::{Confirm, Dialog, DialogEvent, DialogFocus, DialogWidth, DialogWords};
-use crate::keys::{Key, KeyPress};
+use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::Look;
+use crate::secret_field::{SecretEvent, SecretField, SecretFocus, SecretState};
 use crate::text_field::{FieldEvent, FieldFocus, FieldState, Issue, TextField};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
@@ -32,6 +35,8 @@ pub enum PromptFocus {
 #[derive(Debug, Clone, Default)]
 pub struct PromptState {
     pub field: FieldState,
+    /// The field with [`Prompt::secret`]: what is typed, whether it shows, the input or the reveal.
+    pub secret: SecretState,
     pub focus: PromptFocus,
     /// Something was typed or Submit was tried: the app's refusal shows on the field.
     pub touched: bool,
@@ -83,6 +88,7 @@ pub struct Prompt<'a> {
     refusal: Option<String>,
     busy: Option<u64>,
     failed: Option<Option<String>>,
+    secret: bool,
 }
 
 impl<'a> Prompt<'a> {
@@ -100,6 +106,37 @@ impl<'a> Prompt<'a> {
             refusal: None,
             busy: None,
             failed: None,
+            secret: false,
+        }
+    }
+
+    /// The value is a secret (`secret`): parts/secret-field in the body, masked, with its Show
+    /// and Hide reveal; the label, hint, help and placeholder are the field's ([`Prompt::field`]).
+    pub fn secret(mut self, on: bool) -> Self {
+        self.secret = on;
+        self
+    }
+
+    /// What the field holds: what is typed, the secret's too.
+    pub fn value<'s>(&self, state: &'s PromptState) -> &'s str {
+        if self.secret {
+            state.secret.typed()
+        } else {
+            state.field.value()
+        }
+    }
+
+    /// The secret field as drawn: the field's words, read only while busy, the refusal once
+    /// touched.
+    fn shown_secret(&self, state: &PromptState) -> SecretField<'a> {
+        self.shown(state).as_secret().read_only(self.busy.is_some())
+    }
+
+    fn field_height(&self, state: &PromptState, width: u16) -> u16 {
+        if self.secret {
+            self.shown_secret(state).height(width)
+        } else {
+            self.shown(state).height(width)
         }
     }
 
@@ -191,7 +228,7 @@ impl<'a> Prompt<'a> {
         };
         let label = self.submit.clone().unwrap_or_else(|| self.words.submit.clone());
         let confirm = Confirm::new(label)
-            .why(self.shut(state.field.value()))
+            .why(self.shut(self.value(state)))
             .busy(self.busy.is_some(), Some(self.words.submitting.clone()));
         let words = DialogWords {
             cancel: self.words.cancel.clone(),
@@ -218,7 +255,7 @@ impl<'a> Prompt<'a> {
     pub fn area(&self, window: Rect, state: &PromptState) -> Rect {
         let d = self.dialog(state);
         let body_w = d.area(window, 2).width.saturating_sub(4);
-        d.area(window, self.shown(state).height(body_w))
+        d.area(window, self.field_height(state, body_w))
     }
 
     /// Draw it at `area`; the field's cursor is in `state.field` for the app to set.
@@ -226,6 +263,13 @@ impl<'a> Prompt<'a> {
         let d = self.dialog(state);
         (&d).render(area, buf);
         let body = d.layout(area).body;
+        if self.secret {
+            self.secret_focus(state);
+            let field = self.shown_secret(state);
+            let h = field.height(body.width).min(body.height);
+            StatefulWidget::render(&field, Rect { height: h, ..body }, buf, &mut state.secret);
+            return;
+        }
         state.field.focus = if state.focus == PromptFocus::Field {
             FieldFocus::Control
         } else {
@@ -236,6 +280,39 @@ impl<'a> Prompt<'a> {
         StatefulWidget::render(&field, Rect { height: h, ..body }, buf, &mut state.field);
     }
 
+    /// Where the terminal's cursor goes: in the field's input while it has the keys.
+    pub fn cursor_position(&self, state: &PromptState) -> Option<Position> {
+        if self.secret {
+            state.secret.cursor_position()
+        } else {
+            state.field.cursor_position()
+        }
+    }
+
+    /// The secret field's stop follows the prompt's: the input on coming to the field, the
+    /// reveal kept while it has it, none while a verb has the keys.
+    fn secret_focus(&self, state: &mut PromptState) {
+        if state.focus != PromptFocus::Field {
+            state.secret.focus = SecretFocus::None;
+        } else if !matches!(state.secret.focus, SecretFocus::Input | SecretFocus::Reveal)
+            || !self
+                .shown_secret(state)
+                .stops(&state.secret)
+                .contains(&state.secret.focus)
+        {
+            state.secret.focus = SecretFocus::Input;
+        }
+    }
+
+    /// What the status line says: the reveal's word and keys while it has focus.
+    pub fn tip(&self, state: &PromptState) -> Option<crate::button::Tip> {
+        if self.secret && state.focus == PromptFocus::Field && state.secret.focus == SecretFocus::Reveal {
+            self.shown_secret(state).tip(&state.secret)
+        } else {
+            None
+        }
+    }
+
     /// Answer a key: in the field it types, Enter submits; on a verb Enter presses it; Tab moves
     /// round the field and the verbs; Escape cancels.
     pub fn handle(&self, state: &mut PromptState, key: KeyPress) -> PromptEvent {
@@ -243,6 +320,20 @@ impl<'a> Prompt<'a> {
             // Busy, Escape waits until busy-release; past it, it stops waiting.
             Key::Escape if self.holding() => return PromptEvent::Ignored,
             Key::Escape => return PromptEvent::Cancel,
+            Key::Tab | Key::BackTab if self.secret && state.focus == PromptFocus::Field => {
+                self.secret_focus(state);
+                let field = self.shown_secret(state);
+                if field.handle(&mut state.secret, key) == SecretEvent::Moved {
+                    return PromptEvent::Changed;
+                }
+                state.focus = if key.key == Key::Tab {
+                    PromptFocus::Cancel
+                } else {
+                    PromptFocus::Submit
+                };
+                state.secret.focus = SecretFocus::None;
+                return PromptEvent::Changed;
+            }
             Key::Tab | Key::BackTab => {
                 let order = [PromptFocus::Field, PromptFocus::Cancel, PromptFocus::Submit];
                 let at = order.iter().position(|f| *f == state.focus).unwrap_or(0);
@@ -252,6 +343,15 @@ impl<'a> Prompt<'a> {
                 } else {
                     (at + n - 1) % n
                 }];
+                // Back into a secret field from Cancel: its last stop, the reveal where it has one.
+                if self.secret && state.focus == PromptFocus::Field {
+                    let stops = self.shown_secret(state).stops(&state.secret);
+                    state.secret.focus = if key.key == Key::BackTab {
+                        stops.last().copied().unwrap_or(SecretFocus::Input)
+                    } else {
+                        SecretFocus::Input
+                    };
+                }
                 return PromptEvent::Changed;
             }
             _ => {}
@@ -259,12 +359,27 @@ impl<'a> Prompt<'a> {
         // Submit, unless it is shut (the refusal then shows) or busy.
         let submit = |state: &mut PromptState| {
             state.touched = true;
-            if self.busy.is_some() || self.shut(state.field.value()).is_some() {
+            if self.busy.is_some() || self.shut(self.value(state)).is_some() {
                 PromptEvent::Changed
             } else {
-                PromptEvent::Submit(state.field.value().to_string())
+                PromptEvent::Submit(self.value(state).to_string())
             }
         };
+        if self.secret && state.focus == PromptFocus::Field {
+            self.secret_focus(state);
+            if state.secret.focus == SecretFocus::Input && key.is(Key::Enter) {
+                return submit(state);
+            }
+            let field = self.shown_secret(state);
+            return match field.handle(&mut state.secret, key) {
+                SecretEvent::Ignored => PromptEvent::Ignored,
+                SecretEvent::ValueChange => {
+                    state.touched = true;
+                    PromptEvent::Changed
+                }
+                _ => PromptEvent::Changed,
+            };
+        }
         match state.focus {
             PromptFocus::Field if key.is(Key::Enter) => submit(state),
             PromptFocus::Field => {
@@ -289,6 +404,13 @@ impl<'a> Prompt<'a> {
         state.focus = PromptFocus::Field;
         state.field.focus = FieldFocus::Control;
         state.touched = true;
+        if self.secret {
+            state.secret.focus = SecretFocus::Input;
+            return match self.shown_secret(state).paste(&mut state.secret, text) {
+                SecretEvent::Ignored => PromptEvent::Ignored,
+                _ => PromptEvent::Changed,
+            };
+        }
         match state.field.paste(&self.shown(state), text) {
             FieldEvent::Ignored => PromptEvent::Ignored,
             _ => PromptEvent::Changed,
@@ -302,10 +424,21 @@ impl<'a> Prompt<'a> {
         let body = d.layout(area).body;
         if body.contains(at) {
             state.focus = PromptFocus::Field;
+            if self.secret {
+                self.secret_focus(state);
+                let field = self.shown_secret(state);
+                field.pointer(
+                    &mut state.secret,
+                    Pointer {
+                        kind: PointerKind::Press,
+                        at,
+                    },
+                );
+            }
             return PromptEvent::Changed;
         }
         match d.press(area, at) {
-            DialogEvent::Confirm => PromptEvent::Submit(state.field.value().to_string()),
+            DialogEvent::Confirm => PromptEvent::Submit(self.value(state).to_string()),
             DialogEvent::Close => PromptEvent::Cancel,
             _ => PromptEvent::Ignored,
         }

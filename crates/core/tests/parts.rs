@@ -477,6 +477,52 @@ fn a_prompt_submits_its_value_and_cancels() {
 }
 
 #[test]
+fn a_secret_prompt_is_the_secret_field_with_its_reveal() {
+    use sokkel_tui::{Prompt, PromptEvent, PromptFocus, PromptState, SecretFocus};
+    let look = look();
+    let p = Prompt::new(&look, "API token for api", "Token").secret(true);
+    let window = Rect::new(0, 0, 100, 30);
+    let mut st = PromptState::default();
+    assert_eq!(p.paste(&mut st, "s3cr3t\n"), PromptEvent::Changed);
+    assert_eq!(p.value(&st), "s3cr3t");
+    let area = p.area(window, &st);
+    let mut buf = Buffer::empty(window);
+    p.render(area, &mut buf, &mut st);
+    let text = sokkel_tui::snapshot::text(&buf);
+    assert!(!text.contains("s3cr3t") && text.contains("••••••"), "{text}");
+    assert!(p.cursor_position(&st).is_some(), "the cursor in the input");
+    // Tab: the input, the reveal, then Cancel and Submit; Shift+Tab from Cancel back to the reveal.
+    assert_eq!(p.handle(&mut st, Key::Tab.into()), PromptEvent::Changed);
+    assert_eq!((st.focus, st.secret.focus), (PromptFocus::Field, SecretFocus::Reveal));
+    assert_eq!(p.tip(&st).map(|t| t.words), Some("Show".into()));
+    // Enter on the reveal shows the secret and never submits.
+    assert_eq!(p.handle(&mut st, Key::Enter.into()), PromptEvent::Changed);
+    assert!(st.secret.is_shown());
+    let mut buf = Buffer::empty(window);
+    p.render(area, &mut buf, &mut st);
+    assert!(sokkel_tui::snapshot::text(&buf).contains("s3cr3t"));
+    assert_eq!(p.tip(&st).map(|t| t.words), Some("Hide".into()));
+    assert_eq!(p.handle(&mut st, Key::Tab.into()), PromptEvent::Changed);
+    assert_eq!(st.focus, PromptFocus::Cancel);
+    assert_eq!(p.handle(&mut st, Key::BackTab.into()), PromptEvent::Changed);
+    assert_eq!((st.focus, st.secret.focus), (PromptFocus::Field, SecretFocus::Reveal));
+    assert_eq!(p.handle(&mut st, Key::BackTab.into()), PromptEvent::Changed);
+    assert_eq!(st.secret.focus, SecretFocus::Input);
+    // Enter in the input submits what is typed.
+    assert_eq!(p.handle(&mut st, Key::Char('x').into()), PromptEvent::Changed);
+    assert_eq!(
+        p.handle(&mut st, Key::Enter.into()),
+        PromptEvent::Submit("s3cr3tx".into())
+    );
+    // Busy: read only, so no reveal and no typing.
+    let busy = Prompt::new(&look, "API token for api", "Token")
+        .secret(true)
+        .busy(Some(10));
+    assert_eq!(busy.handle(&mut st, Key::Char('y').into()), PromptEvent::Ignored);
+    assert_eq!(p.value(&st), "s3cr3tx");
+}
+
+#[test]
 fn a_busy_field_holds_its_text_and_spins_at_its_end() {
     use sokkel_tui::{FieldEvent, FieldFocus, FieldState, Key, KeyPress, TextField};
     let look = look();

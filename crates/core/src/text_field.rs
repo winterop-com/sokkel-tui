@@ -553,6 +553,34 @@ impl<'a> TextField<'a> {
         self.bare
     }
 
+    /// The same field's words on parts/secret-field: its label, hint, description, help,
+    /// placeholder, required mark, issues, words and read only or disabled, for a part that asks
+    /// for a secret where it would ask for text (the prompt's `secret`).
+    pub(crate) fn as_secret(&self) -> crate::secret_field::SecretField<'a> {
+        let mut s = crate::secret_field::SecretField::new(self.look, self.label.clone())
+            .issues(self.issues.clone())
+            .read_only(self.holds())
+            .disabled(self.disabled)
+            .bare(self.bare)
+            .field_words(self.words.clone());
+        if let Some(h) = &self.hint {
+            s = s.hint(h.clone());
+        }
+        if let Some(d) = &self.description {
+            s = s.description(d.clone());
+        }
+        if let Some(h) = &self.help {
+            s = s.help(h.clone());
+        }
+        if let Some(p) = &self.placeholder {
+            s = s.placeholder(p.clone());
+        }
+        if self.required {
+            s = s.required(self.required_mark);
+        }
+        s
+    }
+
     pub fn label(&self) -> &str {
         &self.label
     }
