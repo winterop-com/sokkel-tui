@@ -1177,3 +1177,191 @@ fn past_a_megabyte_the_reading_aids_and_folding_are_dropped() {
     assert_eq!(buf[(at(&buf, 0, "["), 0)].fg, ink(&look, "syntax-punctuation"));
     assert_eq!(e.handle(&mut st, ctrl(',')), EditorEvent::Ignored);
 }
+
+#[test]
+fn a_failed_choice_says_the_branch_that_fits_and_one_of_says_more_than_one() {
+    let look = look();
+    let schema = serde_json::json!({
+        "type": "object",
+        "properties": {
+            "step": { "oneOf": [
+                { "type": "object", "properties": { "run": { "const": "export" }, "to": { "type": "string" } }, "required": ["run", "to"] },
+                { "type": "object", "properties": { "run": { "const": "notify" }, "people": { "type": "array" } }, "required": ["run", "people"] }
+            ] },
+            "owner": { "anyOf": [{ "type": "string", "minLength": 3 }, { "type": "null" }] },
+            "retries": { "oneOf": [{ "type": "integer" }, { "minimum": 0 }] }
+        }
+    });
+    let e = CodeEditor::new(&look).language(Language::Json).schema(&schema);
+    let said = |text: &str| -> Vec<String> { messages(&e, &EditorState::new(text)).into_iter().map(|m| m.2).collect() };
+    // The branch whose const matches: only its own issue.
+    assert_eq!(
+        said("{ \"step\": { \"run\": \"notify\" } }"),
+        vec!["Missing the property people"]
+    );
+    // A const no branch takes: the values it takes.
+    assert_eq!(
+        said("{ \"step\": { \"run\": \"sync\" } }"),
+        vec!["Expected one of \"export\", \"notify\""]
+    );
+    // A nullable field says what is wrong with the real branch, not that it is not null.
+    assert_eq!(said("{ \"owner\": \"ad\" }"), vec!["Use at least 3 characters"]);
+    assert_eq!(said("{ \"owner\": 4 }"), vec!["Expected a string"]);
+    assert!(said("{ \"owner\": null }").is_empty());
+    // Two branches pass a oneOf: that is the issue.
+    assert_eq!(
+        said("{ \"retries\": 3 }"),
+        vec!["Must match exactly one schema in oneOf"]
+    );
+    assert!(said("{ \"retries\": -1 }").is_empty());
+    // An `if` decides which of `then` and `else` applies.
+    let schema = serde_json::json!({
+        "if": { "properties": { "run": { "const": "notify" } } },
+        "then": { "required": ["people"] },
+        "else": { "required": ["target"] }
+    });
+    let e = CodeEditor::new(&look).language(Language::Json).schema(&schema);
+    let said = |text: &str| -> Vec<String> { messages(&e, &EditorState::new(text)).into_iter().map(|m| m.2).collect() };
+    assert_eq!(said("{ \"run\": \"notify\" }"), vec!["Missing the property people"]);
+    assert_eq!(said("{ \"run\": \"export\" }"), vec!["Missing the property target"]);
+}
+
+#[test]
+fn yaml_one_point_one_reads_its_own_booleans_and_numbers() {
+    let look = look();
+    let schema = serde_json::json!({
+        "type": "object",
+        "properties": { "on": { "type": "boolean" }, "mode": { "type": "integer", "maximum": 8 } }
+    });
+    let e = CodeEditor::new(&look).language(Language::Yaml).schema(&schema);
+    let old = e.clone().yaml_version(sokkel_tui::YamlVersion::V1_1);
+    let st = EditorState::new("on: yes\nmode: 010");
+    // 1.2: yes is a string and 010 ten; 1.1: a boolean and eight.
+    let found: Vec<String> = messages(&e, &st).into_iter().map(|m| m.2).collect();
+    assert_eq!(found, vec!["Expected a boolean", "Must be at most 8"]);
+    assert!(messages(&old, &st).is_empty(), "{:?}", messages(&old, &st));
+    let st = EditorState::new("on: off\nmode: 1:30");
+    let found: Vec<String> = messages(&old, &st).into_iter().map(|m| m.2).collect();
+    assert_eq!(found, vec!["Must be at most 8"]);
+}
+
+#[test]
+fn yaml_reads_tags_streams_and_explicit_keys() {
+    let look = look();
+    let schema = serde_json::json!({
+        "type": "object",
+        "required": ["job"],
+        "properties": { "job": { "type": "string" }, "retries": { "type": "integer" } }
+    });
+    let e = CodeEditor::new(&look).language(Language::Yaml).schema(&schema);
+    // A tag is read past; a tag alone on a row has its node under it.
+    let st = EditorState::new("--- !job\njob: !!str nightly-export\nretries: !!int 2\nsteps: !!seq\n  - export");
+    assert!(messages(&e, &st).is_empty(), "{:?}", messages(&e, &st));
+    // A stream: each document checked on its own, its problem where it is written.
+    let st = EditorState::new("%YAML 1.2\n---\njob: a\n---\nretries: x\n...\n");
+    let found = messages(&e, &st);
+    assert_eq!(
+        found,
+        vec![
+            (5, Some((1, 11)), "Missing the property job".into()),
+            (5, Some((10, 11)), "Expected an integer".into())
+        ],
+        "{found:?}"
+    );
+    // An explicit key, its value on the row under it.
+    let st = EditorState::new("? job\n: harbor\n? retries\n: two");
+    let found: Vec<String> = messages(&e, &st).into_iter().map(|m| m.2).collect();
+    assert_eq!(found, vec!["Expected an integer"]);
+}
+
+#[test]
+fn two_editors_edit_one_shared_document_each_with_its_own_caret() {
+    let look = look();
+    let doc = sokkel_tui::SharedDocument::new("job: sync-inventory\nretries: 2\nowner: ada");
+    let e = CodeEditor::new(&look).language(Language::Yaml);
+    let mut pane = EditorState::shared(&doc).focused(true);
+    let mut window = EditorState::shared(&doc).focused(true);
+    window.set_caret(3, 8);
+    // A line put in at the top of one moves the other's caret down with its line.
+    pane.set_caret(1, 1);
+    assert_eq!(e.handle(&mut pane, key(Key::Enter)), EditorEvent::ValueChange);
+    assert_eq!(doc.text(), "\njob: sync-inventory\nretries: 2\nowner: ada");
+    let _ = draw(&e, &mut window, 40, 6);
+    assert_eq!(window.text(), doc.text());
+    assert_eq!(window.caret(), (4, 8));
+    // One history: Ctrl+Z in the other editor undoes the first one's edit.
+    assert!(doc.can_undo());
+    assert_eq!(e.handle(&mut window, ctrl('z')), EditorEvent::ValueChange);
+    assert_eq!(doc.text(), "job: sync-inventory\nretries: 2\nowner: ada");
+    let _ = draw(&e, &mut pane, 40, 6);
+    assert_eq!(pane.text(), doc.text());
+    // A new editor opens where the last one left its caret.
+    window.set_caret(2, 4);
+    let _ = e.handle(&mut window, key(Key::Right));
+    assert_eq!(EditorState::shared(&doc).caret(), (2, 5));
+    // The app's own change: a step to undo, or a new text that cannot be.
+    doc.replace("job: send-digest");
+    let _ = draw(&e, &mut pane, 40, 6);
+    assert_eq!(pane.text(), "job: send-digest");
+    assert!(doc.undo());
+    assert_eq!(doc.text(), "job: sync-inventory\nretries: 2\nowner: ada");
+    doc.set_text("job: import-orders");
+    assert!(!doc.can_undo());
+}
+
+#[test]
+fn the_document_is_read_for_the_app_at_the_start_and_once_an_edit_rests() {
+    let look = look();
+    let e = CodeEditor::new(&look).language(Language::Yaml);
+    let mut st = EditorState::new("job: harbor\n---\njob: juniper").focused(true);
+    assert_eq!(e.tick(&mut st, 1_000), EditorEvent::Document);
+    let (value, all) = e.document(&st).unwrap();
+    assert_eq!(value["job"], "harbor");
+    assert_eq!(all.unwrap()[1]["job"], "juniper");
+    assert_eq!(e.tick(&mut st, 1_010), EditorEvent::Ignored);
+    st.set_caret(1, 12);
+    let _ = e.handle(&mut st, key(Key::Char('s')));
+    assert_eq!(e.tick(&mut st, 2_000), EditorEvent::Ignored);
+    assert_eq!(e.tick(&mut st, 2_000 + sokkel_tui::READ_MS - 1), EditorEvent::Ignored);
+    assert_eq!(e.tick(&mut st, 2_000 + sokkel_tui::READ_MS), EditorEvent::Document);
+    assert_eq!(e.document(&st).unwrap().0["job"], "harbors");
+    // Text that does not read is not handed on.
+    let _ = e.handle(&mut st, key(Key::Char(':')));
+    let _ = e.handle(&mut st, key(Key::Enter));
+    let _ = e.handle(&mut st, key(Key::Char(' ')));
+    let _ = e.handle(&mut st, key(Key::Char(' ')));
+    let _ = e.handle(&mut st, key(Key::Char('x')));
+    let _ = e.tick(&mut st, 3_000);
+    assert_eq!(e.tick(&mut st, 4_000), EditorEvent::Ignored);
+}
+
+#[test]
+fn a_document_names_its_schema_and_the_app_resolves_it() {
+    let look = look();
+    let e = CodeEditor::new(&look).language(Language::Json);
+    let mut st = EditorState::new("{\n  \"$schema\": \"https://example.org/job.json\",\n  \"retries\": \"x\"\n}");
+    assert_eq!(e.tick(&mut st, 0), EditorEvent::Resolve);
+    assert_eq!(st.schema_address(), Some("https://example.org/job.json"));
+    let schema = serde_json::json!({ "properties": { "retries": { "type": "integer" } } });
+    st.resolve("https://example.org/job.json", Some(schema));
+    let found: Vec<String> = messages(&e, &st).into_iter().map(|m| m.2).collect();
+    assert_eq!(found, vec!["Expected an integer"]);
+    // A new address is asked for once typing in it has paused.
+    let mut st = st.focused(true);
+    st.set_caret(2, 43);
+    let _ = e.handle(&mut st, key(Key::Char('5')));
+    assert_eq!(e.tick(&mut st, 100), EditorEvent::Ignored);
+    assert!(
+        messages(&e, &st).is_empty(),
+        "the old address's schema is not this one's"
+    );
+    assert_eq!(e.tick(&mut st, 100 + sokkel_tui::READ_MS), EditorEvent::Document);
+    assert_eq!(e.tick(&mut st, 100 + sokkel_tui::RESOLVE_MS - 1), EditorEvent::Ignored);
+    assert_eq!(e.tick(&mut st, 100 + sokkel_tui::RESOLVE_MS), EditorEvent::Resolve);
+    assert_eq!(st.schema_address(), Some("https://example.org/job.json5"));
+    // YAML names it by a comment line.
+    let e = CodeEditor::new(&look).language(Language::Yaml);
+    let mut st = EditorState::new("# yaml-language-server: $schema=https://example.org/digest.json\njob: send-digest");
+    assert_eq!(e.tick(&mut st, 0), EditorEvent::Resolve);
+    assert_eq!(st.schema_address(), Some("https://example.org/digest.json"));
+}

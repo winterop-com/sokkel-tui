@@ -4,14 +4,19 @@
 //!
 //! The check reads the keywords sokkel-tui's schema form reads (`type`, `enum`, `const`, the
 //! bounds, the lengths and counts, `uniqueItems`, `pattern`, the formats, `required`,
-//! `additionalProperties`, `deprecated`) and follows `$ref`, `allOf`, and `anyOf` and `oneOf`, a
-//! value passing a choice when it passes one of its branches.
+//! `additionalProperties`, `deprecated`) and follows `$ref`, `allOf`, `if` with its `then` or
+//! `else`, and `anyOf` and `oneOf` as
+//! sokkel-ui's `validate` reads them: a value passes `anyOf` when a branch passes and `oneOf` when
+//! exactly one does; a failed choice says the issues of the branch that fits the value (the one
+//! whose `const` properties match it, else the one with the fewest issues, a branch of the
+//! value's type first), and a `oneOf` more than one branch passes is an issue of its own.
 
 use super::read::{Read, Span};
 use crate::schema_form::check::{compiled, format_fits, limit, type_fits};
 use crate::schema_form::read::{field_schema, given, literal, pointer, properties, types};
 use crate::text::Plural;
 use serde_json::Value;
+use std::collections::HashMap;
 
 /// The words a schema check says, with sokkel-ui's English defaults, each under its message id
 /// (`schema.required`, ...). `{property}`, `{a}` and `{expected}`, `{values}`, `{value}`,
@@ -184,7 +189,106 @@ pub(super) fn check(schema: &Value, value: &Value) -> Vec<Found> {
     }
     let mut out = Vec::new();
     walk(schema, schema, value, &mut Vec::new(), &mut out);
+    // A value that is not null is not said to be: the other branch says what is wrong with it.
+    out.retain(|f| f.kind != Kind::Type(vec!["null".into()]));
+    explained(out)
+}
+
+/// The issues without a `pattern` where a `format` failed on the same value: the format names
+/// what the raw pattern only spells out.
+fn explained(found: Vec<Found>) -> Vec<Found> {
+    let formats: Vec<Vec<String>> = found
+        .iter()
+        .filter(|f| matches!(f.kind, Kind::Format(_)))
+        .map(|f| f.path.clone())
+        .collect();
+    found
+        .into_iter()
+        .filter(|f| !matches!(f.kind, Kind::Pattern(_)) || !formats.contains(&f.path))
+        .collect()
+}
+
+/// The properties a branch fixes to one value, by `const` or a one-value `enum`, in it or its
+/// `allOf`.
+fn discriminators(root: &Value, branch: &Value) -> Vec<(String, Value)> {
+    fn visit(root: &Value, node: &Value, depth: usize, out: &mut Vec<(String, Value)>) {
+        if depth > 4 || !node.is_object() {
+            return;
+        }
+        let at = field_schema(node, root);
+        if let Some(props) = at.get("properties").and_then(Value::as_object) {
+            for (k, p) in props {
+                let fixed = field_schema(p, root);
+                if let Some(c) = fixed.get("const") {
+                    out.push((k.clone(), c.clone()));
+                } else if let Some(Value::Array(e)) = fixed.get("enum")
+                    && e.len() == 1
+                {
+                    out.push((k.clone(), e[0].clone()));
+                }
+            }
+        }
+        if let Some(Value::Array(all)) = at.get("allOf") {
+            for part in all {
+                visit(root, part, depth + 1, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    visit(root, branch, 0, &mut out);
     out
+}
+
+/// A failed choice's issues: the branch that fits the value, as sokkel-ui's `narrowed` picks it.
+fn narrowed(branches: &[Value], found: &[Vec<Found>], root: &Value, value: &Value, path: &[String]) -> Vec<Found> {
+    let fixed: Vec<Vec<(String, Value)>> = branches.iter().map(|b| discriminators(root, b)).collect();
+    let record = value.as_object();
+    let fits: Vec<usize> = (0..branches.len())
+        .filter(|&i| {
+            record.is_some_and(|r| !fixed[i].is_empty() && fixed[i].iter().all(|(k, want)| r.get(k) == Some(want)))
+        })
+        .collect();
+    if fits.is_empty()
+        && let Some(r) = record
+        && let Some(shared) = fixed[0]
+            .iter()
+            .map(|(k, _)| k)
+            .find(|k| fixed.iter().all(|f| f.iter().any(|(x, _)| x == *k)) && r.contains_key(k.as_str()))
+    {
+        // A fixed property every branch has, set to a value none takes: the values it takes.
+        let mut allowed: Vec<Value> = Vec::new();
+        for f in &fixed {
+            if let Some((_, want)) = f.iter().find(|(x, _)| x == shared)
+                && !allowed.contains(want)
+            {
+                allowed.push(want.clone());
+            }
+        }
+        let mut at = path.to_vec();
+        at.push(shared.clone());
+        return vec![Found {
+            kind: Kind::Enum(allowed),
+            path: at,
+            critical: true,
+        }];
+    }
+    let candidates: Vec<usize> = if fits.is_empty() {
+        (0..branches.len()).collect()
+    } else {
+        fits
+    };
+    let rank = |i: usize| {
+        let wrong_type = found[i]
+            .iter()
+            .any(|f| matches!(f.kind, Kind::Type(_)) && f.path == path);
+        usize::from(wrong_type) * 1_000_000 + explained(found[i].clone()).len()
+    };
+    let best = candidates
+        .iter()
+        .copied()
+        .reduce(|pick, i| if rank(i) < rank(pick) { i } else { pick })
+        .unwrap_or(0);
+    found[best].clone()
 }
 
 fn walk(schema: &Value, root: &Value, value: &Value, path: &mut Vec<String>, out: &mut Vec<Found>) {
@@ -204,38 +308,83 @@ fn walk(schema: &Value, root: &Value, value: &Value, path: &mut Vec<String>, out
             walk(part, root, value, path, out);
         }
     }
-    for choice in ["anyOf", "oneOf"] {
-        if let Some(Value::Array(branches)) = at.get(choice) {
-            let passes = branches.iter().any(|b| {
-                let mut found = Vec::new();
-                walk(b, root, value, &mut path.clone(), &mut found);
-                found.iter().all(|f| !f.critical)
-            });
-            if !passes {
-                let kinds: Vec<String> = branches
-                    .iter()
-                    .filter_map(|b| {
-                        field_schema(b, root)
-                            .get("type")
-                            .and_then(Value::as_str)
-                            .map(String::from)
-                    })
-                    .collect();
-                if kinds.len() == branches.len() {
-                    put(out, path, Kind::Type(kinds));
-                } else {
-                    put(out, path, Kind::Other(format!("must match a schema in {choice}")));
-                }
-                return;
-            }
+    // `if` decides between `then` and `else`; the branch says what is wrong, the `if` nothing of
+    // its own.
+    if let Some(cond) = at.get("if") {
+        let mut found = Vec::new();
+        walk(cond, root, value, &mut path.clone(), &mut found);
+        let branch = if found.iter().all(|f| !f.critical) {
+            "then"
+        } else {
+            "else"
+        };
+        if let Some(b) = at.get(branch) {
+            walk(b, root, value, path, out);
         }
     }
-    let (main, nullable) = types(&at);
+    // A choice's own issue, said only where nothing else is said of the value.
+    let start = out.len();
+    let mut own = Vec::new();
+    for choice in ["anyOf", "oneOf"] {
+        if let Some(Value::Array(branches)) = at.get(choice) {
+            let found: Vec<Vec<Found>> = branches
+                .iter()
+                .map(|b| {
+                    let mut found = Vec::new();
+                    walk(b, root, value, &mut path.clone(), &mut found);
+                    found.retain(|f| f.critical);
+                    found
+                })
+                .collect();
+            let passing = found.iter().filter(|f| f.is_empty()).count();
+            if passing == 1 || choice == "anyOf" && passing > 0 {
+                continue;
+            }
+            if passing > 1 {
+                own.push(Found {
+                    kind: Kind::Other("must match exactly one schema in oneOf".into()),
+                    path: path.clone(),
+                    critical: true,
+                });
+                continue;
+            }
+            let kept = narrowed(branches, &found, root, value, path);
+            if kept.is_empty() {
+                own.push(Found {
+                    kind: Kind::Other(format!("must match a schema in {choice}")),
+                    path: path.clone(),
+                    critical: true,
+                });
+            }
+            out.extend(kept);
+        }
+    }
+    keywords(&at, root, value, path, out);
+    if !out[start..].iter().any(|f| f.critical && &f.path == path) {
+        out.extend(own);
+    }
+}
+
+/// The keywords of one schema, past its choices.
+fn keywords(at: &Value, root: &Value, value: &Value, path: &mut Vec<String>, out: &mut Vec<Found>) {
+    let put = |out: &mut Vec<Found>, path: &[String], kind: Kind| {
+        out.push(Found {
+            critical: kind != Kind::Deprecated,
+            kind,
+            path: path.to_vec(),
+        })
+    };
+    let (main, nullable) = types(at);
     if value.is_null() && nullable {
         return;
     }
     if !main.is_empty() && !main.iter().any(|t| type_fits(t, value)) {
         put(out, path, Kind::Type(main));
+        return;
+    }
+    // A schema that takes null alone, given something else.
+    if main.is_empty() && nullable && !value.is_null() {
+        put(out, path, Kind::Type(vec!["null".into()]));
         return;
     }
     if let Some(Value::Array(list)) = at.get("enum")
@@ -305,7 +454,7 @@ fn walk(schema: &Value, root: &Value, value: &Value, path: &mut Vec<String>, out
     }
     if let Some(map) = value.as_object() {
         let known = at.get("properties").and_then(Value::as_object);
-        for (k, s, required) in properties(&at) {
+        for (k, s, required) in properties(at) {
             path.push(k.clone());
             match map.get(&k) {
                 Some(v) => walk(&s, root, v, path, out),
@@ -313,6 +462,17 @@ fn walk(schema: &Value, root: &Value, value: &Value, path: &mut Vec<String>, out
                 None => {}
             }
             path.pop();
+        }
+        // A required key the schema does not describe, as in a `then` that only requires it.
+        for k in at.get("required").and_then(Value::as_array).into_iter().flatten() {
+            if let Some(k) = k.as_str()
+                && !known.is_some_and(|p| p.contains_key(k))
+                && !map.contains_key(k)
+            {
+                path.push(k.to_string());
+                put(out, path, Kind::Required);
+                path.pop();
+            }
         }
         for (k, v) in map {
             if known.is_some_and(|p| p.contains_key(k)) {
@@ -334,7 +494,7 @@ fn walk(schema: &Value, root: &Value, value: &Value, path: &mut Vec<String>, out
 
 /// Where an issue sits in the text, as bytes: the value it names when that is one line and not an
 /// object or a list, else its key, else the first line of the nearest value written above it.
-pub(super) fn place(found: &Found, read: &Read, text: &str) -> (usize, usize) {
+pub(super) fn place(found: &Found, spans: &HashMap<String, Span>, text: &str) -> (usize, usize) {
     let mut target = found.path.clone();
     match &found.kind {
         Kind::Additional(p) => target.push(p.clone()),
@@ -346,7 +506,7 @@ pub(super) fn place(found: &Found, read: &Read, text: &str) -> (usize, usize) {
     let whole = !matches!(found.kind, Kind::Additional(_) | Kind::Required);
     let line_end = |at: usize| text[at..].find('\n').map_or(text.len(), |i| at + i);
     for depth in (0..=target.len()).rev() {
-        let Some(span) = read.spans.get(&pointer(&target[..depth])) else {
+        let Some(span) = spans.get(&pointer(&target[..depth])) else {
             continue;
         };
         let end = line_end(span.from);
@@ -690,11 +850,93 @@ pub(super) fn yaml_slot(lines: &[String], row: usize, col: usize) -> Slot {
     }
 }
 
-/// A value written in YAML, a string quoted where a plain scalar would read as something else.
+/// The address a document names its schema by (sokkel-ui's `namedSchema`): in YAML a
+/// `# yaml-language-server: $schema=` line, else a top-level `$schema` key; in JSON the string of
+/// a `"$schema"` key at the top.
+pub(super) fn named(source: &str, json: bool) -> Option<String> {
+    if !json {
+        for line in source.lines() {
+            if let Some(rest) = line.strip_prefix('#')
+                && let Some(rest) = rest.trim_start().strip_prefix("yaml-language-server:")
+                && let Some(address) = rest.trim_start().strip_prefix("$schema=")
+                && let Some(address) = address.split_whitespace().next()
+            {
+                return Some(address.to_string());
+            }
+        }
+        for line in source.lines() {
+            let Some(rest) = ["$schema", "\"$schema\"", "'$schema'"]
+                .iter()
+                .find_map(|k| line.strip_prefix(k))
+            else {
+                continue;
+            };
+            let Some(rest) = rest.trim_start().strip_prefix(':') else {
+                continue;
+            };
+            let rest = rest.trim_start();
+            let rest = rest.strip_prefix(['"', '\'']).unwrap_or(rest);
+            let end = rest
+                .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '#'))
+                .unwrap_or(rest.len());
+            if end > 0 {
+                return Some(rest[..end].to_string());
+            }
+        }
+        return None;
+    }
+    let b = source.as_bytes();
+    let mut depth = 0i32;
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => depth -= 1,
+            b'"' => {
+                let mut end = i + 1;
+                while end < b.len() && b[end] != b'"' && b[end] != b'\n' {
+                    end += if b[end] == b'\\' { 2 } else { 1 };
+                }
+                let end = if b.get(end) == Some(&b'"') {
+                    end + 1
+                } else {
+                    end.min(b.len())
+                };
+                let name = &source[i..end];
+                i = end;
+                if depth != 1 || name != "\"$schema\"" {
+                    continue;
+                }
+                let rest = source[end..].trim_start();
+                if let Some(rest) = rest.strip_prefix(':') {
+                    let rest = rest.trim_start();
+                    if rest.starts_with('"')
+                        && let Ok(Value::String(s)) = serde_json::Deserializer::from_str(rest)
+                            .into_iter::<Value>()
+                            .next()
+                            .unwrap_or(Ok(Value::Null))
+                    {
+                        return Some(s);
+                    }
+                }
+                continue;
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// A value written in YAML, a string quoted where a plain scalar would read as something else
+/// by either version (`yes` is a boolean to YAML 1.1, `0o10` a number to 1.2).
 pub(super) fn yaml_literal(v: &Value) -> String {
+    use super::read::{YamlVersion, yaml_scalar};
     match v {
         Value::String(s) => {
-            if super::read::yaml_scalar(s) == Value::String(s.clone())
+            let plain = Value::String(s.clone());
+            if yaml_scalar(s, YamlVersion::V1_2) == plain
+                && yaml_scalar(s, YamlVersion::V1_1) == plain
                 && !s.is_empty()
                 && !s.starts_with([' ', '-', '[', '{', '&', '*', '!', '"', '\'', '#', '|', '>'])
                 && !s.contains(": ")
