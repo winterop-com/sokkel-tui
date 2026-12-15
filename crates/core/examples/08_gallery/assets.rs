@@ -1,11 +1,18 @@
 //! The assets sheet: the asset grid, in preview. Harbor's assets as tiles with the bar (the app's
 //! kind filter stand-in and the view switch), two chosen, focus on one and another under the
 //! pointer, the kinds' icons and the pictures (plain stand-ins for the app's); the same as a list;
-//! a narrow grid scrolled to its current tile; the empty words; one tile alone; what the status
-//! line says.
+//! a narrow grid scrolled to its current tile; the empty words; one tile alone; a tile dragged out
+//! by the pointer; what the status line says.
 
-use ratatui::{Frame, layout::Rect, style::Style};
-use sokkel_tui::{Asset, AssetFocus, AssetGrid, AssetGridState, AssetKind, AssetTile, AssetView, Look, TextRole, text};
+use ratatui::{
+    Frame,
+    layout::{Position, Rect},
+    style::Style,
+};
+use sokkel_tui::{
+    Asset, AssetFocus, AssetGrid, AssetGridState, AssetKind, AssetTile, AssetView, Look, Pointer, PointerKind,
+    TextRole, text,
+};
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
     if y < f.area().bottom() {
@@ -192,5 +199,30 @@ pub fn draw(f: &mut Frame, look: &Look) {
         let tile = AssetTile::new(look, &foghorn).selected(true);
         let w = 12;
         f.render_widget(&tile, Rect::new(r.right() + 4, r.y, w, AssetTile::height(w)));
+    }
+
+    c.note(
+        f,
+        look,
+        "draggable: the first tile pressed and dragged out by the pointer, faint in its place",
+    );
+    let few = AssetGrid::new(look, harbor().into_iter().take(4)).draggable(true);
+    let w = c.w.min(46);
+    let h = few.height(w);
+    if let Some(mut r) = c.take(f, h) {
+        r.width = w;
+        let mut st = AssetGridState::new();
+        f.render_stateful_widget(&few, r, &mut st);
+        let _ = few.pointer(
+            &mut st,
+            Pointer::new(PointerKind::Press, Position::new(r.x + 3, r.y + 1)),
+        );
+        let _ = few.pointer(
+            &mut st,
+            Pointer::new(PointerKind::Drag, Position::new(r.right() + 2, r.y + 1)),
+        );
+        f.render_stateful_widget(&few, r, &mut st);
+        pictures(f, look, &few, &st);
+        say(f, look, &mut c, few.tip(&st));
     }
 }

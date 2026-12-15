@@ -351,3 +351,29 @@ impl<T> Held<T> {
         self.dragged
     }
 }
+
+/// A thing carried by the pointer from one part to another (the web's `DragData`): its kind (an
+/// asset grid's tiles are `asset`), the words that name it (the copy that follows the pointer is
+/// the status line's), and its value, an id. A part that hands a drag out ([`AssetGrid`]'s
+/// `Carry` and `Drop`) and one that takes it ([`Tree::drag_over`], [`Tree::drop_on`]) meet in the
+/// app, which sends the one's drag to the other: a terminal has no drag area of its own.
+///
+/// [`AssetGrid`]: crate::asset_grid::AssetGrid
+/// [`Tree::drag_over`]: crate::tree::Tree::drag_over
+/// [`Tree::drop_on`]: crate::tree::Tree::drop_on
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct DragData {
+    pub kind: String,
+    pub label: String,
+    pub value: String,
+}
+
+impl DragData {
+    pub fn new(kind: impl Into<String>, label: impl Into<String>, value: impl Into<String>) -> DragData {
+        DragData {
+            kind: kind.into(),
+            label: label.into(),
+            value: value.into(),
+        }
+    }
+}

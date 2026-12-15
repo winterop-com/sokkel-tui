@@ -70,8 +70,10 @@ pub fn svg(buffer: &Buffer, ground: Color, ink: Color) -> String {
             } else {
                 hex(cell.fg).unwrap_or(ink.clone())
             };
-            // An underline runs under every cell it covers, blanks too, as a terminal draws it.
+            // An underline runs under every cell it covers, blanks too, as a terminal draws it, in
+            // its own color where it has one.
             if cell.modifier.contains(Modifier::UNDERLINED) {
+                let fg = hex(cell.underline_color).unwrap_or(fg.clone());
                 out += &format!(
                     "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"1\" fill=\"{fg}\"/>",
                     x as f32 * CELL_W,

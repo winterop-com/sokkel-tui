@@ -3482,6 +3482,56 @@ Mod (Ctrl) and Shift with a press where the terminal sends them, the right butto
 and a drag past a cell; dock-layout's `menu` note to keep maximize in the menu and add the double
 click on a tab and on an edge; and its `id` read as the layout kept beside the app's look.
 
+## (c85) The tree's drags in cells
+
+parts/tree's `cells` note draws a drop line and a drop ring but reads no drag: its `renameField`
+reads no double click and its `row` no modifier with a press, as c84 asks to change. sokkel-tui
+reads the rest as the web does:
+
+1. **Where a drag lands.** The web splits a row by the pointer's height (a quarter before, a
+   quarter after, inside a branch between). A row is one cell high, so the pointer is always at
+   its middle: a branch takes the drag inside (at its children's end), a leaf after it. Over the
+   row's indent and toggle (the columns left of its icon) the drag goes before the row, so every
+   place is reached: before any row, after a leaf, inside a branch, and below the rows the top
+   level's end. A place the row is already in, inside itself or below itself is no place.
+2. **What is drawn.** The dragged row in `faint` (its 40 percent has no cell form); the drop line
+   as the note says, the row's underline in the drop line's color from its indent, and before a
+   row the row above's underline, as ratatui draws no overline; inside a branch the ring's box
+   round its row over the rows above and under it; the top level the ring's glyphs down the
+   tree's sides. The status line says what is carried, the web's drag copy.
+3. **Holding a branch open.** A pointer event carries no time, so the part's clock does: a closed
+   branch the drag is held inside opens after 600 ms of the app's ticks (`Tree::tick`).
+4. **order.** `band` and `sorted` count a drag's place and a key's move alike, as the web's
+   `treeTarget` and `treeKeyTarget` do: among the node's band, and in a sorted tree only into a
+   branch.
+5. **onDrop, accepts and nodeOf.** A terminal has no drag area: what another part carries is
+   handed to the tree by the app (`drag_over` while it moves, `drop_on` where it is let go,
+   `drag_leave` when it leaves), as the web's `DragDrop` does around them. `accepts` decides what
+   it takes; `nodeOf` turns a thing into the node it stands for and moves it.
+6. **The pointer's other acts.** A double click renames (the menu's Rename and F2 still do); the
+   right button opens the row's menu where the mouse is captured; Ctrl with a press adds or takes
+   one away and Shift the run, where the terminal sends them, Space and Shift with the arrows
+   still doing the same.
+
+Asked for: the note's drop reading in cells (the indent before a row, the row's middle after or
+inside), the underline of the row above for a drop before a row, the hold timed by the app's
+clock, and `renameField`, `actions` and `row` read with c84's double click, right button and
+modifiers.
+
+## (c86) The asset grid's drag in cells
+
+parts/asset-grid's note reads no drag and no double click. sokkel-tui reads them by c84: a double
+click opens a tile (in the list a press already opens a row), Ctrl with a press adds or takes one
+away and Shift chooses the run from the last pressed, where the terminal sends them. With
+`draggable`, a tile or a list row dragged off its cell is carried: faint in its place (40 percent
+has no cell form), the status line its name (the web's copy), and the drag handed out, while it
+moves and where it is let go, with what it carries as kind `asset` (its name and id), for the app
+to give the part under the pointer, as the web's drag area does: a tree takes it through c85's
+`drag_over` and `drop_on`. The grip that picks an asset up from the keyboard needs a keyboard
+carry from one part to another, which no part in a terminal has yet. Asked for: the note's drag,
+double click and modifier reading, and whether a keyboard carry across parts belongs to the
+contract (the web's `DragDrop`) or to the app.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

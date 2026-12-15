@@ -425,3 +425,249 @@ fn words_say_with_thousands_apart() {
     );
     assert_eq!(w.by_id("emptyBranch"), Some("Empty"));
 }
+
+// The pointer (proposal c84).
+
+fn at(kind: PointerKind, x: u16, y: u16) -> Pointer {
+    Pointer::new(kind, Position::new(x, y))
+}
+
+#[test]
+fn a_row_dragged_lands_inside_a_branch_after_a_leaf_or_before_a_row() {
+    let look = look();
+    let tree = Tree::new(&look, "Jobs", nodes()).movable(true);
+    let window = Rect::new(0, 0, 40, 10);
+    let mut st = TreeViewState::new();
+    st.expand("harbor");
+    draw(&tree, &mut st, 40, 10);
+    // Rows: harbor, nightly-export, sync-inventory, rebuild-index, juniper, larkspur, drafts.
+    tree.pointer(&mut st, window, at(PointerKind::Press, 12, 2));
+    assert_eq!(st.dragging(), None, "a press is no drag");
+    assert_eq!(
+        tree.pointer(&mut st, window, at(PointerKind::Drag, 12, 2)),
+        TreeViewEvent::Ignored
+    );
+    // Over juniper's label: inside it, at its end.
+    assert_eq!(
+        tree.pointer(&mut st, window, at(PointerKind::Drag, 12, 4)),
+        TreeViewEvent::Carried
+    );
+    assert_eq!(st.dragging(), Some("sync-inventory"));
+    let d = st.drop_at().unwrap();
+    assert_eq!((d.into.as_deref(), d.index), (Some("juniper"), 1));
+    assert_eq!(tree.tip(&st).unwrap().words, "sync-inventory");
+    // The box round juniper's row, over the rows above and under it.
+    let buf = draw(&tree, &mut st, 40, 10);
+    assert!(row(&buf, 3).starts_with('╭'), "{:?}", row(&buf, 3));
+    assert!(row(&buf, 5).starts_with('╰'), "{:?}", row(&buf, 5));
+    // Over nightly-export's label: after it, where it is already, so no place.
+    tree.pointer(&mut st, window, at(PointerKind::Drag, 12, 1));
+    assert_eq!(st.drop_at(), None);
+    // Over rebuild-index's label: after it, counted without the row moved.
+    tree.pointer(&mut st, window, at(PointerKind::Drag, 12, 3));
+    let d = st.drop_at().unwrap();
+    assert_eq!((d.into.as_deref(), d.index), (Some("harbor"), 2));
+    // Over juniper's indent: before it, at the top level.
+    tree.pointer(&mut st, window, at(PointerKind::Drag, 1, 4));
+    let d = st.drop_at().unwrap();
+    assert_eq!((d.into.as_deref(), d.index), (None, 1));
+    let buf = draw(&tree, &mut st, 40, 10);
+    // The line is the row above's underline, from juniper's indent.
+    assert!(buf[(1, 3)].modifier.contains(ratatui::style::Modifier::UNDERLINED));
+    assert!(!buf[(1, 4)].modifier.contains(ratatui::style::Modifier::UNDERLINED));
+    let ev = tree.pointer(&mut st, window, at(PointerKind::Release, 1, 4));
+    assert_eq!(
+        ev,
+        TreeViewEvent::Move {
+            id: "sync-inventory".into(),
+            into: None,
+            index: 1
+        }
+    );
+    assert_eq!(
+        tree.tip(&st).unwrap().words,
+        "sync-inventory moved to 2 of 5 in the top level"
+    );
+    assert_eq!(st.dragging(), None);
+    assert_eq!(st.drop_at(), None);
+}
+
+#[test]
+fn a_drag_never_lands_in_itself_and_holds_a_closed_branch_open() {
+    let look = look();
+    let tree = Tree::new(&look, "Jobs", nodes()).movable(true);
+    let window = Rect::new(0, 0, 40, 10);
+    let mut st = TreeViewState::new();
+    st.expand("harbor");
+    draw(&tree, &mut st, 40, 10);
+    tree.pointer(&mut st, window, at(PointerKind::Press, 8, 0));
+    // harbor over its own child: no place.
+    tree.pointer(&mut st, window, at(PointerKind::Drag, 12, 1));
+    assert_eq!(st.drop_at(), None);
+    assert_eq!(
+        tree.pointer(&mut st, window, at(PointerKind::Release, 12, 1)),
+        TreeViewEvent::Moved
+    );
+    // A row held inside the closed juniper opens it after 600 ms.
+    tree.pointer(&mut st, window, at(PointerKind::Press, 12, 2));
+    tree.pointer(&mut st, window, at(PointerKind::Drag, 12, 4));
+    assert_eq!(tree.tick(&mut st, 1000), TreeViewEvent::Ignored);
+    assert_eq!(tree.tick(&mut st, 1400), TreeViewEvent::Ignored);
+    assert_eq!(tree.tick(&mut st, 1600), TreeViewEvent::Toggled);
+    assert!(st.is_expanded("juniper"));
+    // Below the rows: the top level's end, the ring down the tree's sides.
+    tree.pointer(&mut st, window, at(PointerKind::Drag, 12, 9));
+    let d = st.drop_at().unwrap();
+    assert_eq!((d.id.as_deref(), d.into.as_deref(), d.index), (None, None, 4));
+}
+
+#[test]
+fn an_order_keeps_a_row_in_its_band_and_a_sorted_tree_only_goes_in() {
+    use sokkel_tui::TreeOrder;
+    let look = look();
+    fn band(n: &TreeNode) -> String {
+        if n.is_branch() { "folders".into() } else { "jobs".into() }
+    }
+    let flat = vec![
+        TreeNode::branch("harbor", "harbor", []),
+        TreeNode::branch("juniper", "juniper", []),
+        TreeNode::leaf("nightly-export", "nightly-export"),
+        TreeNode::leaf("send-digest", "send-digest"),
+    ];
+    let tree = Tree::new(&look, "Jobs", flat.clone()).movable(true).order(TreeOrder {
+        band: Some(band),
+        sorted: false,
+    });
+    let window = Rect::new(0, 0, 40, 8);
+    let mut st = TreeViewState::new();
+    draw(&tree, &mut st, 40, 8);
+    tree.pointer(&mut st, window, at(PointerKind::Press, 12, 3));
+    // Before juniper (a folder): not its band's place.
+    tree.pointer(&mut st, window, at(PointerKind::Drag, 1, 1));
+    assert_eq!(st.drop_at(), None);
+    // Before nightly-export: first among the jobs.
+    tree.pointer(&mut st, window, at(PointerKind::Drag, 1, 2));
+    let d = st.drop_at().unwrap();
+    assert_eq!((d.into.as_deref(), d.index), (None, 0));
+    // From the keyboard too: up among its band, never past the folders.
+    let mut ks = TreeViewState::new()
+        .focused(TreeViewFocus::Row)
+        .focus_on("nightly-export");
+    assert_eq!(tree.handle(&mut ks, key(Key::Char(','))), TreeViewEvent::Ignored);
+
+    let sorted = Tree::new(&look, "Jobs", flat).movable(true).order(TreeOrder {
+        band: Some(band),
+        sorted: true,
+    });
+    let mut st = TreeViewState::new();
+    draw(&sorted, &mut st, 40, 8);
+    sorted.pointer(&mut st, window, at(PointerKind::Press, 12, 3));
+    sorted.pointer(&mut st, window, at(PointerKind::Drag, 12, 2));
+    assert_eq!(st.drop_at(), None, "beside a row is not a sorted tree's place");
+    sorted.pointer(&mut st, window, at(PointerKind::Drag, 12, 0));
+    let d = st.drop_at().unwrap();
+    assert_eq!((d.into.as_deref(), d.index), (Some("harbor"), 0));
+}
+
+#[test]
+fn a_thing_from_another_part_drops_or_moves_the_node_it_stands_for() {
+    use sokkel_tui::DragData;
+    let look = look();
+    fn assets(d: &DragData) -> bool {
+        d.kind == "asset"
+    }
+    fn node_of(d: &DragData) -> Option<String> {
+        d.value.strip_prefix("job:").map(String::from)
+    }
+    let tree = Tree::new(&look, "Jobs", nodes())
+        .drops(true)
+        .accepts(assets)
+        .node_of(node_of);
+    let mut st = TreeViewState::new();
+    draw(&tree, &mut st, 40, 10);
+    let file = DragData::new("asset", "beam.lua", "beam");
+    // Over juniper: inside it; a thing it does not accept draws nothing.
+    assert_eq!(
+        tree.drag_over(&mut st, &file, Position::new(12, 1)),
+        TreeViewEvent::Carried
+    );
+    assert_eq!(tree.tip(&st).unwrap().words, "beam.lua");
+    let other = DragData::new("person", "ada", "ada");
+    assert_eq!(
+        tree.drag_over(&mut st, &other, Position::new(12, 1)),
+        TreeViewEvent::Ignored
+    );
+    assert_eq!(st.drop_at(), None);
+    assert_eq!(
+        tree.drop_on(&mut st, &file, Position::new(12, 1)),
+        TreeViewEvent::Drop {
+            drag: file.clone(),
+            into: Some("juniper".into()),
+            index: 1
+        }
+    );
+    assert_eq!(st.drop_at(), None);
+    // One that stands for a node moves it.
+    let job = DragData::new("asset", "send-digest", "job:send-digest");
+    assert_eq!(
+        tree.drop_on(&mut st, &job, Position::new(12, 0)),
+        TreeViewEvent::Move {
+            id: "send-digest".into(),
+            into: Some("harbor".into()),
+            index: 3
+        }
+    );
+    st.drag_leave();
+    assert_eq!(
+        tree.tip(&st).map(|t| t.words),
+        Some("send-digest moved to 4 of 4 in harbor".into())
+    );
+}
+
+#[test]
+fn a_double_click_renames_the_right_button_opens_the_menu_and_modifiers_choose() {
+    let look = look();
+    let tree = Tree::new(&look, "Jobs", nodes())
+        .renames(true)
+        .actions([PopupRow::Item(Item::new("Rename")), PopupRow::Item(Item::new("Delete"))]);
+    let window = Rect::new(0, 0, 40, 10);
+    let mut st = TreeViewState::new();
+    draw(&tree, &mut st, 40, 10);
+    assert_eq!(
+        tree.pointer(&mut st, window, at(PointerKind::Press, 12, 1)),
+        TreeViewEvent::SelectedChange(vec!["juniper".into()])
+    );
+    assert_eq!(
+        tree.pointer(&mut st, window, at(PointerKind::Press, 12, 1).clicks(2)),
+        TreeViewEvent::RenameOpened
+    );
+    assert_eq!(st.renaming(), Some(("juniper", "juniper")));
+    tree.handle(&mut st, key(Key::Escape));
+    assert_eq!(
+        tree.pointer(&mut st, window, at(PointerKind::RightPress, 12, 2)),
+        TreeViewEvent::MenuOpened
+    );
+    draw(&tree, &mut st, 40, 10);
+    assert!(st.menu_anchor().is_some());
+    tree.handle(&mut st, key(Key::Escape));
+
+    let many = Tree::new(&look, "Jobs", nodes())
+        .selection(TreeSelection::Multiple)
+        .choosing(TreeChoosing::Replace)
+        .selected(["harbor"]);
+    let mut st = TreeViewState::new();
+    draw(&many, &mut st, 40, 10);
+    many.pointer(&mut st, window, at(PointerKind::Press, 12, 0));
+    assert_eq!(
+        many.pointer(&mut st, window, at(PointerKind::Press, 12, 1).ctrl()),
+        TreeViewEvent::SelectedChange(vec!["harbor".into(), "juniper".into()])
+    );
+    assert_eq!(
+        many.pointer(&mut st, window, at(PointerKind::Press, 12, 3).shift()),
+        TreeViewEvent::SelectedChange(vec!["juniper".into(), "larkspur".into(), "drafts".into()])
+    );
+    assert_eq!(
+        many.pointer(&mut st, window, at(PointerKind::Press, 12, 2)),
+        TreeViewEvent::SelectedChange(vec!["larkspur".into()])
+    );
+}
