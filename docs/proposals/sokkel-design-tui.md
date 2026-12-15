@@ -3355,6 +3355,33 @@ a 1 px border is a row the list does not have. Asked for: the note row and the a
 and whether the async select's words are the reference field's (`asyncSelect.*`), as sokkel-tui
 reads them.
 
+## (c79) The middle click in a terminal
+
+parts/pane-tabs' `cells` note reads the middle click as not read, as parts/button's cells say of a
+link (no middle click and no new tab). A terminal that captures the mouse reports every button
+(xterm's mouse modes send the middle button as button 2, the SGR form included), so a middle
+press is there to read; what a terminal lacks is a new tab, not the click. sokkel-tui reads it as
+a pointer kind of its own (`MiddlePress`), and pane tabs alone answer it: on a closable tab, its
+words or its `x`, it closes the tab as Delete does, taking no focus; on any other tab it does
+nothing. A link still has no new tab, so a button with `href` keeps reading the main button alone.
+Where the mouse is not captured the terminal keeps the middle button (a paste on many), and the
+keys close the tab as before. Asked for: pane-tabs' close in the note read with the middle click
+where the terminal reports one, and parts/button's line kept to the new tab.
+
+## (c80) Pane tabs' renderTab in cells
+
+parts/pane-tabs' `renderTab` has no reading in its `cells` note. On the web it wraps each tab's
+drawn element (the tab and its close button), so the app can make it drag, as dock-layout's tabs
+do. A cell has no element to wrap; what the wrapper gives is the tab's place and its pointer, and
+sokkel-tui hands out both. Drawn through `render_with`, the strip draws itself and then gives each
+tab drawn, with its cells, to the app, which may draw over them (a carried tab's mark). A press on
+a tab shows it as before; a drag that starts there is handed out as `Carry` (the tab and the
+pointer's cell) while it moves and `Drop` where it is let go, the strip keeping the drag until the
+main button comes up wherever the pointer goes, so the app makes what it will of it; a press let go
+without a drag is no drop. Asked for: the reading in the note, and whether the drag belongs to
+pane tabs (as here) or to what wraps them (dock-layout's tab dragged by the pointer, which
+sokkel-tui has not drawn yet).
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

@@ -18,8 +18,9 @@
 //! - **The line.** Under the shown tab, in the rule's row: `rule-heavy` in the line's primary, a
 //!   column in from each side of the tab (6 px), so it spans the tab's words.
 //! - **Close.** A closable tab keeps three columns at its end (24 px): a column, the `x` in the
-//!   close ink, its end column. Out of the tab order; Delete or Backspace on the tab closes it.
-//!   A terminal's middle button is not read (the parts read the main button alone).
+//!   close ink, its end column. Out of the tab order; Delete or Backspace on the tab closes it, and
+//!   so does a middle click on it where the terminal reports one ([`PointerKind::MiddlePress`];
+//!   proposal c79), as on the web.
 //! - **Focus.** The ring is inset (`inset all`): `focus-ring-start` and `focus-ring-end` in `ring`
 //!   in the tab's own end columns, its padding; without color the tab in reverse video.
 //! - **As icons.** Where the labels do not fit and every tab has an icon, each tab is its icon
@@ -33,6 +34,13 @@
 //!   a left pane and its end otherwise.
 //! - **Tooltips.** No floating box: the status line says a disabled tab's hint, an icon tab's
 //!   label, the close button's words (principle 23).
+//! - **renderTab** (proposal c80). What the web's wrapper gives a tab, a terminal gives as the
+//!   tab's cells and its pointer: [`PaneTabs::render_with`] hands each tab drawn and its cells to
+//!   the app, which may draw over them (a carried tab's mark), and a drag that starts on a tab is
+//!   handed out as [`PaneEvent::Carry`] while it moves and [`PaneEvent::Drop`] where it is let go,
+//!   for the app to make the drag of (a dock layout's tab carried to another pane). The strip
+//!   keeps the drag ([`PaneTabsState::carrying`]): the app sends it the pointer until the release,
+//!   wherever the pointer is.
 
 use crate::button::{Button, ButtonSize, ButtonVariant, Tip};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
@@ -219,6 +227,11 @@ pub enum PaneEvent {
     MenuAction(usize),
     MenuOpened,
     MenuClosed,
+    /// A tab carried by the pointer (a drag that started on it), by its place, where the pointer
+    /// is now: the app's drag, as the web's renderTab wraps a tab to make it one.
+    Carry(usize, ratatui::layout::Position),
+    /// The carried tab let go of, where the pointer is: the app's drop.
+    Drop(usize, ratatui::layout::Position),
 }
 
 /// Which menu is open.
@@ -236,6 +249,8 @@ pub struct PaneTabsState {
     pub menu: MenuState,
     open: Option<Open>,
     areas: Vec<(PaneHit, Rect)>,
+    /// The tab the main button went down on, and whether it has been dragged since.
+    pressed: Option<(usize, bool)>,
 }
 
 impl PaneTabsState {
@@ -256,6 +271,12 @@ impl PaneTabsState {
     /// Where each piece was drawn last frame.
     pub fn areas(&self) -> &[(PaneHit, Rect)] {
         &self.areas
+    }
+
+    /// The tab a drag carries, by its place: the app sends the strip the pointer until the
+    /// release, wherever it is.
+    pub fn carrying(&self) -> Option<usize> {
+        self.pressed.filter(|&(_, moved)| moved).map(|(k, _)| k)
     }
 
     fn area_of(&self, hit: PaneHit) -> Option<Rect> {
@@ -728,6 +749,25 @@ impl<'a> PaneTabs<'a> {
             let ev = self.dropdown(which).pointer(&mut state.menu, win, anchor, p);
             return self.said(which, ev, state);
         }
+        // A drag that started on a tab carries it until the main button comes up, wherever the
+        // pointer goes.
+        if let Some((k, moved)) = state.pressed {
+            match p.kind {
+                PointerKind::Drag => {
+                    state.pressed = Some((k, true));
+                    return PaneEvent::Carry(k, p.at);
+                }
+                PointerKind::Release => {
+                    state.pressed = None;
+                    return if moved {
+                        PaneEvent::Drop(k, p.at)
+                    } else {
+                        PaneEvent::Ignored
+                    };
+                }
+                _ => {}
+            }
+        }
         // The close button stands over its tab's end: it is found first.
         let mut under = state
             .areas
@@ -742,8 +782,16 @@ impl<'a> PaneTabs<'a> {
                 state.hover = under;
                 PaneEvent::Hovered
             }
+            // A middle click on a closable tab, or on its close button, closes it.
+            PointerKind::MiddlePress => match under {
+                Some(PaneHit::Tab(k) | PaneHit::Close(k)) if self.closes(k) => PaneEvent::Remove(k),
+                _ => PaneEvent::Ignored,
+            },
             PointerKind::Press => match under {
                 Some(hit) => {
+                    if let PaneHit::Tab(k) = hit {
+                        state.pressed = Some((k, false));
+                    }
                     state.focus = match hit {
                         PaneHit::Tab(k) | PaneHit::Close(k) => PaneFocus::Tab(k),
                         PaneHit::Action(j) => PaneFocus::Action(j),
@@ -755,6 +803,31 @@ impl<'a> PaneTabs<'a> {
                 None => PaneEvent::Ignored,
             },
             _ => PaneEvent::Ignored,
+        }
+    }
+
+    /// Draw the strip, then hand each tab drawn and its cells to `tab` (`renderTab`), which may
+    /// draw over them: a carried tab's mark, a drop's place. The tabs' places are the layout's.
+    pub fn render_with(
+        &self,
+        area: Rect,
+        buf: &mut Buffer,
+        state: &mut PaneTabsState,
+        mut tab: impl FnMut(&PaneTab, Rect, &mut Buffer),
+    ) {
+        StatefulWidget::render(self, area, buf, state);
+        let drawn: Vec<(usize, Rect)> = state
+            .areas
+            .iter()
+            .filter_map(|&(h, r)| match h {
+                PaneHit::Tab(k) => Some((k, r)),
+                _ => None,
+            })
+            .collect();
+        for (k, r) in drawn {
+            if let Some(t) = self.tabs.get(k) {
+                tab(t, r, buf);
+            }
         }
     }
 

@@ -186,6 +186,9 @@ pub enum PointerKind {
     Drag,
     /// The main button came up.
     Release,
+    /// The middle button went down, where the terminal reports it (mouse capture reports every
+    /// button): a closable tab closes on it (parts/pane-tabs). No other part reads it.
+    MiddlePress,
 }
 
 /// A pointer event at a cell.
@@ -196,8 +199,8 @@ pub struct Pointer {
 }
 
 impl Pointer {
-    /// A crossterm mouse event as the parts read it; `None` for what no part answers (the other
-    /// buttons).
+    /// A crossterm mouse event as the parts read it; `None` for what no part answers (the right
+    /// button, the middle one's drag and release).
     pub fn from_crossterm(ev: &ratatui::crossterm::event::MouseEvent) -> Option<Pointer> {
         use ratatui::crossterm::event::{MouseButton, MouseEventKind};
         let kind = match ev.kind {
@@ -207,6 +210,7 @@ impl Pointer {
             MouseEventKind::ScrollDown => PointerKind::ScrollDown,
             MouseEventKind::Drag(MouseButton::Left) => PointerKind::Drag,
             MouseEventKind::Up(MouseButton::Left) => PointerKind::Release,
+            MouseEventKind::Down(MouseButton::Middle) => PointerKind::MiddlePress,
             _ => return None,
         };
         Some(Pointer {
