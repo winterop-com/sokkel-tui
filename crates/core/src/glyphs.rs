@@ -247,6 +247,10 @@ pub struct Glyphs {
     pub crosshair: &'static str,
     pub ruler: &'static str,
     pub go: &'static str,
+    /// The area tool's buttons: a box (`square-dashed`) and a circle (sokkel-tui's own until
+    /// glyphs.json holds `circle-dashed`, proposal c76).
+    pub square_dashed: &'static str,
+    pub circle_dashed: &'static str,
     /// The playback's buttons: play (`play`, glyphs.json's since c37), pause, a step back and a step
     /// on.
     pub play: &'static str,
@@ -495,6 +499,8 @@ impl Glyphs {
             crosshair: icon("crosshair"),
             ruler: own("⟷", "="),
             go: own("↵", ">"),
+            square_dashed: icon("square-dashed"),
+            circle_dashed: own("◌", "o"),
             play: icon("play"),
             pause: own("‖", "="),
             step_back: own("◂", "-"),

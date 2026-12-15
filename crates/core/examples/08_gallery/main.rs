@@ -23,8 +23,9 @@
 //! alert ticker, the server menu, the status wall, the run timeline and the tour; `chat` the emoji
 //! picker, the reaction bar and chips, the composers, the call bar, the call tile and the call
 //! stage, in preview; `map` the map's layers over a stand-in for the app's map, its controls, the
-//! track glyph, card and roster, and the playback timeline; `filters` the filter bar and its
-//! chips, nothing filtered, set, wrapped and with each menu open; `transit` the line badge, the
+//! note, the layer toggles, the place search and the area tool (in preview), the track glyph, card
+//! and roster, and the playback timeline; `filters` the filter bar and its chips, nothing
+//! filtered, set, wrapped and with each menu open; `transit` the line badge, the
 //! departure board and the service notice, in preview; `calendar` the agenda, the repeat field and the series
 //! scope dialog, in preview; `video` the detection timeline, the camera control, the detection
 //! overlay, the video follow and the picture zones over a stand-in for the app's picture, the
@@ -414,7 +415,7 @@ const SHEETS: [(&str, u16, u16); 26] = [
     ("content", 103, 174),
     ("ops", 138, 174),
     ("chat", 230, 294),
-    ("map", 92, 136),
+    ("map", 116, 160),
     ("filters", 93, 94),
     ("transit", 115, 127),
     ("calendar", 74, 126),

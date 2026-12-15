@@ -499,6 +499,17 @@ the contract say so that it does?
   tick on Shift with an arrow where the terminal reports it, its PageUp, PageDown, Home and End
   being its own; `index.json`'s cell rule since sokkel-design a13fe9c). On the `map` sheet. Not yet: motion (a track's coasting and gliding, the ripple, pulse, halo and the
   flow are the app's frames or blends), a toned area's fill.
+- More of the map's parts, in preview from contract 0.41.7 (`map_tools`, proposals c73 to c76):
+  `MapNote` (a box of words in its corner, wrapping, the icon before them), `MapLayerToggle` (a map
+  button pressed while its layer shows, its name in the status line), `MapSearch` (the go-to
+  card's shape: the field with its search icon and clear, the places under it with the typed words
+  underlined, their line and fact, the highlighted on `accent` with the focus mark; searching,
+  nothing matches, too short, failed with Retry; the app's search asked once typing pauses, an
+  older answer dropped; a chosen place framed or flown to) and `MapArea` (its button, drawing by a
+  drag or Enter in the middle, a box in the heavy box's glyphs or a circle stepped through cells
+  in `map-selection`, the flat wash in 24-bit and 256 colors only, handles as stops moved a cell
+  an arrow and three columns or two rows further, Delete clearing it, the area handed out as its
+  outline and bounds). On the `map` sheet.
 - `filter_bar`: sokkel-design's `filter-bar` and `filter-chip` (03578cd, its answer to proposal
   c31): text, set, number and date fields, each filter a chip in
   `filter-chip.<unset|set>.rest.container`'s flat paint (the facet and operator quiet, the value

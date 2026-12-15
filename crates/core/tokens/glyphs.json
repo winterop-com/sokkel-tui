@@ -37,6 +37,11 @@
             "ascii": "*",
             "means": "A state's dot before its word, the status line's live dot, an unread dot, a slider's thumb (slider-field, c44), a switch's thumb (schema-form, c46)."
         },
+        "status-dot-hollow": {
+            "unicode": "○",
+            "ascii": "o",
+            "means": "A hollow dot: an axis gizmo's negative end in its axis color, whose 40 percent has no cell form (axis-gizmo, c55)."
+        },
         "bullet": {"unicode": "•", "ascii": "-", "means": "Before each item of a list of problems."},
         "missing": {"unicode": "—", "ascii": "-", "means": "A value that is not there, in a quiet ink (principle 10)."},
         "ellipsis": {"unicode": "…", "ascii": "...", "means": "Text cut short at its end."},
@@ -63,7 +68,7 @@
         "edge-start": {
             "unicode": "▏",
             "ascii": "[",
-            "means": "A one-row control's edge at its start (a button, a field's control, a select's trigger): in the edge's flat color, inside the padding, the ground keeping its width (open questions, T3)."
+            "means": "A one-row control's edge at its start (a button, a field's control, a select's trigger): in the edge's flat color, inside the padding, the ground keeping its width (open questions, T3). Repeated down every row of a chosen asset tile, its chosen edge (asset-grid, c52)."
         },
         "edge-end": {"unicode": "▕", "ascii": "]", "means": "A one-row control's edge at its end, as edge-start."},
         "focus-ring-start": {
@@ -277,7 +282,7 @@
             "nerdFontName": "nf-cod-extensions",
             "unicode": "⊞",
             "ascii": "#",
-            "note": "The table's view switch, its grid view: an icon alone (gridView in the status line on focus); no codicon draws a grid of squares, the four squares of extensions stand for it (parts/table, C32)."
+            "note": "The table's view switch, its grid view: an icon alone (gridView in the status line on focus); no codicon draws a grid of squares, the four squares of extensions stand for it (parts/table, C32); the asset grid's grid view too (parts/asset-grid, c52)."
         },
         "stretch-horizontal": {
             "nerdFont": "U+EA99",
@@ -311,6 +316,34 @@
             "nerdFontName": "nf-cod-layout_sidebar_left_off",
             "unicode": "»",
             "ascii": ">"
+        },
+        "panel-right-close": {
+            "nerdFont": "U+EBF4",
+            "nerdFontName": "nf-cod-layout_sidebar_right",
+            "unicode": "»",
+            "ascii": ">",
+            "note": "A right pane's fold button (parts/dock-layout, c53)."
+        },
+        "panel-right-open": {
+            "nerdFont": "U+EC00",
+            "nerdFontName": "nf-cod-layout_sidebar_right_off",
+            "unicode": "«",
+            "ascii": "<",
+            "note": "A folded right pane's open button, at its strip's top (parts/dock-layout, c53)."
+        },
+        "panel-bottom-close": {
+            "nerdFont": "U+EBF2",
+            "nerdFontName": "nf-cod-layout_panel",
+            "unicode": "▾",
+            "ascii": "v",
+            "note": "The bottom pane's fold button (parts/dock-layout, c53)."
+        },
+        "panel-bottom-open": {
+            "nerdFont": "U+EC01",
+            "nerdFontName": "nf-cod-layout_panel_off",
+            "unicode": "▴",
+            "ascii": "^",
+            "note": "The folded bottom pane's open button, at its strip's start (parts/dock-layout, c53)."
         },
         "panel-right": {
             "nerdFont": "U+EBF4",
@@ -460,6 +493,111 @@
             "unicode": "⬡",
             "ascii": "#",
             "note": "The transform space's local (parts/transform-space, c51). Not the box glyphs (box, the corners and sides), which share the name in a part's cells.glyphs."
+        },
+        "list": {
+            "nerdFont": "U+EB17",
+            "nerdFontName": "nf-cod-list_unordered",
+            "unicode": "☰",
+            "ascii": "=",
+            "note": "The asset grid's view switch, its list view: an icon alone (assetGrid.list in the status line on focus) (parts/asset-grid, c52)."
+        },
+        "folder": {
+            "nerdFont": "U+EA83",
+            "nerdFontName": "nf-cod-folder",
+            "unicode": "▭",
+            "ascii": "D",
+            "note": "A folder's kind, in kind-blue-ink (parts/asset-grid, c52)."
+        },
+        "file-image": {
+            "nerdFont": "U+EAEA",
+            "nerdFontName": "nf-cod-file_media",
+            "unicode": "◩",
+            "ascii": "I",
+            "note": "An image's kind, in kind-pink-ink (parts/asset-grid, c52)."
+        },
+        "file-spreadsheet": {
+            "nerdFont": "U+EBB7",
+            "nerdFontName": "nf-cod-table",
+            "unicode": "▦",
+            "ascii": "T",
+            "note": "A table's kind, in kind-green-ink (parts/asset-grid, c52); no codicon draws a spreadsheet, the table stands for it."
+        },
+        "file-braces": {
+            "nerdFont": "U+EB0F",
+            "nerdFontName": "nf-cod-json",
+            "unicode": "{",
+            "ascii": "{",
+            "note": "A JSON file's kind, in kind-violet-ink (parts/asset-grid, c52)."
+        },
+        "file-text": {
+            "nerdFont": "U+EC5E",
+            "nerdFontName": "nf-cod-file_text",
+            "unicode": "≣",
+            "ascii": "=",
+            "note": "A text's kind in muted-foreground, and a PDF's in critical-ink, as sokkel-ui's FileTypeIcon draws both (parts/asset-grid, c52)."
+        },
+        "file-code": {
+            "nerdFont": "U+EAE9",
+            "nerdFontName": "nf-cod-file_code",
+            "unicode": "‹",
+            "ascii": "<",
+            "note": "Code's kind, in kind-teal-ink (parts/asset-grid, c52)."
+        },
+        "file-archive": {
+            "nerdFont": "U+EAEF",
+            "nerdFontName": "nf-cod-file_zip",
+            "unicode": "▥",
+            "ascii": "Z",
+            "note": "An archive's kind, in warning-ink (parts/asset-grid, c52)."
+        },
+        "blend": {
+            "nerdFont": "U+EB5C",
+            "nerdFontName": "nf-cod-symbol_color",
+            "unicode": "◐",
+            "ascii": "M",
+            "note": "A material's kind, in kind-violet-ink (parts/asset-grid, c52); the color symbol stands for the blend."
+        },
+        "file-music": {
+            "nerdFont": "U+EC1B",
+            "nerdFontName": "nf-cod-music",
+            "unicode": "♪",
+            "ascii": "~",
+            "note": "Audio's kind, in kind-jade-ink (parts/asset-grid, c52)."
+        },
+        "file-terminal": {
+            "nerdFont": "U+EA85",
+            "nerdFontName": "nf-cod-terminal",
+            "unicode": "›",
+            "ascii": ">",
+            "note": "A script's kind, in kind-teal-ink (parts/asset-grid, c52)."
+        },
+        "boxes": {
+            "nerdFont": "U+EBD2",
+            "nerdFontName": "nf-cod-layers",
+            "unicode": "◈",
+            "ascii": "S",
+            "note": "A scene's kind, in primary-ink (parts/asset-grid, c52); no codicon draws stacked boxes, the layers stand for them."
+        },
+        "package": {
+            "nerdFont": "U+EB29",
+            "nerdFontName": "nf-cod-package",
+            "unicode": "◇",
+            "ascii": "#",
+            "note": "A prefab's kind, in warning-ink (parts/asset-grid, c52). The same codicon as box, the transform space's local."
+        },
+        "cloud-sun": {
+            "nerdFont": "U+EBAA",
+            "nerdFontName": "nf-cod-cloud",
+            "unicode": "☼",
+            "ascii": "*",
+            "note": "A sky's kind, in info-ink (parts/asset-grid, c52); no codicon draws the sun by a cloud, the cloud stands for it."
+        },
+        "file": {
+            "nerdFont": "U+EA7B",
+            "nerdFontName": "nf-cod-file",
+            "unicode": "▯",
+            "ascii": "-",
+            "note": "Any other file's kind, in muted-foreground (parts/asset-grid, c52)."
         }
     }
 }

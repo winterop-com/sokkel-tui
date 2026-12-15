@@ -1,6 +1,6 @@
 //! The map sheet: the layers over a plain stand-in for the app's map (sokkel-tui draws no map),
-//! the map's controls in their corners and alone, the track glyph, the track card and the
-//! roster, and the playback timeline.
+//! the map's controls in their corners and alone, the note, the layer toggles, the place search
+//! and the area tool, the track glyph, the track card and the roster, and the playback timeline.
 
 use ratatui::{Frame, layout::Rect, style::Style, widgets::Clear};
 use sokkel_tui::{
@@ -9,6 +9,10 @@ use sokkel_tui::{
     PlaybackState, PlaybackTimeline, RangeRings, RosterFocus, RosterState, RulerState, StatusTone, Sweep, TextRole,
     Track, TrackCard, TrackCardFocus, TrackEntry, TrackFlag, TrackGlyph, TrackKind, TrackLayer, TrackRoster, Zone,
     ZoneFill, ZoneLayer,
+};
+use sokkel_tui::{
+    AreaFocus, AreaHandle, AreaShape, Bounds, DrawnArea, MapArea, MapAreaState, MapLayerToggle, MapNote, MapPlace,
+    MapSearch, MapSearchState,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -179,6 +183,112 @@ fn map(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     y += h + 1;
     if let Some(m) = ruler_part.measure(&ruler) {
         note(f, look, x, y, &format!("the ruler: {}", ruler_part.measured(&m)));
+    }
+    y += 2;
+    y - y0
+}
+
+/// The note, the layer toggles, the place search and the area tool over a map, then the toggle
+/// and the area's button in their states. The rows it took.
+fn tools(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
+    let mut y = y0;
+    heading(f, look, x, y, "Map note, layer toggle, place search and area");
+    y += 1;
+    note(
+        f,
+        look,
+        x,
+        y,
+        "the search open on its places, two toggles, a box drawn with a handle focused",
+    );
+    y += 2;
+    let h = 16u16;
+    let r = Rect::new(x, y, w, h).intersection(f.area());
+    stand_in(f, look, r);
+    let view = MapView::fit(r, LonLat::new(9.9, 59.75), LonLat::new(10.9, 60.05));
+    let zones = zones();
+    f.render_widget(&ZoneLayer::new(look, view, &zones), r);
+    // The area: a box round harbor, its south east corner focused.
+    let tool = MapArea::new(look, view).corner(Corner::TopRight, 2);
+    let mut area = MapAreaState::new()
+        .with_area(DrawnArea::boxed(at(-0.16, -0.07), at(0.2, 0.06)))
+        .focused(AreaFocus::Handle(AreaHandle::Southeast));
+    f.render_stateful_widget(&tool, r, &mut area);
+    // Two layer toggles under the map's own buttons: zones shown, tracks hidden.
+    let zones_toggle =
+        MapLayerToggle::new(look, "Zones", look.glyphs().swatch_hollow, true).corner(Corner::TopRight, 0);
+    let tracks_toggle = MapLayerToggle::new(look, "Tracks", look.glyphs().vessel, false).corner(Corner::TopRight, 1);
+    f.render_widget(&zones_toggle, zones_toggle.area(r));
+    f.render_widget(&tracks_toggle, tracks_toggle.area(r));
+    // The note at the bottom left.
+    let map_note = MapNote::new(look, "Drag a handle, or press it and use the arrows")
+        .icon(look.glyphs().crosshair)
+        .corner(Corner::BottomLeft, 0);
+    f.render_widget(&map_note, map_note.area(r));
+    // The search, open on what the app found for "ha".
+    let search = MapSearch::new(look);
+    let mut st = MapSearchState::new().focused(true);
+    for c in "ha".chars() {
+        search.handle(&mut st, sokkel_tui::KeyPress::new(Key::Char(c)));
+    }
+    search.poll(&mut st, 0);
+    search.poll(&mut st, 1_000);
+    st.answer(
+        "ha",
+        Some(vec![
+            MapPlace::new("harbor", "Harbor quay")
+                .icon(look.glyphs().vessel)
+                .detail("Tidevann")
+                .meta("2 km")
+                .position(HARBOR),
+            MapPlace::new("hamna", "Hamna inlet")
+                .meta("14 km")
+                .bounds(Bounds::new(10.1, 59.8, 10.3, 59.9)),
+        ]),
+    );
+    search.handle(&mut st, sokkel_tui::KeyPress::new(Key::Down));
+    let sa = search.area(r, &st);
+    f.render_stateful_widget(&search, sa, &mut st);
+    y += h;
+    if let Some(tip) = search.tip(&st) {
+        note(f, look, x, y, &format!("the search says: {tip}"));
+    }
+    y += 2;
+
+    // The toggle and the area's button in their states.
+    let states: [(&str, MapLayerToggle); 3] = [
+        (
+            "hidden",
+            MapLayerToggle::new(look, "Zones", look.glyphs().swatch_hollow, false),
+        ),
+        (
+            "shown",
+            MapLayerToggle::new(look, "Zones", look.glyphs().swatch_hollow, true),
+        ),
+        (
+            "shown, focus",
+            MapLayerToggle::new(look, "Zones", look.glyphs().swatch_hollow, true).focused(true),
+        ),
+    ];
+    let mut cx = x + 1;
+    for (what, t) in &states {
+        f.render_widget(t, Rect::new(cx, y, 3, 1));
+        note(f, look, cx + 5, y, what);
+        cx += 7 + what.len() as u16;
+    }
+    y += 2;
+    let small = MapView::new(Rect::new(x, y, 7, 1), HARBOR, 10.0);
+    let circle = MapArea::new(look, small)
+        .shape(AreaShape::Circle)
+        .corner(Corner::TopLeft, 0);
+    let mut drawing = MapAreaState::new().focused(AreaFocus::Button);
+    drawing.drawing = true;
+    let bx = Rect::new(x, y, 7, 1);
+    f.render_stateful_widget(&circle, bx, &mut drawing);
+    note(f, look, x + 7, y, "a circle's button, drawing, focus");
+    y += 1;
+    if let Some(tip) = circle.tip(&drawing) {
+        note(f, look, x + 1, y, &format!("focus says: {tip}"));
     }
     y += 2;
     y - y0
@@ -437,6 +547,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
     let full = area.width.saturating_sub(4);
     let wide = area.width >= 100;
     let mut y = y0 + map(f, look, x0, y0, full);
+    y += tools(f, look, x0, y, full);
     if wide {
         let col = (full - 4) / 2;
         let left = controls(f, look, x0, y, col);

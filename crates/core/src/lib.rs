@@ -66,7 +66,8 @@
 //!   [`series_scope_dialog`] ([`SeriesScopeDialog`]).
 //! - The map's: [`map`] (the [`MapView`] projection the layers share, over the app's own map),
 //!   [`map_controls`] (compass, coordinates, follow, go-to, ruler), [`map_layers`] (tracks,
-//!   coverage, links, zones), [`track`] (glyph, card, roster) and [`playback_timeline`].
+//!   coverage, links, zones), [`map_tools`] (note, layer toggle, place search and area, in
+//!   preview), [`track`] (glyph, card, roster) and [`playback_timeline`].
 //! - The video parts, over the app's own pictures (proposal c10, principle 21): [`detections`]
 //!   (detections, spans, the picture handed back), [`detection_timeline`]
 //!   ([`DetectionTimeline`]), [`camera_control`] ([`CameraControl`]), [`detection_overlay`]
@@ -128,6 +129,7 @@ pub mod look;
 pub mod map;
 pub mod map_controls;
 pub mod map_layers;
+pub mod map_tools;
 pub mod markdown_tree;
 pub mod markdown_view;
 pub mod mention_list;
@@ -290,6 +292,10 @@ pub use map_controls::{
 pub use map_layers::{
     Cluster, Cone, CoverageLayer, Dash, Link, LinkLayer, LinkPath, LinkWords, MapPick, RangeRings, Sweep, Track,
     TrackLayer, Zone, ZoneFill, ZoneLayer,
+};
+pub use map_tools::{
+    AreaFocus, AreaHandle, AreaShape, Bounds, DrawnArea, MapArea, MapAreaEvent, MapAreaState, MapAreaWords,
+    MapLayerToggle, MapNote, MapPlace, MapSearch, MapSearchAnswer, MapSearchEvent, MapSearchState, MapSearchWords,
 };
 pub use markdown_tree::{Block, BlockLines, CalloutKind, EmbedKind, Footnote, Inline, ListItem, MarkdownTree};
 pub use markdown_view::{
