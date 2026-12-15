@@ -255,8 +255,8 @@ pub use code_readout::{
 pub use color_field::{ColorEvent, ColorField, ColorFocus, ColorPicker, ColorState, ColorWords};
 pub use component_section::{ComponentSection, ComponentWords, SectionEvent, SectionFocus, SectionState};
 pub use composer::{
-    Attachment, AttachmentKind, Composer, ComposerEvent, ComposerFocus, ComposerHit, ComposerLayout, ComposerState,
-    ComposerWords, Dictation, DictationPhase, DictationProblem, DictationWords,
+    Attachment, AttachmentKind, Composer, ComposerContext, ComposerEvent, ComposerFocus, ComposerHit, ComposerLayout,
+    ComposerState, ComposerWords, Dictation, DictationPhase, DictationProblem, DictationWords,
 };
 pub use computed_field::{ComputedField, ComputedWords};
 pub use countdown::{

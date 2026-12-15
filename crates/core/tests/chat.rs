@@ -1252,3 +1252,84 @@ fn a_composers_note_stands_under_its_controls_and_opens_the_pill() {
         "{text}"
     );
 }
+
+#[test]
+fn context_chips_stand_over_the_files_and_the_text_and_can_be_removed() {
+    use sokkel_tui::{ComposerContext, Pointer, PointerKind};
+    let look = look();
+    let context = [
+        ComposerContext::new("job", "nightly-export").icon("▤"),
+        ComposerContext::new("host", "db1.example.org"),
+    ];
+    let c = Composer::new(&look)
+        .context(context.clone())
+        .remove_context(true)
+        .attachments([Attachment::new("a", "orders.csv")])
+        .focused(true);
+    let mut st = ComposerState::new("");
+    let area = Rect::new(0, 0, 60, c.height(60, &st));
+    assert_eq!(
+        area.height,
+        2 + 1 + 1 + 1 + 1,
+        "the chips' row, the files', the text, the controls"
+    );
+    let mut buf = Buffer::empty(area);
+    StatefulWidget::render(&c, area, &mut buf, &mut st);
+    let chips = row(&buf, 1);
+    assert!(
+        chips.contains("▤ nightly-export ×") && chips.contains("db1.example.org ×"),
+        "{chips:?}"
+    );
+    assert!(row(&buf, 2).contains("orders.csv"), "the files under the chips");
+    // Each chip is a stop before the files: Delete removes it, the status line names it.
+    let mut st = ComposerState::new("");
+    c.handle(&mut st, key(Key::BackTab));
+    assert_eq!(st.focus, ComposerFocus::File(0));
+    c.handle(&mut st, key(Key::BackTab));
+    assert_eq!(st.focus, ComposerFocus::Context(1));
+    assert_eq!(c.tip(&st).as_deref(), Some("Remove db1.example.org"));
+    assert_eq!(
+        c.handle(&mut st, key(Key::Delete)),
+        ComposerEvent::RemoveContext("host".into())
+    );
+    c.handle(&mut st, key(Key::BackTab));
+    assert_eq!(st.focus, ComposerFocus::Context(0));
+    assert_eq!(
+        c.handle(&mut st, key(Key::Enter)),
+        ComposerEvent::RemoveContext("job".into())
+    );
+    // A press on a chip's x removes it; on a file's x the file.
+    let mut buf = Buffer::empty(area);
+    StatefulWidget::render(&c, area, &mut buf, &mut st);
+    let x_of = |y: u16, after: usize| {
+        let line = row(&buf, y);
+        let at = line.char_indices().filter(|&(_, ch)| ch == '×').nth(after).unwrap().0;
+        line[..at].chars().count() as u16
+    };
+    let press = |x, y| Pointer {
+        kind: PointerKind::Press,
+        at: Position::new(x, y),
+    };
+    assert_eq!(
+        c.pointer(&mut st, press(x_of(1, 0), 1)),
+        ComposerEvent::RemoveContext("job".into())
+    );
+    assert_eq!(
+        c.pointer(&mut st, press(x_of(2, 0), 2)),
+        ComposerEvent::Remove("a".into())
+    );
+    // Without onRemoveContext the chips take no focus and have no x.
+    let quiet = Composer::new(&look).context(context).focused(true);
+    let mut st = ComposerState::new("");
+    quiet.handle(&mut st, key(Key::BackTab));
+    assert_eq!(st.focus, ComposerFocus::Text);
+    let area = Rect::new(0, 0, 60, quiet.height(60, &st));
+    let mut buf = Buffer::empty(area);
+    StatefulWidget::render(&quiet, area, &mut buf, &mut st);
+    assert!(!row(&buf, 1).contains('×'));
+    // Inline, any opens the pill into the box.
+    let inline = Composer::new(&look)
+        .layout(ComposerLayout::Inline)
+        .context([ComposerContext::new("job", "nightly-export")]);
+    assert!(inline.height(60, &ComposerState::new("")) > 3);
+}

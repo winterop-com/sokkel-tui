@@ -205,6 +205,70 @@ fn pane_tabs_presses_show_close_and_open_the_add_menu() {
 }
 
 #[test]
+fn pane_tabs_close_by_a_middle_click_and_hand_out_a_drag_and_each_tab() {
+    let look = look();
+    let strip = PaneTabs::new(&look, tabs(&look)).value(Some("runs")).removable(true);
+    let window = Rect::new(0, 0, 60, 12);
+    let area = Rect::new(0, 0, 60, 4);
+    let mut st = PaneTabsState::new();
+    // renderTab: each tab drawn is handed over with its cells, to draw over.
+    let mut handed = Vec::new();
+    let buf = buffer(60, 12, |f| {
+        strip.render_with(area, f.buffer_mut(), &mut st, |tab, r, buf| {
+            handed.push((tab.id.clone(), r));
+            if tab.id == "jobs" {
+                buf[(r.x, r.y)].set_symbol("*");
+            }
+        })
+    });
+    let ids: Vec<&str> = handed.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids, ["runs", "jobs", "log", "hosts"]);
+    let place = |st: &PaneTabsState, hit: PaneHit| st.areas().iter().find(|(h, _)| *h == hit).unwrap().1;
+    assert_eq!(handed[1].1, place(&st, PaneHit::Tab(1)));
+    assert!(row(&buf, 0).contains("*JOBS"), "{:?}", row(&buf, 0));
+    // A middle click closes a closable tab, on its words or its x, and nothing else.
+    let log = place(&st, PaneHit::Tab(2));
+    assert_eq!(
+        strip.pointer(&mut st, window, at(PointerKind::MiddlePress, log.x + 1, 0)),
+        PaneEvent::Remove(2)
+    );
+    let close = place(&st, PaneHit::Close(2));
+    assert_eq!(
+        strip.pointer(&mut st, window, at(PointerKind::MiddlePress, close.x, 0)),
+        PaneEvent::Remove(2)
+    );
+    let jobs = place(&st, PaneHit::Tab(1));
+    assert_eq!(
+        strip.pointer(&mut st, window, at(PointerKind::MiddlePress, jobs.x + 1, 0)),
+        PaneEvent::Ignored,
+        "not closable"
+    );
+    assert_eq!(st.focus, PaneFocus::None, "a middle click takes no focus");
+    // A drag that starts on a tab carries it, wherever the pointer goes, until it is let go.
+    assert_eq!(
+        strip.pointer(&mut st, window, at(PointerKind::Press, jobs.x + 1, 0)),
+        PaneEvent::Show(1)
+    );
+    assert_eq!(st.carrying(), None);
+    assert_eq!(
+        strip.pointer(&mut st, window, at(PointerKind::Drag, 20, 8)),
+        PaneEvent::Carry(1, Position::new(20, 8))
+    );
+    assert_eq!(st.carrying(), Some(1));
+    assert_eq!(
+        strip.pointer(&mut st, window, at(PointerKind::Release, 30, 9)),
+        PaneEvent::Drop(1, Position::new(30, 9))
+    );
+    assert_eq!(st.carrying(), None);
+    // A press let go without a drag is no drop.
+    strip.pointer(&mut st, window, at(PointerKind::Press, jobs.x + 1, 0));
+    assert_eq!(
+        strip.pointer(&mut st, window, at(PointerKind::Release, jobs.x + 1, 0)),
+        PaneEvent::Ignored
+    );
+}
+
+#[test]
 fn pane_tabs_menu_opens_up_from_a_bottom_pane() {
     let look = look();
     let draw = |side: PaneSide| {

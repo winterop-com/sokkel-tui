@@ -1,8 +1,8 @@
 //! The panes sheet: a workspace pane's tab strip and the swatch picker, in preview. Pane tabs on a
 //! left pane (counts, a closable tab, a disabled one with its hint, focus, add and more), as icons
 //! where the labels do not fit, scrolled where they do not and a tab has no icon, a bottom pane at
-//! xs with the shown tab's actions and its menu open upward, and the close button under the
-//! pointer. The swatch picker at md with focus on the chosen sky, at sm, at lg, hovered, and
+//! xs with the shown tab's actions and its menu open upward, the close button under the pointer,
+//! and a tab carried by a drag, marked by the app through renderTab. The swatch picker at md with focus on the chosen sky, at sm, at lg, hovered, and
 //! disabled, over plain stand-ins for the app's pictures.
 
 use ratatui::{Frame, layout::Rect, style::Style};
@@ -160,6 +160,38 @@ fn pane_tabs(f: &mut Frame, look: &Look, c: &mut Column) {
             note(f, look, r.x, r.bottom(), &tip.words);
         }
         c.y += 1;
+    }
+
+    c.note(
+        f,
+        look,
+        "renderTab: Jobs carried by a drag, each tab handed to the app, which marks the carried one",
+    );
+    if let Some(r) = c.take(f, 2) {
+        pane(f, look, r);
+        let mut st = PaneTabsState::new();
+        f.render_stateful_widget(&strip, r, &mut st);
+        let jobs = st
+            .areas()
+            .iter()
+            .find(|(h, _)| *h == PaneHit::Tab(1))
+            .map(|&(_, a)| a)
+            .unwrap_or_default();
+        let at = |kind, x| sokkel_tui::Pointer {
+            kind,
+            at: ratatui::layout::Position::new(x, jobs.y),
+        };
+        strip.pointer(&mut st, window, at(sokkel_tui::PointerKind::Press, jobs.x + 1));
+        strip.pointer(&mut st, window, at(sokkel_tui::PointerKind::Drag, jobs.x + 3));
+        let carried = st.carrying();
+        let mark = Style::new()
+            .bg(look.token("accent"))
+            .fg(look.token("accent-foreground"));
+        strip.render_with(r, f.buffer_mut(), &mut st, |tab, cells, buf| {
+            if carried.is_some_and(|k| strip.tabs().get(k).is_some_and(|t| t.id == tab.id)) {
+                buf.set_style(cells, mark);
+            }
+        });
     }
 
     c.note(

@@ -1,14 +1,15 @@
-//! The chat sheet: the emoji picker, the reaction bar and chips, the composer, the message
+//! The chat sheet: the emoji picker, the reaction bar and chips, the composer (its context chips
+//! too), the message
 //! composer, the call bar, the call tile and the call stage, in their states. The emoji are the
 //! app's data; a few are enough here.
 
 use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
     Attachment, AttachmentKind, CallBar, CallBarItem, CallBarState, CallControl, CallPlacement, CallStage, CallTile,
-    ChipsState, CodeLanguage, Composer, ComposerFocus, ComposerLayout, ComposerMode, ComposerState, Device, DeviceList,
-    Dictation, DictationProblem, Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, Key, KeyPress, Kind, Look,
-    MentionPerson, Mentions, MessageComposer, MessageFile, MessageState, MessageStop, PickerFocus, PickerState,
-    ReactionBar, ReactionChip, ReactionChips, ReactionState, ScheduleTime, TextRole, text,
+    ChipsState, CodeLanguage, Composer, ComposerContext, ComposerFocus, ComposerLayout, ComposerMode, ComposerState,
+    Device, DeviceList, Dictation, DictationProblem, Emoji, EmojiGroup, EmojiGroupKind, EmojiPicker, Key, KeyPress,
+    Kind, Look, MentionPerson, Mentions, MessageComposer, MessageFile, MessageState, MessageStop, PickerFocus,
+    PickerState, ReactionBar, ReactionChip, ReactionChips, ReactionState, ScheduleTime, TextRole, text,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -268,6 +269,32 @@ fn composers(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     if let Some(r) = st.tools_area() {
         note(f, look, r.x, r.y, "app tools");
     }
+    y += h + 1;
+
+    // Context chips over the files and the text: one removable chip focused.
+    let about = Composer::new(look)
+        .context([
+            ComposerContext::new("job", "nightly-export").icon(look.glyphs().table),
+            ComposerContext::new("host", "db1.example.org"),
+            ComposerContext::new("run", "run 1284, failed at 02:14"),
+        ])
+        .remove_context(true)
+        .attachments([Attachment::new("a1", "nightly-export.csv").detail("1.2 MB")])
+        .attach(true)
+        .focused(true);
+    let mut st = ComposerState::new("Why did this run fail?");
+    st.focus = ComposerFocus::Context(1);
+    st.keyboard = true;
+    note(
+        f,
+        look,
+        x0,
+        y,
+        &format!("context chips, focus: {}", about.tip(&st).unwrap_or_default()),
+    );
+    y += 1;
+    let h = about.height(w, &st);
+    f.render_stateful_widget(&about, Rect::new(x0, y, w, h), &mut st);
     y += h + 1;
 
     let pill = Composer::new(look).attach(true).layout(ComposerLayout::Inline);

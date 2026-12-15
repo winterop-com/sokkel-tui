@@ -1320,6 +1320,8 @@ impl<'a> DockLayout<'a> {
             PaneEvent::Hovered => DockEvent::Hovered,
             PaneEvent::MenuOpened => DockEvent::MenuOpened,
             PaneEvent::MenuClosed => DockEvent::MenuClosed,
+            // A tab carried by the pointer: the layout carries tabs from the keyboard alone yet.
+            PaneEvent::Carry(..) | PaneEvent::Drop(..) => DockEvent::Ignored,
             PaneEvent::Show(k) => match pane.panels.get(k) {
                 Some(p) => self.change(DockAction::Show(p.clone())),
                 None => DockEvent::Ignored,
