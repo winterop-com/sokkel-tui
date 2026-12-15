@@ -586,6 +586,7 @@ fn problems(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
     let error = Problem::new(look, "The export could not reach the host.")
         .detail("Check `harbor.example.org` answers on port `443`, then try again.")
         .technical("connect ECONNREFUSED 10.0.4.12:443")
+        .technical_hovered(true)
         .actions([
             Button::new(look, "Retry")
                 .size(ButtonSize::Sm)
@@ -600,7 +601,10 @@ fn problems(f: &mut Frame, look: &Look, x0: u16, y0: u16, w: u16) -> u16 {
         .technical("row 18: missing field order_id\nrow 41: missing field order_id at line 41, column 7 of import-orders-2026-11-30.csv")
         .technical_open(true)
         .technical_focused(true);
-    for (what, p) in [("error", error), ("warning, details open and focused", warning)] {
+    for (what, p) in [
+        ("error, the pointer on its technical row", error),
+        ("warning, details open and focused", warning),
+    ] {
         note(f, look, x0, y, what);
         y += 1;
         let h = p.height(w);
