@@ -631,9 +631,11 @@ the contract say so that it does?
   its `cells` note (principle 21: a picture is the app's): `detections` (detections and samples,
   spans, the crop and the followed view, and `Picture`, what a part hands back for the app to draw
   in), `detection_timeline` (lanes with the alerts first, spans, the playhead, the axis, seeking by
-  Tab, Enter and press), `camera_control` (the pad, the zoom and the presets; held from the keyboard
-  until 500 ms after the last press, or a reported release; held by the pointer until its
-  release), `detection_overlay` (box, brackets or marker, the tags, selected in the heavy box, the
+  Tab, Enter and press; the playhead a slider, its column reversed on focus: the arrows, Shift a
+  tick, PageUp and PageDown ten steps, Home and End, proposal c107), `camera_control` (the pad, the
+  zoom and the presets; held from the keyboard until 500 ms after the last press, or a reported
+  release; held by the pointer until its release; Home on the pad, Enter or Space held on a zoom,
+  `home(false)` for no `onHome`, proposal c107), `detection_overlay` (box, brackets or marker, the tags, selected in the heavy box, the
   rest stepped back), `video_follow` (the banner, the region handed back and eased),
   `camera_wall` (16:9 tiles, the focused two by two from 80 columns, chips, the name row, alert and
   focus rings) and `detection_gallery` (square crops, the confidence, name and place rows,
@@ -675,7 +677,11 @@ the contract say so that it does?
   larger step on Shift with an arrow and on PageUp, PageDown, Home and End, a press and a drag);
   drawing (presses add points, Enter or a press on the last point finishes, Escape gives up, the
   hint, the ring round the layer); presses picking a zone. On the `video` sheet, Gate picked over
-  no picture. Not drawn: the crosshair pointer, which has no cell form (OSC 22 is not asked for).
+  no picture. As proposal c107 reads the keys: with `selects` the names a list of one tab stop (the
+  arrows, Home and End, Enter or Space picking; the ring beside the focused name's chip), and the
+  drawing cursor a cell in reverse video that the arrows move a cell (five with Shift and the page
+  keys), Enter placing a point at it and finishing on the last, its place and each point said in
+  the status line. Not drawn: the crosshair pointer, which has no cell form (OSC 22 is not asked for).
 - sokkel-design e5af65b (#245): camera-wall's tile stands on `terminal`, so its hover wash
   (`base.hover.tile`, a dark step on the tile in light, no longer near-white) and focus ring
   flatten over the tile. The wall draws the hover wash under the pointer on a tile's cells where

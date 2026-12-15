@@ -20,10 +20,16 @@
 //!   the span's ground in each lane's row.
 //! - The axis is one row: each tick's time in `muted-foreground` at its column, on a step a reader
 //!   counts in (about six), the last held inside the end, fewer where the times would touch.
-//! - Tab reaches each span and Enter seeks to its start; a press on a lane seeks to that column's
-//!   moment. Keyboard focus on a span is `focus-ring-start` and `focus-ring-end` in `ring` in the
+//! - Tab reaches the playhead, then each span, and Enter on a span seeks to its start; a press on a
+//!   lane seeks to that column's moment and puts focus on the playhead, so the keys go on from
+//!   there. Keyboard focus on a span is `focus-ring-start` and `focus-ring-end` in `ring` in the
 //!   columns beside it where the lane has them, else the span in reverse video, and reverse video
 //!   without color. The status line says the focused span's seek (`Go to person p-23 at 0:04`).
+//! - The playhead is a slider, as the playback timeline's is: the arrows step (`step`, a second by
+//!   default), Shift with an arrow a tick of the axis where the terminal reports the Shift, PageUp
+//!   and PageDown ten steps, Home and End to the ends. Its column is in reverse video in each
+//!   lane's row while it has focus, and the status line says its name and the time it shows
+//!   (`Time shown: 0:40`).
 
 use crate::detections::{self, DetectionSpan};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
@@ -33,6 +39,9 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::StatefulWidget;
+
+/// How many steps PageUp and PageDown move the playhead.
+const PAGE: f64 = 10.0;
 
 /// The steps a reader counts in, in seconds.
 const STEPS: [f64; 13] = [
@@ -46,6 +55,8 @@ pub struct DetectionTimelineWords {
     pub alerts: String,
     /// `{name}` and `{time}` written in.
     pub seek: String,
+    /// The playhead's name, as a slider.
+    pub position: String,
 }
 
 impl Default for DetectionTimelineWords {
@@ -54,6 +65,7 @@ impl Default for DetectionTimelineWords {
             timeline: "Detections over time".into(),
             alerts: "Alerts".into(),
             seek: "Go to {name} at {time}".into(),
+            position: "Time shown".into(),
         }
     }
 }
@@ -65,6 +77,7 @@ impl DetectionTimelineWords {
             "detectionTimeline.timeline" => &self.timeline,
             "detectionTimeline.alerts" => &self.alerts,
             "detectionTimeline.seek" => &self.seek,
+            "detectionTimeline.position" => &self.position,
             _ => return None,
         })
     }
@@ -74,19 +87,30 @@ impl DetectionTimelineWords {
     }
 }
 
-/// The span with keyboard focus, the one under the pointer, and where the last frame drew them.
+/// Which of the timeline's stops has focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DetectionTimelineFocus {
+    #[default]
+    None,
+    /// The playhead, as a slider.
+    Playhead,
+    /// A span, by its place among the spans (lane by lane, then by start).
+    Span(usize),
+}
+
+/// The stop with keyboard focus, the span under the pointer, and where the last frame drew them.
 #[derive(Debug, Clone, Default)]
 pub struct DetectionTimelineState {
-    /// The focused span, by its place among the stops (lane by lane, then by start).
-    pub focus: Option<usize>,
+    pub focus: DetectionTimelineFocus,
+    /// The span under the pointer, by its place among the spans.
     pub hovered: Option<usize>,
     spans: Vec<Rect>,
     tracks: Vec<Rect>,
 }
 
 impl DetectionTimelineState {
-    pub fn focused(mut self, focus: usize) -> Self {
-        self.focus = Some(focus);
+    pub fn focused(mut self, focus: DetectionTimelineFocus) -> Self {
+        self.focus = focus;
         self
     }
 }
@@ -115,6 +139,7 @@ pub struct DetectionTimeline<'a> {
     duration: f64,
     time: Option<f64>,
     seeks: bool,
+    step: f64,
     labels: Option<Vec<String>>,
     words: DetectionTimelineWords,
 }
@@ -128,6 +153,7 @@ impl<'a> DetectionTimeline<'a> {
             duration,
             time: None,
             seeks: false,
+            step: 1.0,
             labels: None,
             words: DetectionTimelineWords::default(),
         }
@@ -139,9 +165,18 @@ impl<'a> DetectionTimeline<'a> {
         self
     }
 
-    /// The spans are buttons and a press on a lane seeks (`onSeek`).
+    /// The spans are buttons, a press on a lane seeks and the playhead is a slider (`onSeek`).
     pub fn seeks(mut self, on: bool) -> Self {
         self.seeks = on;
+        self
+    }
+
+    /// How far an arrow moves the playhead, in seconds (1 by default); with Shift the arrows move a
+    /// tick of the axis, and PageUp and PageDown ten steps.
+    pub fn step(mut self, seconds: f64) -> Self {
+        if seconds > 0.0 {
+            self.step = seconds;
+        }
         self
     }
 
@@ -202,45 +237,90 @@ impl<'a> DetectionTimeline<'a> {
         self.lanes().into_iter().flat_map(|l| l.spans).collect()
     }
 
+    /// The moment the playhead shows, held inside the video.
+    fn shown(&self) -> f64 {
+        self.time.unwrap_or(0.0).clamp(0.0, self.length())
+    }
+
     /// Its rows: a lane each, and the axis.
     pub fn height(&self) -> u16 {
         self.lanes().len() as u16 + 1
     }
 
-    /// What the status line says while a span has focus: its seek.
+    /// What the status line says while a stop has focus: the playhead's name and the time it
+    /// shows, or a span's seek.
     pub fn tip(&self, state: &DetectionTimelineState) -> Option<String> {
-        let k = *self.stops().get(state.focus?)?;
-        let s = &self.spans[k];
-        Some(self.words.seek(&s.name(), &detections::time_words(s.start)))
+        match state.focus {
+            DetectionTimelineFocus::None => None,
+            DetectionTimelineFocus::Playhead => Some(format!(
+                "{}: {}",
+                self.words.position,
+                detections::time_words(self.shown())
+            )),
+            DetectionTimelineFocus::Span(n) => {
+                let s = &self.spans[*self.stops().get(n)?];
+                Some(self.words.seek(&s.name(), &detections::time_words(s.start)))
+            }
+        }
     }
 
-    /// A key. Tab and Shift+Tab move along the spans when the timeline seeks; past them it is the
-    /// app's. Enter seeks to the focused span's start.
+    /// The stops Tab reaches in order: the playhead where there is a lane, then the spans.
+    fn tab_stops(&self) -> Vec<DetectionTimelineFocus> {
+        let lanes = self.lanes();
+        let mut out = Vec::new();
+        if !lanes.is_empty() {
+            out.push(DetectionTimelineFocus::Playhead);
+        }
+        let spans = lanes.iter().map(|l| l.spans.len()).sum::<usize>();
+        out.extend((0..spans).map(DetectionTimelineFocus::Span));
+        out
+    }
+
+    /// A key. Tab and Shift+Tab move along the playhead and the spans when the timeline seeks;
+    /// past them it is the app's. On the playhead the arrows step (Shift a tick), PageUp and
+    /// PageDown ten steps, Home and End go to the ends; Enter seeks to the focused span's start.
     pub fn handle(&self, state: &mut DetectionTimelineState, key: KeyPress) -> DetectionTimelineEvent {
         if !self.seeks || key.ctrl || key.alt {
             return DetectionTimelineEvent::Ignored;
         }
-        let stops = self.stops();
         if key.is(Key::Tab) || key.is(Key::BackTab) {
-            let next = match (state.focus, key.is(Key::Tab)) {
+            let stops = self.tab_stops();
+            let next = match (stops.iter().position(|f| *f == state.focus), key.is(Key::Tab)) {
                 (None, true) => Some(0),
                 (None, false) => stops.len().checked_sub(1),
                 (Some(k), true) => k.checked_add(1),
                 (Some(k), false) => k.checked_sub(1),
             };
-            return match next.filter(|n| *n < stops.len()) {
-                Some(n) => {
-                    state.focus = Some(n);
+            return match next.and_then(|n| stops.get(n)) {
+                Some(f) => {
+                    state.focus = *f;
                     DetectionTimelineEvent::Moved
                 }
                 None => {
-                    state.focus = None;
+                    state.focus = DetectionTimelineFocus::None;
                     DetectionTimelineEvent::Ignored
                 }
             };
         }
-        match (state.focus.and_then(|f| stops.get(f)), key.key) {
-            (Some(&k), Key::Enter) => DetectionTimelineEvent::Seek(self.spans[k].start),
+        match state.focus {
+            DetectionTimelineFocus::Playhead => {
+                let shown = self.shown();
+                let by = if key.shift { self.tick_step() } else { self.step };
+                let to = match key.key {
+                    Key::Left | Key::Down => shown - by,
+                    Key::Right | Key::Up => shown + by,
+                    Key::PageDown => shown - by * PAGE,
+                    Key::PageUp => shown + by * PAGE,
+                    Key::Home => 0.0,
+                    Key::End => self.length(),
+                    _ => return DetectionTimelineEvent::Ignored,
+                };
+                DetectionTimelineEvent::Seek(to.clamp(0.0, self.length()))
+            }
+            DetectionTimelineFocus::Span(n) if key.is(Key::Enter) => match self.stops().get(n) {
+                Some(&k) => DetectionTimelineEvent::Seek(self.spans[k].start),
+                None => DetectionTimelineEvent::Ignored,
+            },
             _ => DetectionTimelineEvent::Ignored,
         }
     }
@@ -270,6 +350,8 @@ impl<'a> DetectionTimeline<'a> {
                 match state.tracks.iter().find(|r| r.contains(p.at)) {
                     Some(r) => {
                         let share = (p.at.x - r.x) as f64 / r.width.max(1) as f64;
+                        // The playhead takes focus, so the keys go on from where the press left it.
+                        state.focus = DetectionTimelineFocus::Playhead;
                         DetectionTimelineEvent::Seek((share * self.length()).clamp(0.0, self.length()))
                     }
                     None => DetectionTimelineEvent::Ignored,
@@ -338,7 +420,11 @@ impl StatefulWidget for &DetectionTimeline<'_> {
         let quiet = look.color("muted-foreground");
         let ring = look.color("ring");
         let stops = self.stops();
-        let focused = state.focus.and_then(|f| stops.get(f).copied());
+        let focused = match state.focus {
+            DetectionTimelineFocus::Span(n) => stops.get(n).copied(),
+            _ => None,
+        };
+        let head_focus = self.seeks && state.focus == DetectionTimelineFocus::Playhead;
         let mut stop_rects = vec![Rect::default(); stops.len()];
         for (row, lane) in lanes.iter().enumerate() {
             let y = area.y + row as u16;
@@ -396,6 +482,12 @@ impl StatefulWidget for &DetectionTimeline<'_> {
             if let Some(time) = self.time {
                 let x = self.column(track, time);
                 buf[(x, y)].set_symbol(g.scroll_track).set_fg(t(head));
+            }
+            if head_focus {
+                // Keyboard focus on the playhead: its column in reverse video, at the start where
+                // no time is given (the web's slider stands there).
+                let x = self.column(track, self.shown());
+                buf[(x, y)].modifier.insert(Modifier::REVERSED);
             }
         }
         if self.seeks {
