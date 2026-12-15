@@ -369,7 +369,9 @@ the contract say so that it does?
   `ShellApp::panel_tabs`; its end keeping 6 columns for the toggle, 1 in the sheet; tabs as pane
   tabs' in upper case, the shown one underlined in primary; closable tabs with their `x`, Delete
   or Backspace, `ShellApp::remove_panel_tab`; the add and more buttons and a left side on the part,
-  proposal c60), the panel
+  proposal c60, the runtime wiring add and more as stops after the tabs, `ShellApp::panel_add`,
+  `add_panel_tab`, `panel_menu` and `panel_menu_row`, the menu a dropdown under more; the sheet
+  below lg keeping the tabs, add and more, the panel strip's sheet the title alone), the panel
   toggle (`Shell::panel_toggle`, `ShellApp::panel_toggle`/`open_panel`: three columns in the
   window's top-right corner, over the top bar's end or in the head's corner, glyphs.json's
   `panel-right`, a stop after the top bar's, its name by message id in `ShellWords`; proposal c25,
@@ -380,7 +382,9 @@ the contract say so that it does?
   one stop, the arrows along the tabs), the rail narrowed to its icons from lg up to xl (150
   columns, `cells.breakpoints.xl` as `cells::XL_COLS`) while the panel is open as a column, its
   mark widening it again (`ShellState::narrowed`, `widened`; proposal c26, answered; the strip's
-  cells and paints are `cells.pieces.panelStrip`), and the
+  cells and paints are `cells.pieces.panelStrip`), `railMode` (`ShellApp::rail_mode`,
+  `RailMode`: narrowed to its icons, hidden behind the menu button as the drawer at every width,
+  or none, no rail, no drawer and no menu button), and the
   detail pane for it (`DetailPane`, `PaneSection`, with section actions and wide facts; no ground
   of its own, so it stands on the panel's or a dialog's). The rail's body (`Rail::body`: behind a
   back row or under the places; `ShellApp::rail_body`).
@@ -459,9 +463,14 @@ the contract say so that it does?
   clipboard keys within the editor), the bracket matching the one at the caret and the find and
   replace bar (`search`), as its `cells` note reads them since sokkel-design 47b3025 (C33: the
   pair on `matchingBracket`, the matches on `searchMatch`, the bar's fields and buttons in
-  `searchField` and `searchButton`, Tab from the close into the text); `10_editor` drives them. Not
-  yet: the code editor's completion, hover, schema checks, folding, wiki links, bracket colors,
-  indent guides, a regexp query, a find bar button's hover and selecting every match.
+  `searchField` and `searchButton`, Tab from the close into the text); `10_editor` drives them. The
+  find bar's regexp switch (the `regex` crate, `$&` and `$1` in a replacement) and its buttons'
+  hover under the pointer; the pointer in the editor (a press puts the caret, a drag selects, a
+  double click takes a word, the wheel scrolls); folding (`folding`: the fold gutter, Ctrl+. and
+  Ctrl+Shift+., JSON's brackets, YAML's indent and markdown's headings) and markdown with its
+  `[[links]]` followed by Ctrl with a press (`follows`), on the `editor` sheet (proposal c89). Not
+  yet: the code editor's completion, hover, schema checks, bracket colors, indent guides and
+  selecting every match.
 - `markdown_tree`, `markdown_view`, `json_tree`, `letter`, `item_card`, `task_card`,
   `sortable_grid`, `board_item_panel`: seven content parts, the JSON tree by its `cells` note and the
   rest by sokkel-tui's reading (proposal c13). The markdown tree read from text or from the

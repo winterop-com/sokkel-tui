@@ -1396,3 +1396,173 @@ fn a_foot_item_stands_over_the_account_and_is_a_stop() {
     press.push("enter");
     assert!(ordered(true, &press).contains("at foot item 0"));
 }
+
+/// A side panel with add and a menu, open: the page says what its menu last did.
+struct Added {
+    tabs: Vec<&'static str>,
+    tab: usize,
+    did: &'static str,
+}
+
+impl sokkel_tui::app::ShellApp for Added {
+    fn chrome<'a>(&'a self, look: &'a Look) -> sokkel_tui::app::Chrome<'a> {
+        sokkel_tui::app::Chrome {
+            rail: Rail::new(look, "T", "Tidevann"),
+            top: TopBar::new(look),
+            foot: StatusLine::new(look),
+        }
+    }
+
+    fn page(&mut self, f: &mut ratatui::Frame, area: Rect, _cx: &mut sokkel_tui::app::Cx) {
+        f.buffer_mut()
+            .set_string(area.x, area.y, self.did, ratatui::style::Style::new());
+    }
+
+    fn panel_width(&self) -> Option<u16> {
+        Some(44)
+    }
+
+    fn panel_tabs(&self) -> Vec<sokkel_tui::PanelTab> {
+        self.tabs.iter().map(|t| sokkel_tui::PanelTab::new(*t, *t)).collect()
+    }
+
+    fn panel_tab(&self) -> usize {
+        self.tab
+    }
+
+    fn show_panel_tab(&mut self, tab: usize) {
+        self.tab = tab;
+    }
+
+    fn panel_add(&self) -> bool {
+        true
+    }
+
+    fn add_panel_tab(&mut self) {
+        self.tabs.push("Notes");
+        self.tab = self.tabs.len() - 1;
+    }
+
+    fn panel_menu(&self) -> Vec<sokkel_tui::PopupRow> {
+        vec![
+            sokkel_tui::Item::new("Show the log").into(),
+            sokkel_tui::Item::new("Pin the panel").into(),
+        ]
+    }
+
+    fn panel_menu_row(&mut self, row: usize, _sub: Option<usize>) {
+        self.did = if row == 1 { "pinned" } else { "log shown" };
+    }
+
+    fn panel(&mut self, f: &mut ratatui::Frame, area: Rect, _cx: &mut sokkel_tui::app::Cx) {
+        let words = self.tabs.get(self.tab).copied().unwrap_or_default();
+        f.buffer_mut().set_string(
+            area.x,
+            area.y,
+            format!("in {words}, {}", self.did),
+            ratatui::style::Style::new(),
+        );
+    }
+}
+
+fn added() -> Added {
+    Added {
+        tabs: vec!["Run", "Log"],
+        tab: 0,
+        did: "the page",
+    }
+}
+
+#[test]
+fn the_side_panels_add_and_more_are_stops_the_runtime_wires_in_the_column_and_the_sheet() {
+    for size in [(140, 30), (100, 24)] {
+        let shot = |keys: &[&str]| {
+            let keys: Vec<KeyPress> = keys.iter().filter_map(|k| KeyPress::named(k)).collect();
+            sokkel_tui::snapshot::text(&sokkel_tui::app::shot(added(), look(), size, |_| {}, &keys))
+        };
+        // The head holds the tabs, add and more, in the column and in the sheet below lg alike.
+        let head = shot(&[]);
+        let row = head.lines().find(|l| l.contains("RUN")).expect("the tabs").to_string();
+        assert!(
+            row.contains("LOG") && row.contains('+') && row.contains('…'),
+            "{size:?}: {row}"
+        );
+        // Tab reaches add: its name in the status line; Enter adds a tab and shows it.
+        let n = (1..20)
+            .find(|&n| shot(&vec!["tab"; n]).contains("Add a tab"))
+            .unwrap_or_else(|| panic!("{size:?}: add is a stop"));
+        let mut keys = vec!["tab"; n];
+        keys.push("enter");
+        let more = shot(&keys);
+        assert!(more.contains("NOTES") && more.contains("in Notes"), "{size:?}: {more}");
+        // The next stop is more: its name, and Enter opens the menu under it.
+        let mut keys = vec!["tab"; n + 1];
+        assert!(shot(&keys).contains("More actions"), "{size:?}");
+        keys.push("enter");
+        assert!(shot(&keys).contains("Pin the panel"), "{size:?}: the menu is open");
+        keys.extend(["down", "enter"]);
+        let chose = shot(&keys);
+        assert!(
+            chose.contains("pinned") && !chose.contains("Pin the panel"),
+            "{size:?}: {chose}"
+        );
+    }
+}
+
+/// The frame's rail mode as the app asks it.
+struct Moded(sokkel_tui::RailMode);
+
+impl sokkel_tui::app::ShellApp for Moded {
+    fn chrome<'a>(&'a self, look: &'a Look) -> sokkel_tui::app::Chrome<'a> {
+        sokkel_tui::app::Chrome {
+            rail: Rail::new(look, "T", "Tidevann").groups([RailGroup::new(None, [RailEntry::new("Runs").active()])]),
+            top: TopBar::new(look).trail(["Tidevann", "Runs"]),
+            foot: StatusLine::new(look),
+        }
+    }
+
+    fn rail_mode(&self) -> sokkel_tui::RailMode {
+        self.0
+    }
+
+    fn page(&mut self, f: &mut ratatui::Frame, area: Rect, _cx: &mut sokkel_tui::app::Cx) {
+        f.buffer_mut()
+            .set_string(area.x, area.y, "the page", ratatui::style::Style::new());
+    }
+}
+
+#[test]
+fn rail_mode_none_draws_no_rail_no_drawer_and_no_menu_button_and_hidden_opens_the_drawer_at_every_width() {
+    use sokkel_tui::RailMode;
+    let menu = look().glyphs().menu;
+    let shot = |mode, size, keys: &[&str]| {
+        let keys: Vec<KeyPress> = keys.iter().filter_map(|k| KeyPress::named(k)).collect();
+        sokkel_tui::snapshot::text(&sokkel_tui::app::shot(Moded(mode), look(), size, |_| {}, &keys))
+    };
+    for size in [(140, 24), (80, 24)] {
+        let none = shot(RailMode::None, size, &[]);
+        assert!(!none.contains("T  Tidevann"), "{size:?}: no rail: {none}");
+        assert!(
+            !none.lines().next().unwrap_or("").contains(menu),
+            "{size:?}: no menu button"
+        );
+        assert!(none.contains("the page"), "{size:?}");
+        // Tab finds no menu button to open a drawer with.
+        let tabbed = shot(RailMode::None, size, &["tab", "enter"]);
+        assert!(!tabbed.contains("T  Tidevann"), "{size:?}: {tabbed}");
+        // Hidden: the menu button at every width; Tab reaches it, Enter opens the drawer.
+        let hidden = shot(RailMode::Hidden, size, &[]);
+        assert!(hidden.lines().next().unwrap_or("").contains(menu), "{size:?}: {hidden}");
+        assert!(!hidden.contains("T  Tidevann"), "{size:?}: not in the frame");
+        let opened = shot(RailMode::Hidden, size, &["tab", "enter"]);
+        assert!(opened.contains("T  Tidevann"), "{size:?}: the drawer: {opened}");
+    }
+    // Collapsed: from md the rail is its icons alone, its name not drawn.
+    let app = shot(RailMode::App, (140, 24), &[]);
+    assert!(app.contains("T  Tidevann"), "{app}");
+    let collapsed = shot(RailMode::Collapsed, (140, 24), &[]);
+    assert!(
+        !collapsed.contains("T  Tidevann") && collapsed.contains(" T "),
+        "{collapsed}"
+    );
+}

@@ -1,10 +1,13 @@
 //! 10: the code editor. A job's definition in JSON, edited in a real terminal: the selection, the
-//! bracket matching the one at the caret, copy, cut and paste, and the find and replace bar.
+//! bracket matching the one at the caret, copy, cut and paste, the find and replace bar, and
+//! folding.
 //!
 //! Usage: cargo run --example 10_editor [-- light]
 //! Keys: type to edit; Shift with an arrow, Home or End selects, Ctrl+A everything, Ctrl+L a line
 //! (again for the next); Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste; Ctrl+F finds, F3 or
-//! Ctrl+G goes to the next match; Ctrl+Enter saves; Escape then Tab leaves the editor for Save.
+//! Ctrl+G goes to the next match; Ctrl+. folds the block at the caret and Ctrl+Shift+. unfolds it
+//! (where the terminal reports them), as a press on the fold mark does; a press puts the caret, a
+//! drag selects, the wheel scrolls; Ctrl+Enter saves; Escape then Tab leaves the editor for Save.
 //! Ctrl+Q quits, and Ctrl+C while nothing is selected.
 
 use ratatui::layout::Rect;
@@ -39,9 +42,13 @@ struct App {
     quit: bool,
 }
 
-/// The editor: JSON, with the find bar, Ctrl+Enter saving.
+/// The editor: JSON, with the find bar and folding, Ctrl+Enter saving.
 fn editor(look: &Look) -> CodeEditor<'_> {
-    CodeEditor::new(look).language(Language::Json).search(true).runs(true)
+    CodeEditor::new(look)
+        .language(Language::Json)
+        .search(true)
+        .folding(true)
+        .runs(true)
 }
 
 impl App {
@@ -154,6 +161,10 @@ impl app::Program for App {
             && id == FocusId::new(SAVE)
         {
             self.saved = Some("Saved nightly-export.".into());
+        }
+        let editor = editor(&self.look);
+        if self.focus.is(FocusId::new(EDITOR)) || p.kind == PointerKind::Move {
+            editor.pointer(&mut self.doc, p);
         }
     }
 

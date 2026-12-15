@@ -233,7 +233,8 @@ fn a_side_panels_head_holds_its_tabs_or_its_title() {
         [3, 3]
     );
     assert_eq!(head.tip(narrow, 0).as_deref(), Some("Detail"));
-    // In the sheet the end keeps a column (headEndSheet): a sheet's head is its title.
+    // In the sheet the end keeps a column (headEndSheet); the panel strip's sheet heads it with
+    // its title, the strip holding the tabs; the sheet over the page keeps its tabs.
     let wide = SidePanel::new(&look, tabs.clone()).active(1);
     let many = SidePanel::new(
         &look,
@@ -242,8 +243,10 @@ fn a_side_panels_head_holds_its_tabs_or_its_title() {
     let row = Rect::new(0, 0, 30, 4);
     let last = many.layout(row).tabs.last().unwrap().1;
     assert!(last.right() <= 30 - 6, "a tab never runs under the toggle: {last:?}");
-    let sheet = wide.sheet(true).layout(row).title.unwrap();
+    let sheet = wide.clone().strip_sheet(true).layout(row).title.unwrap();
     assert_eq!((sheet.x, sheet.right()), (1, 29), "a column at each end in the sheet");
+    let over = wide.sheet(true).layout(row);
+    assert!(over.title.is_none() && over.tabs.len() == 2, "{over:?}");
     // One tab with soleTab title: its label is the head.
     let titled = SidePanel::new(&look, [PanelTab::new("detail", "nightly-export")]);
     assert!(titled.titled() && titled.layout(area).title.is_some());

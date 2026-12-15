@@ -1371,3 +1371,58 @@ fn a_screens_panel_held_by_the_screen_follows_its_open() {
     assert_eq!(calls, vec![false]);
     assert!(!text.contains("run 1,200 detail"), "{text}");
 }
+
+#[test]
+fn the_panels_sheet_keeps_its_tabs_add_and_more_and_the_strips_sheet_its_title() {
+    use ratatui::layout::Position;
+    use sokkel_tui::side_panel::SidePanelHit;
+    use sokkel_tui::{Item, PanelTab, Pointer, PointerKind, Shell, ShellState, SidePanel};
+    let look = look();
+    let shell = |strip: bool| {
+        Shell::new(&look, rail(&look), TopBar::new(&look), StatusLine::new(&look))
+            .panel(Some(40))
+            .panel_head(Some(
+                SidePanel::new(&look, [PanelTab::new("run", "Run"), PanelTab::new("log", "Log")])
+                    .add_button(true)
+                    .menu([Item::new("Pin the panel").into()]),
+            ))
+            .panel_toggle(true)
+            .panel_strip(strip)
+    };
+    // From md below lg the sheet over the page keeps its tabs, add and more.
+    let window = Rect::new(0, 0, 100, 24);
+    let mut state = ShellState::default();
+    let mut buf = Buffer::empty(window);
+    let s = shell(false);
+    s.render(window, &mut buf, &mut state);
+    s.render_panel(&mut buf, &mut state);
+    assert!(state.panel_sheet().is_some());
+    assert_eq!(state.panel_tabs().len(), 2);
+    let (add, more) = (state.panel_add_area().unwrap(), state.panel_more_area().unwrap());
+    assert_eq!(
+        more.right(),
+        window.right() - 1,
+        "the sheet's head keeps one column at its end"
+    );
+    assert_eq!(add.right() + 1, more.x);
+    assert_eq!(
+        state.panel_hit(Position::new(add.x + 1, add.y)),
+        Some(SidePanelHit::Add)
+    );
+    assert_eq!(state.panel_hit(Position::new(more.x, more.y)), Some(SidePanelHit::More));
+    // The pointer over add lights it.
+    state.pointer(Pointer::new(PointerKind::Move, Position::new(add.x + 1, add.y)));
+    let mut lit = Buffer::empty(window);
+    s.render(window, &mut lit, &mut state);
+    s.render_panel(&mut lit, &mut state);
+    assert_ne!(lit[(add.x + 1, add.y)].bg, buf[(add.x + 1, add.y)].bg);
+    // Below md the sheet the strip raises names the shown tab alone; the strip holds the tabs.
+    let window = Rect::new(0, 0, 80, 24);
+    let mut state = ShellState::default();
+    let mut buf = Buffer::empty(window);
+    let s = shell(true);
+    s.render(window, &mut buf, &mut state);
+    s.render_panel(&mut buf, &mut state);
+    assert!(state.panel_tabs().is_empty() && state.panel_add_area().is_none() && state.panel_more_area().is_none());
+    assert_eq!(state.strip_tabs().len(), 2);
+}
