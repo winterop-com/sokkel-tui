@@ -1116,7 +1116,12 @@ fn is_mark(symbol: &str) -> bool {
         walk(crate::tokens::glyphs(), &mut out);
         out
     });
-    is_block(symbol) || symbol.chars().any(|c| ('\u{2500}'..='\u{257f}').contains(&c)) || marks.contains(symbol)
+    // sokkel-tui's own marks until glyphs.json holds them: a countdown's ring partly left (c71).
+    const OWN: [&str; 3] = ["\u{25D4}", "\u{25D1}", "\u{25D5}"];
+    is_block(symbol)
+        || symbol.chars().any(|c| ('\u{2500}'..='\u{257f}').contains(&c))
+        || marks.contains(symbol)
+        || OWN.contains(&symbol)
 }
 
 fn is_block(symbol: &str) -> bool {

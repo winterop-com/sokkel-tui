@@ -67,6 +67,9 @@
 //!   [`call_tile`] ([`CallTile`]) and [`call_stage`] ([`CallStage`]).
 //! - The calendar's, in preview: [`agenda`] ([`Agenda`]), [`repeat_field`] ([`RepeatField`]) and
 //!   [`series_scope_dialog`] ([`SeriesScopeDialog`]).
+//! - The code and time parts, in preview: [`one_time_code_field`] ([`OneTimeCodeField`]),
+//!   [`phone_number`] ([`PhoneNumber`]), [`code_readout`] ([`CodeReadout`]) and [`countdown`]
+//!   ([`Countdown`]); [`shell_panel`] ([`ShellPanel`]), a screen's side panel handed to the frame.
 //! - The map's: [`map`] (the [`MapView`] projection the layers share, over the app's own map),
 //!   [`map_controls`] (compass, coordinates, follow, go-to, ruler), [`map_layers`] (tracks,
 //!   coverage, links, zones), [`map_tools`] (note, layer toggle, place search and area, in
@@ -98,10 +101,12 @@ pub mod chip;
 pub mod choice_list;
 pub mod clip_timeline;
 pub mod code_editor;
+pub mod code_readout;
 pub mod color_field;
 pub mod component_section;
 pub mod composer;
 pub mod computed_field;
+pub mod countdown;
 pub mod dashboard;
 pub mod date_field;
 pub mod departure_board;
@@ -145,11 +150,13 @@ pub mod money_choice_field;
 pub mod money_field;
 pub mod notification_inbox;
 pub mod number_field;
+pub mod one_time_code_field;
 pub mod page_header;
 pub mod page_state;
 pub mod palette;
 pub mod pane_tabs;
 pub mod period_picker;
+pub mod phone_number;
 pub mod picture_zones;
 pub mod playback_timeline;
 pub mod popup;
@@ -174,6 +181,7 @@ pub mod server_menu;
 pub mod service_notice;
 pub mod settings;
 pub mod shell;
+pub mod shell_panel;
 pub mod shortcuts;
 pub mod side_panel;
 pub mod slider_field;
@@ -241,6 +249,9 @@ pub use code_editor::{
     ActiveLine, CodeEditor, CodeEditorWords, EditorEvent, EditorState, EditorVariant, FindFocus, Language, Mark,
     MarkTone,
 };
+pub use code_readout::{
+    CodeReadout, CodeReadoutEvent, CodeReadoutWords, CodeSize, CodeVariant, code_chunks, spoken_code,
+};
 pub use color_field::{ColorEvent, ColorField, ColorFocus, ColorPicker, ColorState, ColorWords};
 pub use component_section::{ComponentSection, ComponentWords, SectionEvent, SectionFocus, SectionState};
 pub use composer::{
@@ -248,6 +259,10 @@ pub use composer::{
     ComposerWords, Dictation, DictationPhase, DictationProblem, DictationWords,
 };
 pub use computed_field::{ComputedField, ComputedWords};
+pub use countdown::{
+    Countdown, CountdownShape, CountdownState, CountdownTone, CountdownWords, countdown_at, countdown_ms,
+    countdown_text,
+};
 pub use dashboard::{
     ArrangeWords, Arranged, BarGauge, ChartKind, ChartLine, ChartPanel, ChartWords, ColorMode, DashboardPanel, Fill,
     GaugeBar, Legend, PanelEvent, PanelFigure, PanelLayout, PanelRead, PanelTool, PanelWords, Series, Span, StatPanel,
@@ -329,6 +344,10 @@ pub use number_field::{
     FieldSize, NumberEvent, NumberField, NumberFocus, NumberFormat, NumberHit, NumberState, NumberWords, read_number,
     step_number, write_number,
 };
+pub use one_time_code_field::{
+    CodeCharacters, CodeIssuePlacement, OneTimeCodeEvent, OneTimeCodeField, OneTimeCodeFocus, OneTimeCodeState,
+    code_groups,
+};
 pub use page_header::{HeaderLayout, PageHeader, PageHeaderWords};
 pub use page_state::{Outcome, PageState, PageStateWords, StateTone};
 pub use palette::{
@@ -342,6 +361,7 @@ pub use pane_tabs::{
 pub use period_picker::{
     Period, PeriodEvent, PeriodFocus, PeriodList, PeriodPicker, PeriodState, PeriodType, PeriodWords,
 };
+pub use phone_number::{PhoneEvent, PhoneNumber, PhoneNumberWords, tel_href};
 pub use picture_zones::{
     PicturePoint, PictureZone, PictureZones, PictureZonesEvent, PictureZonesState, PictureZonesWords, ZoneKind,
     ZoneTone, ZonesFocus,
@@ -389,6 +409,7 @@ pub use settings::{
     SettingsState, SettingsWords,
 };
 pub use shell::{Shell, ShellEvent, ShellLayout, ShellState, ShellWords};
+pub use shell_panel::{ShellPanel, ShellPanelWords};
 pub use shortcuts::{Binding, KeyContext, Keys, ShortcutWords, Shortcuts};
 pub use side_panel::{
     PanelSide, PanelStrip, PanelTab, SidePanel, SidePanelEvent, SidePanelHit, SidePanelLayout, SidePanelWords, SoleTab,

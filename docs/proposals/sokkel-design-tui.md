@@ -3163,6 +3163,87 @@ bold as 600 draws. The note under it wraps across the whole width in the help ro
 `muted-foreground`, no row above it. A credit's sum is in `good-ink` with the minus sign. Asked for:
 the note, and which text role the total's 600 is (sokkel-tui reads it as `head`).
 
+## (c68) The one-time code field in cells
+
+parts/one-time-code-field has no `cells` note. sokkel-tui draws it so: a place is a one-row control
+`density.control` square, 32 px read as 4 columns of which one is the edge it shares with the next,
+so a place is its character centered in 3 columns and a group of n places is 4n + 1 columns:
+`edge-start`, the places with the box's `down` between them (the shared edge), `edge-end` (`[ 4 | 8
+| 1 ]` in ASCII). Groups stand a column apart (8 px) with the separator, the `minus` icon in the
+field's ink, between them; the row wraps between groups and separators, each group kept whole. The
+active place draws its two edges in its paint's edge (`ring`, `critical` while invalid) over the
+edges it shares; its 3 px ring at half strength is a blend no cell draws, and without color the
+active place is in reverse video. The caret is the terminal's cursor in the empty active place, and
+stays at the code's end: a character typed fills the next place, Backspace takes the last one away,
+a character the places do not take is not typed, and a paste is taken whole when the places take
+every character in it (spaces left out), filling from the caret, else refused. The issues below
+are lines under the places, each its tone's mark and a column before its words in the tone's ink,
+its detail and actions in `muted-foreground` under it, the help after them; with `mark` the issue
+mark stands a column after the places' last row and is a stop after the input. `reason` shuts the
+field and draws its words under the label in `muted-foreground`, as the switch field's reason is,
+the field staying a stop that says them in the status line. Asked for: the cells note as read
+here, and whether a terminal's caret may stay at the code's end.
+
+## (c69) The phone number in cells
+
+parts/phone-number has no `cells` note, and glyphs.json has no phone glyph. sokkel-tui draws one
+row: the glyph in `muted-foreground` (its own `☎`, ASCII `T`), a column (6 px), the number in
+`foreground`, never cut. The dotted rule 2 under the baseline is the cell's one underline, in the
+ink's color, since a terminal draws neither a dotted underline nor one in its own color everywhere;
+under the pointer the number is in `primary-ink`, still underlined; `plain` draws neither and is
+no stop. Keyboard focus is `focus-ring-start` and `focus-ring-end` beside the link's ends, as on a
+one-row control (reverse video without color). Enter follows it: the app is handed the `tel:`
+address, which a terminal cannot dial itself, and the status line says words.call with the number
+while it has focus. Asked for: a `phone` glyph in glyphs.json, and the cells note as read here.
+
+## (c70) The code readout in cells
+
+parts/code-readout has no `cells` note. sokkel-tui draws a column with no blank rows (4 px): the
+label row, the code's rows, the note. The label row holds the label (plain, the body role in
+`muted-foreground`; in a tile, the label role in `foreground`), words.expired a column after it (8
+px) in `muted-foreground`, and the copy button at the row's end, a ghost icon button with the copy
+glyph (sokkel-tui's own, as proposal c11 asks for the API link's), `check` while the app says it is
+copied; the label is cut with the ellipsis before the button rather than wrapped, so the button
+stays on its row. The code is the statistic role (bold; `lg`'s statistic-hero is the same in a
+cell, which has one size), `faint` once expired; the widest tracking (0.1 em) is under a column,
+so the characters stand side by side, and groups half a character apart (7 px) are a column apart,
+each kept whole, wrapping between groups. The note is the body role plain and the help role in a
+tile, wrapping. A tile is the stat's tile (c11): `radius-surface` corners, `border-strong` on
+`card`, two columns across and a blank row down at regular, none at compact. The copy button is the
+one stop; Enter or Space hands the app the code, and the status line says words.copy, then
+words.copied. Asked for: the cells note as read here, and a `copy` glyph in glyphs.json.
+
+## (c71) The countdown in cells
+
+parts/countdown has no `cells` note. sokkel-tui draws `bar` as two rows with no blank row between
+(6 px): the label in the body role in `muted-foreground` at the start, cut, and the time at the end
+a column at least after it (12 px); then the bar as the meter's track (c9): `rule-heavy` in the
+fill's ground as far as the share left, in the track's `muted` past it, the light `rule` past it
+without color; ended, all track. `ring` is one row: the ring in one cell, a column (8 px), the label
+cut, a column, the time. A 16 px ring is two columns of one row; a cell draws it as one glyph by the
+share left (empty, a quarter, a half, three quarters, full: `○ ◔ ◑ ◕ ●`, ASCII `o . : + @`,
+sokkel-tui's own) in the fill's ground as its ink, the track's while empty, a share above none a
+quarter at least and one below all three quarters at most; in sixteen colors the partial rings are
+marks and keep their index. The time is the body role (500 is not bold in a cell). A terminal has
+no progressbar role: the value text (words.left with the time, or words.ended) is the app's to say
+in the status line. The part keeps no clock: the app gives `now` each frame from its tick, and
+`onExpire` is a call that answers true once for each end. Asked for: the ring's glyphs in
+glyphs.json, and the cells note as read here.
+
+## (c72) The shell panel in a terminal
+
+parts/shell-panel is a component that claims the shell's panel box through a portal while it is
+mounted. A terminal app has no mounting: sokkel-tui reads it as a hook the runtime asks each frame,
+`ShellApp::shell_panel`, the screen shown answering with its panel (an id, `open` or none, its
+width, its words). While one is handed the frame draws the panel toggle, named words.hide while the
+panel is open and words.show while it is closed; given `open` the screen holds it and the toggle,
+Escape on the sheet, a press beside it and a strip tab are heard as `onOpenChange`; without it the
+shell holds it, open from lg (120 columns) and closed below, kept for as long as a panel of the same
+id is handed; none handed, the app's own panel is back. `defaultOpen` is the app's own flag here.
+The panel is 40 columns as a column (320 px). Asked for: whether the contract reads "while the
+screen is mounted" as "while the screen answers", and the id that tells one screen's panel from
+the next.
+
 ## (c73) The map note in cells
 
 parts/map-note has no `cells` note. sokkel-tui draws it in its corner (the top left by default), a
@@ -3244,7 +3325,6 @@ the terminal's. In sixteen colors the button's `drawing` ground (`accent`) takes
 edge in `primary` alone. Asked for: the pieces in a `cells` note, `circle-dashed` in glyphs.json,
 and `drawing` in `colorDepth.ansi16.reverse`, so the pressed button reads as the ruler's `on` does.
 
-||||||| parent of 70e4fe4 (feat: money, the money field, the money choice field and line items, in cells (proposals c64 to c67))
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

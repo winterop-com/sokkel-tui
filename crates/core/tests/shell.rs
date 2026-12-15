@@ -1267,3 +1267,125 @@ fn the_side_panels_head_closes_tabs_and_ends_in_add_and_more() {
         SidePanelEvent::Ignored
     );
 }
+
+/// A screen that hands the shell its own side panel (parts/shell-panel): held by the shell, or by
+/// the screen when `open` is given.
+struct Screen {
+    open: Option<bool>,
+    calls: std::rc::Rc<std::cell::RefCell<Vec<bool>>>,
+}
+
+impl sokkel_tui::app::ShellApp for Screen {
+    fn chrome<'a>(&'a self, look: &'a Look) -> sokkel_tui::app::Chrome<'a> {
+        sokkel_tui::app::Chrome {
+            rail: Rail::new(look, "T", "Tidevann"),
+            top: TopBar::new(look),
+            foot: StatusLine::new(look),
+        }
+    }
+
+    fn page(&mut self, f: &mut ratatui::Frame, area: Rect, _cx: &mut sokkel_tui::app::Cx) {
+        f.buffer_mut()
+            .set_string(area.x, area.y, "runs of nightly-export", ratatui::style::Style::new());
+    }
+
+    fn shell_panel(&self) -> Option<sokkel_tui::ShellPanel> {
+        let p = sokkel_tui::ShellPanel::new("runs");
+        Some(match self.open {
+            Some(o) => p.open(o),
+            None => p,
+        })
+    }
+
+    fn panel(&mut self, f: &mut ratatui::Frame, area: Rect, _cx: &mut sokkel_tui::app::Cx) {
+        f.buffer_mut()
+            .set_string(area.x, area.y, "run 1,200 detail", ratatui::style::Style::new());
+    }
+
+    fn open_panel(&mut self) {
+        self.calls.borrow_mut().push(true);
+        if self.open.is_some() {
+            self.open = Some(true);
+        }
+    }
+
+    fn close_panel(&mut self) {
+        self.calls.borrow_mut().push(false);
+        if self.open.is_some() {
+            self.open = Some(false);
+        }
+    }
+}
+
+fn screen_shot(open: Option<bool>, size: (u16, u16), keys: &[&str]) -> (String, Vec<bool>) {
+    let calls = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let app = Screen {
+        open,
+        calls: calls.clone(),
+    };
+    let keys: Vec<sokkel_tui::KeyPress> = keys.iter().filter_map(|k| sokkel_tui::KeyPress::named(k)).collect();
+    let text = snapshot::text(&sokkel_tui::app::shot(app, look(), size, |_| {}, &keys));
+    let calls = calls.borrow().clone();
+    (text, calls)
+}
+
+/// The Tabs from the page's start to the panel toggle, found by the words it says on focus.
+fn tabs_to_toggle(open: Option<bool>, size: (u16, u16), words: &str) -> usize {
+    (1..20)
+        .find(|&n| screen_shot(open, size, &vec!["tab"; n]).0.contains(words))
+        .expect("the toggle is a stop that says its words")
+}
+
+#[test]
+fn a_screens_panel_held_by_the_shell_opens_from_lg_and_names_the_toggle() {
+    use sokkel_tui::ShellPanelWords;
+    let words = ShellPanelWords::default();
+    assert_eq!(words.by_id("shellPanel.show"), Some("Show the details"));
+    assert_eq!(words.by_id("shellPanel.hide"), Some("Hide the details"));
+    assert_eq!(words.by_id("shellPanel.close"), None);
+    // From lg the shell holds it open, as a column beside the page.
+    let (text, _) = screen_shot(None, (160, 30), &[]);
+    assert!(
+        text.contains("run 1,200 detail") && text.contains("runs of nightly-export"),
+        "{text}"
+    );
+    // Below lg the shell holds it closed.
+    let (text, _) = screen_shot(None, (80, 24), &[]);
+    assert!(!text.contains("run 1,200 detail"), "{text}");
+    // The toggle says this part's words, and Enter on it closes the panel and opens it again.
+    let n = tabs_to_toggle(None, (160, 30), "Hide the details");
+    let mut keys = vec!["tab"; n];
+    keys.push("enter");
+    let (text, calls) = screen_shot(None, (160, 30), &keys);
+    assert!(
+        !text.contains("run 1,200 detail") && text.contains("Show the details"),
+        "{text}"
+    );
+    assert_eq!(calls, vec![false], "onOpenChange heard");
+    keys.push("enter");
+    let (text, calls) = screen_shot(None, (160, 30), &keys);
+    assert!(
+        text.contains("run 1,200 detail") && text.contains("Hide the details"),
+        "{text}"
+    );
+    assert_eq!(calls, vec![false, true]);
+}
+
+#[test]
+fn a_screens_panel_held_by_the_screen_follows_its_open() {
+    // Closed by the screen, it stays closed at any width; the toggle asks the screen to open it.
+    let (text, _) = screen_shot(Some(false), (160, 30), &[]);
+    assert!(!text.contains("run 1,200 detail"), "{text}");
+    let n = tabs_to_toggle(Some(false), (160, 30), "Show the details");
+    let mut keys = vec!["tab"; n];
+    keys.push("enter");
+    let (text, calls) = screen_shot(Some(false), (160, 30), &keys);
+    assert_eq!(calls, vec![true]);
+    assert!(text.contains("run 1,200 detail"), "{text}");
+    // Open below lg, it is the sheet over the page, and Escape closes it.
+    let (text, _) = screen_shot(Some(true), (80, 24), &[]);
+    assert!(text.contains("run 1,200 detail"), "{text}");
+    let (text, calls) = screen_shot(Some(true), (80, 24), &["esc"]);
+    assert_eq!(calls, vec![false]);
+    assert!(!text.contains("run 1,200 detail"), "{text}");
+}
