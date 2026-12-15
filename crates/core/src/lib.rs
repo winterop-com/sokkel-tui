@@ -246,8 +246,8 @@ pub use clip_timeline::{
     ClipTimelineEvent, ClipTimelineState, ClipTimelineWords, ClipTrack, ClipTrackKind, Grip, TrackToggle,
 };
 pub use code_editor::{
-    ActiveLine, CodeEditor, CodeEditorWords, EditorEvent, EditorState, EditorVariant, FindFocus, Language, Mark,
-    MarkTone,
+    ActiveLine, CodeEditor, CodeEditorWords, CodeSchemaWords, Completion, CompletionKind, EditorEvent, EditorState,
+    EditorVariant, FindFocus, HOVER_MS, Language, Mark, MarkTone, WikiLink,
 };
 pub use code_readout::{
     CodeReadout, CodeReadoutEvent, CodeReadoutWords, CodeSize, CodeVariant, code_chunks, spoken_code,

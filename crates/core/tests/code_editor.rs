@@ -706,3 +706,301 @@ fn markdown_colors_its_pieces_and_ctrl_with_a_press_follows_a_wiki_link() {
     let _ = draw(&plain, &mut st, 60, 4);
     assert_eq!(plain.pointer(&mut st, press(lx + 3, 1).ctrl()), EditorEvent::Moved);
 }
+
+fn job_schema() -> serde_json::Value {
+    serde_json::json!({
+        "type": "object",
+        "required": ["job"],
+        "additionalProperties": false,
+        "properties": {
+            "job": { "type": "string", "description": "The job's name." },
+            "retries": { "type": "integer", "minimum": 0, "maximum": 5, "default": 3 },
+            "state": { "enum": ["queued", "running", "failed"] },
+            "notify": { "type": "boolean" },
+            "owner": { "type": "string", "deprecated": true },
+            "retry": {
+                "type": "object",
+                "required": ["attempts", "backoff"],
+                "properties": {
+                    "attempts": { "type": "integer" },
+                    "backoff": { "enum": ["linear", "exponential"] }
+                }
+            }
+        }
+    })
+}
+
+/// A problem's line, its columns and its words.
+type Said = (usize, Option<(usize, usize)>, String);
+
+fn messages(e: &CodeEditor, st: &EditorState) -> Vec<Said> {
+    e.problems(st)
+        .into_iter()
+        .map(|m| (m.line, m.range, m.message.unwrap_or_default()))
+        .collect()
+}
+
+#[test]
+fn a_schema_checks_json_as_it_is_typed_in_its_words() {
+    let look = look();
+    let schema = job_schema();
+    let e = CodeEditor::new(&look).language(Language::Json).schema(&schema);
+    let st = EditorState::new("{\n  \"retries\": 9,\n  \"state\": \"done\",\n  \"owner\": \"ada\",\n  \"host\": 1\n}");
+    let found = messages(&e, &st);
+    assert!(
+        found.contains(&(1, Some((1, 2)), "Missing the property job".into())),
+        "{found:?}"
+    );
+    assert!(
+        found.contains(&(2, Some((14, 15)), "Must be at most 5".into())),
+        "{found:?}"
+    );
+    assert!(found.contains(&(
+        3,
+        Some((12, 18)),
+        "Expected one of \"queued\", \"running\", \"failed\"".into()
+    )));
+    assert!(found.contains(&(
+        4,
+        Some((12, 17)),
+        "Deprecated: still accepted, and may be removed in a later version".into()
+    )));
+    assert!(
+        found.contains(&(5, Some((3, 9)), "host is not a known property".into())),
+        "{found:?}"
+    );
+    let tones: Vec<sokkel_tui::MarkTone> = e.problems(&st).iter().map(|m| m.tone).collect();
+    assert!(
+        tones.contains(&sokkel_tui::MarkTone::Warning),
+        "the deprecated key a warning"
+    );
+    // Drawn as marks: the lint gutter's dot and the range underlined; the status line says them.
+    let mut st = st.focused(true);
+    st.set_caret(2, 3);
+    let buf = draw(&e, &mut st, 50, 7);
+    assert!(row(&buf, 1).contains(look.glyphs().status_dot));
+    assert_eq!(e.tip(&st).as_deref(), Some("Must be at most 5"));
+    // A type, and a document that is not JSON.
+    let st = EditorState::new("{ \"job\": 3 }");
+    assert_eq!(messages(&e, &st), vec![(1, Some((10, 11)), "Expected a string".into())]);
+    let st = EditorState::new("{ \"job\": \"a\",, }");
+    assert_eq!(messages(&e, &st), vec![(1, Some((14, 15)), "Not valid JSON".into())]);
+    let st = EditorState::new("{ \"job\": \"a\", \"retry\": { \"attempts\": \"x\" } }");
+    let found: Vec<String> = messages(&e, &st).into_iter().map(|m| m.2).collect();
+    assert_eq!(found, vec!["Expected an integer", "Missing the property backoff"]);
+}
+
+#[test]
+fn a_schema_checks_yaml_too() {
+    let look = look();
+    let schema = job_schema();
+    let e = CodeEditor::new(&look).language(Language::Yaml).schema(&schema);
+    let st = EditorState::new("job: rebuild-index\nretries: -1\nretry:\n  attempts: 2\nstate: queued");
+    assert_eq!(
+        messages(&e, &st),
+        vec![
+            (2, Some((10, 12)), "Must be at least 0".into()),
+            (3, Some((1, 6)), "Missing the property backoff".into()),
+        ]
+    );
+    let st = EditorState::new("job: a\n  bad: b");
+    assert_eq!(messages(&e, &st)[0].2, "Not valid YAML");
+    // Plain text and SQL are never checked.
+    let sql = CodeEditor::new(&look).language(Language::Sql).schema(&schema);
+    assert!(sql.problems(&EditorState::new("select 1")).is_empty());
+}
+
+#[test]
+fn ctrl_space_offers_the_schema_s_keys_and_enter_puts_one_in() {
+    let look = look();
+    let schema = job_schema();
+    let e = CodeEditor::new(&look).language(Language::Json).schema(&schema);
+    let mut st = EditorState::new("{\n  \"job\": \"a\",\n  \n}").focused(true);
+    st.set_caret(3, 3);
+    assert_eq!(e.handle(&mut st, ctrl(' ')), EditorEvent::Moved);
+    let (offered, chosen) = st.offered();
+    assert_eq!(chosen, 0);
+    assert!(
+        !offered.contains(&"job".to_string()),
+        "a key already written is not offered: {offered:?}"
+    );
+    assert_eq!(
+        offered.last().map(String::as_str),
+        Some("owner"),
+        "the deprecated one last: {offered:?}"
+    );
+    // Typing narrows it, and Enter puts the key in with its default selected.
+    e.handle(&mut st, key(Key::Char('"')));
+    e.handle(&mut st, key(Key::Char('r')));
+    e.handle(&mut st, key(Key::Char('e')));
+    let (offered, _) = st.offered();
+    assert_eq!(offered, vec!["retries", "retry"]);
+    assert_eq!(e.tip(&st).as_deref(), Some("integer"), "the chosen one's detail");
+    assert_eq!(e.handle(&mut st, key(Key::Enter)), EditorEvent::ValueChange);
+    assert_eq!(st.text(), "{\n  \"job\": \"a\",\n  \"retries\": 3\n}");
+    assert_eq!(st.selected().as_deref(), Some("3"));
+    assert!(!st.completing());
+    // A value: the enum's.
+    let mut st = EditorState::new("{ \"state\":  }").focused(true);
+    st.set_caret(1, 12);
+    e.handle(&mut st, ctrl(' '));
+    assert_eq!(st.offered().0, vec!["failed", "queued", "running"]);
+    e.handle(&mut st, key(Key::Down));
+    e.handle(&mut st, key(Key::Enter));
+    assert_eq!(st.text(), "{ \"state\": \"queued\" }");
+    // Escape closes the list and keeps the text.
+    let mut st = EditorState::new("{ \"state\":  }").focused(true);
+    st.set_caret(1, 12);
+    e.handle(&mut st, ctrl(' '));
+    e.handle(&mut st, key(Key::Escape));
+    assert!(!st.completing());
+}
+
+#[test]
+fn a_key_whose_object_requires_keys_goes_in_whole_and_tab_goes_through_its_fields() {
+    let look = look();
+    let schema = job_schema();
+    let e = CodeEditor::new(&look).language(Language::Json).schema(&schema);
+    let mut st = EditorState::new("{\n  \"job\": \"a\",\n  \"retry\n}").focused(true);
+    st.set_caret(3, 9);
+    assert!(st.completing() || e.handle(&mut st, ctrl(' ')) == EditorEvent::Moved);
+    assert_eq!(st.offered().0[0], "retry");
+    e.handle(&mut st, key(Key::Enter));
+    assert_eq!(
+        st.text(),
+        "{\n  \"job\": \"a\",\n  \"retry\": {\n    \"attempts\": 0,\n    \"backoff\": \"linear\"\n  }\n}"
+    );
+    assert_eq!(st.selected().as_deref(), Some("0"), "the first field");
+    for c in "12".chars() {
+        e.handle(&mut st, key(Key::Char(c)));
+    }
+    assert_eq!(e.handle(&mut st, key(Key::Tab)), EditorEvent::Moved);
+    assert_eq!(st.selected().as_deref(), Some("\"linear\""), "the next field");
+    e.handle(&mut st, key(Key::Tab));
+    assert_eq!(st.selected(), None, "past the last, the snippet ends");
+    assert!(st.text().contains("\"attempts\": 12,"));
+    // YAML: the keys under the line's indent.
+    let e = CodeEditor::new(&look).language(Language::Yaml).schema(&schema);
+    let mut st = EditorState::new("job: a\nretry:\n  b").focused(true);
+    st.set_caret(3, 4);
+    e.handle(&mut st, ctrl(' '));
+    assert_eq!(st.offered().0, vec!["backoff"]);
+    e.handle(&mut st, key(Key::Enter));
+    assert_eq!(st.text(), "job: a\nretry:\n  backoff: ");
+    e.handle(&mut st, ctrl(' '));
+    assert_eq!(st.offered().0, vec!["exponential", "linear"]);
+}
+
+#[test]
+fn the_app_s_words_and_link_names_are_offered_while_typing() {
+    let look = look();
+    let words = [
+        sokkel_tui::Completion::new("select").detail("keyword"),
+        sokkel_tui::Completion::new("state").docs("The run's state."),
+    ];
+    let e = CodeEditor::new(&look)
+        .language(Language::Sql)
+        .completions(words.clone());
+    let mut st = EditorState::new("").focused(true);
+    e.handle(&mut st, key(Key::Char('s')));
+    assert_eq!(st.offered().0, vec!["select", "state"]);
+    e.handle(&mut st, key(Key::Char('t')));
+    assert_eq!(
+        st.offered().0,
+        vec!["state", "select"],
+        "the one it starts first, then letters in order"
+    );
+    assert_eq!(
+        e.tip(&st).as_deref(),
+        Some("The run's state."),
+        "its docs in the status line"
+    );
+    // The list under the word, the chosen row on completion's selected ground.
+    let mut term = Terminal::new(TestBackend::new(40, 8)).unwrap();
+    term.draw(|f| {
+        f.render_stateful_widget(&e, Rect::new(0, 0, 40, 3), &mut st);
+        e.render_popups(f.area(), f.buffer_mut(), &st);
+    })
+    .unwrap();
+    let buf = term.backend().buffer().clone();
+    let y = (0..8).find(|&y| row(&buf, y).contains("state") && y > 0).unwrap();
+    let x = at(&buf, y, "state");
+    let lit = look.terminal(look.paint("code-editor.base.selected.completion", "ground").unwrap());
+    assert_eq!(buf[(x, y)].bg, lit);
+    e.handle(&mut st, key(Key::Enter));
+    assert_eq!(st.text(), "state");
+    // A space closes it; nothing is offered before a word starts.
+    e.handle(&mut st, key(Key::Char(' ')));
+    assert!(!st.completing());
+    // [[ offers the links, put in with the closing brackets.
+    let e = CodeEditor::new(&look).language(Language::Markdown).links([
+        sokkel_tui::Completion::new("Nightly export"),
+        sokkel_tui::Completion::new("Harbor"),
+    ]);
+    let mut st = EditorState::new("See ").focused(true);
+    st.set_caret(1, 5);
+    e.handle(&mut st, key(Key::Char('[')));
+    e.handle(&mut st, key(Key::Char('[')));
+    assert_eq!(st.offered().0, vec!["Harbor", "Nightly export"]);
+    e.handle(&mut st, key(Key::Char('n')));
+    e.handle(&mut st, key(Key::Enter));
+    assert_eq!(st.text(), "See [[Nightly export]]");
+}
+
+#[test]
+fn the_pointer_resting_on_a_word_shows_its_tooltip_and_the_caret_says_it() {
+    let look = look();
+    let describe = |w: &str| (w == "nightly").then(|| "Runs at two.".to_string());
+    let e = CodeEditor::new(&look).hover(&describe);
+    let mut st = EditorState::new("the nightly export").focused(true);
+    let _ = draw(&e, &mut st, 40, 4);
+    let mut term = Terminal::new(TestBackend::new(40, 8)).unwrap();
+    let area = Rect::new(0, 4, 40, 3);
+    term.draw(|f| f.render_stateful_widget(&e, area, &mut st)).unwrap();
+    let buf = term.backend().buffer().clone();
+    let x = at(&buf, 4, "nightly");
+    e.pointer(&mut st, Pointer::new(PointerKind::Move, Position::new(x + 2, 4)));
+    assert_eq!(e.tick(&mut st, 1_000), EditorEvent::Ignored);
+    assert_eq!(e.tick(&mut st, 1_000 + sokkel_tui::HOVER_MS), EditorEvent::Moved);
+    term.draw(|f| {
+        f.render_stateful_widget(&e, area, &mut st);
+        e.render_popups(f.area(), f.buffer_mut(), &st);
+    })
+    .unwrap();
+    let buf = term.backend().buffer().clone();
+    let y = (0..4)
+        .find(|&y| row(&buf, y).contains("Runs at two."))
+        .expect("the tooltip over the word");
+    let ground = look.terminal(look.paint("code-editor.base.rest.tooltip", "ground").unwrap());
+    assert_eq!(buf[(at(&buf, y, "Runs"), y)].bg, ground);
+    // Off the word, it goes.
+    e.pointer(&mut st, Pointer::new(PointerKind::Move, Position::new(x + 12, 4)));
+    let mut b2 = Buffer::empty(Rect::new(0, 0, 40, 8));
+    e.render_popups(b2.area, &mut b2, &st);
+    assert!(!snapshot::text(&b2).contains("Runs"));
+    // The caret in the word: the status line says it.
+    st.set_caret(1, 7);
+    assert_eq!(e.tip(&st).as_deref(), Some("Runs at two."));
+    // The schema's words on a key, and a problem's message on its range.
+    let schema = job_schema();
+    let e = CodeEditor::new(&look).language(Language::Json).schema(&schema);
+    let mut st = EditorState::new("{ \"job\": \"a\" }");
+    st.set_caret(1, 5);
+    assert_eq!(e.tip(&st).as_deref(), Some("string: The job's name."));
+    let mut st = EditorState::new("{ \"job\": 3 }");
+    let mut term = Terminal::new(TestBackend::new(40, 8)).unwrap();
+    let area = Rect::new(0, 4, 40, 3);
+    term.draw(|f| f.render_stateful_widget(&e, area, &mut st)).unwrap();
+    let buf = term.backend().buffer().clone();
+    let x = at(&buf, 4, "3 }");
+    e.pointer(&mut st, Pointer::new(PointerKind::Move, Position::new(x, 4)));
+    e.tick(&mut st, 0);
+    e.tick(&mut st, 500);
+    let mut b2 = Buffer::empty(Rect::new(0, 0, 40, 8));
+    e.render_popups(b2.area, &mut b2, &st);
+    assert!(
+        snapshot::text(&b2).contains("Expected a string"),
+        "{}",
+        snapshot::text(&b2)
+    );
+}

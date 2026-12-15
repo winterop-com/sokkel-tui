@@ -186,7 +186,7 @@ fn write(v: &Value) -> String {
 }
 
 /// A limit written as en-US writes it: its thousands apart.
-fn limit(n: f64) -> String {
+pub(crate) fn limit(n: f64) -> String {
     if n.fract() == 0.0 && n.abs() < 1e15 {
         let s = crate::chat::thousands(n.abs() as u64);
         if n < 0.0 { format!("-{s}") } else { s }
@@ -195,7 +195,7 @@ fn limit(n: f64) -> String {
     }
 }
 
-fn type_fits(t: &str, v: &Value) -> bool {
+pub(crate) fn type_fits(t: &str, v: &Value) -> bool {
     match t {
         "string" => v.is_string(),
         "number" => v.is_number(),
@@ -235,7 +235,7 @@ fn is_time(s: &str) -> bool {
 }
 
 /// Whether a string is in a format the form knows; one it does not know passes.
-fn format_fits(format: &str, s: &str) -> bool {
+pub(crate) fn format_fits(format: &str, s: &str) -> bool {
     match format {
         "email" => s.split_once('@').is_some_and(|(a, b)| {
             !a.is_empty() && b.contains('.') && !b.starts_with('.') && !b.ends_with('.') && !s.contains(' ')

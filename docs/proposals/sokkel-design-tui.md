@@ -3626,6 +3626,79 @@ reading, and asks for it in the note:
 9. **Hover.** A find bar button under the pointer is on `searchButton`'s `hover` ground (accent),
    as the note says; the pointer is now tracked over the editor.
 
+## (c90) The code editor's completion and hover in cells
+
+parts/code-editor's `cells` note says nothing of completion or hover. sokkel-tui now draws both by
+this reading, and asks for it in the note:
+
+1. **The list.** Ctrl+Space opens it at the caret, as CodeMirror's `startCompletion` does; typing a
+   word opens it too, and `[[` in markdown with `links`. It is a box in `tooltip`'s ground and edge
+   under the word it completes, its edge starting two columns before the word (the box's edge and
+   pad), over the word where there is no room below. A row an offer: the label in `completion`'s
+   ink, its `detail` a column after it in `muted-foreground`, the chosen row on `completion`'s
+   `selected` ground and ink; at most eight rows, scrolled to keep the chosen one in view. In
+   sixteen colors the chosen row is `accent` as a selected cell is; without color reverse video.
+   Asked for: the box's place and the eight rows as the note's reading.
+2. **What a cell leaves out.** The web's kind icons before a label and its 500-weight matched
+   letters have no cell: an icon would take two columns of a narrow box and say little a detail
+   does not, and a cell's weight is its text role's. A deprecated offer is struck through, as on
+   the web, and sorted last. Asked for: that cells leave the icons and the matched weight out.
+3. **The order.** An offer whose label starts with what is typed comes before one whose letters
+   only come in order; then by its boost (the schema's deprecated ones lower), then by label, as
+   CodeMirror's fuzzy matcher reads in a monospace grid. Asked for: whether the spec names the
+   order, so renderers offer alike.
+4. **The keys.** Up and Down choose (wrapping), PageUp and PageDown by eight, Enter puts the chosen
+   one in, Escape closes; any other key goes to the editor and closes the list, a character typed
+   or Backspace asking again. Tab is not an accept key, since Tab indents here (contract 0.38.9).
+   A key whose object requires keys goes in with them as a snippet (`"retry": { "attempts": 0,
+   "backoff": "linear" }`); Tab and Shift+Tab go through its fields while it lasts, past the last
+   ending it, as CodeMirror's snippet fields do. Asked for: these keys in the note.
+5. **The docs.** The web shows the chosen offer's `docs` in a box beside the list. A terminal has
+   no room beside a list at 80 columns that does not cover the text being typed, so the status
+   line says the chosen offer's docs (else its detail), as it says a mark's message. Asked for:
+   the status line as where cells say an offer's docs.
+6. **Hover.** The pointer resting on a word shows a tooltip over it: a problem's message with its
+   start edge in its tone (the web's 3 px rule), else a schema key's type over its description,
+   else what the app's `hover` says of the word. A terminal has no timer of its own, so the rest
+   is told by the app's clock: `tick` shows it once the pointer has rested `HOVER_MS` (300, the
+   web's `hoverTime`), and a move off what it is about hides it. At most 56 columns (28rem).
+   Asked for: the rest time read from the app's clock in the note.
+7. **The keyboard's reach.** The web's hover is the pointer's alone. In cells the words a tooltip
+   would show for the word at the caret are said in the status line while no mark is on its line,
+   the detail before the words (`string: The job's name.`), so a keyboard reaches them without a
+   key of its own. Asked for: the status line as the keyboard's way to a hover, or a key that
+   shows the tooltip at the caret.
+
+## (c91) The code editor's schema checks in cells
+
+sokkel-ui checks a JSON or YAML document against a JSON Schema as it is typed and says what it
+finds in `CodeSchemaWords`. sokkel-tui now does, without a YAML library or a schema validator, and
+asks for this reading:
+
+1. **The reader.** JSON is read whole, each value's bytes and its key's kept by JSON Pointer. YAML is
+   read as a document of settings is written: block maps and lists, flow collections, plain,
+   quoted and block scalars, anchors, aliases and the `<<` merge, plain scalars by YAML 1.2's core
+   schema. Tags, multiple documents and complex keys are where the text stops being YAML here.
+   Asked for: whether the spec names the YAML a renderer must read, or leaves a subset to each.
+2. **The check.** The keywords the schema form reads (type, enum, const, the bounds, lengths and
+   counts, uniqueItems, pattern, the formats, required, additionalProperties, deprecated), with
+   `$ref`, `allOf`, and `anyOf` or `oneOf` passed where one branch passes. Where none passes and
+   every branch names a type, the problem is the type (`Expected a string or an integer`); else
+   `schema.other` with the choice named. `oneOf` is not checked for more than one branch passing.
+   Asked for: whether `oneOf` should say so, and its words.
+3. **The place.** A problem is a mark over the value where it fits on one line, else its key; a
+   missing property marks the key of the object that lacks it (the first `{` for the document
+   itself); a property not allowed marks its key. A document that is not the language is one
+   mark where it stops being it, in `schema.syntax`. A mark is cut at its first line's end, as
+   c33 reads a range in cells. Asked for: these places in the note, so the marks fall alike.
+4. **The tones.** A problem is an error; a deprecated key is a warning in `schema.deprecatedKey`.
+   The lint gutter's dot and the status line say them as they say the app's marks; the problems
+   are given to the app as marks too (`problems`, the web's `onProblems`).
+5. **Completion from the schema.** At a key the schema's properties not yet written, required ones
+   first and deprecated ones last; at a value its enum, const, booleans or default. JSON keys go
+   in quoted with their colon and a value; YAML keys with `: ` and, for an object or a list, a new
+   line indented under them. Asked for: the inserted shapes in the note.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
