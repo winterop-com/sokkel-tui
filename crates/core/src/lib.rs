@@ -79,12 +79,13 @@
 //!   ([`DetectionTimeline`]), [`camera_control`] ([`CameraControl`]), [`detection_overlay`]
 //!   ([`DetectionOverlay`]), [`video_follow`] ([`VideoFollow`]), [`camera_wall`] ([`CameraWall`])
 //!   [`detection_gallery`] ([`DetectionGallery`]) and [`picture_zones`] ([`PictureZones`]).
-//! - The presentation parts, in preview (proposals c109 to c112): [`slide`] (the stage, its
+//! - The presentation parts, in preview (proposals c109 to c114): [`slide`] (the stage, its
 //!   canvas and [`Slide`], a free slide), [`kicker`] ([`Kicker`]), [`title_slide`]
 //!   ([`TitleSlide`]), [`statement_slide`] ([`StatementSlide`]), [`steps_slide`] ([`StepsSlide`]),
 //!   [`comparison_slide`] ([`ComparisonSlide`]), [`quote_slide`] ([`QuoteSlide`]),
 //!   [`picture_slide`] ([`PictureSlide`]), the overlays over a picture [`lower_third`]
-//!   ([`LowerThird`]) and [`chapter_badge`] ([`ChapterBadge`]).
+//!   ([`LowerThird`]) and [`chapter_badge`] ([`ChapterBadge`]), [`deck`] ([`Deck`]) and
+//!   [`deck_player`] ([`DeckPlayer`]), a deck following the app's narration.
 
 pub mod agenda;
 pub mod alert_ticker;
@@ -117,6 +118,8 @@ pub mod computed_field;
 pub mod countdown;
 pub mod dashboard;
 pub mod date_field;
+pub mod deck;
+pub mod deck_player;
 pub mod departure_board;
 pub mod description_list;
 pub mod detail_pane;
@@ -290,6 +293,11 @@ pub use dashboard::{
     PanelRead, PanelTool, PanelWords, Points, Series, Span, StatPanel, Threshold, TimeSeriesPanel,
 };
 pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, DateState, DateWords, Day};
+pub use deck::{
+    Deck, DeckAction, DeckCaption, DeckCue, DeckEvent, DeckSlide, DeckState, DeckStop, DeckView, DeckWords, caption_at,
+    clamp_stop, cue_at, cue_seek, deck_key_action, deck_stops, move_stop, stop_index,
+};
+pub use deck_player::{DeckPlayer, DeckPlayerState, DeckPlayerWords};
 pub use departure_board::{BoardSize, Departure, DepartureBoard, DepartureBoardWords, DepartureStatus, DepartureTone};
 pub use description_list::{DescriptionItem, DescriptionList, ListLayout, ListSize, TermWidth};
 pub use detail_pane::{DetailLayout, DetailPane, PaneSection};

@@ -4183,6 +4183,51 @@ first chapter starts no badge is drawn. The status line reads `chapterOf` with t
 
 Asked for: the segment widths in cells and the eighth blocks in the `cells` note.
 
+## (c113) The deck in cells
+
+parts/deck, as sokkel-tui reads it:
+
+1. **Stage and foot.** The stage at the top of the deck's room (letterboxed in the middle when the
+   app gives it the whole screen); the progress line on the stage's last row, `heavy-rule` in
+   `deck.base.rest.progress`'s mark up to the stop and its ground after (without color the way to
+   go a light rule); the controls under the stage on the page: ghost icon buttons for previous
+   (`chevron-left`) and next, the count `3 / 8`, captions, presenter and fullscreen
+   (`maximize-2`, `minimize-2`). The captions and presenter glyphs (`▭`, `◫`; `C` and `P` in ASCII)
+   are sokkel-tui's own: proposed for glyphs.json as `captions` and `presenter`.
+2. **Fullscreen.** A terminal app owns its screen; `f` asks the app (`Fullscreen(bool)`) to give
+   the deck its whole room, the controls dropped and presses on the stage's start third going
+   back, the rest on.
+3. **Keys.** The arrows, PageUp and PageDown, Space (Shift+Space back, where the terminal reports
+   the Shift: most do not), Home and End; `f`, `p` and `c`; nothing with Ctrl or Alt. The focus
+   ring is not drawn round the stage (it is the whole screen); the status line says the stop.
+4. **Timed.** With cues and the app's position the stop is the cue in force; a key asks the app
+   to seek to the cue it lands on (`Seek`), and `follow` tells the app once as a cue moves the deck.
+5. **Captions.** The caption in force, in `caption-white` on the stage, centered, at most 85% of
+   its width and two rows, a row above the progress line; `c` turns them off.
+6. **Presenter.** From 91 columns (768 px) the stage at two thirds with the aside beside it, under
+   it stacked: Next slide (a small stage of the next stop, or a dashed box saying the deck ends),
+   Notes (or No notes), and the facts (slide and step of, Elapsed and the time the app's clock
+   says has passed), wrapped as pieces at the aside's foot.
+
+Asked for: a `cells` note with the reading above, and the two glyphs.
+
+## (c114) The deck player without its audio element
+
+parts/deck-player plays its narration in an audio element. A terminal plays no sound: the app
+plays the narration, and the deck player follows it. sokkel-tui builds the cue-following part:
+
+1. The player is a timed deck at the app's position with seeks on, and keeps the narration's
+   clock itself while `playing`: `advance` moves the position by the frame's milliseconds, stops at
+   the duration and returns the deck's `follow`, so a cue that moves the deck is told once.
+2. `k` (as video players have it) and a press on the play button play and pause, told to the app as
+   `Playing(bool)` to start or stop its audio; a key that seeks moves the clock with it.
+3. Under the controls a narration row: the play or pause ghost button, `Narration` muted, the time
+   `0:42 / 3:10`, and the app's waveform as `spark-levels` (a heavy rule without one), the
+   primary ink up to the position.
+
+Asked for: the spec to say the audio element is the renderer's, so a cell renderer that hands
+the sound to its app follows the same cues; and `k` as the play key in the `cells` note.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
