@@ -316,11 +316,13 @@ impl Arranged {
 }
 
 /// One step of a threshold scale: from `value` up, a reading takes `color` (a color token); the
-/// first step covers everything below the second.
+/// first step covers everything below the second. A bullet chart's band is a step, named in its
+/// legend by `label` where it has one.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Threshold {
     pub value: Option<f64>,
     pub color: String,
+    pub label: Option<String>,
 }
 
 impl Threshold {
@@ -328,7 +330,14 @@ impl Threshold {
         Threshold {
             value,
             color: color.into(),
+            label: None,
         }
+    }
+
+    /// The step's name (a bullet band's, in its legend).
+    pub fn label(mut self, words: impl Into<String>) -> Self {
+        self.label = Some(words.into());
+        self
     }
 }
 
@@ -1823,7 +1832,19 @@ pub struct ChartWords {
     /// A funnel stage's share of the first (`82% of first`).
     pub of_first: String,
     pub low: String,
+    /// A box plot's quartiles and median, and a point beyond its whiskers.
+    pub lower: String,
+    pub median: String,
+    pub upper: String,
     pub high: String,
+    pub outlier: String,
+    /// A scatter's one group where no field splits the points.
+    pub all: String,
+    /// Between a range's ends (`12 to 30`).
+    pub to: String,
+    /// A candle's open and close.
+    pub open: String,
+    pub close: String,
     pub target: String,
     pub observed: String,
     pub average: String,
@@ -1845,7 +1866,15 @@ impl Default for ChartWords {
             fall: "Fall".into(),
             of_first: "of first".into(),
             low: "Low".into(),
+            lower: "Lower quartile".into(),
+            median: "Median".into(),
+            upper: "Upper quartile".into(),
             high: "High".into(),
+            outlier: "Outlier".into(),
+            all: "All".into(),
+            to: "to".into(),
+            open: "Open".into(),
+            close: "Close".into(),
             target: "Target".into(),
             observed: "Observed".into(),
             average: "Average".into(),
@@ -1869,7 +1898,15 @@ impl ChartWords {
             "chart.fall" => &self.fall,
             "chart.ofFirst" => &self.of_first,
             "chart.low" => &self.low,
+            "chart.lower" => &self.lower,
+            "chart.median" => &self.median,
+            "chart.upper" => &self.upper,
             "chart.high" => &self.high,
+            "chart.outlier" => &self.outlier,
+            "chart.all" => &self.all,
+            "chart.to" => &self.to,
+            "chart.open" => &self.open,
+            "chart.close" => &self.close,
             "chart.target" => &self.target,
             "chart.observed" => &self.observed,
             "chart.average" => &self.average,
@@ -1914,8 +1951,32 @@ impl ChartLine {
     }
 }
 
+/// A scatter's group of points (`x` against `y`), its name and a color token (else the theme's
+/// order).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Points {
+    pub name: String,
+    pub at: Vec<(f64, f64)>,
+    pub color: Option<String>,
+}
+
+impl Points {
+    pub fn new(name: impl Into<String>, at: impl IntoIterator<Item = (f64, f64)>) -> Points {
+        Points {
+            name: name.into(),
+            at: at.into_iter().collect(),
+            color: None,
+        }
+    }
+
+    pub fn color(mut self, token: impl Into<String>) -> Self {
+        self.color = Some(token.into());
+        self
+    }
+}
+
 mod chart;
-pub use chart::{BarGauge, ChartKind, ChartPanel, GaugeBar};
+pub use chart::{BarGauge, Bins, ChartKind, ChartPanel, GaugeBar};
 
 /// The theme's order for series without a color of their own (parts/chart).
 pub const SERIES_ORDER: [&str; 8] = [
@@ -2051,6 +2112,7 @@ impl<'a> TimeSeriesPanel<'a> {
                 shown: self.shown(k),
                 figure: None,
                 shade: None,
+                glyph: None,
             })
             .collect()
     }
