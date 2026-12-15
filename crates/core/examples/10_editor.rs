@@ -1,13 +1,17 @@
 //! 10: the code editor. A job's definition in JSON, edited in a real terminal: the selection, the
-//! bracket matching the one at the caret, copy, cut and paste, the find and replace bar, and
-//! folding.
+//! bracket matching the one at the caret, copy, cut and paste, the find and replace bar,
+//! folding, and a schema that checks the job as it is typed, completes its keys and values and
+//! says what a key is.
 //!
 //! Usage: cargo run --example 10_editor [-- light]
 //! Keys: type to edit; Shift with an arrow, Home or End selects, Ctrl+A everything, Ctrl+L a line
 //! (again for the next); Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste; Ctrl+F finds, F3 or
 //! Ctrl+G goes to the next match; Ctrl+. folds the block at the caret and Ctrl+Shift+. unfolds it
 //! (where the terminal reports them), as a press on the fold mark does; a press puts the caret, a
-//! drag selects, the wheel scrolls; Ctrl+Enter saves; Escape then Tab leaves the editor for Save.
+//! drag selects, the wheel scrolls; Ctrl+Space offers the schema's keys or values (typing in a key
+//! offers them too), Enter puts one in and Tab goes through a snippet's fields; the pointer resting
+//! on a key or a problem shows what it is; Ctrl+Enter saves; Escape then Tab leaves the editor for
+//! Save.
 //! Ctrl+Q quits, and Ctrl+C while nothing is selected.
 
 use ratatui::layout::Rect;
@@ -36,16 +40,54 @@ const DOC: &str = r#"{
 
 struct App {
     look: Look,
+    schema: serde_json::Value,
     focus: Focus,
     doc: EditorState,
     saved: Option<String>,
     quit: bool,
 }
 
-/// The editor: JSON, with the find bar and folding, Ctrl+Enter saving.
-fn editor(look: &Look) -> CodeEditor<'_> {
+/// What a job's definition holds.
+fn schema() -> serde_json::Value {
+    serde_json::json!({
+        "type": "object",
+        "required": ["job", "schedule"],
+        "additionalProperties": false,
+        "properties": {
+            "job": { "type": "string", "description": "The job's name, as the runs list it." },
+            "schedule": { "type": "string", "description": "When it runs, in cron's five fields." },
+            "owner": { "enum": ["ada", "grace", "linus", "margaret"] },
+            "project": { "enum": ["harbor", "juniper", "larkspur"] },
+            "steps": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["run"],
+                    "properties": {
+                        "run": { "enum": ["export", "notify", "rebuild"] },
+                        "target": { "type": "string", "format": "hostname" },
+                        "people": { "type": "array", "items": { "type": "string" } }
+                    }
+                }
+            },
+            "retries": { "type": "integer", "minimum": 0, "maximum": 5, "default": 3 },
+            "retry": {
+                "type": "object",
+                "required": ["attempts", "backoff"],
+                "properties": {
+                    "attempts": { "type": "integer" },
+                    "backoff": { "enum": ["linear", "exponential"] }
+                }
+            }
+        }
+    })
+}
+
+/// The editor: JSON checked against the schema, with the find bar and folding, Ctrl+Enter saving.
+fn editor<'a>(look: &'a Look, schema: &'a serde_json::Value) -> CodeEditor<'a> {
     CodeEditor::new(look)
         .language(Language::Json)
+        .schema(schema)
         .search(true)
         .folding(true)
         .runs(true)
@@ -59,7 +101,7 @@ impl App {
         }
         let at = |n: &str| FocusId::new(n);
         if self.focus.is(at(EDITOR)) {
-            let editor = editor(&self.look);
+            let editor = editor(&self.look, &self.schema);
             match editor.handle(&mut self.doc, key) {
                 EditorEvent::Run => self.saved = Some("Saved nightly-export.".into()),
                 EditorEvent::Copied => self.saved = Some("Copied.".into()),
@@ -105,7 +147,7 @@ impl App {
         self.doc.focused = self.focus.is(at(EDITOR));
         let r = Rect::new(x, y + 2, w, h);
         self.focus.text_stop(at(EDITOR), r);
-        let editor = editor(look);
+        let editor = editor(look, &self.schema);
         (&editor).render(r, f.buffer_mut(), &mut self.doc);
         let tip = self.doc.focused.then(|| editor.tip(&self.doc)).flatten();
 
@@ -131,6 +173,8 @@ impl App {
             &foot,
             Rect::new(area.x, area.bottom().saturating_sub(fh), area.width, fh),
         );
+        // The completion list and the tooltip over everything.
+        editor.render_popups(area, f.buffer_mut(), &self.doc);
     }
 }
 
@@ -150,7 +194,7 @@ impl app::Program for App {
 
     fn paste(&mut self, text: &str) {
         if self.focus.is(FocusId::new(EDITOR)) {
-            let editor = editor(&self.look);
+            let editor = editor(&self.look, &self.schema);
             editor.paste(&mut self.doc, text);
         }
     }
@@ -162,10 +206,14 @@ impl app::Program for App {
         {
             self.saved = Some("Saved nightly-export.".into());
         }
-        let editor = editor(&self.look);
+        let editor = editor(&self.look, &self.schema);
         if self.focus.is(FocusId::new(EDITOR)) || p.kind == PointerKind::Move {
             editor.pointer(&mut self.doc, p);
         }
+    }
+
+    fn tick(&mut self, now_ms: u64) {
+        editor(&self.look, &self.schema).tick(&mut self.doc, now_ms);
     }
 
     fn copies(&self) -> bool {
@@ -182,6 +230,7 @@ fn main() -> std::io::Result<()> {
     focus.set(FocusId::new(EDITOR));
     let mut app = App {
         look: app::look_from_args("tidevann"),
+        schema: schema(),
         focus,
         doc: EditorState::new(DOC),
         saved: None,

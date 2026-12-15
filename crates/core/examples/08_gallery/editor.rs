@@ -1,13 +1,14 @@
 //! The editor sheet, in preview: the code editor's find bar with its regexp switch and a button
-//! under the pointer, a folded block and its mark under the pointer, and markdown with its
-//! `[[links]]` underlined while Ctrl is held.
+//! under the pointer, a folded block and its mark under the pointer, markdown with its `[[links]]`
+//! underlined while Ctrl is held, and a schema's problems, completion list and tooltip.
 
 use ratatui::{
     Frame,
     layout::{Position, Rect},
 };
 use sokkel_tui::{
-    CodeEditor, EditorState, EditorVariant, Key, KeyPress, Language, Look, Pointer, PointerKind, TextRole, text,
+    CodeEditor, Completion, EditorState, EditorVariant, HOVER_MS, Key, KeyPress, Language, Look, Pointer, PointerKind,
+    TextRole, text,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -166,6 +167,74 @@ fn links(f: &mut Frame, look: &Look, c: &mut Column) {
     }
 }
 
+fn job_schema() -> serde_json::Value {
+    serde_json::json!({
+        "type": "object",
+        "required": ["job"],
+        "additionalProperties": false,
+        "properties": {
+            "job": { "type": "string", "description": "The job's name, as the runs list it." },
+            "owner": { "enum": ["ada", "grace", "linus", "margaret"] },
+            "retries": { "type": "integer", "minimum": 0, "maximum": 5, "default": 3 },
+            "retry": {
+                "type": "object",
+                "required": ["attempts", "backoff"],
+                "properties": {
+                    "attempts": { "type": "integer" },
+                    "backoff": { "enum": ["linear", "exponential"] }
+                }
+            }
+        }
+    })
+}
+
+fn checks(f: &mut Frame, look: &Look, c: &mut Column) {
+    c.heading(f, look, "Schema, completion and hover");
+    let schema = job_schema();
+    c.note(f, look, "JSON checked as it is typed, the caret on a problem");
+    let e = CodeEditor::new(look).language(Language::Json).schema(&schema);
+    let mut st =
+        EditorState::new("{\n  \"job\": \"nightly-export\",\n  \"retries\": 9,\n  \"host\": \"db\"\n}").focused(true);
+    st.set_caret(3, 15);
+    if let Some(r) = c.take(f, 5) {
+        f.render_stateful_widget(&e, r, &mut st);
+    }
+    c.note(f, look, "the owner's values offered by Ctrl+Space, the second chosen");
+    let mut st = EditorState::new("{\n  \"job\": \"sync-inventory\",\n  \"owner\": \n}").focused(true);
+    st.set_caret(3, 12);
+    e.handle(&mut st, KeyPress::ctrl(Key::Char(' ')));
+    e.handle(&mut st, KeyPress::new(Key::Down));
+    let list = c.take(f, 4);
+    c.y += 3;
+    if let Some(r) = list {
+        f.render_stateful_widget(&e, r, &mut st);
+        let window = f.area();
+        e.render_popups(window, f.buffer_mut(), &st);
+    }
+    c.note(
+        f,
+        look,
+        "YAML, the pointer resting on a key: what the schema says of it",
+    );
+    let y = CodeEditor::new(look)
+        .language(Language::Yaml)
+        .schema(&schema)
+        .completions([Completion::new("nightly-export")]);
+    let mut st = EditorState::new("job: rebuild-index\nretries: 2");
+    // Room over it for the tooltip.
+    c.y += 4;
+    if let Some(r) = c.take(f, 3) {
+        f.render_stateful_widget(&y, r, &mut st);
+        if let Some(p) = find(f, Rect::new(r.x, r.y, r.width, 1), "job") {
+            y.pointer(&mut st, Pointer::new(PointerKind::Move, Position::new(p.x + 1, p.y)));
+            y.tick(&mut st, 0);
+            y.tick(&mut st, HOVER_MS);
+            let window = f.area();
+            y.render_popups(window, f.buffer_mut(), &st);
+        }
+    }
+}
+
 pub fn draw(f: &mut Frame, look: &Look) {
     let area = f.area();
     f.buffer_mut().set_style(
@@ -197,4 +266,6 @@ pub fn draw(f: &mut Frame, look: &Look) {
         Column { x: x0, y: left.y, w }
     };
     links(f, look, &mut right);
+    right.y += 1;
+    checks(f, look, &mut right);
 }

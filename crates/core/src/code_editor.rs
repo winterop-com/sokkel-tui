@@ -48,9 +48,19 @@
 //!
 //! The pointer ([`CodeEditor::pointer`]): a press puts the caret (Shift extends the selection, a
 //! double click takes a word), a drag selects, the wheel scrolls; a press on a find bar control
-//! focuses and presses it, on a fold mark folds or unfolds. Not yet: the schema checks,
-//! completion, hover, bracket colors, indent guides, and selecting every match (a selection here
-//! is one range).
+//! focuses and presses it, on a fold mark folds or unfolds.
+//!
+//! With a `schema` (JSON or YAML), the document is checked against it as it is typed: each problem
+//! is a mark with the spec's words (`CodeSchemaWords`), an error, or a warning for a deprecated
+//! key; a document that is not the language is one mark where it stops being it (proposal c91).
+//! Completion (`complete::draw_list`, drawn by [`CodeEditor::render_popups`]): Ctrl+Space offers
+//! the schema's keys or values at the caret, and the app's `completions`; typing a word offers them
+//! too, and `[[` the `links`. Up and Down choose, Enter puts one in, Escape closes; a key whose
+//! object requires keys goes in with them, and Tab and Shift+Tab go through its fields. Hover: the
+//! pointer resting [`HOVER_MS`] on a problem, a schema key or a word the app's `hover` knows shows a
+//! tooltip once [`CodeEditor::tick`] says so; the keyboard reaches the same words in the status
+//! line, for the word at the caret (proposal c90). Not yet: bracket colors, indent guides, and
+//! selecting every match (a selection here is one range).
 //!
 //! Keys: the editing keys, Enter keeping the line's indent, Tab and Shift+Tab indenting and
 //! outdenting the line or the selected lines by two spaces, Ctrl+Z and Ctrl+Y undoing and redoing,
@@ -68,10 +78,19 @@
 //! status line says while an editable editor has focus (`words.leave`). In the line variant Tab and
 //! Shift+Tab move focus as from a field and no leave hint is said (contract 0.38.9).
 
+mod complete;
 mod fold;
 mod markdown;
+mod read;
+mod schema;
 
+pub use complete::{Completion, CompletionKind};
 pub use markdown::WikiLink;
+pub use schema::CodeSchemaWords;
+
+use complete::{Offer, Tip};
+use serde_json::Value;
+use std::cell::RefCell;
 
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
@@ -189,6 +208,27 @@ pub enum EditorEvent {
     Follow,
 }
 
+/// The completion list: where the word it completes starts, the offers that match it, the
+/// chosen one.
+#[derive(Debug, Clone)]
+struct Completing {
+    from: Spot,
+    /// The bytes after the caret the offer takes too (a JSON string's closing quote).
+    after: usize,
+    offers: Vec<Offer>,
+    chosen: usize,
+}
+
+/// The app's words on a word (`hover`), a function the app keeps.
+#[derive(Clone, Copy)]
+struct Describe<'a>(&'a dyn Fn(&str) -> Option<String>);
+
+impl std::fmt::Debug for Describe<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Describe")
+    }
+}
+
 /// What the pointer stands over that has a hover of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Hovered {
@@ -271,6 +311,15 @@ pub struct EditorState {
     find: Option<Find>,
     /// What the last key did that the status line says once (`replaced $ matches`).
     said: Option<String>,
+    /// The completion list while it is open.
+    completing: Option<Completing>,
+    /// A snippet's fields (a line and its bytes) and the one reached, while Tab goes through them.
+    snippet: Option<(Vec<Seg>, usize)>,
+    /// Where the pointer rests over the text, since when (the app's clock), and whether its
+    /// tooltip shows.
+    rest: Option<(Position, Option<u64>, bool)>,
+    /// The schema's problems for the text they were found in.
+    checked: RefCell<Option<(String, Vec<Mark>)>>,
     /// The lines whose blocks are folded.
     folds: Vec<usize>,
     hover: Option<Hovered>,
@@ -308,6 +357,10 @@ impl EditorState {
             clip: String::new(),
             find: None,
             said: None,
+            completing: None,
+            snippet: None,
+            rest: None,
+            checked: RefCell::new(None),
             folds: Vec::new(),
             hover: None,
             held: false,
@@ -409,6 +462,46 @@ impl EditorState {
 
     pub fn cursor_position(&self) -> Option<Position> {
         self.cursor_at
+    }
+
+    /// A place as a byte of the document.
+    fn offset(&self, at: Spot) -> usize {
+        self.lines[..at.0].iter().map(|l| l.len() + 1).sum::<usize>() + at.1
+    }
+
+    /// A byte of the document as a place.
+    fn spot_of(&self, mut at: usize) -> Spot {
+        for (l, line) in self.lines.iter().enumerate() {
+            if at <= line.len() {
+                return (l, Self::fit(line, at));
+            }
+            at -= line.len() + 1;
+        }
+        let l = self.lines.len() - 1;
+        (l, self.lines[l].len())
+    }
+
+    /// A mark over the document's bytes `a..b`, cut at the first line's end.
+    fn mark_bytes(&self, a: usize, b: usize, tone: MarkTone, words: String) -> Mark {
+        let (l, x) = self.spot_of(a);
+        let (l2, y) = self.spot_of(b.max(a));
+        let line = &self.lines[l];
+        let y = if l2 == l { y } else { line.len() };
+        let from = text::width(&line[..x]) + 1;
+        let to = (text::width(&line[..y]) + 1).max(from + 1);
+        Mark::range(l + 1, from, to, tone).message(words)
+    }
+
+    /// Whether the completion list is open.
+    pub fn completing(&self) -> bool {
+        self.completing.is_some()
+    }
+
+    /// The offers the completion list shows, best first, and the chosen one's place.
+    pub fn offered(&self) -> (Vec<String>, usize) {
+        self.completing.as_ref().map_or((Vec::new(), 0), |c| {
+            (c.offers.iter().map(|o| o.label.clone()).collect(), c.chosen)
+        })
     }
 
     /// The `[[link]]` the last [`EditorEvent::Follow`] followed.
@@ -925,6 +1018,9 @@ fn brackets(lang: Language, line: &str) -> Vec<(usize, u8)> {
         .collect()
 }
 
+/// How long the pointer rests on a word before its tooltip shows, in ms (`hoverTime`).
+pub const HOVER_MS: u64 = 300;
+
 /// How far a bracket's partner is looked for, in characters (CodeMirror's `maxScanDistance`).
 const BRACKET_REACH: usize = 10_000;
 
@@ -991,6 +1087,11 @@ pub struct CodeEditor<'a> {
     search: bool,
     folding: bool,
     follows: bool,
+    schema: Option<&'a Value>,
+    schema_words: CodeSchemaWords,
+    completions: Vec<Completion>,
+    links: Vec<Completion>,
+    describe: Option<Describe<'a>>,
     words: CodeEditorWords,
 }
 
@@ -1010,6 +1111,11 @@ impl<'a> CodeEditor<'a> {
             search: false,
             folding: false,
             follows: false,
+            schema: None,
+            schema_words: CodeSchemaWords::default(),
+            completions: Vec::new(),
+            links: Vec::new(),
+            describe: None,
             words: CodeEditorWords::default(),
         }
     }
@@ -1082,6 +1188,39 @@ impl<'a> CodeEditor<'a> {
         self
     }
 
+    /// A JSON Schema a JSON or YAML document is checked against as it is typed, and completed
+    /// from (`schema`): its problems are marks with their words, its keys and values offered.
+    pub fn schema(mut self, schema: &'a Value) -> Self {
+        self.schema = Some(schema);
+        self
+    }
+
+    /// The words the schema check says (`CodeSchemaWords`).
+    pub fn schema_words(mut self, words: CodeSchemaWords) -> Self {
+        self.schema_words = words;
+        self
+    }
+
+    /// Words offered while typing, beside the schema's (`completions`); an app's word replaces
+    /// the schema's of the same label.
+    pub fn completions(mut self, words: impl IntoIterator<Item = Completion>) -> Self {
+        self.completions = words.into_iter().collect();
+        self
+    }
+
+    /// The names a `[[link]]` completes from as it is typed (`links`).
+    pub fn links(mut self, names: impl IntoIterator<Item = Completion>) -> Self {
+        self.links = names.into_iter().collect();
+        self
+    }
+
+    /// What a word is (`hover`): shown in a tooltip once the pointer rests on it, and said in the
+    /// status line while the caret stands in it.
+    pub fn hover(mut self, describe: &'a dyn Fn(&str) -> Option<String>) -> Self {
+        self.describe = Some(Describe(describe));
+        self
+    }
+
     pub fn words(mut self, words: CodeEditorWords) -> Self {
         self.words = words;
         self
@@ -1102,15 +1241,27 @@ impl<'a> CodeEditor<'a> {
         if self.searches() && state.find_focus().is_some() {
             return (state.find_focus() == Some(FindFocus::Close)).then(|| self.words.close.clone());
         }
+        if let Some(c) = &state.completing
+            && let Some(o) = c.offers.get(c.chosen)
+        {
+            return o.docs.clone().or_else(|| o.detail.clone());
+        }
         let line = state.line + 1;
-        let said: Vec<&str> = self
-            .marks
+        let marks = self.all_marks(state);
+        let said: Vec<&str> = marks
             .iter()
             .filter(|m| m.line == line)
             .filter_map(|m| m.message.as_deref())
             .collect();
         if !said.is_empty() {
             return Some(said.join(" "));
+        }
+        if let Some(Tip::Hover(detail, words)) = self.tip_at(state, (state.line, state.col), true) {
+            return Some(match detail {
+                Some(d) if !words.is_empty() => format!("{d}: {words}"),
+                Some(d) => d,
+                None => words,
+            });
         }
         (!self.read_only && self.variant != EditorVariant::Line).then(|| self.words.leave.clone())
     }
@@ -1269,8 +1420,371 @@ impl<'a> CodeEditor<'a> {
         }
     }
 
-    fn lint_width(&self) -> u16 {
-        if self.variant != EditorVariant::Line && self.marks.iter().any(|m| m.message.is_some()) {
+    /// The language the schema reads, while a schema is given for JSON or YAML.
+    fn schema_json(&self) -> Option<bool> {
+        self.schema?;
+        match self.language {
+            Language::Json => Some(true),
+            Language::Yaml => Some(false),
+            _ => None,
+        }
+    }
+
+    /// The document read, where a schema reads it.
+    fn read_doc(&self, state: &EditorState) -> Option<Result<read::Read, read::Broken>> {
+        let json = self.schema_json()?;
+        let text = state.text();
+        Some(if json { read::json(&text) } else { read::yaml(&text) })
+    }
+
+    /// What the schema finds in the document, as marks with their words (`onProblems`): a
+    /// syntax error where the text stops being the language, else each issue where it sits. A
+    /// deprecated key is a warning, the rest errors.
+    pub fn problems(&self, state: &EditorState) -> Vec<Mark> {
+        let (Some(json), Some(schema)) = (self.schema_json(), self.schema) else {
+            return Vec::new();
+        };
+        let text = state.text();
+        if let Some((seen, marks)) = state.checked.borrow().as_ref()
+            && *seen == text
+        {
+            return marks.clone();
+        }
+        let mut out = Vec::new();
+        if !text.trim().is_empty() {
+            let read = if json { read::json(&text) } else { read::yaml(&text) };
+            match read {
+                Err((a, b)) => {
+                    let language = if json { "JSON" } else { "YAML" };
+                    let words = self.schema_words.syntax.replace("{language}", language);
+                    out.push(state.mark_bytes(a, b, MarkTone::Error, words));
+                }
+                Ok(read) => {
+                    for found in schema::check(schema, &read.value) {
+                        let (a, b) = schema::place(&found, &read, &text);
+                        let tone = if found.critical {
+                            MarkTone::Error
+                        } else {
+                            MarkTone::Warning
+                        };
+                        out.push(state.mark_bytes(a, b, tone, self.schema_words.say(&found)));
+                    }
+                }
+            }
+        }
+        *state.checked.borrow_mut() = Some((text, out.clone()));
+        out
+    }
+
+    /// The app's marks and the schema's problems.
+    fn all_marks(&self, state: &EditorState) -> Vec<Mark> {
+        let mut out = self.marks.clone();
+        out.extend(self.problems(state));
+        out
+    }
+
+    /// The offers at the caret, and where the word they complete starts: a `[[link]]`'s names,
+    /// else the schema's keys or values and the app's words. `explicit` is Ctrl+Space, which offers
+    /// where no word is typed yet.
+    fn offers_here(&self, state: &EditorState, explicit: bool) -> Option<(Spot, usize, Vec<Offer>)> {
+        let line = state.here();
+        let before = &line[..state.col];
+        if !self.links.is_empty()
+            && let Some(open) = before.rfind("[[")
+            && !before[open + 2..].contains(['[', ']'])
+        {
+            let closed = line[state.col..].starts_with("]]");
+            let offers = self
+                .links
+                .iter()
+                .map(|c| {
+                    let mut o = Offer::from(c);
+                    if !closed {
+                        o.insert.push_str("]]");
+                    }
+                    o
+                })
+                .collect();
+            return Some(((state.line, open + 2), 0, offers));
+        }
+        let mut found: Option<(Spot, usize, Vec<Offer>)> = None;
+        if let (Some(json), Some(schema)) = (self.schema_json(), self.schema) {
+            let text = state.text();
+            let pos = state.offset((state.line, state.col));
+            let slot = if json {
+                schema::json_slot(&text, pos).map(|mut s| {
+                    s.from = state.spot_of(s.from).1;
+                    s
+                })
+            } else {
+                Some(schema::yaml_slot(&state.lines, state.line, state.col))
+            };
+            if let Some(slot) = slot
+                && !(slot.from == state.col && !explicit && !(json && slot.quoted))
+            {
+                let column = text::width(&line[..slot.from]);
+                let indent = line.len() - line.trim_start().len();
+                let present = if !slot.at_key {
+                    Vec::new()
+                } else if json {
+                    schema::json_keys(&text, pos)
+                } else {
+                    schema::yaml_keys(&state.lines, state.line, column)
+                };
+                let doc = if json { read::json(&text) } else { read::yaml(&text) }.ok();
+                let offers = schema::options(
+                    schema,
+                    json,
+                    &slot,
+                    &present,
+                    column,
+                    indent,
+                    doc.as_ref().map(|d| &d.value),
+                    &self.schema_words,
+                );
+                if !offers.is_empty() {
+                    // Inside a JSON string an offer takes the whole string, its quotes included.
+                    let (from, after) = if slot.quoted {
+                        (slot.from - 1, usize::from(line[state.col..].starts_with('"')))
+                    } else {
+                        (slot.from, 0)
+                    };
+                    found = Some(((state.line, from), after, offers));
+                }
+            }
+        }
+        if !self.completions.is_empty() {
+            let word: usize = before
+                .chars()
+                .rev()
+                .take_while(|c| is_word(*c))
+                .map(char::len_utf8)
+                .sum();
+            let mut from = state.col - word;
+            if before[..from].ends_with(['$', '@']) {
+                from -= 1;
+            }
+            let after_dot = before[..from].ends_with('.');
+            if from < state.col || explicit || after_dot {
+                let mine: Vec<Offer> = self.completions.iter().map(Offer::from).collect();
+                match &mut found {
+                    Some((at, _, offers)) if at.1 == from => {
+                        offers.retain(|o| !mine.iter().any(|m| m.label == o.label));
+                        offers.extend(mine);
+                    }
+                    Some(_) => {}
+                    None => found = Some(((state.line, from), 0, mine)),
+                }
+            }
+        }
+        found
+    }
+
+    /// Open the list at the caret, or close it where nothing is offered.
+    fn complete(&self, state: &mut EditorState, explicit: bool) -> bool {
+        if self.read_only || self.variant == EditorVariant::Line && self.completions.is_empty() {
+            state.completing = None;
+            return false;
+        }
+        let Some((from, after, all)) = self.offers_here(state, explicit) else {
+            state.completing = None;
+            return false;
+        };
+        let typed = state.here()[from.1..state.col].trim_start_matches('"').to_string();
+        let offers = complete::filter(&all, &typed);
+        if offers.is_empty() {
+            state.completing = None;
+            return false;
+        }
+        state.completing = Some(Completing {
+            from,
+            after,
+            offers,
+            chosen: 0,
+        });
+        true
+    }
+
+    /// Put the chosen offer in for the word it completes, its selection or its first snippet
+    /// field selected.
+    fn accept(&self, state: &mut EditorState) -> EditorEvent {
+        let Some(c) = state.completing.take() else {
+            return EditorEvent::Ignored;
+        };
+        let Some(o) = c.offers.get(c.chosen).cloned() else {
+            return EditorEvent::Ignored;
+        };
+        state.keep();
+        let end = (state.col + c.after).min(state.here().len());
+        state.anchor = Some(c.from);
+        (state.line, state.col) = (state.line, end);
+        state.cut_out();
+        let start = state.offset((state.line, state.col));
+        state.put(&o.insert);
+        let at = |state: &EditorState, i: usize| state.spot_of(start + i);
+        if let Some(&(a, b)) = o.fields.first() {
+            let fields: Vec<Seg> = o
+                .fields
+                .iter()
+                .map(|&(a, b)| {
+                    let s = at(state, a);
+                    (s.0, s.1, at(state, b).1)
+                })
+                .collect();
+            state.anchor = Some(at(state, a));
+            (state.line, state.col) = at(state, b);
+            state.snippet = Some((fields, 0));
+        } else if let Some((a, b)) = o.select {
+            state.anchor = Some(at(state, a));
+            (state.line, state.col) = at(state, b);
+        }
+        EditorEvent::ValueChange
+    }
+
+    /// A key while the completion list is open, or a snippet's fields are reached by Tab;
+    /// `None` where the key is the editor's own.
+    fn list_key(&self, state: &mut EditorState, key: KeyPress) -> Option<EditorEvent> {
+        if let Some(c) = state.completing.as_mut()
+            && !key.ctrl
+        {
+            let n = c.offers.len();
+            match key.key {
+                Key::Down => c.chosen = (c.chosen + 1) % n,
+                Key::Up => c.chosen = (c.chosen + n - 1) % n,
+                Key::PageDown => c.chosen = (c.chosen + complete::LIST_ROWS).min(n - 1),
+                Key::PageUp => c.chosen = c.chosen.saturating_sub(complete::LIST_ROWS),
+                Key::Enter => return Some(self.accept(state)),
+                Key::Escape => state.completing = None,
+                _ => return None,
+            }
+            return Some(EditorEvent::Moved);
+        }
+        let (fields, at) = state.snippet.clone()?;
+        match key.key {
+            Key::Tab | Key::BackTab if !key.ctrl => {
+                let to = if key.key == Key::Tab {
+                    at + 1
+                } else {
+                    at.checked_sub(1)?
+                };
+                match fields.get(to) {
+                    Some(&(l, a, b)) => {
+                        state.anchor = Some((l, a));
+                        (state.line, state.col) = (l, b);
+                        state.snippet = Some((fields, to));
+                    }
+                    None => {
+                        state.snippet = None;
+                        state.anchor = None;
+                    }
+                }
+                Some(EditorEvent::Moved)
+            }
+            Key::Escape => {
+                state.snippet = None;
+                None
+            }
+            _ => None,
+        }
+    }
+
+    /// What a tooltip at a place would say: the problem there, the schema's words on the key
+    /// there, or the app's words on the word there. `caret` leaves problems to the status line's
+    /// marks.
+    fn tip_at(&self, state: &EditorState, at: Spot, caret: bool) -> Option<Tip> {
+        let line = &state.lines[at.0];
+        let col = text::width(&line[..at.1]) + 1;
+        if !caret
+            && let Some(m) = self
+                .all_marks(state)
+                .into_iter()
+                .filter(|m| m.line == at.0 + 1 && m.message.is_some())
+                .find(|m| m.range.is_none_or(|(a, b)| col >= a && col < b.max(a + 1)))
+        {
+            return Some(Tip::Problem(m.tone, m.message.unwrap_or_default()));
+        }
+        if let Some(schema) = self.schema
+            && let Some(Ok(read)) = self.read_doc(state)
+            && let Some((_, kind, words)) = schema::hover(schema, &read, state.offset(at))
+        {
+            return Some(Tip::Hover(Some(kind), words.unwrap_or_default()));
+        }
+        let describe = self.describe?;
+        let start: usize = line[..at.1]
+            .char_indices()
+            .rev()
+            .take_while(|c| is_word(c.1) || c.1 == '$' || c.1 == '@')
+            .last()
+            .map_or(at.1, |c| c.0);
+        let end = at.1
+            + line[at.1..]
+                .chars()
+                .take_while(|c| is_word(*c))
+                .map(char::len_utf8)
+                .sum::<usize>();
+        if start == end {
+            return None;
+        }
+        (describe.0)(&line[start..end]).map(|w| Tip::Hover(None, w))
+    }
+
+    /// The app's clock (`now_ms`, rising): once the pointer has rested 300 ms on the text, its
+    /// tooltip shows ([`CodeEditor::render_popups`]). Moved when it does.
+    pub fn tick(&self, state: &mut EditorState, now_ms: u64) -> EditorEvent {
+        let Some((at, since, shown)) = state.rest.as_mut() else {
+            return EditorEvent::Ignored;
+        };
+        let since = *since.get_or_insert(now_ms);
+        if !*shown && now_ms.saturating_sub(since) >= HOVER_MS {
+            *shown = true;
+            let _ = at;
+            return EditorEvent::Moved;
+        }
+        EditorEvent::Ignored
+    }
+
+    /// The cell a place is drawn at in the last frame, while it is in view.
+    fn cell_of(&self, state: &EditorState, at: Spot) -> Option<(u16, u16)> {
+        let d = &state.drawn;
+        let (r, col) = self.row_of(state, &d.rows, at);
+        let segs = d.rows.get(r)?;
+        segs.iter().any(|s| s.0 == at.0).then_some(())?;
+        let x = (col + d.text.x as usize).checked_sub(d.left)?;
+        Some((x as u16, d.text.y + r as u16))
+    }
+
+    /// Draw the layers over the page, after everything else: the completion list under the word it
+    /// completes while the editor has focus, and the tooltip over the word the pointer rests on.
+    pub fn render_popups(&self, window: Rect, buf: &mut Buffer, state: &EditorState) {
+        let window = window.intersection(buf.area);
+        if state.focused
+            && let Some(c) = &state.completing
+            && let Some(at) = self.cell_of(state, c.from)
+        {
+            complete::draw_list(self.look, window, at, buf, &c.offers, c.chosen);
+            return;
+        }
+        if let Some((p, _, true)) = state.rest
+            && let Some(at) = self.spot_at(state, p)
+            && let Some(tip) = self.tip_at(state, at, false)
+            && let Some(cell) = self.cell_of(state, at)
+        {
+            complete::draw_tip(self.look, window, cell, buf, &tip);
+        }
+    }
+
+    /// The place under a cell of the last frame's text.
+    fn spot_at(&self, state: &EditorState, p: Position) -> Option<Spot> {
+        let d = &state.drawn;
+        if !d.text.contains(p) {
+            return None;
+        }
+        let segs = d.rows.get((p.y - d.text.y) as usize)?;
+        Some(self.spot_in(state, segs, (p.x - d.text.x) as usize + d.left))
+    }
+
+    fn lint_width(&self, marks: &[Mark]) -> u16 {
+        if self.variant != EditorVariant::Line && marks.iter().any(|m| m.message.is_some()) {
             crate::cells::cols(16.0)
         } else {
             0
@@ -1280,9 +1794,61 @@ impl<'a> CodeEditor<'a> {
     /// Answer a key while the editor has focus.
     pub fn handle(&self, state: &mut EditorState, key: KeyPress) -> EditorEvent {
         state.scrolled = false;
+        state.rest = None;
+        if state.find_focus().is_none() {
+            if let Some(event) = self.list_key(state, key) {
+                self.reveal(state);
+                return event;
+            }
+            if key.ctrl && key.key == Key::Char(' ') {
+                return if self.complete(state, true) {
+                    EditorEvent::Moved
+                } else {
+                    EditorEvent::Ignored
+                };
+            }
+        }
         let before = state.lines.len();
         let at = state.span().map_or(state.line, |(a, _)| a.0).min(state.line);
+        let caret = (state.line, state.col, state.here().len());
+        // The bytes an edit replaces on the caret's line: the selection there, else the caret.
+        let edit = state
+            .span()
+            .filter(|(a, b)| a.0 == b.0 && a.0 == state.line)
+            .map_or((state.col, state.col), |(a, b)| (a.1, b.1));
+        let completing = state.completing.is_some();
         let event = self.key(state, key);
+        if event == EditorEvent::ValueChange
+            && let Some((fields, _)) = state.snippet.as_mut()
+        {
+            // A snippet's fields move with what is typed in them; a line break ends them.
+            if state.lines.len() != before || state.line != caret.0 {
+                state.snippet = None;
+            } else {
+                let by = state.lines[caret.0].len() as isize - caret.2 as isize;
+                let shift = |x: usize| (x as isize + by).max(0) as usize;
+                for f in fields.iter_mut().filter(|f| f.0 == caret.0) {
+                    if f.1 >= edit.1 && f.1 > edit.0 {
+                        // After the edit: it moves whole.
+                        (f.1, f.2) = (shift(f.1), shift(f.2));
+                    } else if f.1 <= edit.0 && f.2 >= edit.1 {
+                        // Around it: what is typed is the field's.
+                        f.2 = shift(f.2).max(f.1);
+                    }
+                }
+            }
+        }
+        // The list follows what is typed: a character asks again, Backspace narrows an open list,
+        // anything else closes it.
+        let typed = matches!(key.key, Key::Char(_)) && !key.ctrl;
+        if state.find_focus().is_none()
+            && event == EditorEvent::ValueChange
+            && (typed || completing && key.key == Key::Backspace)
+        {
+            self.complete(state, false);
+        } else if !(event == EditorEvent::Ignored && !typed) {
+            state.completing = None;
+        }
         if event == EditorEvent::ValueChange && !state.folds.is_empty() {
             // The folds below the edit move with their lines.
             let by = state.lines.len() as isize - before as isize;
@@ -1556,7 +2122,27 @@ impl<'a> CodeEditor<'a> {
         if !matches!(p.kind, PointerKind::ScrollUp | PointerKind::ScrollDown) {
             (state.hover, state.held) = (hover, held && self.follows);
         }
-        let changed = if (state.hover, state.held) != seen {
+        // The pointer resting on the text: its tooltip waits for [`CodeEditor::tick`], and stays
+        // while the pointer moves within what it is about.
+        let rested = state.rest;
+        match p.kind {
+            PointerKind::Move if d.text.contains(p.at) => {
+                let same = rested.is_some_and(|(q, _, shown)| {
+                    q == p.at
+                        || shown && {
+                            let tip = |q| self.spot_at(state, q).and_then(|s| self.tip_at(state, s, false));
+                            tip(q).is_some() && tip(q) == tip(p.at)
+                        }
+                });
+                if !same {
+                    state.rest = Some((p.at, None, false));
+                }
+            }
+            PointerKind::ScrollUp | PointerKind::ScrollDown => {}
+            _ => state.rest = None,
+        }
+        let hid = rested.is_some_and(|r| r.2) && !state.rest.is_some_and(|r| r.2);
+        let changed = if (state.hover, state.held) != seen || hid {
             EditorEvent::Moved
         } else {
             EditorEvent::Ignored
@@ -2285,7 +2871,8 @@ impl StatefulWidget for &CodeEditor<'_> {
         let rows = (area.height - bar - rule) as usize;
         let text_focus = focus && state.find_focus().is_none();
 
-        let lint = self.lint_width();
+        let marks = self.all_marks(state);
+        let lint = self.lint_width(&marks);
         let gutter = self.gutter_width(state);
         let fold_w = self.fold_width();
         let text_x = inner_x + lint + gutter + fold_w + 1;
@@ -2409,8 +2996,7 @@ impl StatefulWidget for &CodeEditor<'_> {
             drawn_rows.push(segs.clone());
             let k = segs[0].0;
             let kl = segs[segs.len() - 1].0;
-            let line_mark = self
-                .marks
+            let line_mark = marks
                 .iter()
                 .filter(|m| m.line == k + 1 && m.range.is_none())
                 .map(|m| m.tone)
@@ -2430,8 +3016,7 @@ impl StatefulWidget for &CodeEditor<'_> {
             if lint > 0 {
                 let r = Rect::new(inner_x, y, lint, 1);
                 buf.set_style(r, Style::new().bg(t(gutter_ground)));
-                if let Some(tone) = self
-                    .marks
+                if let Some(tone) = marks
                     .iter()
                     .filter(|m| m.line == k + 1 && m.message.is_some())
                     .map(|m| m.tone)
@@ -2514,11 +3099,7 @@ impl StatefulWidget for &CodeEditor<'_> {
             let mut col = 0usize;
             for (si, &(sl, a0, b0)) in segs.iter().enumerate() {
                 let line = &state.lines[sl];
-                let ranges: Vec<&Mark> = self
-                    .marks
-                    .iter()
-                    .filter(|m| m.line == sl + 1 && m.range.is_some())
-                    .collect();
+                let ranges: Vec<&Mark> = marks.iter().filter(|m| m.line == sl + 1 && m.range.is_some()).collect();
                 let found_here: Vec<(usize, usize)> =
                     matches.iter().filter(|m| m.0 == sl).map(|m| (m.1, m.2)).collect();
                 let links: Vec<(usize, usize)> = if underline_links && !fenced[sl] {

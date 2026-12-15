@@ -60,8 +60,8 @@
 //!   widget's `loadOptions` ([`SchemaFormEvent::LoadReferences`]).
 
 mod blocks;
-mod check;
-mod read;
+pub(crate) mod check;
+pub(crate) mod read;
 
 pub use blocks::{OwnField, SchemaField};
 pub use check::{SchemaIssue, SchemaIssueWords, color_alpha, schema_issues};

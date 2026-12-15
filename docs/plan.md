@@ -468,9 +468,13 @@ the contract say so that it does?
   hover under the pointer; the pointer in the editor (a press puts the caret, a drag selects, a
   double click takes a word, the wheel scrolls); folding (`folding`: the fold gutter, Ctrl+. and
   Ctrl+Shift+., JSON's brackets, YAML's indent and markdown's headings) and markdown with its
-  `[[links]]` followed by Ctrl with a press (`follows`), on the `editor` sheet (proposal c89). Not
-  yet: the code editor's completion, hover, schema checks, bracket colors, indent guides and
-  selecting every match.
+  `[[links]]` followed by Ctrl with a press (`follows`), on the `editor` sheet (proposal c89). The
+  schema checks (`schema`: JSON and YAML read with their places and checked by the schema form's
+  checker, the problems marks in `CodeSchemaWords`, proposal c91), completion (Ctrl+Space and
+  typing, the schema's keys and values with required keys as a snippet, the app's `completions`,
+  `[[` from `links`) and hover (a tooltip after `HOVER_MS` at rest through `tick`, the status line
+  for the word at the caret), drawn by `render_popups` (proposal c90). Not yet: bracket colors,
+  indent guides and selecting every match.
 - `markdown_tree`, `markdown_view`, `json_tree`, `letter`, `item_card`, `task_card`,
   `sortable_grid`, `board_item_panel`: seven content parts, the JSON tree by its `cells` note and the
   rest by sokkel-tui's reading (proposal c13). The markdown tree read from text or from the
