@@ -562,3 +562,23 @@ fn a_problems_technical_details_open_under_their_row() {
     assert_eq!(p.tip().as_deref(), Some("Technical details"));
     assert_eq!(p.handle(key(Key::Char(' '))), Some(false));
 }
+
+#[test]
+fn a_problems_technical_row_under_the_pointer_takes_foreground() {
+    // Proposal c105: the web's wash has no flat form over the box's tint, so the row's ink says it.
+    let look = look();
+    let p = Problem::new(&look, "The export could not reach the host.").technical("connect ECONNREFUSED");
+    let area = Rect::new(0, 0, 60, 2);
+    let over = Pointer::new(PointerKind::Move, ratatui::layout::Position::new(8, 1));
+    let off = Pointer::new(PointerKind::Move, ratatui::layout::Position::new(40, 1));
+    assert_eq!(p.hovers(area, over), Some(true));
+    assert_eq!(p.hovers(area, off), Some(false));
+    assert_eq!(p.hovers(area, press(8, 1)), None, "a press is not a hover");
+    let rest = draw(60, 2, |f| f.render_widget(&p, f.area()));
+    let hovered = p.clone().technical_hovered(true);
+    let buf = draw(60, 2, |f| f.render_widget(&hovered, f.area()));
+    assert_eq!(rest[(6, 1)].fg, look.fill("problem.base.rest.technical", "ink"));
+    assert_eq!(buf[(6, 1)].fg, look.token("foreground"));
+    assert_eq!(buf[(4, 1)].fg, look.token("foreground"), "the chevron too");
+    assert_eq!(buf[(6, 1)].bg, rest[(6, 1)].bg, "the box's ground kept");
+}

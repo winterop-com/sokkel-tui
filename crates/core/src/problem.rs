@@ -14,7 +14,10 @@
 //! long lines wrapped anywhere. The actions are buttons, one row each, after one blank row, 2
 //! columns in, a column apart. Nothing changes with density. Keyboard focus on the technical row
 //! is the ring inside it (`focus-ring-start` before the chevron, `focus-ring-end` after the
-//! words), as an unfoldable row's; without color, its words in reverse video.
+//! words), as an unfoldable row's; without color, its words in reverse video. Under the pointer
+//! the row's chevron and words take `foreground` (proposal c105): the web's wash
+//! (`unfoldable.base.hover.row`) is resolved over the page, the card, the popover and the sidebar,
+//! not over the box's tint, and a cell does not mix it there.
 
 use crate::button::Button;
 use crate::chip::put;
@@ -62,6 +65,7 @@ pub struct Problem<'a> {
     technical: Option<String>,
     technical_open: bool,
     technical_focused: bool,
+    technical_hovered: bool,
     actions: Vec<Button<'a>>,
     tone: ProblemTone,
     words: ProblemWords,
@@ -77,6 +81,7 @@ impl<'a> Problem<'a> {
             technical: None,
             technical_open: false,
             technical_focused: false,
+            technical_hovered: false,
             actions: Vec::new(),
             tone: ProblemTone::Error,
             words: ProblemWords::default(),
@@ -103,6 +108,12 @@ impl<'a> Problem<'a> {
 
     pub fn technical_focused(mut self, focused: bool) -> Self {
         self.technical_focused = focused;
+        self
+    }
+
+    /// The pointer is over the technical row: its chevron and words in `foreground`.
+    pub fn technical_hovered(mut self, hovered: bool) -> Self {
+        self.technical_hovered = hovered;
         self
     }
 
@@ -232,6 +243,13 @@ impl<'a> Problem<'a> {
         (p.kind == PointerKind::Press && row.contains(p.at)).then_some(!self.technical_open)
     }
 
+    /// Whether the pointer is over the technical row in `area`, for a move: the app keeps it and
+    /// hands it back with [`Problem::technical_hovered`].
+    pub fn hovers(&self, area: Rect, p: Pointer) -> Option<bool> {
+        let row = self.technical_area(area)?;
+        matches!(p.kind, PointerKind::Move | PointerKind::Drag).then(|| row.contains(p.at))
+    }
+
     /// What the status line says while the technical row has focus.
     pub fn tip(&self) -> Option<String> {
         (self.technical_focused && self.technical.is_some()).then(|| self.words.technical.clone())
@@ -317,9 +335,12 @@ impl Widget for &Problem<'_> {
 
         // The technical details.
         if self.technical.is_some() && y < rect.bottom() {
-            let ink = look
-                .paint("problem.base.rest.technical", "ink")
-                .unwrap_or_else(|| look.color("muted-foreground"));
+            let ink = if self.technical_hovered {
+                look.color("foreground")
+            } else {
+                look.paint("problem.base.rest.technical", "ink")
+                    .unwrap_or_else(|| look.color("muted-foreground"))
+            };
             let chevron = if self.technical_open {
                 glyphs.chevron_down
             } else {

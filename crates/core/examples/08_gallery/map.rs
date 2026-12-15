@@ -1,5 +1,5 @@
 //! The map sheet: the layers over a plain stand-in for the app's map (sokkel-tui draws no map),
-//! the map's controls in their corners and alone, the note, the layer toggles, the place search
+//! motion between reports, the map's controls in their corners and alone, the note, the layer toggles, the place search
 //! and the area tool, the track glyph, the track card and the roster, and the playback timeline.
 
 use ratatui::{Frame, layout::Rect, style::Style, widgets::Clear};
@@ -7,8 +7,8 @@ use sokkel_tui::{
     Affiliation, Cone, Corner, CoverageLayer, Dash, Filter, FilterStop, GoToFocus, GoToState, Key, KeyPress, Link,
     LinkLayer, LonLat, Look, MapCompass, MapCoordinates, MapFollow, MapGoTo, MapRuler, MapView, PlaybackFocus,
     PlaybackState, PlaybackTimeline, RangeRings, RosterFocus, RosterState, RulerState, StatusTone, Sweep, TextRole,
-    Track, TrackCard, TrackCardFocus, TrackEntry, TrackFlag, TrackGlyph, TrackKind, TrackLayer, TrackRoster, Zone,
-    ZoneFill, ZoneLayer,
+    Track, TrackCard, TrackCardFocus, TrackEntry, TrackFlag, TrackGlyph, TrackKind, TrackLayer, TrackMotion,
+    TrackRoster, Zone, ZoneFill, ZoneLayer,
 };
 use sokkel_tui::{
     AreaFocus, AreaHandle, AreaShape, Bounds, DrawnArea, MapArea, MapAreaState, MapLayerToggle, MapNote, MapPlace,
@@ -184,6 +184,53 @@ fn map(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     if let Some(m) = ruler_part.measure(&ruler) {
         note(f, look, x, y, &format!("the ruler: {}", ruler_part.measured(&m)));
     }
+    y += 2;
+    y - y0
+}
+
+/// Motion between reports (proposal c104): a vessel coasting on its heading after its report and
+/// a sensor gliding to a new one, as the app's clock finds them. The rows it took.
+fn motion(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
+    let mut y = y0;
+    heading(f, look, x, y, "Track motion");
+    y += 1;
+    note(f, look, x, y, "between reports, by the app's clock: a cell a step");
+    y += 2;
+    let h = 6u16;
+    let r = Rect::new(x, y, w, h).intersection(f.area());
+    stand_in(f, look, r);
+    let view = MapView::fit(r, LonLat::new(10.1, 59.86), LonLat::new(10.7, 59.94));
+    let start = LonLat::new(10.3, 59.895);
+    let reported = [
+        Track::new("tv-201", start, Affiliation::Friend, TrackKind::Vessel)
+            .heading(80.0)
+            .speed(60.0)
+            .label("Grace")
+            .trail([LonLat::new(10.2, 59.89), LonLat::new(10.25, 59.893)]),
+        Track::new(
+            "tv-202",
+            LonLat::new(10.55, 59.875),
+            Affiliation::Neutral,
+            TrackKind::Sensor,
+        )
+        .label("Ada"),
+    ];
+    let mut motion = TrackMotion::new();
+    motion.report(&reported, 0);
+    // A new report for the sensor at 40 s, drawn 150 ms into its glide.
+    let mut next = reported.clone();
+    next[1].position = LonLat::new(10.62, 59.875);
+    motion.report(&next, 40_000);
+    let drawn = motion.tracks(40_150);
+    f.render_widget(&TrackLayer::new(look, view, &drawn), r);
+    y += h + 1;
+    note(
+        f,
+        look,
+        x,
+        y,
+        "Grace coasting 40 s past its report; Ada gliding to a new one",
+    );
     y += 2;
     y - y0
 }
@@ -547,6 +594,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
     let full = area.width.saturating_sub(4);
     let wide = area.width >= 100;
     let mut y = y0 + map(f, look, x0, y0, full);
+    y += motion(f, look, x0, y, full);
     y += tools(f, look, x0, y, full);
     if wide {
         let col = (full - 4) / 2;
