@@ -3107,6 +3107,62 @@ and the context chips' (`context`, `onRemoveContext`), which sokkel-tui has not 
 read them as the files' one-row chips in a row over the text, each a Tab stop with its remove
 where `onRemoveContext` is given.
 
+## (c64) Money in cells
+
+parts/money has no `cells` note. sokkel-tui draws it on one row, never wrapped: with `was` the
+former, a column (6 px), then the sum. The former is struck through (the terminal's crossed-out
+attribute, which the ASCII set and no color keep) in `muted-foreground`, the sum after it in
+`foreground`; at rest the sum takes the ink of what holds it, the paint's flat `foreground` when
+nothing is given. Where the room is narrower than both the former is left out, the sum being what
+holds now; narrower than the sum, the sum is cut at its end with the ellipsis. Tabular figures change
+nothing in a cell. In the ASCII set the minus sign (U+2212) is a hyphen, a no-break space a space, and
+a mark that is not ASCII (`€`, `£`, `¥`) is written as the currency's code (`EUR 72.50`). A terminal
+has no `Intl`, so sokkel-tui writes sums from a table of its own: the decimal and group marks and
+where the mark stands for en-US (the default), en-GB, nb-NO, sv-SE, da-DK, de-DE and fr-FR, another
+tag read as en-US; the currencies' exponents, symbols, narrow symbols and English names for the
+common codes, another code written as itself with two decimals unless `exponent` says. A name is
+said in English only; another locale names the currency by its code. Asked for: the row, the
+strike and the cut in a `cells` note, the ASCII forms in glyphs.json or the note, and whether the
+contract should carry the locale data a renderer without `Intl` needs (marks, mark placement, the
+currencies' symbols and names), so every renderer writes a sum alike.
+
+## (c65) The money field in cells
+
+parts/money-field has no `cells` note. sokkel-tui draws it as the number field (c43): the label row,
+the control one row at every size, the stepper a column each at its end, `Use {bound}` on Enter at
+the issue mark. The currency's mark is the number field's prefix or suffix where the locale puts it,
+a column from the number, in the part's `mark` paint; a negative sum takes the minus sign (a hyphen
+in ASCII). What is typed reads in the locale's marks (c64): its decimal mark, its group mark between
+groups of three, any space for a spaced group, a minus or a hyphen. A sum finer than one minor unit is
+said with `numberField.places` (`numberField.whole` for a currency without decimals), and a bound with
+the bound written as money writes it (`Enter $500.00 or less`, `Use $500.00`). Asked for: the note,
+saying the control is number-field's and naming the mark's place.
+
+## (c66) The money choice field in cells
+
+parts/money-choice-field has no `cells` note. sokkel-tui draws the text field's frame (the label
+row, the description), then the segmented choice at md with `fill` (c43), one row a line and
+wrapping onto even rows where the field is narrower, each sum written with `trim`, then
+`words.other`; the help under the choices while Other is not chosen. With Other chosen the money
+field (c65) stands under the choices 12 px apart: one blank row at regular, none at compact,
+labeled `words.amount`, the help under it. Enter or Space on Other moves the focus into the typed
+field, as the press does on the web; Tab runs through the options and on into the typed field,
+Shift+Tab from it back to Other. Asked for: the note, and the blank row's rule.
+
+## (c67) Line items in cells
+
+parts/line-items has no `cells` note. sokkel-tui draws two columns: the sums' column as wide as the
+widest sum written (the total's too) at the list's end, each sum against its end so the sums line
+up at their last digit, the labels in the rest 2 columns before it (16 px). A label wraps in its
+column and a line's detail goes under it, wrapping too, in the help role and `muted-foreground`. A
+sum never wraps: where the sums' column would leave the labels under a third of the width, it is
+cut to leave them a third, and a longer sum is cut at its end. The 6 px between lines is no row.
+The total: a rule row across the whole width in the total's `rule` (`border`), with no blank row
+above or under it (4 px more and 10 px), then the total's name and the total in the head role,
+bold as 600 draws. The note under it wraps across the whole width in the help role and
+`muted-foreground`, no row above it. A credit's sum is in `good-ink` with the minus sign. Asked for:
+the note, and which text role the total's 600 is (sokkel-tui reads it as `head`).
+
 ## (c73) The map note in cells
 
 parts/map-note has no `cells` note. sokkel-tui draws it in its corner (the top left by default), a
@@ -3188,6 +3244,7 @@ the terminal's. In sixteen colors the button's `drawing` ground (`accent`) takes
 edge in `primary` alone. Asked for: the pieces in a `cells` note, `circle-dashed` in glyphs.json,
 and `drawing` in `colorDepth.ansi16.reverse`, so the pressed button reads as the ruler's `on` does.
 
+||||||| parent of 70e4fe4 (feat: money, the money field, the money choice field and line items, in cells (proposals c64 to c67))
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
