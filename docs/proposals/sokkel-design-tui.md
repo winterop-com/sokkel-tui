@@ -3572,6 +3572,60 @@ axis on a press let go on it, so a drag that starts on an end turns rather than 
 whether the gizmo turns the view by a drag where it holds the view itself (no canvas), and the
 steps a cell turns.
 
+## (c89) The code editor's folding, wiki links and regexp in cells
+
+parts/code-editor's `cells` note reads the selection, the bracket and the find bar (c33). sokkel-tui
+now draws folding, markdown's `[[links]]`, the regexp switch and a find bar button's hover by this
+reading, and asks for it in the note:
+
+1. **The fold gutter.** Two columns (CodeMirror's marker with 4 px each side, 16 px) after the line
+   numbers, on the gutter's ground: `chevron-down` on a line a block opens on, `chevron-right` on a
+   folded one, in `foldGutter`'s ink, `foreground` under the pointer (`hover`). A press on the mark
+   folds or unfolds. Asked for: the gutter's two columns and these glyphs as the note's reading.
+2. **The placeholder.** A folded row is the line up to where its block opens, the `ellipsis` on
+   `foldPlaceholder`'s flat ground in its ink, and the line the block ends on from its end onward,
+   as CodeMirror's folded line reads (`"steps": […],`). In sixteen colors `muted` takes the
+   terminal's ground, so the placeholder is the ellipsis in `muted-foreground` (plain on a reversed
+   line, as a selected cell is); without color reverse video. Asked for: this reading.
+3. **The blocks.** JSON folds an object or a list, the outermost that opens on the line (CodeMirror's
+   syntax folding); YAML a key's or an item's block by its indent; markdown a heading's section, to
+   the next heading as high or higher. SQL, shell and plain text have none. Asked for: whether the
+   spec names the blocks each language folds, so renderers without CodeMirror fold alike.
+4. **Moving.** A folded block is stepped over whole by Left and Right (CodeMirror's atomic ranges);
+   Up and Down go by drawn rows; Home and End go to the drawn row's ends. Where the caret lands
+   inside a folded block by other means (a match found, the caret set), the block opens, as
+   `codeFolding` clears the folds that cover the selection. An edit above a fold moves it with its
+   lines.
+5. **The keys.** Mod+. and Mod+Shift+. reach a terminal only where it reports Ctrl with a period
+   (kitty's keyboard protocol, xterm's `modifyOtherKeys`); most send nothing for them, and none
+   sends a bracket key with Ctrl and Shift apart from Escape. sokkel-tui binds Ctrl+. and
+   Ctrl+Shift+. (matched as Ctrl and what Shift+. types on a US layout, `>`), and the fold mark's
+   press reaches folding where the keys do not. Mod+Alt+. and Mod+Alt+Shift+. (every block) and
+   CodeMirror's Ctrl+Alt bracket keys are Alt chords, which a cell grid never binds (principle 17),
+   so every block has no key in cells. Asked for: a second key for folding and unfolding at the
+   caret that a legacy terminal reports, and one for every block, or that cells leave every block
+   out.
+6. **Links held.** A terminal reports no key held alone, so Mod held over the editor is read from
+   the pointer: SGR reporting carries Ctrl with a move, a press and a drag (c84). While the last
+   such event over the editor had Ctrl, each `[[link]]` is underlined in its ink (`wikiLink`'s
+   `held`); Ctrl with a press on one follows it (`onFollowLink`, the link's target, heading and
+   words handed to the app). The web follows a link by the pointer alone, and so does this.
+   Asked for: the held state read from the pointer's Ctrl in the note, and whether a key should
+   follow the link at the caret where no pointer is.
+7. **Markdown.** Without a stream parser, a small scanner colors markdown as sokkel-ui's does:
+   headings, quote and list markers, fenced blocks and code between backticks, links and
+   addresses, `[[links]]` and `![[embeds]]` in `code-link`, `==highlights==`, HTML comments, `#tags`
+   (`code-attribute`) and escapes. Strong and emphasized words keep the text's ink: a cell's weight
+   is its text role's, and a part sets no bold of its own.
+8. **Regexp.** The switch stands after match case, as the bar's order has it. The query is read by
+   Rust's `regex` crate, a line at a time: a pattern that crate cannot read (a lookaround, a
+   backreference) finds nothing, as a pattern JavaScript cannot read finds nothing on the web, and
+   a pattern does not span a line break. A replacement fills `$&` and `$1` to `$99` and keeps `$$`
+   as one dollar sign, as CodeMirror's `RegExpQuery` does. Asked for: whether the pattern dialect
+   is the spec's to name, and the line-at-a-time reading in the drift.
+9. **Hover.** A find bar button under the pointer is on `searchButton`'s `hover` ground (accent),
+   as the note says; the pointer is now tracked over the editor.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
