@@ -132,7 +132,7 @@ pub struct Glyphs {
     pub rule_start: &'static str,
     /// An external link's arrow up and right (`arrow-up-right`).
     pub external: &'static str,
-    /// sokkel-tui's own until glyphs.json holds it (proposal c11): a copy button's icon.
+    /// A copy button's icon (`copy`, glyphs.json's since c11 and c70).
     pub copy: &'static str,
     /// One dot of the graph tone's dot grid (`grid-dot`).
     pub dot: &'static str,
@@ -247,8 +247,8 @@ pub struct Glyphs {
     pub crosshair: &'static str,
     pub ruler: &'static str,
     pub go: &'static str,
-    /// The area tool's buttons: a box (`square-dashed`) and a circle (sokkel-tui's own until
-    /// glyphs.json holds `circle-dashed`, proposal c76).
+    /// The area tool's buttons: a box (`square-dashed`) and a circle (`circle-dashed`, glyphs.json's
+    /// since c76).
     pub square_dashed: &'static str,
     pub circle_dashed: &'static str,
     /// The playback's buttons: play (`play`, glyphs.json's since c37), pause, a step back and a step
@@ -296,8 +296,8 @@ pub struct Glyphs {
     /// sokkel-tui's own until glyphs.json holds it (proposal c69): a phone number's glyph
     /// (`phone`).
     pub phone: &'static str,
-    /// sokkel-tui's own until glyphs.json holds them (proposal c71): a countdown's ring in one cell
-    /// by the share left, empty, a quarter, a half, three quarters and full.
+    /// A countdown's ring in one cell by the share left, empty, a quarter, a half, three quarters
+    /// and full (`ring-levels`, glyphs.json's since c71).
     pub ring_levels: [&'static str; 5],
 }
 
@@ -400,7 +400,7 @@ impl Glyphs {
             heavy_rule: glyph("rule-heavy"),
             rule_start: glyph("rule-start"),
             external: icon("arrow-up-right"),
-            copy: own("⧉", "c"),
+            copy: icon("copy"),
             dot: glyph("grid-dot"),
             spark: {
                 let levels = file["glyphs"]["spark-levels"][form]
@@ -506,7 +506,7 @@ impl Glyphs {
             ruler: own("⟷", "="),
             go: own("↵", ">"),
             square_dashed: icon("square-dashed"),
-            circle_dashed: own("◌", "o"),
+            circle_dashed: icon("circle-dashed"),
             play: icon("play"),
             pause: own("‖", "="),
             step_back: own("◂", "-"),
@@ -540,13 +540,12 @@ impl Glyphs {
             dashed_across: glyph("dashed-across"),
             dashed_down: glyph("dashed-down"),
             phone: own("\u{260E}", "T"),
-            ring_levels: [
-                own("\u{25CB}", "o"),
-                own("\u{25D4}", "."),
-                own("\u{25D1}", ":"),
-                own("\u{25D5}", "+"),
-                own("\u{25CF}", "@"),
-            ],
+            ring_levels: {
+                let levels = file["glyphs"]["ring-levels"][form]
+                    .as_array()
+                    .unwrap_or_else(|| panic!("glyphs.json has no {form} ring-levels"));
+                std::array::from_fn(|k| leak(levels[k].as_str().expect("a ring level")))
+            },
         }
     }
 }

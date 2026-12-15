@@ -10,10 +10,9 @@
 //! - A column with no blank rows (4 px): the label row, the code's rows, the note's lines.
 //! - The label row: the label (plain, the body role in `muted-foreground`; in a tile, the label role
 //!   in `foreground`), then words.expired a column after it (8 px) in `muted-foreground`, and the
-//!   copy button at the row's end: a ghost icon button, its icon sokkel-tui's own copy glyph (as
-//!   the API link's, proposal c11), turning to `check` while the app says it is copied. The label
-//!   is cut with the ellipsis before the button rather than wrapped, so the button stays on the
-//!   label's row.
+//!   copy button at the row's end: a ghost icon button, its icon glyphs.json's `copy` (as the API
+//!   link's), turning to `check` while the app says it is copied. The label is cut with the
+//!   ellipsis before the button rather than wrapped, so the button stays on the label's row.
 //! - The code: the statistic role (bold; `lg`'s statistic-hero draws the same, a cell having one
 //!   size) in `foreground`,
 //!   `faint` once expired. A letter's widest tracking (0.1 em) is under a column, so the
