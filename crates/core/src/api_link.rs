@@ -12,9 +12,8 @@
 //! `href` the path is followed by a column and the arrow up and right, and underlined under the
 //! pointer; with `open` the arrow ends the chip and there is no copy button. Both faces are the code
 //! face, which a cell does not change; `text.xs` at 450 is not bold. The arrow is glyphs.json's
-//! `arrow-up-right`; it has no copy icon, so sokkel-tui draws its own (`⧉`, ASCII `c`) and asks for
-//! it. The copy button is quiet (`muted-foreground`) until hovered, and once pressed shows
-//! `check` and says words.copied. Keyboard focus on the path or the copy button is the ring in the
+//! `arrow-up-right` and the copy button's icon its `copy` (`⧉`, ASCII `c`). The copy button is
+//! quiet (`muted-foreground`) until hovered, and once pressed shows `check` and says words.copied. Keyboard focus on the path or the copy button is the ring in the
 //! cells beside it, inside the chip; on an open chip, beside the chip's ends. Without color the
 //! ends are typed brackets and focus is reverse video.
 

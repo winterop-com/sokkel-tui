@@ -16,10 +16,10 @@
 //!   bar is all track.
 //! - `ring`: one row: the ring in one cell, a column (8 px), the label cut, a column, the time. A
 //!   16 px ring is two columns of one row; a cell draws it as one glyph by the share left, empty,
-//!   a quarter, a half, three quarters or full (sokkel-tui's own glyphs until glyphs.json holds
-//!   them, ASCII `o . : + @`), in the fill's ground as its ink, and the track's while empty. A
-//!   share above none draws a quarter at least and one below all three quarters at most, so the
-//!   ring is full only at the start and empty only at the end.
+//!   a quarter, a half, three quarters or full (glyphs.json's `ring-levels`, ASCII `o . : + @`),
+//!   in the fill's ground as its ink, and the track's while empty. A share above none draws a
+//!   quarter at least and one below all three quarters at most, so the ring is full only at the
+//!   start and empty only at the end.
 //! - The time is the body role (500 is not bold in a cell), its ink by the state: `foreground`,
 //!   `critical-ink` in the last critical seconds, `muted-foreground` with words.ended once over.
 //! - A terminal has no progressbar role: [`Countdown::said`] is the value text (words.left with

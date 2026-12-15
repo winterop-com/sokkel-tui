@@ -571,8 +571,8 @@ the contract say so that it does?
   card's shape: the field with its search icon and clear, the places under it with the typed words
   underlined, their line and fact, the highlighted on `accent` with the focus mark; searching,
   nothing matches, too short, failed with Retry; the app's search asked once typing pauses, an
-  older answer dropped; a chosen place framed or flown to) and `MapArea` (its button, drawing by a
-  drag or Enter in the middle, a box in the heavy box's glyphs or a circle stepped through cells
+  older answer dropped; a chosen place framed or flown to) and `MapArea` (its button, its drawing
+  ground reverse video in sixteen colors, drawing by a drag or Enter in the middle, a box in the heavy box's glyphs or a circle stepped through cells
   in `map-selection`, the flat wash in 24-bit and 256 colors only, handles as stops moved a cell
   an arrow and three columns or two rows further, Delete clearing it, the area handed out as its
   outline and bounds). On the `map` sheet.
