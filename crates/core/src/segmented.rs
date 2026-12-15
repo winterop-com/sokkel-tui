@@ -25,7 +25,13 @@
 //! - **The hint.** No floating tooltip: [`Segmented::tip`] says the focused option's hint, or an
 //!   icon-only option's label, for the status line (principle 23).
 //! - **Disabled.** The frame in its faded paint, every option in the disabled ink, no stop.
+//! - **md below breakpoint-md** (proposal c77). A part does not know the window's width, so the
+//!   app says it ([`Segmented::window`], as a dialog's): `md` in a narrow window is a grid two
+//!   options wide across the width it is given, a row each two, an odd last option spanning both,
+//!   each row its own frame as a wrapped row is; the options share the row evenly, an icon alone
+//!   too, as the web's grid cells do.
 
+use crate::cells::Width;
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
 use crate::text::{self, TextRole};
@@ -204,6 +210,7 @@ pub struct Segmented<'a> {
     variant: SegmentedVariant,
     fill: bool,
     disabled: bool,
+    window: Option<Width>,
 }
 
 impl<'a> Segmented<'a> {
@@ -218,6 +225,7 @@ impl<'a> Segmented<'a> {
             variant: SegmentedVariant::Track,
             fill: false,
             disabled: false,
+            window: None,
         }
     }
 
@@ -245,6 +253,18 @@ impl<'a> Segmented<'a> {
     pub fn disabled(mut self, on: bool) -> Self {
         self.disabled = on;
         self
+    }
+
+    /// The window's width class (`Width::of(window)`): `md` below breakpoint-md is a grid two
+    /// options wide. Without it the part reads the window as wide.
+    pub fn window(mut self, width: Width) -> Self {
+        self.window = Some(width);
+        self
+    }
+
+    /// Whether it lays its options out as md's two-wide grid: `md`, in a narrow window.
+    pub fn is_grid(&self) -> bool {
+        self.size == SegmentedSize::Md && self.window == Some(Width::Narrow) && self.options.len() > 1
     }
 
     pub fn options(&self) -> &[Segment] {
@@ -312,6 +332,9 @@ impl<'a> Segmented<'a> {
             w <= width
         };
         let all: Vec<usize> = (0..n).collect();
+        if self.is_grid() {
+            return all.chunks(2).map(<[usize]>::to_vec).collect();
+        }
         if fits(&all) {
             return vec![all];
         }
@@ -408,6 +431,12 @@ impl<'a> Segmented<'a> {
     /// The widths of a line's options in `room` columns: their own, or with `fill` (or wrapped)
     /// the room shared out evenly, an icon alone keeping its own.
     fn widths(&self, line: &[usize], room: u16, stretch: bool) -> Vec<u16> {
+        if self.is_grid() {
+            // The grid's cells share the row evenly, whatever they hold.
+            let n = line.len() as u16;
+            let inner = room.saturating_sub(n - 1 + 2 * self.ends());
+            return (0..n).map(|i| inner / n + u16::from(i < inner % n)).collect();
+        }
         let own: Vec<u16> = line.iter().map(|&k| self.natural(k)).collect();
         let used: u16 = own.iter().sum::<u16>() + line.len() as u16 - 1 + 2 * self.ends();
         if !stretch || room <= used {
@@ -475,7 +504,7 @@ impl StatefulWidget for &Segmented<'_> {
             if y >= area.bottom() {
                 break;
             }
-            let widths = self.widths(line, area.width, self.fill || wrapped);
+            let widths = self.widths(line, area.width, self.fill || wrapped || self.is_grid());
             let total: u16 = widths.iter().sum::<u16>() + line.len() as u16 - 1 + 2 * self.ends();
             let frame = Rect::new(area.x, y, total.min(area.width), 1);
             let base = Style::new().bg(t(frame_ground));
