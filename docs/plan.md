@@ -672,6 +672,20 @@ the contract say so that it does?
   plural on the total. On the `simple`, `ops`, `transit` and new `dashboard` sheets.
 - sokkel-design a6ab7bd (contract 0.41.6): button's `href`, a link drawn as a button
   (`Button::href`, `Button::follows`; proposal c42). On the `controls` sheet.
+- The money parts in preview, from sokkel-design 5cddba1 (contract 0.41.7), none with a `cells`
+  note yet (proposals c64 to c67 are sokkel-tui's reading), on the `money` sheet: `money`
+  (`Money`, a sum in minor units on one row, its former struck through before it; `MoneyStyle`,
+  the sums every money part writes, with the currency's exponent, its symbol, narrow symbol, code
+  or English name, the sign and `trim`, in a `MoneyLocale` of sokkel-tui's own for en-US, en-GB,
+  nb-NO, sv-SE, da-DK, de-DE and fr-FR until the contract has a locale; in ASCII the minus a hyphen
+  and a mark that is not ASCII its code), `money_field` (`MoneyField`, the number field in minor
+  units with the currency's decimals and its mark as prefix or suffix, a finer sum said with the
+  number field's new `places`, a bound said in its currency), `money_choice_field`
+  (`MoneyChoiceField`, the sums offered as a segmented choice with Other, which opens the typed
+  field under it with the focus in it) and `line_items` (`LineItems`, the sums lined up at their
+  end, a credit in `good-ink`, the rule and the total in the head role, the note). The number
+  field gains `places` and `numberField.places`, and keeps what an app types into a fresh state.
+  The money parts' paints are the pin's since 5cddba1.
 - `crates/core/examples/07_runs.rs` (step 7, `cargo run --example 07_runs`): Tidevann's runs in a real
   terminal: the shell, the runs and jobs pages, the table sorting and selecting by keys, a filter
   menu, a New run dialog whose confirm stays busy a moment, the palette (Ctrl+K), the shortcuts
@@ -690,7 +704,7 @@ the contract say so that it does?
   drawn from a JSON Schema, in the grid or the inline rows (Ctrl+L), submitted by Ctrl+S.
 - `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
   the kiosk frame, full screen from the start; `--frame` draws one frame.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `dashboard`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `dashboard`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`, `assets`, `dock`, `money`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

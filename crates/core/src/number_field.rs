@@ -31,7 +31,7 @@ use crate::button::Tip;
 use crate::field_frame::{self, ButtonLook, Frame, LineEdit, LineInput};
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Look, Rgba};
-use crate::text::{self, TextRole};
+use crate::text::{self, Plural, TextRole};
 use crate::text_field::{FieldWords, Issue, IssuePopover, RequiredMark};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
@@ -54,6 +54,8 @@ pub enum FieldSize {
 pub struct NumberWords {
     pub unreadable: String,
     pub whole: String,
+    /// More decimals than `places` (`numberField.places`), the count written in.
+    pub places: Plural,
     /// `{sample}` written in.
     pub example: String,
     /// `{min}` written in.
@@ -71,6 +73,7 @@ impl Default for NumberWords {
         NumberWords {
             unreadable: "Enter a number".into(),
             whole: "Enter a whole number".into(),
+            places: Plural::new("Enter at most {count} decimal", "Enter at most {count} decimals"),
             example: "As in {sample}.".into(),
             under: "Enter {min} or more".into(),
             over: "Enter {max} or less".into(),
@@ -87,6 +90,7 @@ impl NumberWords {
         Some(match id.strip_prefix("numberField.").unwrap_or(id) {
             "unreadable" => &self.unreadable,
             "whole" => &self.whole,
+            "places" => &self.places.other,
             "example" => &self.example,
             "under" => &self.under,
             "over" => &self.over,
@@ -369,6 +373,14 @@ pub struct NumberField<'a> {
     joined: bool,
     /// Emptied text keeps the number, written again once left (a vector field's axis).
     keep_on_empty: bool,
+    /// The most decimals a number may have (`places`); 0 is whole numbers.
+    places: Option<u32>,
+    /// How a bound is written in the words that say it, when not as the input writes it (a sum
+    /// with its currency's mark, parts/money-field).
+    bound_words: Option<NumberFormat>,
+    /// The part whose paints the control and the prefix and suffix take: `number-field`, or a
+    /// part built over it (`money-field`, whose prefix and suffix are its `mark`).
+    paints: (&'static str, Option<&'static str>),
     words: NumberWords,
 }
 
@@ -393,6 +405,9 @@ impl<'a> NumberField<'a> {
             read_only: false,
             joined: false,
             keep_on_empty: false,
+            places: None,
+            bound_words: None,
+            paints: ("number-field", None),
             words: NumberWords::default(),
         }
     }
@@ -418,6 +433,20 @@ impl<'a> NumberField<'a> {
     /// Whole numbers only: a fraction typed is said and not taken.
     pub fn integer(mut self, on: bool) -> Self {
         self.integer = on;
+        self
+    }
+
+    /// At most `places` decimals: a number with more is said (`places`, or `whole` at 0) and not
+    /// taken.
+    pub fn places(mut self, places: u32) -> Self {
+        self.places = Some(places);
+        self
+    }
+
+    /// How a bound is written where the words say it (`under`, `over`, `use`): a sum with its
+    /// currency's mark (parts/money-field). As the input writes it by default.
+    pub fn bound_words(mut self, write: impl Fn(f64) -> String + Send + Sync + 'static) -> Self {
+        self.bound_words = Some(NumberFormat::new(write, |_| None));
         self
     }
 
@@ -540,6 +569,19 @@ impl<'a> NumberField<'a> {
         self.value
     }
 
+    /// The part whose paints the control takes, and the piece its prefix and suffix take (a part
+    /// built over this one: `money-field` and its `mark`).
+    pub(crate) fn paints_of(mut self, part: &'static str, mark: Option<&'static str>) -> Self {
+        self.paints = (part, mark);
+        self
+    }
+
+    /// The value, given after the field is built (a field built over this one, parts/money-field).
+    pub(crate) fn with_value(mut self, value: Option<f64>) -> Self {
+        self.value = value;
+        self
+    }
+
     pub fn label(&self) -> &str {
         &self.frame.label
     }
@@ -563,9 +605,25 @@ impl<'a> NumberField<'a> {
 
     /// What is typed read as a number: none where it is none, or a fraction in an integer field.
     pub fn read(&self, typed: &str) -> Option<f64> {
-        self.format
-            .read(typed.trim())
-            .filter(|v| !self.integer || v.fract() == 0.0)
+        self.format.read(typed.trim()).filter(|&v| self.fits(v))
+    }
+
+    fn whole_only(&self) -> bool {
+        self.integer || self.places == Some(0)
+    }
+
+    /// Whether a number has no more decimals than the field takes.
+    fn fits(&self, value: f64) -> bool {
+        if self.whole_only() {
+            return value.fract() == 0.0;
+        }
+        match self.places {
+            Some(p) => {
+                let moved = value * 10f64.powi(p as i32);
+                (moved - moved.round()).abs() <= moved.abs().max(1.0) * 1e-9
+            }
+            None => true,
+        }
     }
 
     /// A number as the field writes it.
@@ -590,16 +648,21 @@ impl<'a> NumberField<'a> {
     pub fn own_issue(&self, state: &NumberState) -> Option<Issue> {
         if self.unreadable(state) {
             let typed = state.typed().unwrap_or("").trim();
-            let words = if self.integer && self.format.read(typed).is_some() {
-                &self.words.whole
+            let words = if self.format.read(typed).is_none() {
+                self.words.unreadable.clone()
+            } else if self.whole_only() {
+                self.words.whole.clone()
             } else {
-                &self.words.unreadable
+                self.words.places.say(self.places.unwrap_or(0) as usize)
             };
-            let sample = self.write(if self.integer { 1250.0 } else { 1250.5 });
-            return Some(Issue::critical(words.clone()).detail(self.words.example.replace("{sample}", &sample)));
+            let sample = self.write(if self.whole_only() { 1250.0 } else { 1250.5 });
+            return Some(Issue::critical(words).detail(self.words.example.replace("{sample}", &sample)));
         }
         let b = self.bound()?;
-        let w = self.write(b);
+        let w = match &self.bound_words {
+            Some(f) => f.write(b),
+            None => self.write(b),
+        };
         let text = if self.min == Some(b) {
             self.words.under.replace("{min}", &w)
         } else {
@@ -610,8 +673,12 @@ impl<'a> NumberField<'a> {
 
     fn sync(&self, state: &mut NumberState) {
         if state.basis != Some(self.value) {
+            // A value given from outside drops what was typed; on the first sight there is none to
+            // drop but what the app typed in itself (set_typed).
+            if state.basis.is_some() {
+                state.typed = None;
+            }
             state.basis = Some(self.value);
-            state.typed = None;
             state.told = true;
         }
         if self.unreadable(state) || self.bound().is_some() {
@@ -1002,7 +1069,19 @@ impl StatefulWidget for &NumberField<'_> {
         let worst = Frame::worst_of(&issues);
         let focus = state.focus == NumberFocus::Input && !frame.disabled;
         let st = field_frame::control_state(frame.disabled, worst, focus);
-        let c = field_frame::control_colors(look, "number-field", "control", st);
+        // A part built over this one without a paint for the state (money-field's invalid+focus)
+        // takes the number field's.
+        let scheme = match look.scheme() {
+            crate::tokens::Scheme::Light => "light",
+            crate::tokens::Scheme::Dark => "dark",
+        };
+        let own = format!("{}.base.{st}.control", self.paints.0);
+        let part = if crate::tokens::resolved()["paints"][look.theme()][scheme][own.as_str()].is_object() {
+            self.paints.0
+        } else {
+            "number-field"
+        };
+        let c = field_frame::control_colors(look, part, "control", st);
         let row = Rect::new(area.x, y, area.width, 1);
         state.control_at = Some(row);
         let base = field_frame::draw_control(look, buf, row, c);
@@ -1011,7 +1090,7 @@ impl StatefulWidget for &NumberField<'_> {
         }
         let body = TextRole::Body.style(look).patch(base);
         let quiet = |piece: &str| {
-            let key = format!("number-field.base.rest.{piece}");
+            let key = format!("{}.base.rest.{}", self.paints.0, self.paints.1.unwrap_or(piece));
             if frame.disabled {
                 look.faded(&key, "ink").unwrap_or(c.ink)
             } else {

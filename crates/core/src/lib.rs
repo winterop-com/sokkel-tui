@@ -47,6 +47,9 @@
 //! - More fields: [`yes_no_field`], [`time_field`], [`date_field`], [`computed_field`],
 //!   [`secret_field`], [`color_field`], [`repeated_group`], [`period_picker`], [`tree_select`] and
 //!   [`code_editor`].
+//! - Money, in preview: [`money`] ([`Money`], and [`MoneyStyle`], the sums the money parts write
+//!   in a [`MoneyLocale`]), [`money_field`] ([`MoneyField`]), [`money_choice_field`]
+//!   ([`MoneyChoiceField`]) and [`line_items`] ([`LineItems`]).
 //! - [`tree`] ([`Tree`]), a hierarchy opened a level at a time, in preview.
 //! - [`asset_grid`] ([`AssetGrid`], [`AssetTile`]), a project's assets as tiles or a list, in
 //!   preview.
@@ -125,6 +128,7 @@ pub mod keys;
 pub mod kiosk;
 pub mod letter;
 pub mod line_badge;
+pub mod line_items;
 pub mod look;
 pub mod map;
 pub mod map_controls;
@@ -136,6 +140,9 @@ pub mod mention_list;
 pub mod menu;
 pub mod message_composer;
 pub mod meter;
+pub mod money;
+pub mod money_choice_field;
+pub mod money_field;
 pub mod notification_inbox;
 pub mod number_field;
 pub mod page_header;
@@ -282,6 +289,7 @@ pub use keys::{Key, KeyPress, Pointer, PointerKind};
 pub use kiosk::{AsideWidth, Kiosk, KioskEvent, KioskLayout, KioskPiece, KioskScale, KioskState};
 pub use letter::{Letter, LetterLayout, LetterWords};
 pub use line_badge::{LineBadge, LineSize, TransitLine};
+pub use line_items::{LineItem, LineItems, LineItemsWords};
 pub use look::{Depth, Look, Rgba};
 pub use map::{Affiliation, Corner, LonLat, MapView, TrackKind, TrackWords, Unit};
 pub use map_controls::{
@@ -311,6 +319,11 @@ pub use message_composer::{
     MessageStop, MessageWords, ScheduleTime,
 };
 pub use meter::{Meter, MeterState, Optimum};
+pub use money::{MINUS, Money, MoneyDisplay, MoneyLocale, MoneySign, MoneyStyle, MoneyWords, currency_exponent};
+pub use money_choice_field::{
+    MoneyChoiceEvent, MoneyChoiceField, MoneyChoiceFocus, MoneyChoiceState, MoneyChoiceWords,
+};
+pub use money_field::{MoneyEvent, MoneyField};
 pub use notification_inbox::{InboxEvent, InboxFocus, InboxState, InboxWords, Notice, NotificationInbox};
 pub use number_field::{
     FieldSize, NumberEvent, NumberField, NumberFocus, NumberFormat, NumberHit, NumberState, NumberWords, read_number,

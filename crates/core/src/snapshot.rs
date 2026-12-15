@@ -79,6 +79,15 @@ pub fn svg(buffer: &Buffer, ground: Color, ink: Color) -> String {
                     CELL_W + 0.4
                 );
             }
+            // A strike runs through every cell it covers, at the middle of the letters.
+            if cell.modifier.contains(Modifier::CROSSED_OUT) {
+                out += &format!(
+                    "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"1\" fill=\"{fg}\"/>",
+                    x as f32 * CELL_W,
+                    y as f32 * CELL_H + BASELINE - 4.0,
+                    CELL_W + 0.4
+                );
+            }
             if symbol.trim().is_empty() {
                 continue;
             }
