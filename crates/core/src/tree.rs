@@ -27,15 +27,26 @@
 //!   a set toggle always shown and an unset one while the row has hover or focus; the actions
 //!   button (`ellipsis`) last, while the row has hover, focus or its menu open, drawn over the
 //!   row's words as the web fades them. Tab from the focused row reaches the toggles, then the
-//!   actions button: a terminal has no context-menu key, and a right-click is the terminal's own.
+//!   actions button: a terminal has no context-menu key; the right button opens the menu where
+//!   the mouse is captured.
 //! - **Rename.** F2 or [`Tree::start_rename`] (a menu's Rename): the label's room becomes the text
 //!   field's one-row control, its edge in `primary` (`critical` once refused); the refusal a box
-//!   under the row, over the rows below, in the refusal's paints. The pointer reports no time, so
-//!   a double-click is not read.
+//!   under the row, over the rows below, in the refusal's paints. A double click opens it too,
+//!   counted by the reader's clock (c84).
 //! - **Moves.** `,` and `.` move the row a place in its level (the cell rule for Alt with an
 //!   arrow); `>` moves it into the branch above it and `<` out beside its parent, Alt with Right
 //!   and Left having no cell form yet. [`TreeViewEvent::Move`] reports it and the status line says
 //!   `moved` once.
+//! - **The pointer** (proposals c84, c85). A row dragged off its cell (with [`Tree::movable`])
+//!   is carried: over a branch's row it goes inside, over a leaf's after it, over a row's indent
+//!   and toggle before it, below the rows to the top level's end ([`TreeViewState::drop_at`]); the
+//!   row faint, the drop line the row's underline in the drop line's color (the row above's for a
+//!   place before a row: no overline in a cell), a box in ring round a branch's row, the ring's
+//!   glyphs down the tree's sides for the top level; a closed branch held opens after
+//!   [`TREE_OPEN_AFTER_MS`] by [`Tree::tick`]. [`TreeOrder`] counts drags and keys among a band.
+//!   Things from another part come through the app ([`Tree::drag_over`], [`Tree::drop_on`]). A
+//!   double click renames; the right button opens the row menu; Ctrl and Shift with a press add
+//!   one or a run, where the terminal reports them.
 //! - **Status rows and the note.** The loading row (the spinner in the toggle's place and the
 //!   word), the failed row (the word in the failed ink, `rotate-cw` and Try again at the end, a row
 //!   the arrows reach and Enter retries), the empty row at the first child's label; the note in
@@ -44,7 +55,7 @@
 
 use crate::button::Tip;
 use crate::field_frame::{self, LineEdit, LineInput};
-use crate::keys::{Key, KeyPress, Pointer, PointerKind};
+use crate::keys::{DragData, Held, Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
 use crate::menu::{DropdownMenu, MenuEvent, MenuState};
 use crate::popup::{MenuAlign, PopupRow};
@@ -149,6 +160,208 @@ pub enum TreeSearch {
     Found(Vec<(TreeNode, Vec<String>)>),
 }
 
+/// The order an app keeps a tree's levels in, beyond the order the reader gives them (`order`).
+/// `band` names the run of rows a node keeps to in its level, such as folders before notes: a
+/// node is put only among the rows of its own band, and every place is counted among its band
+/// alone. `sorted` says the app sorts each band itself: a node then goes only into a branch or to
+/// the top level, never beside a row, and never back into the level it is in.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TreeOrder {
+    pub band: Option<fn(&TreeNode) -> String>,
+    pub sorted: bool,
+}
+
+/// Where a row is held over another: before it, after it, or inside it (a branch only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TreeDropPart {
+    Before,
+    After,
+    Inside,
+}
+
+/// Where a drag would land, as drawn: a row and its part, or the top level's end (`id` none), and
+/// the place it makes, the branch (`None` the top level) and the index among its children.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeDropAt {
+    pub id: Option<String>,
+    pub part: TreeDropPart,
+    pub into: Option<String>,
+    pub index: usize,
+}
+
+/// What a drag over the tree carries: a row of its own, or a thing from another part.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Carried {
+    Row(String),
+    Thing(DragData),
+}
+
+/// A closed branch a row is held inside opens after this many ms, so a row goes deep in one drag.
+pub const TREE_OPEN_AFTER_MS: u64 = 600;
+
+/// The places a node can go, as sokkel-ui's `Tree.shared` counts them.
+mod places {
+    use super::{TreeNode, TreeOrder, find_in};
+
+    /// The children of a branch, or the top level for `None`, as far as they are known; `None`
+    /// for a level not loaded.
+    pub fn level<'n>(nodes: &'n [TreeNode], into: Option<&str>) -> Option<&'n [TreeNode]> {
+        match into {
+            None => Some(nodes),
+            Some(id) => {
+                let (n, _) = find_in(nodes, id)?;
+                match &n.children {
+                    Some(c) => Some(c),
+                    None if n.has_children => None,
+                    None => Some(&[]),
+                }
+            }
+        }
+    }
+
+    /// A node's parent (`None` the top level) and its place among its parent's children.
+    pub fn place(nodes: &[TreeNode], id: &str) -> Option<(Option<String>, usize)> {
+        let (_, path) = find_in(nodes, id)?;
+        let parent = path.last().map(|p| p.id.clone());
+        let at = level(nodes, parent.as_deref())?.iter().position(|n| n.id == id)?;
+        Some((parent, at))
+    }
+
+    pub fn band_of(nodes: &[TreeNode], id: Option<&str>, order: &TreeOrder) -> Option<String> {
+        let band = order.band?;
+        Some(band(find_in(nodes, id?)?.0))
+    }
+
+    /// The rows of a level a node is counted among: the others of its band, or every other.
+    pub fn peers<'n>(
+        level: &'n [TreeNode],
+        id: Option<&str>,
+        band: Option<&str>,
+        order: &TreeOrder,
+    ) -> Vec<&'n TreeNode> {
+        level
+            .iter()
+            .filter(|n| Some(n.id.as_str()) != id && band.is_none_or(|b| order.band.is_some_and(|f| f(n) == b)))
+            .collect()
+    }
+
+    /// A node's parent and its place counted among its band.
+    pub fn place_in(nodes: &[TreeNode], id: &str, order: &TreeOrder) -> Option<(Option<String>, usize)> {
+        let (parent, at) = place(nodes, id)?;
+        let Some(band) = band_of(nodes, Some(id), order) else {
+            return Some((parent, at));
+        };
+        let lvl = level(nodes, parent.as_deref()).unwrap_or(&[]);
+        let k = peers(lvl, None, Some(&band), order).iter().position(|n| n.id == id)?;
+        Some((parent, k))
+    }
+
+    /// Where a node (`id`, or `None` for a thing from outside) dropped on a part of a row lands.
+    pub fn target(
+        nodes: &[TreeNode],
+        id: Option<&str>,
+        row: &str,
+        parent: Option<&str>,
+        part: super::TreeDropPart,
+        order: &TreeOrder,
+    ) -> Option<(Option<String>, usize)> {
+        use super::TreeDropPart::*;
+        let into = if part == Inside { Some(row) } else { parent };
+        let Some(lvl) = level(nodes, into) else {
+            return (part == Inside).then(|| (into.map(String::from), 0));
+        };
+        let band = band_of(nodes, id, order);
+        let others = peers(lvl, id, band.as_deref(), order);
+        if part == Inside {
+            return Some((into.map(String::from), others.len()));
+        }
+        if order.sorted {
+            return None;
+        }
+        let at = others.iter().position(|n| n.id == row)?;
+        Some((into.map(String::from), if part == Before { at } else { at + 1 }))
+    }
+
+    /// Where a node dropped on the tree's own ground lands: the top level's end.
+    pub fn top(nodes: &[TreeNode], id: Option<&str>, order: &TreeOrder) -> (Option<String>, usize) {
+        let band = band_of(nodes, id, order);
+        (None, peers(nodes, id, band.as_deref(), order).len())
+    }
+
+    /// Whether a node may go to a place: never into or below itself, never where it is.
+    pub fn can_move_to(nodes: &[TreeNode], id: &str, into: Option<&str>, index: usize, order: &TreeOrder) -> bool {
+        if into == Some(id) {
+            return false;
+        }
+        let Some((parent, at)) = place_in(nodes, id, order) else {
+            return false;
+        };
+        if let Some(into) = into
+            && find_in(nodes, into).is_some_and(|(_, path)| path.iter().any(|p| p.id == id))
+        {
+            return false;
+        }
+        if order.sorted && parent.as_deref() == into {
+            return false;
+        }
+        !(parent.as_deref() == into && at == index)
+    }
+
+    /// The way a key moves a node.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    pub enum By {
+        Up,
+        Down,
+        In,
+        Out,
+    }
+
+    /// Where a node goes on a key, or `None` when it cannot go that way.
+    pub fn key_target(nodes: &[TreeNode], id: &str, by: By, order: &TreeOrder) -> Option<(Option<String>, usize)> {
+        let (_, whole) = place(nodes, id)?;
+        let (parent, at) = place_in(nodes, id, order)?;
+        let sorted = order.sorted;
+        let band = band_of(nodes, Some(id), order);
+        let lvl = level(nodes, parent.as_deref()).unwrap_or(&[]);
+        let count = peers(lvl, None, band.as_deref(), order).len();
+        match by {
+            By::Up => (!sorted && at > 0).then(|| (parent, at - 1)),
+            By::Down => (!sorted && at + 1 < count).then(|| (parent, at + 1)),
+            By::In => {
+                let above = lvl.get(whole.checked_sub(1)?)?;
+                let inside = above.children.as_deref()?;
+                Some((
+                    Some(above.id.clone()),
+                    peers(inside, Some(id), band.as_deref(), order).len(),
+                ))
+            }
+            By::Out => {
+                let p = parent?;
+                let (grand, p_at) = place_in(nodes, &p, order)?;
+                if sorted {
+                    let gl = level(nodes, grand.as_deref()).unwrap_or(&[]);
+                    return Some((grand, peers(gl, Some(id), band.as_deref(), order).len()));
+                }
+                let together = band.is_none()
+                    || find_in(nodes, &p).is_some_and(|(n, _)| order.band.is_some_and(|f| Some(f(n)) == band));
+                Some((grand, if together { p_at + 1 } else { 0 }))
+            }
+        }
+    }
+
+    /// The count `moved` says: the level's rows of the node's band, it among them.
+    pub fn count(nodes: &[TreeNode], id: &str, into: Option<&str>, order: &TreeOrder) -> usize {
+        let band = band_of(nodes, Some(id), order);
+        let lvl = level(nodes, into).unwrap_or(&[]);
+        let n = peers(lvl, None, band.as_deref(), order);
+        if n.iter().any(|x| x.id == id) {
+            n.len()
+        } else {
+            n.len() + 1
+        }
+    }
+}
+
 /// A toggle at each row's end, such as show and lock (`rowToggles`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RowToggle {
@@ -244,10 +457,20 @@ pub enum TreeViewEvent {
         id: String,
         name: String,
     },
-    /// A row moved from the keyboard (`onMove`): into the branch (`None` for the top level), at its
-    /// place among the children it joins, counted without it.
+    /// A row moved from the keyboard or by a drag (`onMove`), or the node a thing from another
+    /// part stands for (`nodeOf`): into the branch (`None` for the top level), at its place among
+    /// the children it joins, counted without it.
     Move {
         id: String,
+        into: Option<String>,
+        index: usize,
+    },
+    /// A drag over the tree went on: where it would land changed ([`TreeViewState::drop_at`]).
+    Carried,
+    /// A thing from another part let go on the tree (`onDrop`): its data, the branch (`None` for
+    /// the top level) and its place among the children.
+    Drop {
+        drag: DragData,
         into: Option<String>,
         index: usize,
     },
@@ -325,6 +548,14 @@ pub struct TreeViewState {
     menu_at: Option<Rect>,
     cursor_at: Option<Position>,
     view: usize,
+    area: Rect,
+    /// The row the main button went down on, while it is down.
+    held: Option<Held<String>>,
+    /// What a drag over the tree carries, and where it would land.
+    carried: Option<Carried>,
+    drop: Option<TreeDropAt>,
+    /// The closed branch a drag is held inside, and when the hold was first seen (`tick`).
+    opening: Option<(String, Option<u64>)>,
 }
 
 impl TreeViewState {
@@ -404,6 +635,28 @@ impl TreeViewState {
     pub fn menu_anchor(&self) -> Option<Rect> {
         self.menu_at.filter(|_| self.menu.open)
     }
+
+    /// Where a drag over the tree would land, while one goes on.
+    pub fn drop_at(&self) -> Option<&TreeDropAt> {
+        self.drop.as_ref()
+    }
+
+    /// The row a drag carries, by its node's id, while it is dragged.
+    pub fn dragging(&self) -> Option<&str> {
+        match &self.carried {
+            Some(Carried::Row(id)) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// A drag from another part left the tree, or was put back: no place is drawn.
+    pub fn drag_leave(&mut self) {
+        if matches!(self.carried, Some(Carried::Thing(_))) {
+            self.carried = None;
+        }
+        self.drop = None;
+        self.opening = None;
+    }
 }
 
 /// A node as its row draws it: the node and whether it is a search result.
@@ -435,6 +688,10 @@ pub struct Tree<'a> {
     toggles: Vec<RowToggle>,
     movable: bool,
     can_move: Option<fn(&TreeNode, Option<&TreeNode>) -> bool>,
+    order: TreeOrder,
+    drops: bool,
+    accepts: Option<fn(&DragData) -> bool>,
+    node_of: Option<fn(&DragData) -> Option<String>>,
     surface: Option<&'static str>,
     words: TreeViewWords,
 }
@@ -602,6 +859,10 @@ impl<'a> Tree<'a> {
             toggles: Vec::new(),
             movable: false,
             can_move: None,
+            order: TreeOrder::default(),
+            drops: false,
+            accepts: None,
+            node_of: None,
             surface: None,
             words: TreeViewWords::default(),
         }
@@ -705,6 +966,33 @@ impl<'a> Tree<'a> {
     }
 
     /// Drawn on another surface than the page (`popover`, `sidebar`): the rows' grounds on it.
+    /// The order the app keeps each level in (`order`): a move counts its place among the node's
+    /// band, and a place the order would not keep is never offered.
+    pub fn order(mut self, order: TreeOrder) -> Self {
+        self.order = order;
+        self
+    }
+
+    /// Takes things dragged from another part (`onDrop`), handed over by the app through
+    /// [`Tree::drag_over`] and [`Tree::drop_on`].
+    pub fn drops(mut self, on: bool) -> Self {
+        self.drops = on;
+        self
+    }
+
+    /// Which things from another part the tree takes (`accepts`); every one without it.
+    pub fn accepts(mut self, rule: fn(&DragData) -> bool) -> Self {
+        self.accepts = Some(rule);
+        self
+    }
+
+    /// Which of the tree's own nodes a thing from another part is (`nodeOf`): let go on the tree,
+    /// it moves that node ([`TreeViewEvent::Move`]) in place of a drop.
+    pub fn node_of(mut self, rule: fn(&DragData) -> Option<String>) -> Self {
+        self.node_of = Some(rule);
+        self
+    }
+
     pub fn on_surface(mut self, surface: &'static str) -> Self {
         self.surface = Some(surface);
         self
@@ -858,6 +1146,23 @@ impl<'a> Tree<'a> {
     /// with its trail, its reason when shut, its meta; a toggle's label and state; the actions'
     /// word; the rename field's name.
     pub fn tip(&self, state: &TreeViewState) -> Option<Tip> {
+        // While a drag goes on, the copy that follows the pointer: what it carries.
+        match &state.carried {
+            Some(Carried::Row(id)) => {
+                let label = self.find(id)?.node.label.clone();
+                return Some(Tip {
+                    words: label,
+                    shortcut: None,
+                });
+            }
+            Some(Carried::Thing(d)) => {
+                return Some(Tip {
+                    words: d.label.clone(),
+                    shortcut: None,
+                });
+            }
+            None => {}
+        }
         if let Some(said) = &state.said {
             return Some(Tip {
                 words: said.clone(),
@@ -1037,50 +1342,189 @@ impl<'a> Tree<'a> {
     /// A move from the keyboard: `,` up a place, `.` down, `>` into the branch above, `<` out
     /// beside its parent.
     fn move_key(&self, state: &mut TreeViewState, id: &str, key: KeyPress) -> TreeViewEvent {
+        use places::By;
+        let by = match (key.place_move(), key.key) {
+            (Some(false), _) => By::Up,
+            (Some(true), _) => By::Down,
+            (None, Key::Char('>')) => By::In,
+            (None, Key::Char('<')) => By::Out,
+            _ => return TreeViewEvent::Ignored,
+        };
+        let Some((into, index)) = places::key_target(&self.nodes, id, by, &self.order) else {
+            return TreeViewEvent::Ignored;
+        };
+        if !places::can_move_to(&self.nodes, id, into.as_deref(), index, &self.order) {
+            return TreeViewEvent::Ignored;
+        }
+        self.moved(state, id, into, index)
+    }
+
+    /// A move the tree's own rule lets through ([`Tree::can_move`]), said once in the status line;
+    /// the branch it goes into opens.
+    fn moved(&self, state: &mut TreeViewState, id: &str, into: Option<String>, index: usize) -> TreeViewEvent {
         let Some(found) = self.find(id) else {
             return TreeViewEvent::Ignored;
         };
-        let parent = found.parents.last().copied();
-        let siblings: &[TreeNode] = match parent {
-            Some(p) => p.children.as_deref().unwrap_or(&[]),
-            None => &self.nodes,
-        };
-        let Some(at) = siblings.iter().position(|n| n.id == id) else {
-            return TreeViewEvent::Ignored;
-        };
-        let allowed = |into: Option<&TreeNode>| self.can_move.is_none_or(|rule| rule(found.node, into));
-        let (into, index, count): (Option<&TreeNode>, usize, usize) = match (key.place_move(), key.key) {
-            (Some(false), _) if at > 0 => (parent, at - 1, siblings.len()),
-            (Some(true), _) if at + 1 < siblings.len() => (parent, at + 1, siblings.len()),
-            (None, Key::Char('>')) if at > 0 => {
-                let above = &siblings[at - 1];
-                let Some(children) = &above.children else {
-                    return TreeViewEvent::Ignored;
-                };
-                state.expanded.insert(above.id.clone());
-                (Some(above), children.len(), children.len() + 1)
-            }
-            (None, Key::Char('<')) if parent.is_some() => {
-                let grand = found.parents.len().checked_sub(2).map(|k| found.parents[k]);
-                let level: &[TreeNode] = match grand {
-                    Some(g) => g.children.as_deref().unwrap_or(&[]),
-                    None => &self.nodes,
-                };
-                let p = parent.map(|p| p.id.as_str()).unwrap_or_default();
-                let place = level.iter().position(|n| n.id == p).map_or(level.len(), |k| k + 1);
-                (grand, place, level.len() + 1)
-            }
-            _ => return TreeViewEvent::Ignored,
-        };
-        if !allowed(into) {
+        let into_node = into.as_deref().and_then(|i| self.find(i)).map(|f| f.node);
+        if self.can_move.is_some_and(|rule| !rule(found.node, into_node)) {
             return TreeViewEvent::Ignored;
         }
-        let into_words = into.map_or_else(|| self.words.top_level.clone(), |n| n.label.clone());
+        if let Some(i) = &into {
+            state.expanded.insert(i.clone());
+        }
+        let count = places::count(&self.nodes, id, into.as_deref(), &self.order);
+        let into_words = into_node.map_or_else(|| self.words.top_level.clone(), |n| n.label.clone());
         state.said = Some(self.words.say_moved(&found.node.label, index + 1, count, &into_words));
         TreeViewEvent::Move {
             id: id.to_string(),
-            into: into.map(|n| n.id.clone()),
+            into,
             index,
+        }
+    }
+
+    /// The visible row under the pointer, by its place.
+    fn row_at(state: &TreeViewState, at: Position) -> Option<usize> {
+        state
+            .hits
+            .iter()
+            .find(|(_, r)| r.contains(at))
+            .and_then(|&(h, _)| match h {
+                Hit::Row(k) | Hit::Chevron(k) | Hit::Check(k) | Hit::Toggle(k, _) | Hit::Actions(k) => Some(k),
+                _ => None,
+            })
+    }
+
+    /// Where a drag carrying `moving` (a node of the tree's, or none for a thing from outside)
+    /// would land with the pointer at `at`. A row is one cell high, so the pointer is always at its
+    /// middle: a branch takes it inside, a leaf after it; over the row's indent and toggle (left of
+    /// its icon) it goes before the row. Below the rows, the top level's end.
+    fn aim(&self, state: &TreeViewState, moving: Option<&str>, at: Position) -> Option<TreeDropAt> {
+        if !state.area.contains(at) {
+            return None;
+        }
+        let lines = self.lines(state);
+        let (id, part, target) = match Self::row_at(state, at) {
+            Some(k) => {
+                let Some(Line::Node { id, depth, trail: None }) = lines.get(k) else {
+                    return None;
+                };
+                let found = self.find(id)?;
+                let branch = found.node.is_branch() && !self.searching();
+                let zone = state.area.x + 1 + depth * 2 + 2;
+                let part = if at.x < zone {
+                    TreeDropPart::Before
+                } else if branch {
+                    TreeDropPart::Inside
+                } else {
+                    TreeDropPart::After
+                };
+                let parent = found.parents.last().map(|p| p.id.as_str());
+                let target = places::target(&self.nodes, moving, id, parent, part, &self.order)?;
+                (Some(id.clone()), part, target)
+            }
+            None if at.y >= state.area.y + lines.len().saturating_sub(state.top) as u16 => (
+                None,
+                TreeDropPart::Inside,
+                places::top(&self.nodes, moving, &self.order),
+            ),
+            None => return None,
+        };
+        if let Some(m) = moving {
+            if !places::can_move_to(&self.nodes, m, target.0.as_deref(), target.1, &self.order) {
+                return None;
+            }
+            let node = self.find(m)?.node;
+            let into = target.0.as_deref().and_then(|i| self.find(i)).map(|f| f.node);
+            if self.can_move.is_some_and(|rule| !rule(node, into)) {
+                return None;
+            }
+        }
+        Some(TreeDropAt {
+            id,
+            part,
+            into: target.0,
+            index: target.1,
+        })
+    }
+
+    /// Follow a drag to `at`: where it would land, and the closed branch it is held inside.
+    fn follow(&self, state: &mut TreeViewState, moving: Option<&str>, at: Position) -> TreeViewEvent {
+        let next = self.aim(state, moving, at);
+        let hold = next
+            .as_ref()
+            .filter(|d| d.part == TreeDropPart::Inside)
+            .and_then(|d| d.id.clone())
+            .filter(|id| !state.expanded.contains(id));
+        if state.opening.as_ref().map(|(id, _)| id) != hold.as_ref() {
+            state.opening = hold.map(|id| (id, None));
+        }
+        if next == state.drop {
+            return TreeViewEvent::Ignored;
+        }
+        state.drop = next;
+        TreeViewEvent::Carried
+    }
+
+    /// Whether the tree takes a thing from another part.
+    fn takes(&self, drag: &DragData) -> bool {
+        (self.drops || self.node_of.is_some()) && self.accepts.is_none_or(|rule| rule(drag))
+    }
+
+    /// The tree's node a thing from another part stands for (`nodeOf`), when the tree holds it.
+    fn node_for(&self, drag: &DragData) -> Option<String> {
+        self.node_of
+            .and_then(|rule| rule(drag))
+            .filter(|id| self.find(id).is_some())
+    }
+
+    /// A thing from another part dragged over the tree at `at` (the app hands its drag over):
+    /// where it would land is drawn, a closed branch held inside opens after
+    /// [`TREE_OPEN_AFTER_MS`] ([`Tree::tick`]). A thing the tree does not take is not drawn.
+    pub fn drag_over(&self, state: &mut TreeViewState, drag: &DragData, at: Position) -> TreeViewEvent {
+        let moving = self.node_for(drag);
+        if !self.takes(drag) || (moving.is_none() && !self.drops) {
+            state.drag_leave();
+            return TreeViewEvent::Ignored;
+        }
+        state.carried = Some(Carried::Thing(drag.clone()));
+        self.follow(state, moving.as_deref(), at)
+    }
+
+    /// A thing from another part let go on the tree at `at`: the node it stands for moves
+    /// ([`TreeViewEvent::Move`], `nodeOf`), or it drops ([`TreeViewEvent::Drop`], `onDrop`).
+    pub fn drop_on(&self, state: &mut TreeViewState, drag: &DragData, at: Position) -> TreeViewEvent {
+        self.drag_over(state, drag, at);
+        let landed = state.drop.take();
+        state.drag_leave();
+        let Some(d) = landed else {
+            return TreeViewEvent::Ignored;
+        };
+        match self.node_for(drag) {
+            Some(id) => self.moved(state, &id, d.into, d.index),
+            None => TreeViewEvent::Drop {
+                drag: drag.clone(),
+                into: d.into,
+                index: d.index,
+            },
+        }
+    }
+
+    /// The clock, in ms: a closed branch a drag is held inside opens once it has been held
+    /// [`TREE_OPEN_AFTER_MS`] (a pointer event carries no time).
+    pub fn tick(&self, state: &mut TreeViewState, now_ms: u64) -> TreeViewEvent {
+        let Some((id, since)) = state.opening.clone() else {
+            return TreeViewEvent::Ignored;
+        };
+        match since {
+            None => {
+                state.opening = Some((id, Some(now_ms)));
+                TreeViewEvent::Ignored
+            }
+            Some(t) if now_ms.saturating_sub(t) >= TREE_OPEN_AFTER_MS => {
+                state.opening = None;
+                self.toggle_branch(state, &id, true)
+            }
+            _ => TreeViewEvent::Ignored,
         }
     }
 
@@ -1295,10 +1739,57 @@ impl<'a> Tree<'a> {
             let ev = self.dropdown(&id).pointer(&mut state.menu, window, anchor, p);
             return self.said_by_menu(state, ev);
         }
+        // A press on a row holds it until the release: dragged off its cell, it is carried.
+        if let Some(mut held) = state.held.clone() {
+            match p.kind {
+                PointerKind::Drag => {
+                    if !held.drag(&p) {
+                        return TreeViewEvent::Ignored;
+                    }
+                    let id = held.on.clone();
+                    state.held = Some(held);
+                    state.carried = Some(Carried::Row(id.clone()));
+                    let ev = self.follow(state, Some(&id), p.at);
+                    return if ev == TreeViewEvent::Ignored && state.drop.is_none() {
+                        TreeViewEvent::Carried
+                    } else {
+                        ev
+                    };
+                }
+                PointerKind::Release => {
+                    state.held = None;
+                    state.carried = None;
+                    state.opening = None;
+                    let landed = state.drop.take();
+                    return match landed {
+                        Some(d) if held.dragged => self.moved(state, &held.on, d.into, d.index),
+                        _ if held.dragged => TreeViewEvent::Moved,
+                        _ => TreeViewEvent::Ignored,
+                    };
+                }
+                _ => {}
+            }
+        }
         // The most specific piece under the pointer: the row's own pieces come after it.
         let under = state.hits.iter().rev().find(|(_, r)| r.contains(p.at)).map(|&(h, _)| h);
         let lines = self.lines(state);
         match p.kind {
+            // The right button opens the row's menu, as the web's right click does.
+            PointerKind::RightPress => {
+                let Some(k) = Self::row_at(state, p.at) else {
+                    return TreeViewEvent::Ignored;
+                };
+                let Some(Line::Node { id, trail: None, .. }) = lines.get(k) else {
+                    return TreeViewEvent::Ignored;
+                };
+                if self.menu_rows(id).is_empty() {
+                    return TreeViewEvent::Ignored;
+                }
+                let id = id.clone();
+                state.at = Some(Spot::Node(id.clone()));
+                state.focus = TreeViewFocus::Actions;
+                self.open_menu(state, &id)
+            }
             PointerKind::Move => {
                 let row = under.map(|h| match h {
                     Hit::Row(k) | Hit::Chevron(k) | Hit::Check(k) | Hit::Retry(k) => Hit::Row(k),
@@ -1376,7 +1867,37 @@ impl<'a> Tree<'a> {
                     Hit::Row(k) => {
                         state.at = lines.get(k).and_then(Line::spot);
                         state.focus = TreeViewFocus::Row;
-                        self.choose(state, &lines, k, Choose::Plain)
+                        let node = match lines.get(k) {
+                            Some(Line::Node { id, trail: None, .. }) => Some(id.clone()),
+                            _ => None,
+                        };
+                        // A double click renames, where the tree renames.
+                        if p.is_double()
+                            && let Some(id) = &node
+                        {
+                            let ev = self.start_rename(state, id);
+                            if ev != TreeViewEvent::Ignored {
+                                return ev;
+                            }
+                        }
+                        if self.movable
+                            && !self.searching()
+                            && let Some(id) = node
+                        {
+                            state.held = Some(Held::new(id, &p));
+                        }
+                        // Mod (Ctrl) with a press adds or takes away, Shift the run, where the
+                        // terminal reports them.
+                        let how = if self.selection != TreeSelection::Multiple {
+                            Choose::Plain
+                        } else if p.shift {
+                            Choose::Run
+                        } else if p.ctrl {
+                            Choose::Toggle
+                        } else {
+                            Choose::Plain
+                        };
+                        self.choose(state, &lines, k, how)
                     }
                 }
             }
@@ -1468,6 +1989,90 @@ impl<'a> Tree<'a> {
     }
 
     /// A quiet square button, three columns: the glyph between two, the focus ring in them.
+    /// A drag's marks: the dragged row faint (40 percent has no cell form), and where it would
+    /// land: the row's underline in the drop line's color from its indent (before a row, the row
+    /// above's, as a cell has no overline), a box in ring round a branch's row over the rows
+    /// above and under it, or the ring's glyphs down the tree's sides for the top level.
+    fn draw_drag(&self, area: Rect, buf: &mut Buffer, state: &TreeViewState, lines: &[Line]) {
+        let look = self.look;
+        let glyphs = look.glyphs();
+        let t = |c: Rgba| look.terminal(c);
+        let top = state.top;
+        let row_y = |k: usize| -> Option<u16> {
+            (k >= top && k < top + area.height as usize).then(|| area.y + (k - top) as u16)
+        };
+        let place = |id: &str| {
+            lines
+                .iter()
+                .position(|l| matches!(l, Line::Node { id: i, trail: None, .. } if i == id))
+        };
+        if let Some(id) = state.dragging()
+            && let Some(y) = place(id).and_then(row_y)
+        {
+            let faint = t(look.color("faint"));
+            for x in area.left()..area.right() {
+                buf[(x, y)].set_fg(faint).modifier.insert(Modifier::DIM);
+            }
+        }
+        let Some(d) = &state.drop else { return };
+        let ring = look
+            .ring("tree.base.dropInside.row", "ring")
+            .unwrap_or_else(|| look.color("ring"));
+        let rs = Style::new().fg(t(ring));
+        let Some(k) = d.id.as_deref().and_then(place) else {
+            // The top level: round the whole tree.
+            for y in area.top()..area.bottom() {
+                buf[(area.x, y)].set_symbol(glyphs.ring_start).set_style(rs);
+                buf[(area.right() - 1, y)].set_symbol(glyphs.ring_end).set_style(rs);
+            }
+            return;
+        };
+        let depth = match &lines[k] {
+            Line::Node { depth, .. } => *depth,
+            _ => 0,
+        };
+        let indent = area.x + 1 + depth * 2;
+        match d.part {
+            TreeDropPart::Inside => {
+                let Some(y) = row_y(k) else { return };
+                let b = look.box_glyphs("radius-md");
+                let (l, r) = (area.x, area.right() - 1);
+                if y > area.y {
+                    for x in l..=r {
+                        buf[(x, y - 1)].set_symbol(b.across).set_style(rs);
+                    }
+                    buf[(l, y - 1)].set_symbol(b.top_start);
+                    buf[(r, y - 1)].set_symbol(b.top_end);
+                }
+                buf[(l, y)].set_symbol(b.down).set_style(rs);
+                buf[(r, y)].set_symbol(b.down).set_style(rs);
+                if y + 1 < area.bottom() {
+                    for x in l..=r {
+                        buf[(x, y + 1)].set_symbol(b.across).set_style(rs);
+                    }
+                    buf[(l, y + 1)].set_symbol(b.bottom_start);
+                    buf[(r, y + 1)].set_symbol(b.bottom_end);
+                }
+            }
+            part => {
+                let at = if part == TreeDropPart::Before {
+                    k.checked_sub(1)
+                } else {
+                    Some(k)
+                };
+                let Some(y) = at.and_then(row_y) else { return };
+                let line = self
+                    .paint("tree.base.rest.dropLine", "ground")
+                    .unwrap_or_else(|| look.color("primary"));
+                for x in indent..area.right().saturating_sub(1) {
+                    let c = &mut buf[(x, y)];
+                    c.modifier.insert(Modifier::UNDERLINED);
+                    c.underline_color = t(line);
+                }
+            }
+        }
+    }
+
     fn icon_button(&self, buf: &mut Buffer, r: Rect, glyph: &str, ink: Rgba, ground: Rgba, focused: bool) {
         let look = self.look;
         let glyphs = look.glyphs();
@@ -1526,6 +2131,7 @@ impl StatefulWidget for &Tree<'_> {
         state.hits.clear();
         state.menu_at = None;
         state.cursor_at = None;
+        state.area = area;
         if area.width < 12 || area.height == 0 {
             return;
         }
@@ -1867,6 +2473,8 @@ impl StatefulWidget for &Tree<'_> {
                 buf[(area.x, y)].set_symbol(glyphs.focus_mark).set_style(fs);
             }
         }
+
+        self.draw_drag(area, buf, state, &lines);
 
         // A refused name: the reason in a box under the row, over the rows below.
         if let Some((at, reason)) = refusal_at {

@@ -3,12 +3,17 @@
 //! toggles and actions; several with checkboxes (a dash on a branch holding choices); replacing,
 //! washed; a query marked under its ancestors; the app's search with each answer's trail, still
 //! searching and failed; nothing matches; a long label cut at its end and before its tail; a row
-//! renamed with its refusal; a move said in the status line; the row menu open.
+//! renamed with its refusal; a move said in the status line; the row menu open; a row dragged by
+//! the pointer into a branch, and before a row.
 
-use ratatui::{Frame, layout::Rect, style::Style};
+use ratatui::{
+    Frame,
+    layout::{Position, Rect},
+    style::Style,
+};
 use sokkel_tui::{
-    Key, KeyPress, LevelLoad, Look, RowToggle, TextRole, Tree, TreeChoosing, TreeNode, TreeSearch, TreeSelection,
-    TreeViewFocus, TreeViewState,
+    Key, KeyPress, LevelLoad, Look, Pointer, PointerKind, RowToggle, TextRole, Tree, TreeChoosing, TreeNode,
+    TreeSearch, TreeSelection, TreeViewFocus, TreeViewState,
     popup::{Item, PopupRow},
     text::{self, Cut},
 };
@@ -304,6 +309,47 @@ fn editing(f: &mut Frame, look: &Look, c: &mut Column) {
     }
 }
 
+/// One tree drawn, then a drag from `from` to `to` (cells inside it), then drawn again.
+fn dragged(
+    f: &mut Frame,
+    look: &Look,
+    c: &mut Column,
+    tree: &Tree,
+    st: &mut TreeViewState,
+    from: (u16, u16),
+    to: (u16, u16),
+) {
+    let h = tree.height(st);
+    if let Some(r) = c.take(f, h) {
+        let window = f.area();
+        f.render_stateful_widget(tree, r, st);
+        let cell = |(x, y): (u16, u16)| Position::new(r.x + x, r.y + y);
+        tree.pointer(st, window, Pointer::new(PointerKind::Press, cell(from)));
+        tree.pointer(st, window, Pointer::new(PointerKind::Drag, cell(to)));
+        f.render_stateful_widget(tree, r, st);
+        let said = tree.tip(st).map(|t| t.words).unwrap_or_default();
+        c.note(f, look, &format!("status line: {said}"));
+    }
+}
+
+fn drags(f: &mut Frame, look: &Look, c: &mut Column) {
+    c.heading(f, look, "Drags");
+    c.note(
+        f,
+        look,
+        "sync-inventory dragged by the pointer into juniper: the box round its row",
+    );
+    let tree = Tree::new(look, "Jobs", nodes(look)).movable(true);
+    let mut st = TreeViewState::new();
+    open(&mut st, &["harbor"]);
+    dragged(f, look, c, &tree, &mut st, (12, 2), (12, 4));
+    c.y += 1;
+    c.note(f, look, "nightly-export over hosts' indent: the line before it");
+    let mut st = TreeViewState::new();
+    open(&mut st, &["harbor"]);
+    dragged(f, look, c, &tree, &mut st, (12, 1), (1, 7));
+}
+
 pub fn draw(f: &mut Frame, look: &Look) {
     let area = f.area();
     f.buffer_mut().set_style(
@@ -316,7 +362,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
     let col = if wide { (area.width - 6) / 2 } else { area.width - 4 };
     let w = col.min(56);
     type Part = fn(&mut Frame, &Look, &mut Column);
-    let first: [Part; 2] = [single, multiple];
+    let first: [Part; 3] = [single, multiple, drags];
     let second: [Part; 2] = [queries, editing];
     let mut left = Column { x: x0, y: y0, w };
     for s in first {

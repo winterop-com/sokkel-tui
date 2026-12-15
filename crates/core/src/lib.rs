@@ -300,7 +300,7 @@ pub use group_label::GroupLabel;
 pub use issue_count::{IssueCount, IssueCountEvent, IssueCountState, IssueCountWords, IssueEntry, IssueList};
 pub use item_card::{CardEvent, CardFocus, CardLayout, CardStatus, ItemCard, ItemCardWords};
 pub use json_tree::{JsonPath, JsonTree, JsonTreeEvent, JsonTreeState, JsonTreeWords};
-pub use keys::{DOUBLE_CLICK_MS, Held, Key, KeyPress, Pointer, PointerKind, PointerReader};
+pub use keys::{DOUBLE_CLICK_MS, DragData, Held, Key, KeyPress, Pointer, PointerKind, PointerReader};
 pub use kiosk::{AsideWidth, Kiosk, KioskEvent, KioskLayout, KioskPiece, KioskScale, KioskState};
 pub use letter::{Letter, LetterLayout, LetterWords};
 pub use line_badge::{LineBadge, LineSize, TransitLine};
@@ -447,8 +447,8 @@ pub use track::{
     TrackCardFocus, TrackCardWords, TrackEntry, TrackFlag, TrackGlyph, TrackRoster,
 };
 pub use tree::{
-    RowToggle, Tree, TreeChoosing, TreeSearch, TreeSelection, TreeViewEvent, TreeViewFocus, TreeViewState,
-    TreeViewWords, cut_label, label_tail, move_tree_node,
+    RowToggle, TREE_OPEN_AFTER_MS, Tree, TreeChoosing, TreeDropAt, TreeDropPart, TreeOrder, TreeSearch, TreeSelection,
+    TreeViewEvent, TreeViewFocus, TreeViewState, TreeViewWords, cut_label, label_tail, move_tree_node,
 };
 pub use tree_select::{LevelLoad, TreeEvent, TreeFocus, TreeNode, TreePopup, TreeSelect, TreeState, TreeWords};
 pub use unfoldable::Unfoldable;

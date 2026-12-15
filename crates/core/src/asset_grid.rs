@@ -32,14 +32,19 @@
 //!   then a row an asset: its box (`checkbox-on`, `checkbox-off`), the kind's icon, the name, and
 //!   the kind's word in `muted-foreground` in a column as wide as the widest. A chosen row on the
 //!   selected wash, its name in `primary-ink`; the current row's ring beside its ends.
-//! - **The keys.** As the spec's list, Mod as Ctrl. The pointer reports neither a double click nor
-//!   a modifier with a press: a press chooses alone (in the list, a press on a row opens it and a
-//!   press on its box adds or takes it away), Enter opens, Space adds or takes away, Shift with
-//!   an arrow chooses a run.
+//! - **The keys.** As the spec's list, Mod as Ctrl: Enter opens, Space adds or takes away, Shift
+//!   with an arrow chooses a run.
+//! - **The pointer** (proposal c84). A press chooses a tile alone and a double click opens it (in
+//!   the list a press on a row opens it and a press on its box adds or takes it away); Ctrl with a
+//!   press adds or takes one away and Shift chooses the run, where the terminal reports them.
+//!   With [`AssetGrid::draggable`] a press dragged off its cell carries the asset: the tile faint
+//!   in its place, the status line its name, the drag handed out ([`AssetEvent::Carry`],
+//!   [`AssetEvent::Drop`]) with what it carries ([`AssetGrid::drag_data`], kind `asset`) for the
+//!   app to give the part under the pointer, as the web's drag area does.
 
 use crate::cells::{self, picture_rows};
 use crate::glyphs::Charset;
-use crate::keys::{Key, KeyPress, Pointer, PointerKind};
+use crate::keys::{DragData, Held, Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
 use crate::scroll::Scroll;
 use crate::segmented::{Segment, Segmented, SegmentedEvent, SegmentedSize, SegmentedState};
@@ -292,6 +297,12 @@ pub enum AssetEvent {
     Open(String),
     /// The view switched (`onViewChange`).
     View(AssetView),
+    /// The asset with this id is carried by the pointer (`draggable`), where the pointer is now:
+    /// the app hands [`AssetGrid::drag_data`] to the part under it ([`crate::Tree::drag_over`]).
+    Carry(String, Position),
+    /// The carried asset let go of, where the pointer is: the app's drop
+    /// ([`crate::Tree::drop_on`]).
+    Drop(String, Position),
 }
 
 /// The current asset, the anchor of a run, the pointer and the scroll: what lives between frames.
@@ -309,6 +320,8 @@ pub struct AssetGridState {
     areas: Vec<(usize, Rect, Option<Position>)>,
     columns: u16,
     reveal: bool,
+    /// The asset the main button went down on, while it is down.
+    held: Option<Held<usize>>,
 }
 
 impl AssetGridState {
@@ -330,6 +343,11 @@ impl AssetGridState {
     pub fn hovered(mut self, k: Option<usize>) -> AssetGridState {
         self.hover = k;
         self
+    }
+
+    /// The asset a drag carries, by its place, while it is dragged.
+    pub fn dragging(&self) -> Option<usize> {
+        self.held.filter(|h| h.dragged).map(|h| h.on)
     }
 
     pub fn set_focus(&mut self, focus: AssetFocus) {
@@ -364,6 +382,7 @@ pub struct AssetTile<'a> {
     selected: bool,
     hovered: bool,
     focused: bool,
+    dragging: bool,
 }
 
 impl<'a> AssetTile<'a> {
@@ -374,7 +393,14 @@ impl<'a> AssetTile<'a> {
             selected: false,
             hovered: false,
             focused: false,
+            dragging: false,
         }
+    }
+
+    /// Dragged: its words and icon faint in its place (40 percent has no cell form).
+    pub fn dragging(mut self, on: bool) -> Self {
+        self.dragging = on;
+        self
     }
 
     pub fn selected(mut self, on: bool) -> Self {
@@ -486,6 +512,14 @@ impl Widget for &AssetTile<'_> {
                 buf[(r.right() - 1, y)].set_symbol(glyphs.edge_end).set_style(es);
             }
         }
+        if self.dragging {
+            let faint = t(look.color("faint"));
+            for y in r.top()..r.bottom() {
+                for x in r.left()..r.right() {
+                    buf[(x, y)].set_fg(faint).modifier.insert(Modifier::DIM);
+                }
+            }
+        }
         // Focus: the ring beside the tile, outside it.
         if self.focused && !bare {
             let ring = look
@@ -518,6 +552,7 @@ pub struct AssetGrid<'a> {
     label: String,
     toolbar: u16,
     empty: Option<String>,
+    draggable: bool,
     words: AssetWords,
 }
 
@@ -533,6 +568,7 @@ impl<'a> AssetGrid<'a> {
             label: String::new(),
             toolbar: 0,
             empty: None,
+            draggable: false,
             words: AssetWords::default(),
         }
     }
@@ -576,6 +612,20 @@ impl<'a> AssetGrid<'a> {
     pub fn empty(mut self, words: impl Into<String>) -> Self {
         self.empty = Some(words.into());
         self
+    }
+
+    /// A tile, or a row of the list, drags out (`draggable`): a press dragged off its cell is
+    /// handed out as [`AssetEvent::Carry`] and [`AssetEvent::Drop`], for the app to give the
+    /// part under the pointer.
+    pub fn draggable(mut self, on: bool) -> Self {
+        self.draggable = on;
+        self
+    }
+
+    /// What a dragged asset carries, as kind `asset`: its name and its id.
+    pub fn drag_data(&self, id: &str) -> Option<DragData> {
+        let a = self.items.iter().find(|a| a.id == id)?;
+        Some(DragData::new("asset", a.name.clone(), a.id.clone()))
     }
 
     pub fn words(mut self, words: AssetWords) -> Self {
@@ -696,6 +746,10 @@ impl<'a> AssetGrid<'a> {
     /// What the status line says on focus: the view switch's tip, or the current asset's name and
     /// kind after the label.
     pub fn tip(&self, state: &AssetGridState) -> Option<String> {
+        // The copy that follows the pointer: the asset's name.
+        if let Some(k) = state.dragging() {
+            return self.items.get(k).map(|a| a.name.clone());
+        }
         match state.focus {
             AssetFocus::Switch(_) if self.switch => self.switch().tip(&state.switch),
             AssetFocus::Assets => {
@@ -848,6 +902,29 @@ impl<'a> AssetGrid<'a> {
             }
             return AssetEvent::Hovered;
         }
+        // A press held on an asset: dragged off its cell, it is carried until the release.
+        if let Some(mut held) = state.held {
+            match p.kind {
+                PointerKind::Drag => {
+                    if !self.draggable || !held.drag(&p) {
+                        return AssetEvent::Ignored;
+                    }
+                    state.held = Some(held);
+                    return match self.items.get(held.on) {
+                        Some(a) => AssetEvent::Carry(a.id.clone(), p.at),
+                        None => AssetEvent::Ignored,
+                    };
+                }
+                PointerKind::Release => {
+                    state.held = None;
+                    return match self.items.get(held.on) {
+                        Some(a) if held.dragged => AssetEvent::Drop(a.id.clone(), p.at),
+                        _ => AssetEvent::Ignored,
+                    };
+                }
+                _ => {}
+            }
+        }
         if state.scroll.pointer(p) {
             return AssetEvent::Scrolled;
         }
@@ -866,14 +943,19 @@ impl<'a> AssetGrid<'a> {
                     state.focus = AssetFocus::Assets;
                     state.switch.focus = None;
                     state.current = k;
-                    if self.view == AssetView::List {
-                        if boxed == Some(p.at) {
-                            return self.toggle(state, k);
-                        }
-                        state.anchor = Some(k);
-                        return AssetEvent::Open(self.items[k].id.clone());
+                    state.held = Some(Held::new(k, &p));
+                    // Mod (Ctrl) adds or takes away, Shift chooses the run, where the terminal
+                    // reports them; a double click opens.
+                    if p.shift {
+                        return self.run(state, k);
+                    }
+                    if p.ctrl || (self.view == AssetView::List && boxed == Some(p.at)) {
+                        return self.toggle(state, k);
                     }
                     state.anchor = Some(k);
+                    if self.view == AssetView::List || p.is_double() {
+                        return AssetEvent::Open(self.items[k].id.clone());
+                    }
                     AssetEvent::Select(self.ids(vec![k]))
                 }
                 None => AssetEvent::Ignored,
@@ -888,7 +970,8 @@ impl<'a> AssetGrid<'a> {
             let tile = AssetTile::new(self.look, &self.items[k])
                 .selected(self.chosen(k))
                 .hovered(state.hover == Some(k))
-                .focused(focused && state.current == k);
+                .focused(focused && state.current == k)
+                .dragging(state.dragging() == Some(k));
             tile.render(r, buf);
         }
     }
@@ -960,6 +1043,12 @@ impl<'a> AssetGrid<'a> {
             if kind < room.right() {
                 let kw = TextRole::Body.style(look).fg(look.token("muted-foreground"));
                 buf.set_stringn(kind, y, self.words.of(a.kind), (room.right() - kind) as usize, kw);
+            }
+            if state.dragging() == Some(k) {
+                let faint = t(look.color("faint"));
+                for x in row.left()..row.right() {
+                    buf[(x, y)].set_fg(faint).modifier.insert(Modifier::DIM);
+                }
             }
             if focused && state.current == k {
                 if bare {

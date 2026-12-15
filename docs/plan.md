@@ -173,10 +173,15 @@ the contract say so that it does?
   `start_rename`, Enter keeping, Escape dropping, the refusal in a box under the row
   (`TreeViewState::refuse`); moves from the keyboard, `,` and `.` a place, `>` into the branch
   above, `<` out beside the parent, said once in the status line (`move_tree_node` applies them);
-  the wheel scrolls, only the rows in view drawn. On the `tree` sheet. Not yet: drag moves and
-  their drop line and ring, `order`'s bands, `onDrop`, `accepts` and `nodeOf`; a double-click and
-  a right-click (the pointer reports neither time nor its other buttons), Shift and Mod with a
-  press (no modifiers on a terminal's pointer).
+  the wheel scrolls, only the rows in view drawn. By the pointer (proposals c84, c85): a row
+  dragged off its cell carried inside a branch, after a leaf or before a row (over its indent and
+  toggle), or to the top level's end below the rows, never into itself, the dragged row faint, the
+  drop line as the underline in the drop line's color, the ring's box round a branch's row or its
+  glyphs down the tree's sides, a closed branch held open after 600 ms (`Tree::tick`);
+  `TreeOrder`'s bands and `sorted` for drags and keys alike; things from another part handed over
+  by the app (`Tree::drag_over`, `drop_on`, `drag_leave`, `DragData`) with `drops` (`onDrop`,
+  `TreeViewEvent::Drop`), `accepts` and `node_of`; a double click renaming, the right button
+  opening the row menu, Ctrl and Shift with a press adding one or a run.
 - `asset_grid`: `AssetGrid` and `AssetTile`, in preview (proposal c52 reads them in cells): tiles
   as many to a row as fit at `tileSize`, a column apart, the row's rest shared, each its square
   thumb (the picture's cells handed to the app, `AssetGrid::pictures`, else the kind's icon in its
@@ -185,9 +190,12 @@ the contract say so that it does?
   the view switch (a `Segmented` of two icons); the list view (box, icon, name, kind); one chosen
   alone by a press, Space adding or taking away, Shift with the arrows, Home or End a run, Ctrl+A
   all, Enter opening (in the list a press on a row, its box toggling); scrolling to the current
-  tile; the empty words. On the `assets` sheet. Not yet: `draggable` (the grip, an asset carried
-  out to a target); a double click and Mod or Shift with a press (the terminal's pointer reports
-  neither).
+  tile; the empty words. On the `assets` sheet. By the pointer (proposals c84, c86): a double
+  click opening, Ctrl and Shift with a press adding one or the run, and `draggable`: a tile or a
+  list row dragged off its cell, faint in its place, handed out (`AssetEvent::Carry`, `Drop`)
+  with what it carries (`AssetGrid::drag_data`, kind `asset`) for the app to give the part under
+  the pointer (a tree's `drag_over` and `drop_on`). Not yet: the grip that picks an asset up from
+  the keyboard and carries it to another part's target.
 - `dock_layout`: `DockLayout`, in preview (proposal c53 reads it in cells): the left, right and
   bottom panes around the documents (`bottom_span` under the documents or across the whole
   workspace), each a `PaneTabs` strip over its shown panel (the app's, `DockLayout::areas`) on
