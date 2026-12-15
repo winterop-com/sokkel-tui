@@ -474,8 +474,15 @@ the contract say so that it does?
   checker, the problems marks in `CodeSchemaWords`, proposal c91), completion (Ctrl+Space and
   typing, the schema's keys and values with required keys as a snippet, the app's `completions`,
   `[[` from `links`) and hover (a tooltip after `HOVER_MS` at rest through `tick`, the status line
-  for the word at the caret), drawn by `render_popups` (proposal c90). Not yet: bracket colors,
-  indent guides and selecting every match.
+  for the word at the caret), drawn by `render_popups` (proposal c90). The reading aids and the
+  rest of the languages (proposal c95): bracket colors by depth in `code-bracket-1` to `-3`
+  (`bracket_colors`), indent guides in the box's down at each two-column step of the leading
+  spaces (`indent_guides`), long lines wrapped onto the rows under them at a space that fits
+  (`wrap`, the arrows, Home and End going by drawn rows), jq and Jinja colored as sokkel-ui's
+  stream parsers read them, every block folded and unfolded (`fold_all`, `unfold_all`, Ctrl+, and
+  Ctrl+Shift+,), the app's own `keys` by CodeMirror's names ([`EditorEvent::Bound`]), and the
+  aids, folding and link following dropped past a megabyte (`LARGE_DOCUMENT`). Not yet: selecting
+  every match (one selection range, as the cells note allows).
 - `markdown_tree`, `markdown_view`, `json_tree`, `letter`, `item_card`, `task_card`,
   `sortable_grid`, `board_item_panel`: seven content parts, the JSON tree by its `cells` note and the
   rest by sokkel-tui's reading (proposal c13). The markdown tree read from text or from the

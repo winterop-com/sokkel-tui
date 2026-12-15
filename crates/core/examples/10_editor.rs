@@ -1,17 +1,18 @@
 //! 10: the code editor. A job's definition in JSON, edited in a real terminal: the selection, the
 //! bracket matching the one at the caret, copy, cut and paste, the find and replace bar,
-//! folding, and a schema that checks the job as it is typed, completes its keys and values and
-//! says what a key is.
+//! folding, bracket colors, indent guides and long lines wrapped, and a schema that checks the job
+//! as it is typed, completes its keys and values and says what a key is.
 //!
 //! Usage: cargo run --example 10_editor [-- light]
 //! Keys: type to edit; Shift with an arrow, Home or End selects, Ctrl+A everything, Ctrl+L a line
 //! (again for the next); Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste; Ctrl+F finds, F3 or
 //! Ctrl+G goes to the next match; Ctrl+. folds the block at the caret and Ctrl+Shift+. unfolds it
-//! (where the terminal reports them), as a press on the fold mark does; a press puts the caret, a
-//! drag selects, the wheel scrolls; Ctrl+Space offers the schema's keys or values (typing in a key
-//! offers them too), Enter puts one in and Tab goes through a snippet's fields; the pointer resting
-//! on a key or a problem shows what it is; Ctrl+Enter saves; Escape then Tab leaves the editor for
-//! Save.
+//! (where the terminal reports them), as a press on the fold mark does, and Ctrl+, and
+//! Ctrl+Shift+, fold and unfold every block; a press puts the caret, a drag selects, the wheel
+//! scrolls; Ctrl+Space offers the schema's keys or values (typing in a key offers them too), Enter
+//! puts one in and Tab goes through a snippet's fields; the pointer resting on a key or a problem
+//! shows what it is; Ctrl+Enter or Ctrl+S (the app's own key) saves; Escape then Tab leaves the
+//! editor for Save.
 //! Ctrl+Q quits, and Ctrl+C while nothing is selected.
 
 use ratatui::layout::Rect;
@@ -90,6 +91,10 @@ fn editor<'a>(look: &'a Look, schema: &'a serde_json::Value) -> CodeEditor<'a> {
         .schema(schema)
         .search(true)
         .folding(true)
+        .bracket_colors(true)
+        .indent_guides(true)
+        .wrap(true)
+        .keys(["Mod-s"])
         .runs(true)
 }
 
@@ -103,7 +108,7 @@ impl App {
         if self.focus.is(at(EDITOR)) {
             let editor = editor(&self.look, &self.schema);
             match editor.handle(&mut self.doc, key) {
-                EditorEvent::Run => self.saved = Some("Saved nightly-export.".into()),
+                EditorEvent::Run | EditorEvent::Bound(0) => self.saved = Some("Saved nightly-export.".into()),
                 EditorEvent::Copied => self.saved = Some("Copied.".into()),
                 EditorEvent::Ignored if matches!(key.key, Key::Tab | Key::BackTab) => {
                     self.focus.handle(key);

@@ -17,9 +17,9 @@
 //! and scrolls both ways to keep the caret in view; a line cut at a side shows the `ellipsis`
 //! there, in `muted-foreground`, from the padding inward. A range mark is underlined in its tone; a
 //! line mark washes the line. Built in: JSON, YAML, SQL and shell, colored by a small scanner
-//! (strings, numbers, constants, keywords, comments, keys, punctuation, operators), and markdown
-//! (headings, quotes and lists, code, links, `[[links]]`, highlights, comments and tags); plain
-//! text draws in the text's ink.
+//! (strings, numbers, constants, keywords, comments, keys, punctuation, operators), markdown
+//! (headings, quotes and lists, code, links, `[[links]]`, highlights, comments and tags), jq and
+//! Jinja; plain text draws in the text's ink.
 //!
 //! The selection is its cells on the selection's flat ground, their inks kept; a selected line
 //! break is the cell after its line's last character. In sixteen colors it is reverse video, and
@@ -59,8 +59,17 @@
 //! object requires keys goes in with them, and Tab and Shift+Tab go through its fields. Hover: the
 //! pointer resting [`HOVER_MS`] on a problem, a schema key or a word the app's `hover` knows shows a
 //! tooltip once [`CodeEditor::tick`] says so; the keyboard reaches the same words in the status
-//! line, for the word at the caret (proposal c90). Not yet: bracket colors, indent guides, and
-//! selecting every match (a selection here is one range).
+//! line, for the word at the caret (proposal c90).
+//!
+//! Reading aids (proposal c95): with `bracket_colors` each bracket that is structure (not in a
+//! string or a comment) in its depth's color, `code-bracket-1` to `-3` and round again, counted
+//! from the document's start; with `indent_guides` the box's down in `indentGuide`'s rule at each
+//! two-column step of a line's leading spaces, over the space; with `wrap` a long line goes on in
+//! the rows under it, broken after the last space that fits or else at the edge, its number on its
+//! first row, the arrows, Home and End going by drawn rows. The three, folding and link following
+//! are dropped past [`LARGE_DOCUMENT`]. jq and Jinja are colored as sokkel-ui's stream parsers
+//! read them, their state carried from line to line. Selecting every match is left out (a
+//! selection here is one range).
 //!
 //! Keys: the editing keys, Enter keeping the line's indent, Tab and Shift+Tab indenting and
 //! outdenting the line or the selected lines by two spaces, Ctrl+Z and Ctrl+Y undoing and redoing,
@@ -73,16 +82,21 @@
 //! previous, Enter and Shift+Enter in the query do the same, Tab and Shift+Tab go through the bar's
 //! controls in their order (Tab from the close into the text, Shift+Tab from the query out of the
 //! editor backward), Escape closes the bar back into the text. With `folding`: Ctrl+. folds the
-//! block at the caret and Ctrl+Shift+. unfolds it, where the terminal reports them (proposal c89).
+//! block at the caret and Ctrl+Shift+. unfolds it, where the terminal reports them (proposal c89);
+//! Ctrl+, folds every block and Ctrl+Shift+, unfolds them (proposal c95). The app's `keys`, by
+//! CodeMirror's names, stand over these while the text has focus ([`EditorEvent::Bound`]).
 //! Escape then Tab leaves the editor, as the
 //! status line says while an editable editor has focus (`words.leave`). In the line variant Tab and
 //! Shift+Tab move focus as from a field and no leave hint is said (contract 0.38.9).
 
 mod complete;
 mod fold;
+mod jinja;
+mod jq;
 mod markdown;
 mod read;
 mod schema;
+mod stream;
 
 pub use complete::{Completion, CompletionKind};
 pub use markdown::WikiLink;
@@ -111,6 +125,10 @@ pub enum Language {
     Shell,
     /// Notes: headings, quotes, lists, code, links and `[[links]]` to other notes.
     Markdown,
+    /// jq filters: keywords, strings and their interpolation, fields, formats and built-ins.
+    Jq,
+    /// Jinja templates: their tags, comments and what a tag holds.
+    Jinja,
 }
 
 /// How the editor stands.
@@ -206,6 +224,87 @@ pub enum EditorEvent {
     Copied,
     /// A `[[link]]` pressed with Ctrl held (`onFollowLink`): [`EditorState::followed`].
     Follow,
+    /// One of the app's `keys`, by its place in the list given.
+    Bound(usize),
+}
+
+/// One of the app's key bindings, read from CodeMirror's name for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Binding {
+    key: Option<Key>,
+    ctrl: bool,
+    shift: bool,
+    /// Alt or Cmd: never reported to a terminal part.
+    unreachable: bool,
+}
+
+impl Binding {
+    /// `Mod-s`, `Ctrl-Shift-k`, `Shift-F3`, `Mod-Enter`: modifiers then the key, as CodeMirror
+    /// writes them (`Mod`, `Ctrl` or `c`, `Shift` or `s`, `Alt` or `a`, `Cmd`, `Meta` or `m`).
+    fn parse(name: &str) -> Binding {
+        let (mods, last) = match name.strip_suffix("--") {
+            Some(head) => (head, "-"),
+            None => name.rsplit_once('-').unwrap_or(("", name)),
+        };
+        let mut b = Binding {
+            key: None,
+            ctrl: false,
+            shift: false,
+            unreachable: false,
+        };
+        for m in mods.split('-').filter(|m| !m.is_empty()) {
+            match m.to_ascii_lowercase().as_str() {
+                "mod" | "ctrl" | "control" | "c" => b.ctrl = true,
+                "shift" | "s" => b.shift = true,
+                _ => b.unreachable = true,
+            }
+        }
+        b.key = match last {
+            "Enter" => Some(Key::Enter),
+            "Escape" | "Esc" => Some(Key::Escape),
+            "Tab" if b.shift => Some(Key::BackTab),
+            "Tab" => Some(Key::Tab),
+            "Backspace" => Some(Key::Backspace),
+            "Delete" => Some(Key::Delete),
+            "ArrowLeft" | "Left" => Some(Key::Left),
+            "ArrowRight" | "Right" => Some(Key::Right),
+            "ArrowUp" | "Up" => Some(Key::Up),
+            "ArrowDown" | "Down" => Some(Key::Down),
+            "Home" => Some(Key::Home),
+            "End" => Some(Key::End),
+            "PageUp" => Some(Key::PageUp),
+            "PageDown" => Some(Key::PageDown),
+            "Space" => Some(Key::Char(' ')),
+            f if f.len() > 1 && f.starts_with('F') => f[1..].parse().ok().map(Key::F),
+            c if c.chars().count() == 1 => c.chars().next().map(Key::Char),
+            _ => None,
+        };
+        // A capital is its letter with Shift, as CodeMirror reads `Mod-S`.
+        if let Some(Key::Char(c)) = b.key
+            && c.is_uppercase()
+        {
+            b.shift = true;
+        }
+        b
+    }
+
+    /// Whether a press is this binding. A letter with Shift is typed in capitals, as a terminal
+    /// reports Ctrl+Shift with a letter; a letter without Shift is its small one.
+    fn matches(&self, key: KeyPress) -> bool {
+        if self.unreachable || key.alt || key.ctrl != self.ctrl {
+            return false;
+        }
+        match (self.key, key.key) {
+            (Some(Key::Char(b)), Key::Char(c)) if b.is_alphabetic() => {
+                let shifted = c.is_uppercase() || key.shift;
+                c.to_lowercase().eq(b.to_lowercase()) && shifted == self.shift
+            }
+            (Some(Key::Char(b)), Key::Char(c)) => b == c && (!self.shift || key.shift),
+            (Some(Key::BackTab), Key::BackTab) => true,
+            (Some(b), k) => b == k && key.shift == self.shift,
+            (None, _) => false,
+        }
+    }
 }
 
 /// The completion list: where the word it completes starts, the offers that match it, the
@@ -242,6 +341,51 @@ enum Hovered {
 /// the line to where the block opens, the placeholder, and the line where it ends from there on.
 type Seg = (usize, usize, usize);
 
+/// A drawn row: a row of the document as [`CodeEditor::rows`] gives it, and the cells of it
+/// shown, from `from` up to `to`. Unwrapped, a row is one piece; wrapped, a long one is several,
+/// the last running to its end (`usize::MAX`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Piece {
+    row: usize,
+    from: usize,
+    to: usize,
+}
+
+impl Piece {
+    fn whole(row: usize) -> Piece {
+        Piece {
+            row,
+            from: 0,
+            to: usize::MAX,
+        }
+    }
+
+    /// The row's last piece, which runs to its end.
+    fn last(&self) -> bool {
+        self.to == usize::MAX
+    }
+}
+
+/// The piece a column of a row stands in: a column a wrap breaks at starts the next piece, as
+/// the caret after a wrapped row's last cell stands at the next row's start.
+fn piece_of(pieces: &[Piece], row: usize, col: usize) -> usize {
+    let first = pieces.partition_point(|p| p.row < row);
+    (first..pieces.len())
+        .find(|&i| col < pieces[i].to)
+        .unwrap_or(first)
+        .min(pieces.len().saturating_sub(1))
+}
+
+/// A row as the last frame drew it: its pieces of lines, the first column shown, the column it
+/// is cut at, and whether it is its row's first piece (where its number and fold mark stand).
+#[derive(Debug, Clone, Default)]
+struct DrawnRow {
+    segs: Vec<Seg>,
+    left: usize,
+    to: usize,
+    first: bool,
+}
+
 /// Where the last frame drew the editor's pieces, for the pointer.
 #[derive(Debug, Clone, Default)]
 struct Drawn {
@@ -249,8 +393,7 @@ struct Drawn {
     /// The text's first cell and its rows.
     text: Rect,
     /// The rows drawn, from the top.
-    rows: Vec<Vec<Seg>>,
-    left: usize,
+    rows: Vec<DrawnRow>,
     /// The fold gutter's column.
     fold_x: Option<u16>,
     bar: Vec<(FindFocus, Rect)>,
@@ -331,6 +474,10 @@ pub struct EditorState {
     scrolled: bool,
     /// A press in the text is held: a drag selects.
     dragging: bool,
+    /// The top row's piece shown first, when a wrapped line starts above the view.
+    top_part: usize,
+    /// The text's width in cells the last frame wrapped at, while it wraps.
+    wrap_room: usize,
 }
 
 impl Default for EditorState {
@@ -368,6 +515,8 @@ impl EditorState {
             drawn: Drawn::default(),
             scrolled: false,
             dragging: false,
+            top_part: 0,
+            wrap_room: 0,
         }
     }
 
@@ -603,6 +752,13 @@ impl EditorState {
             self.undo.remove(0);
         }
         self.redo.clear();
+    }
+
+    /// Past a megabyte (`LARGE_DOCUMENT`, 1,000,000 characters): folding, bracket colors, indent
+    /// guides and link following are dropped.
+    fn large(&self) -> bool {
+        let bytes: usize = self.lines.iter().map(|l| l.len() + 1).sum::<usize>() - 1;
+        bytes > LARGE_DOCUMENT && self.lines.iter().map(|l| l.chars().count() + 1).sum::<usize>() - 1 > LARGE_DOCUMENT
     }
 
     fn here(&self) -> &str {
@@ -855,6 +1011,12 @@ enum Token {
     Inserted,
     /// A backslash and the character it keeps plain.
     Escape,
+    /// A function's name where it is called (jq's built-ins).
+    Function,
+    /// A template's tag (Jinja's `{{`, `{%` and their closes).
+    Element,
+    /// What the language cannot read.
+    Invalid,
 }
 
 impl Token {
@@ -874,6 +1036,9 @@ impl Token {
             Token::Tag => "syntax-attribute",
             Token::Inserted => "syntax-inserted",
             Token::Escape => "syntax-regexp",
+            Token::Function => "syntax-function",
+            Token::Element => "syntax-tag",
+            Token::Invalid => "syntax-invalid",
         })
     }
 }
@@ -897,8 +1062,11 @@ fn scan(lang: Language, line: &str) -> Vec<(usize, usize, Token)> {
         out.push((0, line.len(), Token::Plain));
         return out;
     }
-    if lang == Language::Markdown {
-        return markdown::scan(line);
+    match lang {
+        Language::Markdown => return markdown::scan(line),
+        Language::Jq => return jq::scan(line, &mut jq::Jq::default()),
+        Language::Jinja => return jinja::scan(line, &mut jinja::Jinja::default()),
+        _ => {}
     }
     let b = line.as_bytes();
     let mut i = 0;
@@ -1001,22 +1169,73 @@ fn scan(lang: Language, line: &str) -> Vec<(usize, usize, Token)> {
 /// The brackets on a line that the language reads as brackets (not inside a string or a
 /// comment): each a byte offset and the bracket.
 fn brackets(lang: Language, line: &str) -> Vec<(usize, u8)> {
-    let is = |c: u8| b"()[]{}".contains(&c);
     let b = line.as_bytes();
-    if matches!(lang, Language::Text | Language::Markdown) {
-        return b
+    match lang {
+        Language::Text | Language::Markdown => b
             .iter()
             .enumerate()
-            .filter(|(_, c)| is(**c))
+            .filter(|(_, c)| b"()[]{}".contains(c))
             .map(|(i, c)| (i, *c))
-            .collect();
+            .collect(),
+        Language::Jq | Language::Jinja => brackets_in(line, &scan(lang, line)),
+        _ => scan(lang, line)
+            .into_iter()
+            .filter(|&(a, e, k)| k == Token::Punctuation && e == a + 1 && b"()[]{}".contains(&b[a]))
+            .map(|(a, _, _)| (a, b[a]))
+            .collect(),
     }
-    scan(lang, line)
-        .into_iter()
-        .filter(|&(a, e, k)| k == Token::Punctuation && e == a + 1 && is(b[a]))
-        .map(|(a, _, _)| (a, b[a]))
+}
+
+/// The brackets in a line's tokens: every bracket outside a string, an escape and a comment, as
+/// CodeMirror's bracket colors leave out a bracket inside text (a JSON key's counts, as the web's
+/// does).
+fn brackets_in(line: &str, tokens: &[(usize, usize, Token)]) -> Vec<(usize, u8)> {
+    let b = line.as_bytes();
+    tokens
+        .iter()
+        .filter(|t| !matches!(t.2, Token::String | Token::Comment | Token::Escape))
+        .flat_map(|&(a, e, _)| (a..e).filter(|&i| b"()[]{}".contains(&b[i])).map(|i| (i, b[i])))
         .collect()
 }
+
+/// The document's lines split into tokens, a language that keeps its state from line to line
+/// (jq's strings, Jinja's tags and comments, markdown's fences) carrying it on, as far as line
+/// `to`.
+fn lex(lang: Language, lines: &[String], to: usize) -> Vec<Vec<(usize, usize, Token)>> {
+    let lines = &lines[..(to + 1).min(lines.len())];
+    match lang {
+        Language::Jq => {
+            let mut st = jq::Jq::default();
+            lines.iter().map(|l| jq::scan(l, &mut st)).collect()
+        }
+        Language::Jinja => {
+            let mut st = jinja::Jinja::default();
+            lines.iter().map(|l| jinja::scan(l, &mut st)).collect()
+        }
+        Language::Markdown => markdown::fenced(lines)
+            .into_iter()
+            .zip(lines)
+            .map(|(f, l)| {
+                if f {
+                    vec![(0, l.len(), Token::String)]
+                } else {
+                    scan(lang, l)
+                }
+            })
+            .collect(),
+        _ => lines.iter().map(|l| scan(lang, l)).collect(),
+    }
+}
+
+/// The characters past which folding, bracket colors, indent guides and link following are
+/// dropped (`LARGE_DOCUMENT`).
+pub const LARGE_DOCUMENT: usize = 1_000_000;
+
+/// The indent step an indent guide marks, in columns (CodeMirror's `indentUnit`, two spaces).
+const INDENT_UNIT: usize = 2;
+
+/// How many depths the bracket colors go through before they start again (`BRACKET_DEPTHS`).
+const BRACKET_DEPTHS: usize = 3;
 
 /// How long the pointer rests on a word before its tooltip shows, in ms (`hoverTime`).
 pub const HOVER_MS: u64 = 300;
@@ -1093,6 +1312,10 @@ pub struct CodeEditor<'a> {
     links: Vec<Completion>,
     describe: Option<Describe<'a>>,
     words: CodeEditorWords,
+    bracket_colors: bool,
+    indent_guides: bool,
+    wrap: bool,
+    keys: Vec<Binding>,
 }
 
 impl<'a> CodeEditor<'a> {
@@ -1117,6 +1340,10 @@ impl<'a> CodeEditor<'a> {
             links: Vec::new(),
             describe: None,
             words: CodeEditorWords::default(),
+            bracket_colors: false,
+            indent_guides: false,
+            wrap: false,
+            keys: Vec::new(),
         }
     }
 
@@ -1178,6 +1405,37 @@ impl<'a> CodeEditor<'a> {
     /// A fold gutter and the fold keys, for the languages that know their blocks (`folding`).
     pub fn folding(mut self, on: bool) -> Self {
         self.folding = on;
+        self
+    }
+
+    /// Brackets colored by their depth (`bracketColors`), in `code-bracket-1` to `-3` and round
+    /// again. Off past a megabyte.
+    pub fn bracket_colors(mut self, on: bool) -> Self {
+        self.bracket_colors = on;
+        self
+    }
+
+    /// A rule at each indent step of a line's leading spaces (`indentGuides`). Off past a
+    /// megabyte.
+    pub fn indent_guides(mut self, on: bool) -> Self {
+        self.indent_guides = on;
+        self
+    }
+
+    /// Long lines folded at the text's edge onto the rows under them (`wrap`), where they would
+    /// scroll sideways.
+    pub fn wrap(mut self, on: bool) -> Self {
+        self.wrap = on;
+        self
+    }
+
+    /// More bindings by CodeMirror's key names (`keys`: `Mod-s`, `Ctrl-Shift-k`, `F5`,
+    /// `Mod-Enter`), standing over the editor's own while the text has focus. A press of one is
+    /// [`EditorEvent::Bound`] with its place in this list; the app reads the document from the
+    /// state. Mod is Ctrl; a name with Alt or Cmd never reaches a terminal part and is never
+    /// matched (principle 17).
+    pub fn keys<S: AsRef<str>>(mut self, names: impl IntoIterator<Item = S>) -> Self {
+        self.keys = names.into_iter().map(|n| Binding::parse(n.as_ref())).collect();
         self
     }
 
@@ -1274,12 +1532,12 @@ impl<'a> CodeEditor<'a> {
         (digits + 2).max(crate::cells::cols(40.0))
     }
 
-    fn folds(&self) -> bool {
-        self.folding && self.variant != EditorVariant::Line
+    fn folds(&self, state: &EditorState) -> bool {
+        self.folding && self.variant != EditorVariant::Line && !state.large()
     }
 
-    fn fold_width(&self) -> u16 {
-        if self.folds() { crate::cells::cols(16.0) } else { 0 }
+    fn fold_width(&self, state: &EditorState) -> u16 {
+        if self.folds(state) { crate::cells::cols(16.0) } else { 0 }
     }
 
     /// The block line `l` folds, while it is folded.
@@ -1314,6 +1572,60 @@ impl<'a> CodeEditor<'a> {
             l = line + 1;
         }
         out
+    }
+
+    /// The rows as drawn: each row whole, or with `wrap` cut into pieces as wide as the text, a
+    /// break after the last space that fits (CSS's `break-spaces`, as CodeMirror's `lineWrapping`
+    /// reads), else at the edge; a placeholder is never cut.
+    fn pieces(&self, state: &EditorState, rows: &[Vec<Seg>]) -> Vec<Piece> {
+        let room = state.wrap_room;
+        if !self.wraps() || room == 0 {
+            return (0..rows.len()).map(Piece::whole).collect();
+        }
+        let ph = self.placeholder_width();
+        let mut out = Vec::new();
+        for (r, segs) in rows.iter().enumerate() {
+            let (mut start, mut col, mut brk) = (0usize, 0usize, None);
+            let units = segs.iter().enumerate().flat_map(|(i, &(l, a, b))| {
+                let chars = state.lines[l][a..b].chars().map(|c| (text::char_width(c), c == ' '));
+                chars.chain((i + 1 < segs.len()).then_some((ph, false)))
+            });
+            for (w, space) in units {
+                if col + w > start + room && col > start {
+                    let at = brk.filter(|&b| b > start).unwrap_or(col);
+                    out.push(Piece {
+                        row: r,
+                        from: start,
+                        to: at,
+                    });
+                    (start, brk) = (at, None);
+                }
+                col += w;
+                if space {
+                    brk = Some(col);
+                }
+            }
+            out.push(Piece {
+                row: r,
+                from: start,
+                to: usize::MAX,
+            });
+        }
+        out
+    }
+
+    fn wraps(&self) -> bool {
+        self.wrap && self.variant != EditorVariant::Line
+    }
+
+    /// The column a press at column `col` of a drawn piece stands for: within a wrapped piece, at
+    /// most its last cell, so the caret stays on the row pressed.
+    fn within(piece_to: usize, col: usize) -> usize {
+        if piece_to == usize::MAX {
+            col
+        } else {
+            col.min(piece_to.saturating_sub(1))
+        }
     }
 
     /// The placeholder's width in cells.
@@ -1366,12 +1678,15 @@ impl<'a> CodeEditor<'a> {
         (l, b)
     }
 
-    /// Up and Down by drawn rows, past folded blocks.
+    /// Up and Down by drawn rows, past folded blocks and through a wrapped line's rows.
     fn vertical_rows(&self, state: &mut EditorState, by: isize) {
         let rows = self.rows(state);
+        let pieces = self.pieces(state, &rows);
         let (r, col) = self.row_of(state, &rows, (state.line, state.col));
-        let to = (r as isize + by).clamp(0, rows.len() as isize - 1) as usize;
-        (state.line, state.col) = self.spot_in(state, &rows[to], col);
+        let i = piece_of(&pieces, r, col);
+        let to = pieces[(i as isize + by).clamp(0, pieces.len() as isize - 1) as usize];
+        let want = Self::within(to.to, col - pieces[i].from + to.from);
+        (state.line, state.col) = self.spot_in(state, &rows[to.row], want);
     }
 
     /// Open the folds that hide the caret, and forget those whose block is gone.
@@ -1403,6 +1718,52 @@ impl<'a> CodeEditor<'a> {
             (state.line, state.col) = (l, b.from);
             state.anchor = None;
         }
+        EditorEvent::Moved
+    }
+
+    /// Fold every block (CodeMirror's `foldAll`): from the document's start, each line's block
+    /// that is not inside one folded already.
+    pub fn fold_all(&self, state: &mut EditorState) -> EditorEvent {
+        if !self.folds(state) {
+            return EditorEvent::Ignored;
+        }
+        let before = state.folds.clone();
+        let mut l = 0;
+        while l < state.lines.len() {
+            match fold::block(self.language, &state.lines, l) {
+                Some(b) => {
+                    if !state.folds.contains(&l) {
+                        state.folds.push(l);
+                    }
+                    l = b.to.0 + 1;
+                }
+                None => l += 1,
+            }
+        }
+        // The caret inside a block folded now stands where the block opens.
+        let caret = (state.line, state.col);
+        for &l in &state.folds {
+            if let Some(b) = fold::block(self.language, &state.lines, l)
+                && caret > (l, b.from)
+                && caret <= b.to
+            {
+                (state.line, state.col, state.anchor) = (l, b.from, None);
+                break;
+            }
+        }
+        if state.folds == before {
+            EditorEvent::Ignored
+        } else {
+            EditorEvent::Moved
+        }
+    }
+
+    /// Unfold every block (CodeMirror's `unfoldAll`).
+    pub fn unfold_all(&self, state: &mut EditorState) -> EditorEvent {
+        if state.folds.is_empty() {
+            return EditorEvent::Ignored;
+        }
+        state.folds.clear();
         EditorEvent::Moved
     }
 
@@ -1746,11 +2107,15 @@ impl<'a> CodeEditor<'a> {
     /// The cell a place is drawn at in the last frame, while it is in view.
     fn cell_of(&self, state: &EditorState, at: Spot) -> Option<(u16, u16)> {
         let d = &state.drawn;
-        let (r, col) = self.row_of(state, &d.rows, at);
-        let segs = d.rows.get(r)?;
-        segs.iter().any(|s| s.0 == at.0).then_some(())?;
-        let x = (col + d.text.x as usize).checked_sub(d.left)?;
-        Some((x as u16, d.text.y + r as u16))
+        let rows: Vec<Vec<Seg>> = d.rows.iter().map(|r| r.segs.clone()).collect();
+        let (r, col) = self.row_of(state, &rows, at);
+        rows.get(r)?.iter().any(|s| s.0 == at.0).then_some(())?;
+        // The drawn piece of that row the column stands in.
+        let k = (r..d.rows.len())
+            .take_while(|&k| d.rows[k].segs == rows[r])
+            .find(|&k| col < d.rows[k].to)?;
+        let x = (col + d.text.x as usize).checked_sub(d.rows[k].left)?;
+        Some((x as u16, d.text.y + k as u16))
     }
 
     /// Draw the layers over the page, after everything else: the completion list under the word it
@@ -1779,8 +2144,9 @@ impl<'a> CodeEditor<'a> {
         if !d.text.contains(p) {
             return None;
         }
-        let segs = d.rows.get((p.y - d.text.y) as usize)?;
-        Some(self.spot_in(state, segs, (p.x - d.text.x) as usize + d.left))
+        let row = d.rows.get((p.y - d.text.y) as usize)?;
+        let col = Self::within(row.to, (p.x - d.text.x) as usize + row.left);
+        Some(self.spot_in(state, &row.segs, col))
     }
 
     fn lint_width(&self, marks: &[Mark]) -> u16 {
@@ -1795,6 +2161,12 @@ impl<'a> CodeEditor<'a> {
     pub fn handle(&self, state: &mut EditorState, key: KeyPress) -> EditorEvent {
         state.scrolled = false;
         state.rest = None;
+        // The app's own keys stand over the editor's while the text has focus.
+        if state.find_focus().is_none()
+            && let Some(i) = self.keys.iter().position(|b| b.matches(key))
+        {
+            return EditorEvent::Bound(i);
+        }
         if state.find_focus().is_none() {
             if let Some(event) = self.list_key(state, key) {
                 self.reveal(state);
@@ -1908,9 +2280,14 @@ impl<'a> CodeEditor<'a> {
                 Key::Enter if self.runs => EditorEvent::Run,
                 // Ctrl+. folds the block at the caret and Ctrl+Shift+. unfolds it, where the
                 // terminal reports them (proposal c89); `>` is what Shift+. types on a US layout.
-                Key::Char('.') if self.folds() && key.shift => self.unfold_here(state),
-                Key::Char('.') if self.folds() => self.fold_here(state),
-                Key::Char('>') if self.folds() => self.unfold_here(state),
+                Key::Char('.') if self.folds(state) && key.shift => self.unfold_here(state),
+                Key::Char('.') if self.folds(state) => self.fold_here(state),
+                Key::Char('>') if self.folds(state) => self.unfold_here(state),
+                // Every block: Ctrl+, folds them and Ctrl+Shift+, unfolds them, the comma beside
+                // the period, where Mod+Alt+. would be an Alt chord (proposal c95).
+                Key::Char(',') if self.folds(state) && key.shift => self.unfold_all(state),
+                Key::Char(',') if self.folds(state) => self.fold_all(state),
+                Key::Char('<') if self.folds(state) => self.unfold_all(state),
                 Key::Char('z') if edit => match state.undo.pop() {
                     Some((lines, l, c)) => {
                         state
@@ -2104,10 +2481,12 @@ impl<'a> CodeEditor<'a> {
         let inside = d.area.contains(p.at);
         let held = inside && p.ctrl;
         let bar = d.bar.iter().find(|(_, r)| r.contains(p.at)).map(|b| b.0);
-        let row = (p.at.y >= d.text.y && p.at.y < d.text.bottom())
+        let drawn_row = (p.at.y >= d.text.y && p.at.y < d.text.bottom())
             .then(|| d.rows.get((p.at.y - d.text.y) as usize))
             .flatten();
-        let on_fold = d.fold_x.is_some_and(|x| p.at.x == x || p.at.x == x + 1);
+        let row = drawn_row.map(|r| &r.segs);
+        // A fold mark stands on a row's first piece only.
+        let on_fold = d.fold_x.is_some_and(|x| p.at.x == x || p.at.x == x + 1) && drawn_row.is_some_and(|r| r.first);
         let hover = match (bar, row) {
             (
                 Some(stop @ (FindFocus::Next | FindFocus::Previous | FindFocus::ReplaceOne | FindFocus::ReplaceAll)),
@@ -2120,7 +2499,7 @@ impl<'a> CodeEditor<'a> {
         };
         let seen = (state.hover, state.held);
         if !matches!(p.kind, PointerKind::ScrollUp | PointerKind::ScrollDown) {
-            (state.hover, state.held) = (hover, held && self.follows);
+            (state.hover, state.held) = (hover, held && self.follows && !state.large());
         }
         // The pointer resting on the text: its tooltip waits for [`CodeEditor::tick`], and stays
         // while the pointer moves within what it is about.
@@ -2148,8 +2527,10 @@ impl<'a> CodeEditor<'a> {
             EditorEvent::Ignored
         };
         let spot = |state: &EditorState| {
-            row.filter(|_| p.at.x >= d.text.x)
-                .map(|segs| self.spot_in(state, segs, (p.at.x - d.text.x) as usize + d.left))
+            drawn_row.filter(|_| p.at.x >= d.text.x).map(|r| {
+                let col = Self::within(r.to, (p.at.x - d.text.x) as usize + r.left);
+                self.spot_in(state, &r.segs, col)
+            })
         };
         match p.kind {
             PointerKind::Press if inside => {
@@ -2186,6 +2567,7 @@ impl<'a> CodeEditor<'a> {
                 };
                 if p.ctrl
                     && self.follows
+                    && !state.large()
                     && self.language == Language::Markdown
                     && let Some(link) = markdown::links(&state.lines[at.0], at.0)
                         .into_iter()
@@ -2239,16 +2621,20 @@ impl<'a> CodeEditor<'a> {
             }
             PointerKind::ScrollUp | PointerKind::ScrollDown if inside => {
                 let rows = self.rows(state);
-                let (top, _) = self.row_of(state, &rows, (state.top, 0));
+                let pieces = self.pieces(state, &rows);
+                let (r, _) = self.row_of(state, &rows, (state.top, 0));
+                let first = pieces.partition_point(|p| p.row < r);
+                let top = (first + state.top_part).min(pieces.len().saturating_sub(1));
                 let to = if p.kind == PointerKind::ScrollUp {
                     top.saturating_sub(3)
                 } else {
-                    (top + 3).min(rows.len().saturating_sub(d.text.height as usize).max(top))
+                    (top + 3).min(pieces.len().saturating_sub(d.text.height as usize).max(top))
                 };
                 if to == top {
                     return EditorEvent::Ignored;
                 }
-                state.top = rows[to][0].0;
+                state.top = rows[pieces[to].row][0].0;
+                state.top_part = to - pieces.partition_point(|p| p.row < pieces[to].row);
                 state.scrolled = true;
                 EditorEvent::Moved
             }
@@ -2294,12 +2680,19 @@ impl<'a> CodeEditor<'a> {
             }
             (_, Right) if state.col < state.here().len() => state.col = state.next(),
             (_, Right) if state.line + 1 < state.lines.len() => (state.line, state.col) = (state.line + 1, 0),
-            (_, Home | End) if !state.folds.is_empty() => {
-                // The drawn row's ends: where a folded row's first line starts, or its last piece ends.
+            (_, Home | End) if !state.folds.is_empty() || self.wraps() => {
+                // The drawn row's ends: where a folded row's first line starts, or its last piece
+                // ends; a wrapped row's piece from its first cell to its last.
                 let rows = self.rows(state);
-                let (r, _) = self.row_of(state, &rows, (state.line, state.col));
+                let pieces = self.pieces(state, &rows);
+                let (r, col) = self.row_of(state, &rows, (state.line, state.col));
+                let piece = pieces[piece_of(&pieces, r, col)];
                 let (first, last) = (rows[r][0], rows[r][rows[r].len() - 1]);
-                if key.key == End {
+                if key.key == End && !piece.last() {
+                    (state.line, state.col) = self.spot_in(state, &rows[r], piece.to.saturating_sub(1));
+                } else if key.key == Home && piece.from > 0 {
+                    (state.line, state.col) = self.spot_in(state, &rows[r], piece.from);
+                } else if key.key == End {
                     (state.line, state.col) = (last.0, last.2);
                 } else {
                     let line = &state.lines[first.0];
@@ -2312,10 +2705,10 @@ impl<'a> CodeEditor<'a> {
                     (state.line, state.col) = (first.0, at);
                 }
             }
-            (_, Up) if !state.folds.is_empty() => self.vertical_rows(state, -1),
-            (_, Down) if !state.folds.is_empty() => self.vertical_rows(state, 1),
-            (_, PageUp) if !state.folds.is_empty() => self.vertical_rows(state, -10),
-            (_, PageDown) if !state.folds.is_empty() => self.vertical_rows(state, 10),
+            (_, Up) if !state.folds.is_empty() || self.wraps() => self.vertical_rows(state, -1),
+            (_, Down) if !state.folds.is_empty() || self.wraps() => self.vertical_rows(state, 1),
+            (_, PageUp) if !state.folds.is_empty() || self.wraps() => self.vertical_rows(state, -10),
+            (_, PageDown) if !state.folds.is_empty() || self.wraps() => self.vertical_rows(state, 10),
             (_, Up) if state.line > 0 => state.vertical(state.line - 1),
             (_, Down) if state.line + 1 < state.lines.len() => state.vertical(state.line + 1),
             (_, PageUp) => state.vertical(state.line.saturating_sub(10)),
@@ -2874,36 +3267,95 @@ impl StatefulWidget for &CodeEditor<'_> {
         let marks = self.all_marks(state);
         let lint = self.lint_width(&marks);
         let gutter = self.gutter_width(state);
-        let fold_w = self.fold_width();
+        let fold_w = self.fold_width(state);
         let text_x = inner_x + lint + gutter + fold_w + 1;
         let text_room = (inner_x + inner_w).saturating_sub(text_x + 1) as usize;
 
         // The rows as drawn, folded blocks joined into their first row; keep the caret's in view
         // unless the wheel has just moved it.
         self.reveal(state);
+        let wrapping = self.wraps() && text_room > 0;
+        state.wrap_room = if wrapping { text_room } else { 0 };
         let all = self.rows(state);
+        let pieces = self.pieces(state, &all);
         let (caret_row, caret_col) = self.row_of(state, &all, (state.line, state.col));
-        let mut top = all
+        let caret_piece = piece_of(&pieces, caret_row, caret_col);
+        let top_row = all
             .iter()
             .position(|s| s.last().is_some_and(|l| l.0 >= state.top))
             .unwrap_or(0);
+        let top_first = pieces.partition_point(|p| p.row < top_row);
+        let mut top = (top_first + state.top_part).min(pieces.len().saturating_sub(1));
+        if pieces.get(top).is_none_or(|p| p.row != top_row) {
+            top = top_first;
+        }
         if !state.scrolled {
-            if caret_row < top {
-                top = caret_row;
-            } else if caret_row >= top + rows {
-                top = caret_row + 1 - rows;
+            if caret_piece < top {
+                top = caret_piece;
+            } else if caret_piece >= top + rows {
+                top = caret_piece + 1 - rows;
             }
         }
-        state.top = all[top][0].0;
+        state.top = all[pieces[top].row][0].0;
+        state.top_part = top - pieces.partition_point(|p| p.row < pieces[top].row);
         // A line cut at either side shows the ellipsis there, from its padding column inward; the
-        // caret keeps clear of it (ASCII's is three columns).
+        // caret keeps clear of it (ASCII's is three columns). A wrapped line is never cut.
         let ell = glyphs.ellipsis;
         let ell_in = text::width(ell).saturating_sub(1);
-        if caret_col < state.left + if state.left > 0 { ell_in } else { 0 } {
+        if wrapping {
+            state.left = 0;
+        } else if caret_col < state.left + if state.left > 0 { ell_in } else { 0 } {
             state.left = caret_col.saturating_sub(ell_in);
         } else if text_room > ell_in && caret_col >= state.left + text_room - ell_in {
             state.left = caret_col + 1 - (text_room - ell_in);
         }
+        // The tokens, carried from line to line as the language reads them, and with bracket
+        // colors each bracket's depth, counted from the document's start over the brackets that
+        // are structure (CodeMirror's bracketMarks).
+        let shown_to = pieces
+            .get((top + rows).min(pieces.len()).saturating_sub(1))
+            .and_then(|p| all[p.row].last())
+            .map_or(0, |s| s.0);
+        let lexed = lex(self.language, &state.lines, shown_to);
+        let plain = state.large();
+        let mut depths: Vec<Vec<(usize, usize)>> = Vec::new();
+        if self.bracket_colors && !plain {
+            let mut depth = 0usize;
+            for (l, line) in state.lines.iter().enumerate().take(shown_to + 1) {
+                let found = if matches!(self.language, Language::Text | Language::Markdown) {
+                    brackets(self.language, line)
+                } else {
+                    brackets_in(line, &lexed[l])
+                };
+                depths.push(
+                    found
+                        .into_iter()
+                        .map(|(i, c)| {
+                            let opens = b"([{".contains(&c);
+                            if !opens {
+                                depth = depth.saturating_sub(1);
+                            }
+                            let at = (i, depth % BRACKET_DEPTHS);
+                            if opens {
+                                depth += 1;
+                            }
+                            at
+                        })
+                        .collect(),
+                );
+            }
+        }
+        let bracket_inks = [
+            look.paint("code-editor.base.rest.bracket", "ink")
+                .unwrap_or_else(|| look.color("code-bracket-1")),
+            look.color("code-bracket-2"),
+            look.color("code-bracket-3"),
+        ];
+        let guides = self.indent_guides && !plain;
+        let guide_ink = look
+            .paint("code-editor.base.rest.indentGuide", "rule")
+            .unwrap_or_else(|| look.color("border"));
+        let guide = look.box_glyphs("radius-control").down;
         let ph = self.placeholder_width();
 
         let gk = |s: &str| format!("code-editor.base.{s}.gutter");
@@ -2988,12 +3440,13 @@ impl StatefulWidget for &CodeEditor<'_> {
 
         let mut drawn_rows = Vec::new();
         for r in 0..rows {
-            let ri = top + r;
             let y = text_y + r as u16;
-            let Some(segs) = all.get(ri) else {
+            let Some(&piece) = pieces.get(top + r) else {
                 break;
             };
-            drawn_rows.push(segs.clone());
+            let ri = piece.row;
+            let segs = &all[ri];
+            let first = piece.from == 0;
             let k = segs[0].0;
             let kl = segs[segs.len() - 1].0;
             let line_mark = marks
@@ -3018,6 +3471,7 @@ impl StatefulWidget for &CodeEditor<'_> {
                 buf.set_style(r, Style::new().bg(t(gutter_ground)));
                 if let Some(tone) = marks
                     .iter()
+                    .filter(|_| first)
                     .filter(|m| m.line == k + 1 && m.message.is_some())
                     .map(|m| m.tone)
                     .max()
@@ -3036,7 +3490,8 @@ impl StatefulWidget for &CodeEditor<'_> {
             if gutter > 0 {
                 let g = Rect::new(inner_x + lint, y, gutter, 1);
                 buf.set_style(g, Style::new().bg(t(gutter_ground)));
-                let n = (k + 1).to_string();
+                // A wrapped line's number stands on its first row only.
+                let n = if first { (k + 1).to_string() } else { String::new() };
                 let lit = ri == caret_row && (shaded || text_focus);
                 let ink = if lit { gutter_lit } else { gutter_ink };
                 buf.set_string(
@@ -3050,7 +3505,9 @@ impl StatefulWidget for &CodeEditor<'_> {
             if fold_w > 0 {
                 let fx = inner_x + lint + gutter;
                 buf.set_style(Rect::new(fx, y, fold_w, 1), Style::new().bg(t(gutter_ground)));
-                let mark = if state.folds.contains(&k) && segs.len() > 1 {
+                let mark = if !first {
+                    None
+                } else if state.folds.contains(&k) && segs.len() > 1 {
                     Some(glyphs.chevron)
                 } else if fold::block(self.language, &state.lines, k).is_some() {
                     Some(glyphs.chevron_down)
@@ -3080,10 +3537,17 @@ impl StatefulWidget for &CodeEditor<'_> {
                 .map(|&(l, a, b)| text::width(&state.lines[l][a..b]))
                 .sum::<usize>()
                 + ph * (segs.len() - 1);
-            let cut_start = state.left > 0;
-            let cut_end = wide > state.left + text_room;
-            let from = state.left + if cut_start { ell_in } else { 0 };
-            let to = (state.left + text_room).saturating_sub(if cut_end { ell_in } else { 0 });
+            // The cells shown: a wrapped row's piece, or the line scrolled sideways and cut with
+            // the ellipsis at a side it runs past.
+            let left = if wrapping { piece.from } else { state.left };
+            let cut_start = !wrapping && state.left > 0;
+            let cut_end = !wrapping && wide > state.left + text_room;
+            let from = left + if cut_start { ell_in } else { 0 };
+            let to = if wrapping {
+                piece.to.min(left + text_room)
+            } else {
+                (state.left + text_room).saturating_sub(if cut_end { ell_in } else { 0 })
+            };
             let quiet = look.color("muted-foreground");
             if cut_start {
                 buf.set_string(text_x - 1, y, ell, Style::new().bg(t(lg)).fg(t(quiet)));
@@ -3096,6 +3560,12 @@ impl StatefulWidget for &CodeEditor<'_> {
                     Style::new().bg(t(lg)).fg(t(quiet)),
                 );
             }
+            drawn_rows.push(DrawnRow {
+                segs: segs.clone(),
+                left,
+                to: if wrapping { piece.to } else { usize::MAX },
+                first,
+            });
             let mut col = 0usize;
             for (si, &(sl, a0, b0)) in segs.iter().enumerate() {
                 let line = &state.lines[sl];
@@ -3107,14 +3577,12 @@ impl StatefulWidget for &CodeEditor<'_> {
                 } else {
                     Vec::new()
                 };
-                let tokens = if fenced.get(sl).copied().unwrap_or(false) {
-                    vec![(0, line.len(), Token::String)]
-                } else {
-                    scan(self.language, line)
-                };
+                let tokens = &lexed[sl];
+                let line_depths = depths.get(sl).map_or(&[][..], Vec::as_slice);
                 // The line's own column, which the marks count in.
                 let mut own = text::width(&line[..a0]);
-                for (a, b, kind) in tokens {
+                let lead = line.len() - line.trim_start_matches([' ', '\t']).len();
+                for &(a, b, kind) in tokens {
                     if b <= a0 || a >= b0 {
                         continue;
                     }
@@ -3122,10 +3590,12 @@ impl StatefulWidget for &CodeEditor<'_> {
                         .piece()
                         .and_then(|p| look.paint(&format!("code-editor.base.rest.{p}"), "ink"))
                         .unwrap_or(text_ink);
-                    let mut st = TextRole::Body.style(look).bg(t(lg)).fg(t(ink));
-                    if kind == Token::Comment {
-                        st = st.add_modifier(Modifier::ITALIC);
-                    }
+                    let st = TextRole::Body.style(look).bg(t(lg)).fg(t(ink));
+                    let st = if kind == Token::Comment {
+                        st.add_modifier(Modifier::ITALIC)
+                    } else {
+                        st
+                    };
                     for (o, ch) in line[a..b].char_indices() {
                         let byte = a + o;
                         if byte < a0 || byte >= b0 {
@@ -3140,6 +3610,10 @@ impl StatefulWidget for &CodeEditor<'_> {
                             continue;
                         }
                         let mut cs = st;
+                        // A bracket in its depth's color, over the syntax's (drawn innermost).
+                        if let Ok(d) = line_depths.binary_search_by_key(&byte, |x| x.0) {
+                            cs = cs.fg(t(bracket_inks[line_depths[d].1]));
+                        }
                         if let Some(m) = ranges.iter().find(|m| {
                             let (f, to) = m.range.unwrap_or((0, 0));
                             line_at + 1 >= f && line_at + 1 < to.max(f + 1)
@@ -3173,9 +3647,20 @@ impl StatefulWidget for &CodeEditor<'_> {
                                 .add_modifier(Modifier::UNDERLINED)
                                 .underline_color(t(pair_ring));
                         }
-                        let x = text_x + (at - state.left) as u16;
+                        let x = text_x + (at - left) as u16;
                         let mut b4 = [0u8; 4];
-                        buf[(x, y)].set_symbol(ch.encode_utf8(&mut b4)).set_style(cs);
+                        // An indent guide at each step of the leading spaces, over the space.
+                        let guided = guides
+                            && ch == ' '
+                            && line_at.is_multiple_of(INDENT_UNIT)
+                            && sl == k
+                            && a0 == 0
+                            && byte < lead
+                            && lead >= INDENT_UNIT
+                            && lead < line.len();
+                        let symbol = if guided { guide } else { ch.encode_utf8(&mut b4) };
+                        let cs = if guided { cs.fg(t(guide_ink)) } else { cs };
+                        buf[(x, y)].set_symbol(symbol).set_style(cs);
                     }
                 }
                 // A folded block's placeholder: the ellipsis on its muted ground.
@@ -3187,14 +3672,15 @@ impl StatefulWidget for &CodeEditor<'_> {
                         if bare {
                             st = st.add_modifier(Modifier::REVERSED);
                         }
-                        buf.set_string(text_x + (at - state.left) as u16, y, ell, st);
+                        buf.set_string(text_x + (at - left) as u16, y, ell, st);
                     }
                 }
             }
-            // A selected line break: the cell after the line's last character.
+            // A selected line break: the cell after the line's last character, on its last row.
             let end = state.lines[kl].len();
-            if span.is_some_and(|(a, b)| a <= (kl, end) && b.0 > kl) && col >= from && col < to {
-                let x = text_x + (col - state.left) as u16;
+            let room_end = if wrapping { left + text_room } else { to };
+            if piece.last() && span.is_some_and(|(a, b)| a <= (kl, end) && b.0 > kl) && col >= from && col < room_end {
+                let x = text_x + (col - left) as u16;
                 buf[(x, y)].set_symbol(" ").set_style(lit(Style::new(), selection, lg));
             }
         }
@@ -3202,7 +3688,6 @@ impl StatefulWidget for &CodeEditor<'_> {
             area,
             text: Rect::new(text_x, text_y, text_room as u16, drawn_rows.len() as u16),
             rows: drawn_rows,
-            left: state.left,
             fold_x: (fold_w > 0).then_some(inner_x + lint + gutter),
             bar: if bar > 0 {
                 self.bar_layout(inner_w)
@@ -3230,10 +3715,11 @@ impl StatefulWidget for &CodeEditor<'_> {
                 state.cursor_at = at;
             }
         }
-        if text_focus && caret_row >= top && caret_row < top + rows {
+        if text_focus && caret_piece >= top && caret_piece < top + rows {
+            let left = if wrapping { pieces[caret_piece].from } else { state.left };
             state.cursor_at = Some(Position::new(
-                text_x + (caret_col - state.left) as u16,
-                text_y + (caret_row - top) as u16,
+                text_x + (caret_col - left) as u16,
+                text_y + (caret_piece - top) as u16,
             ));
         }
     }
