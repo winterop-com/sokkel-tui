@@ -25,7 +25,7 @@ jobs:
       # fmt-check, clippy with warnings denied, every test.
       - run: make all
       # Known vulnerabilities in Cargo.lock; warnings (unmaintained, yanked) do not fail it.
-      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+      - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with:
           tool: cargo-audit
       - run: cargo audit
