@@ -11,6 +11,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.43.0 (2026-12-17)
+
 ### Added
 
 - `Segmented` (parts/segmented, in preview): the track, tint, outline and solid looks, dots,
