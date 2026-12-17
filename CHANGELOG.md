@@ -93,6 +93,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   transform tools' and the transform space's icons are glyphs.json's now.
 - The contract pinned at sokkel-design 38132e8, button's `href` in cells (from 59fa30c, by way of
   3a36cb9, contract 0.41.5, and a6ab7bd, contract 0.41.6).
+- The contract pinned at sokkel-design 00d366f, contract 0.43.0, the release train's first (from
+  56d25c1).
 - A status wall keeps the empty places at the end of a short row, as the spec's wall does without
   `fill` (it shared the row before).
 - A stat tile's change with what it is against goes under the title where both do not fit one
