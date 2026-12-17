@@ -197,6 +197,41 @@
             "unicode": ["○", "◔", "◑", "◕", "●"],
             "ascii": ["o", ".", ":", "+", "@"],
             "means": "A small ring's share in one cell, none first: none, a quarter, a half, three quarters and all, in the fill's color (countdown's ring, c71). A share above none draws a quarter at least and one below all three quarters at most."
+        },
+        "figure-glyphs": {
+            "unicode": ["▀", "▄", "█"],
+            "ascii": [" ", " ", " "],
+            "dots": {
+                "0": ["###", "#.#", "#.#", "#.#", "###"],
+                "1": [".#.", "##.", ".#.", ".#.", "###"],
+                "2": ["###", "..#", "###", "#..", "###"],
+                "3": ["###", "..#", "###", "..#", "###"],
+                "4": ["#.#", "#.#", "###", "..#", "..#"],
+                "5": ["###", "#..", "###", "..#", "###"],
+                "6": ["###", "#..", "###", "#.#", "###"],
+                "7": ["###", "..#", "..#", "..#", "..#"],
+                "8": ["###", "#.#", "###", "#.#", "###"],
+                "9": ["###", "#.#", "###", "..#", "###"],
+                ".": ["...", "...", "...", "...", ".#."],
+                ",": ["...", "...", "...", ".#.", "#.."],
+                "%": ["#.#", "..#", ".#.", "#..", "#.#"],
+                "+": ["...", ".#.", "###", ".#.", "..."],
+                "-": ["...", "...", "###", "...", "..."],
+                ":": ["...", ".#.", "...", ".#.", "..."],
+                "/": ["..#", "..#", ".#.", "#..", "#.."],
+                " ": ["...", "...", "...", "...", "..."]
+            },
+            "means": "A block-figure font for a figure standing alone (statement-slide's figure, c109), so every cell renderer draws the same digits. Each character in dots is five rows of three dots, top first, # a dot: drawn three columns wide and three rows tall, two dot rows a cell (the upper dot alone the first glyph, the lower alone the second, both the third; the fifth dot row the top of the third cell), a column between characters, in the figure's ink. Only the characters dots holds have a form: a figure holding any other, one wider than its room, and any figure in ASCII is its words on one row, so the ascii forms are never drawn."
+        },
+        "captions": {
+            "unicode": "▭",
+            "ascii": "C",
+            "means": "A captions toggle's glyph (parts/deck's controls, c113), pressed while captions are on; no codicon draws a captions box, so it has no Nerd Font form."
+        },
+        "presenter": {
+            "unicode": "◫",
+            "ascii": "P",
+            "means": "A presenter view toggle's glyph, a stage with an aside (parts/deck's controls, c113), pressed while the presenter view is on."
         }
     },
     "box": {
