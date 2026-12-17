@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Cut release VERSION (X.Y.Z): the workspace's version set, the CHANGELOG's Unreleased section
+# Cut release VERSION (X.Y.Z), its minor the pinned sokkel-design contract's: the workspace's
+# version set, the CHANGELOG's Unreleased section
 # dated as it, the gates run, a signed commit and a signed tag vVERSION. It pushes nothing: it
 # prints the push that publishes it (the release workflow then checks it and makes the GitHub
 # Release).
@@ -15,6 +16,14 @@ git fetch -q origin main
 [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "main is not origin/main" >&2; exit 1; }
 git rev-parse -q --verify "refs/tags/$tag" >/dev/null && { echo "$tag exists" >&2; exit 1; }
 grep -q '^## Unreleased$' CHANGELOG.md || { echo "CHANGELOG.md has no Unreleased section" >&2; exit 1; }
+
+# One release train: the minor is the pinned sokkel-design contract's (CLAUDE.md, Releases).
+make -s tokens-check
+contract="$(python3 -c 'import json;print(json.load(open("crates/core/tokens/index.json"))["version"])')"
+[[ "${version%.*}" == "${contract%.*}" ]] || {
+    echo "$version is not on the pinned contract's train: sokkel-design is $contract at the pin (make tokens REF=<commit> moves it)" >&2
+    exit 1
+}
 
 # The version, and Cargo.lock with it.
 sed -i.bak -E "/^\[workspace.package\]/,/^\[/ s/^version = \".*\"/version = \"$version\"/" Cargo.toml

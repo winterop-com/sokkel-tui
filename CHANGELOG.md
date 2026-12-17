@@ -1,8 +1,9 @@
 # Changelog
 
-sokkel-tui follows semantic versioning before 1.0 as Cargo reads it: a breaking change raises the
-minor version (0.2 to 0.3), anything else the patch. Each release names the sokkel-design contract
-it draws (`sokkel-design.json`). Consumers take a release by its tag:
+sokkel-tui follows semantic versioning before 1.0 as Cargo reads it, on one release train with
+sokkel-design: its minor is the contract's (from 0.43.0), and a breaking change moves the whole
+train to the next minor; anything else raises the patch. Each release names the sokkel-design
+commit it draws (`sokkel-design.json`). Consumers take a release by its tag:
 
 ```toml
 sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0" }

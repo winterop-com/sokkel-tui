@@ -49,6 +49,15 @@ contract.
 - Words a part says are fields with English defaults. American English. No emojis.
 - Fix the part, never the example.
 
+## Releases
+
+- One release train: sokkel-tui's minor is the sokkel-design contract's. The contract tags `x.y.0`
+  first; the same day a PR moves the pin to it (`make tokens REF=<commit>`), then
+  `make release VERSION=x.y.0` on main cuts sokkel-tui's, its tag naming the sokkel-design commit
+  it draws. `make release` refuses a minor that is not the pinned contract's.
+- Patch versions are sokkel-tui's own. A breaking change here moves the whole train to the next
+  minor, the contract first. No tags and no releases unless the owner asks for one.
+
 ## Gates
 
 `make all` (fmt-check, clippy with warnings denied, every test). After a visual change run
