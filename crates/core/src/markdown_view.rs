@@ -41,7 +41,13 @@
 //! words in whichever of the terminal's two colors reads on it. Its 500 weight is not bold in a
 //! cell (the spec's `cells` note). With [`MarkdownView::mentions`]'s `open` it is a
 //! stop, the person's name its tip, Enter following them ([`MarkdownEvent::Mention`]). A part
-//! ([`MarkdownView::part`]) is the rows the app asked for, a blank row above and below (12 px). The
+//! ([`MarkdownView::part`]) is the rows the app asked for, a blank row above and below (12 px); one
+//! whose marker stands in a sentence is drawn under that sentence's block (a paragraph, a list item,
+//! a table), as a cell cannot set it among a line's words (decision 13, f92). With
+//! [`MarkdownView::allow_html`], HTML is drawn in markdown's own looks (decision 13, f93): a script
+//! and a style dropped with their content, `br` a line break, `blockquote` a quote, `pre` a code
+//! block, `table` a table, an `input` checkbox a task's box, `mark` highlighted, an element markdown
+//! has no look for its words. The
 //! footnotes follow a rule, numbered. The caret is `focus-mark` in `foreground` after the last
 //! words (a cell does not pulse).
 //!
@@ -57,6 +63,7 @@
 use crate::glyphs::Glyphs;
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look, Rgba};
+use crate::markdown_html as html;
 use crate::markdown_tree::{
     Block, CalloutKind, EmbedKind, Inline, ListItem, MarkdownTree, plain, plain_in, wiki_words,
 };
@@ -246,6 +253,8 @@ struct Canvas {
     codes: usize,
     /// Footnote labels by their number.
     notes: Vec<String>,
+    /// While a list item is laid, the parts its sentences mark, drawn under the item.
+    deferred: Option<Vec<String>>,
 }
 
 /// Room the app draws in: a part by its ID, a note embed by its target.
@@ -385,7 +394,8 @@ impl<'a> MarkdownView<'a> {
         self
     }
 
-    /// Raw HTML is read (its tags dropped, its words kept); off, it is shown as typed.
+    /// Raw HTML is read into markdown's own looks, a script and a style dropped with their content
+    /// and an element with no look its words; off, it is shown as typed.
     pub fn allow_html(mut self, on: bool) -> Self {
         self.allow_html = on;
         self
@@ -587,6 +597,7 @@ impl<'a> MarkdownView<'a> {
                 let inl = inline_of(b);
                 if !inl.is_empty() {
                     self.flow(&mut c, state, &inl, ctx);
+                    self.parts_under(&mut c, &inl, full);
                 }
             }
         } else {
@@ -700,8 +711,12 @@ impl<'a> MarkdownView<'a> {
                 let level = (*level + self.heading_offset).min(6);
                 let role = self.heading_role(level);
                 self.flow(c, state, inlines, Ctx { role, ..prose });
+                self.parts_under(c, inlines, full);
             }
-            Block::Paragraph(inlines) => self.flow(c, state, inlines, prose),
+            Block::Paragraph(inlines) => {
+                self.flow(c, state, inlines, prose);
+                self.parts_under(c, inlines, full);
+            }
             Block::List { start, items } => self.list(c, state, *start, items, prose, full),
             Block::Quote(blocks) => {
                 let edge = self.paint("base.rest.quote", "edge", "border-strong");
@@ -749,10 +764,33 @@ impl<'a> MarkdownView<'a> {
                 let ink = self.paint("base.rest.rule", "edge", "border");
                 c.put(r, ctx.x, glyphs.rule.repeat(ctx.w as usize), Style::new().fg(t(ink)));
             }
-            Block::Table { head, rows } => self.table(c, head, rows, full),
+            Block::Table { head, rows } => {
+                if self.allow_html {
+                    // HTML in a cell read before the columns are measured.
+                    let read = |cells: &[Vec<Inline>]| -> Vec<Vec<Inline>> {
+                        cells
+                            .iter()
+                            .map(|i| {
+                                if html::has_html(i) {
+                                    html::inlines(i, glyphs)
+                                } else {
+                                    i.clone()
+                                }
+                            })
+                            .collect()
+                    };
+                    let head = read(head);
+                    let rows: Vec<_> = rows.iter().map(|r| read(r)).collect();
+                    self.table(c, &head, &rows, full);
+                } else {
+                    self.table(c, head, rows, full);
+                }
+                let cells: Vec<Inline> = head.iter().chain(rows.iter().flatten()).flatten().cloned().collect();
+                self.parts_under(c, &cells, full);
+            }
+            Block::Html(h) if self.allow_html => self.blocks(c, state, &html::blocks(h, glyphs), ctx, full),
             Block::Html(h) => {
-                let words = if self.allow_html { strip_tags(h) } else { h.clone() };
-                for line in words.lines() {
+                for line in h.lines() {
                     self.flow(c, state, &[Inline::Text(line.to_string())], prose);
                 }
             }
@@ -844,6 +882,33 @@ impl<'a> MarkdownView<'a> {
         }
     }
 
+    /// The parts a sentence marks, drawn under its block (sokkel-design decision 13, f92): a cell
+    /// cannot set a part among a line's words. In a list item they wait for the item's end.
+    fn parts_under(&self, c: &mut Canvas, inlines: &[Inline], full: Ctx) {
+        let mut ids = Vec::new();
+        parts_in(inlines, &mut ids);
+        match &mut c.deferred {
+            Some(d) => d.extend(ids),
+            None => self.slots_under(c, &ids, full),
+        }
+    }
+
+    /// The app's parts by their IDs, each a blank row under what stands above it (12 px), at the
+    /// block's full width.
+    fn slots_under(&self, c: &mut Canvas, ids: &[String], full: Ctx) {
+        for id in ids {
+            if let Some(&rows) = self.parts.get(id) {
+                c.row();
+                let first = c.lines.len();
+                for _ in 0..rows.max(1) {
+                    c.row();
+                }
+                c.slots
+                    .push((Slot::Part(id.clone()), first, full.x, full.w, rows.max(1)));
+            }
+        }
+    }
+
     fn list(&self, c: &mut Canvas, state: &MarkdownState, start: Option<u64>, items: &[ListItem], ctx: Ctx, full: Ctx) {
         let look = self.look;
         let glyphs = self.glyphs();
@@ -867,20 +932,19 @@ impl<'a> MarkdownView<'a> {
                 prose_w: ctx.prose_w.saturating_sub(inset),
                 ..ctx
             };
-            self.blocks(
-                c,
-                state,
-                &it.blocks,
-                inner,
-                Ctx {
-                    x: full.x + inset,
-                    w: full.w.saturating_sub(inset),
-                    ..full
-                },
-            );
+            let inner_full = Ctx {
+                x: full.x + inset,
+                w: full.w.saturating_sub(inset),
+                ..full
+            };
+            // A part marked in the item's sentences is drawn under the item.
+            let outer = c.deferred.replace(Vec::new());
+            self.blocks(c, state, &it.blocks, inner, inner_full);
             if c.lines.len() == first {
                 c.row();
             }
+            let ids = std::mem::replace(&mut c.deferred, outer).unwrap_or_default();
+            self.slots_under(c, &ids, inner_full);
             let ink = match it.task {
                 Some(_) => look.color("muted-foreground"),
                 None => ctx.ink,
@@ -1226,6 +1290,10 @@ impl<'a> MarkdownView<'a> {
 
     /// Inlines as runs of styled words, each link a stop.
     fn runs(&self, c: &mut Canvas, inlines: &[Inline], ctx: Ctx, base: Style, out: &mut Vec<Run>) {
+        if self.allow_html && html::has_html(inlines) {
+            let read = html::inlines(inlines, self.glyphs());
+            return self.runs(c, &read, ctx, base, out);
+        }
         let look = self.look;
         let t = |x| look.terminal(x);
         let base = if base == Style::new() {
@@ -1353,10 +1421,7 @@ impl<'a> MarkdownView<'a> {
                     let st = base.fg(t(self.paint("base.rest.link", "ink", "primary-ink")));
                     out.push((format!("[{n}]"), st, None));
                 }
-                Inline::Html(h) => {
-                    let s = if self.allow_html { strip_tags(h) } else { h.clone() };
-                    self.text_runs(&s, base, None, out);
-                }
+                Inline::Html(h) => self.text_runs(h, base, None, out),
                 Inline::Part(_) => {}
             }
         }
@@ -1629,19 +1694,16 @@ fn inline_of(b: &Block) -> Vec<Inline> {
     }
 }
 
-/// Raw HTML's words, its tags dropped.
-fn strip_tags(h: &str) -> String {
-    let mut out = String::new();
-    let mut in_tag = false;
-    for c in h.chars() {
-        match c {
-            '<' => in_tag = true,
-            '>' if in_tag => in_tag = false,
-            _ if !in_tag => out.push(c),
+/// The parts a sentence marks, in order.
+fn parts_in(inlines: &[Inline], out: &mut Vec<String>) {
+    for i in inlines {
+        match i {
+            Inline::Part(id) => out.push(id.clone()),
+            Inline::Emphasis(k) | Inline::Strong(k) | Inline::Delete(k) | Inline::Highlight(k) => parts_in(k, out),
+            Inline::Link { children, .. } => parts_in(children, out),
             _ => {}
         }
     }
-    out
 }
 
 /// Runs wrapped into lines of at most `max` cells, broken at spaces; a word longer than a line is

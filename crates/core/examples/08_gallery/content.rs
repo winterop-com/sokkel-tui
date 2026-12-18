@@ -9,8 +9,8 @@ use ratatui::{
 };
 use sokkel_tui::{
     ActivityEvent, BoardItemPanel, CardFocus, CardStatus, ChecklistStep, ItemCard, JsonTree, JsonTreeState, Key,
-    KeyPress, Letter, Look, MarkdownState, MarkdownTree, MarkdownView, MentionPerson, Pointer, PointerKind, SortHandle,
-    SortState, SortableGrid, Status, TaskAction, TaskCard, TaskState, TextRole,
+    KeyPress, Letter, Look, MarkdownState, MarkdownTree, MarkdownView, MentionPerson, Meter, Pointer, PointerKind,
+    SortHandle, SortState, SortableGrid, Status, TaskAction, TaskCard, TaskState, TextRole,
 };
 
 fn note(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -83,8 +83,37 @@ fn markdown(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     mine.handle(&mut st, KeyPress::new(Key::Tab));
     let area = Rect::new(x, y + 1, w, 1).intersection(f.area());
     f.render_stateful_widget(&mine, area, &mut st);
-    h + 5
+    // Allowed HTML in markdown's own looks, and a part marked in a sentence drawn under it.
+    let y = y + 3;
+    note(f, look, x, y, "allowed HTML, a part marked in a sentence:");
+    let html = MarkdownTree::parse(HTML);
+    let quota = Meter::new(look, "juniper quota", 72.0).bounds(Some(60.0), Some(85.0));
+    let view = MarkdownView::new(look, &html)
+        .allow_html(true)
+        .part("quota", quota.height());
+    let mut st = MarkdownState::new();
+    let hh = view.height(&st, w);
+    st.area = Rect::new(x, y + 1, w, hh);
+    let area = st.area.intersection(f.area());
+    f.render_stateful_widget(&view, area, &mut st);
+    for (_, r) in view.slots(&st) {
+        if r.bottom() <= f.area().bottom() {
+            f.render_widget(quota.clone(), r);
+        }
+    }
+    h + 5 + 3 + hh
 }
+
+const HTML: &str = "The <b>juniper</b> quota <!-- part:quota --> is <mark>near its limit</mark>.<br>\
+Ask <i>grace</i> before the next run. <script>track()</script>
+
+<style>p { color: red }</style>
+
+<blockquote>Keep the export small.</blockquote>
+
+<table><tr><th>Job</th><th>Done</th></tr><tr><td>nightly-export</td><td><input type=\"checkbox\" checked></td></tr>\
+<tr><td>sync-inventory</td><td><input type=\"checkbox\"></td></tr></table>
+";
 
 fn run_value() -> serde_json::Value {
     serde_json::json!({
