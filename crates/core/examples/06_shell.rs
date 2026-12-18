@@ -263,6 +263,13 @@ impl ShellApp for Runs {
         }
     }
 
+    /// Hosts folded or unfolded from the keyboard (ArrowRight, ArrowLeft).
+    fn fold(&mut self, group: usize, entry: usize) {
+        if (group, entry) == (0, 3) {
+            self.hosts_open = !self.hosts_open;
+        }
+    }
+
     /// A project's menu row chosen: the side panel opens on its details.
     fn rail_action(&mut self, _group: usize, _entry: usize, _row: usize, _sub: Option<usize>) {
         self.tab = 0;

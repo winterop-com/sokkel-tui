@@ -351,3 +351,30 @@ fn enter_on_the_fold_button_folds_its_parent() {
     assert!(after.contains("heard fold 2 0 false"), "{after}");
     assert!(!after.contains("Plan for rebuild-index"), "{after}");
 }
+
+#[test]
+fn the_arrows_fold_a_parent_from_its_row_and_from_its_entries() {
+    let more = tabs_to("Actions for Weekly runs review");
+    // On harbor's row: Left folds it, Right unfolds it again.
+    let mut row = more.clone();
+    row.extend(["tab", "left"]);
+    let text = shot(&row);
+    assert!(
+        text.contains("heard fold 2 0 false") && !text.contains("Plan for rebuild-index"),
+        "{text}"
+    );
+    row.push("right");
+    let text = shot(&row);
+    assert!(
+        text.contains("heard fold 2 0 true") && text.contains("Plan for rebuild-index"),
+        "{text}"
+    );
+    // On its conversation (past its fold and more buttons): Left folds harbor and moves focus to
+    // its row, where Right unfolds it (on the conversation Right would fold nothing).
+    let mut child = more.clone();
+    child.extend(["tab", "tab", "tab", "tab"]);
+    child.push("left");
+    assert!(shot(&child).contains("heard fold 2 0 false"));
+    child.push("right");
+    assert!(shot(&child).contains("heard fold 2 0 true"));
+}

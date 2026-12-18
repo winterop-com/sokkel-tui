@@ -525,9 +525,10 @@ pub trait ShellApp {
     /// down, `onReorder`): apply it to the app's list ([`crate::RailMove::apply`]). Focus follows
     /// the entry to [`crate::RailMove::to`], and the status line says the move.
     fn reorder(&mut self, _m: crate::RailMove) {}
-    /// A rail parent's fold button was pressed (a parent with an open icon and a page of its own,
-    /// [`crate::RailEntry::own_page`]), by (group, entry): fold or unfold it
-    /// ([`crate::RailFolds::toggle`]).
+    /// A rail parent is to fold or unfold, by (group, entry): its fold button was pressed (a
+    /// parent with an open icon and a page of its own, [`crate::RailEntry::own_page`]), or in the
+    /// expanded rail ArrowRight unfolded it or ArrowLeft folded it (from its row or one of its
+    /// entries). Turn it over ([`crate::RailFolds::toggle`]).
     fn fold(&mut self, _group: usize, _entry: usize) {}
     /// A row of a rail entry's menu was chosen ([`crate::RailEntry::actions`]), by the entry's
     /// (group, entry), the row's place among its rows and its place in a submenu. The menu has
@@ -1646,6 +1647,11 @@ impl<A: ShellApp> Host<A> {
         }
         let entries: Vec<(usize, usize)> = self.shell.entries().iter().map(|(e, _)| *e).collect();
         let on = entries.iter().position(|&(g, e)| self.focus.is(entry_stop(g, e)));
+        if let Some(i) = on
+            && self.rail_fold_key(entries[i], key)
+        {
+            return true;
+        }
         if let Some(i) = on {
             let to = match key.key {
                 Key::Down => Some((i + 1).min(entries.len() - 1)),
@@ -1775,6 +1781,48 @@ impl<A: ShellApp> Host<A> {
             return true;
         }
         false
+    }
+
+    /// ArrowRight or ArrowLeft on an entry of the expanded rail (`RailParent`'s keys): Right
+    /// unfolds a folded parent; Left folds an unfolded one, and from one of its entries folds it
+    /// and moves focus to its row. The app folds it ([`ShellApp::fold`]). True when the rail took
+    /// the key: on any parent or child, so the arrows go along the routes elsewhere only.
+    fn rail_fold_key(&mut self, (g, e): (usize, usize), key: KeyPress) -> bool {
+        if key.ctrl || key.alt || !matches!(key.key, Key::Left | Key::Right) {
+            return false;
+        }
+        let (parent, holder) = {
+            let rail = self.app.chrome(&self.look).rail;
+            let collapsed =
+                (self.shell.collapsed || self.shell.rail_collapsed() || rail.is_strip()) && !self.shell.drawer;
+            let Some(group) = rail.group_list().get(g).filter(|_| !collapsed) else {
+                return false;
+            };
+            let Some(entry) = group.entries.get(e) else {
+                return false;
+            };
+            let holder = (entry.depth > 0)
+                .then(|| (0..e).rev().find(|&k| group.entries[k].depth == 0))
+                .flatten()
+                .filter(|&k| group.entries[k].parent.is_some());
+            (entry.parent, holder)
+        };
+        match (key.key, parent, holder) {
+            (Key::Right, Some(false), _) | (Key::Left, Some(true), _) => {
+                self.focus.saw_key();
+                self.app.fold(g, e);
+                true
+            }
+            (_, Some(_), _) => true,
+            (Key::Left, None, Some(p)) => {
+                self.focus.saw_key();
+                self.app.fold(g, p);
+                self.focus.set(entry_stop(g, p));
+                true
+            }
+            (_, None, Some(_)) => true,
+            _ => false,
+        }
     }
 
     /// `,` or `.` on a rail entry in a group that reorders (`onReorder`): the entry moves a place

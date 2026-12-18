@@ -35,6 +35,9 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
     alone (`washEntry`), no bar glyph, in the hover, focus, active, holding and pressed states.
 - The expanded rail's rows take the hover ground under the pointer (`Rail::hover`), and a parent
   unfolded over the place shown is drawn holding (its label in `foreground` at 450).
+- In the expanded rail ArrowRight unfolds the focused parent and ArrowLeft folds it, and from one
+  of its entries folds it and moves focus to its row (the keyboard list's `RailParent` keys),
+  through `ShellApp::fold`; on a parent or a child the arrows no longer go along the routes.
 - The gallery's `rail` sheet: a chat app's sidebar (its places, Pinned, Projects with folders and
   conversations, Recent) in its states. 06_shell's projects carry a menu.
 - `CodeEditor`: a document naming the JSON Schema 2020-12 dialect that the app answers none for
