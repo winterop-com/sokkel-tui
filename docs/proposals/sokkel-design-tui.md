@@ -3847,6 +3847,12 @@ sokkel-tui now builds them by this reading, and asks:
    history does not reach (it is cleared, as a snapshot history cannot map through it). Asked for:
    nothing new, only the drift closed.
 
+Item 4 answered in sokkel-design dc8852e (#454): the contract ships the meta-schema as
+`vendor/json-schema-2020-12.json`, sokkel-ui's `JSON_SCHEMA_2020_12` written out by its `resolve.ts`
+from the pinned sokkel-ui commit and held by `--check`, the same copy sokkel-tui carries; a renderer
+reads it at its pinned sokkel-design commit. `resolveSchema` now says a 2020-12 document is checked
+against it where the app answers none. Items 1 and 3 stay open.
+
 ## (c98) A scatter, a histogram and a box plot in cells
 
 parts/chart's `cells` note leaves scatter, histogram and boxplot for a later round. sokkel-tui now
@@ -3987,6 +3993,17 @@ draws them by this reading and asks for it in the note:
 
 Asked for: the end's figures without a grid, a panel's name row and its own axis, the candle in one
 column with its wick and body, the volume in its candle's flat tone, and a reading of the zoom.
+
+Answered in sokkel-design dc8852e (#454): the zoom in cells is the window's two ends as a
+slider's thumbs in a row under the last panel (the axis in `rule`, the window `rule-heavy` in
+`primary`, each end `status-dot` in `ring`), each end a Tab stop after the legend; the arrows move
+the end with focus a category, PageUp and PageDown the window whole by its own width, Home and End
+the end to the axis's first or last category; where the terminal reports the pointer, a drag on an
+end, on the window or across a panel, and Ctrl and the wheel. The status line says the window
+(`Mon to Fri`, `words.to`); the app holds the window the chart hands it. The same round settled the
+calendar in cells (chart's cells note): a heatmap of days in `shades` in `colors.value`'s token, one
+month a wall calendar (a day four columns, its date then two of its shade), more months their weeks
+across (a day two columns, one where they do not all fit).
 
 ## (c104) A track's motion between reports in cells
 
@@ -4291,6 +4308,17 @@ ring and hatching), `colors` (an app's color as each ink, `appColor`'s reading i
 and `group` (a press on any feature of a thing selecting all of them). sokkel-tui draws them with
 the flow's change to `Link`, `Zone` and `Cone`, so the three structs change once.
 
+Answered in sokkel-design dc8852e (#454), as recommended: 1, reading a, a variant per tone
+(friend, hostile, neutral, unknown, pending, primary) with its flat forms over `card`,
+`zone-layer.<tone>.<state>.container` (fill as ground, edge) and `coverage-layer.<tone>.rest.container`
+(the nearest band and the edge), the plain tone staying in `pieces`; a color the app gives lays no
+wash. 2, one wash whatever `bands`. 3, glows, the halo, the casing and the sweep's glow not drawn
+in cells, and a layer drawn without them built (principle 21). 4, widths as light and heavy box
+lines, `width` not read. 5, the comets as read here, the other lines drawn as they are. 6, the
+layer whole above 0 and not drawn at 0. Each in the layers' `cells` notes. Changing `Link`, `Zone`
+and `Cone` for the primary tone, `colors`, `group` and the rate is a breaking change: the release
+that carries it moves the train to the next minor.
+
 ## (c116) The rail's sentence title column and the fold button's state in cells
 
 sokkel-tui draws the rail's four options for an app's own list (sokkel-design 299cb89 and
@@ -4308,6 +4336,12 @@ e0418b3) as `cells.pieces` reads them, with two readings the note leaves open:
    writes the label and the chevron of its state (`chevron-down` open, `chevron-right` folded),
    as the chevron would stand at the row's end. Asked for: that reading in the note, or two words
    (`rail.open` "Open", `rail.folded` "Folded", say) to say instead.
+
+Answered in sokkel-design dc8852e (#454): 1, the parenthetical is dropped; the sentence title
+stands in the entries' icon column, the column a caps title starts in too. 2, not the chevron: a
+glyph gives a reader a symbol, not a state, so the status line says the parent's label and what
+Enter does to it in the catalog's words, `foldingRail.unfold` (Unfold) while folded and
+`foldingRail.fold` (Fold) while open. The rail is recorded partial until it says them.
 
 ## (d) Where it lives
 
