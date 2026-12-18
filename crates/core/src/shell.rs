@@ -2,7 +2,11 @@
 //!
 //! The rail runs the window's full height at its start, its head as tall as the top bar and its
 //! foot cell level with the status line, so head and bar, foot cell and status line read as one
-//! strip each across the window. Below md (90 columns) the rail is a drawer over the content from
+//! strip each across the window. The status line is optional: an app gives one only when it
+//! reports live state, and a frame with none draws no foot row, the rail's foot cell at the rail's
+//! own foot and the content reaching the window's bottom edge. A focused control's tip, which a
+//! terminal says in the status line (principle 23), is then said over the content's foot rows
+//! while it lasts ([`Shell::render_tip`]), the page not moved (proposal c117). Below md (90 columns) the rail is a drawer over the content from
 //! the start, drawn expanded. The page sits in the content at the page inset, a blank row on top at
 //! regular (the pattern's `cells` note).
 //!
@@ -45,6 +49,8 @@ pub struct ShellLayout {
     pub rail: Option<Rect>,
     pub top: Rect,
     pub content: Rect,
+    /// The status line's rows under the content; none tall, at the window's bottom edge, in a
+    /// frame with no foot ([`ShellLayout::without_foot`]).
     pub foot: Rect,
     pub width: Width,
 }
@@ -85,6 +91,18 @@ impl ShellLayout {
         }
     }
 
+    /// The frame with no foot: the foot's rows given to the content, which reaches the window's
+    /// bottom edge, and the foot none tall there.
+    pub fn without_foot(mut self) -> ShellLayout {
+        self.content.height += self.foot.height;
+        self.foot = Rect {
+            y: self.foot.bottom(),
+            height: 0,
+            ..self.foot
+        };
+        self
+    }
+
     /// The top bar grown by `rows` (its middle's row below md), the content shrunk by them.
     pub fn top_grown(mut self, rows: u16) -> ShellLayout {
         let rows = rows.min(self.content.height);
@@ -116,21 +134,22 @@ impl ShellLayout {
     }
 }
 
-/// The frame an app lives in: the rail, the top bar and the status line, laid out by
-/// [`ShellLayout`], with the rail collapsing and, below md, opening as a drawer. Build it each frame
+/// The frame an app lives in: the rail, the top bar and, where the app reports live state, the
+/// status line, laid out by [`ShellLayout`], with the rail collapsing and, below md, opening as a drawer. Build it each frame
 /// and draw it with its [`ShellState`]; it gives back the page's rectangle.
 #[derive(Debug, Clone)]
 pub struct Shell<'a> {
     look: &'a Look,
     rail: Rail<'a>,
     top: TopBar<'a>,
-    foot: StatusLine<'a>,
+    foot: Option<StatusLine<'a>>,
     banner: Option<crate::banner::Banner<'a>>,
     panel: Option<u16>,
     panel_head: Option<crate::side_panel::SidePanel<'a>>,
     panel_toggle: bool,
     panel_strip: bool,
     words: ShellWords,
+    tip: Option<crate::button::Tip>,
     page_needs: Option<u16>,
     flush: bool,
     rail_mode: RailMode,
@@ -293,6 +312,16 @@ pub struct ShellState {
     strip_tabs: Vec<(usize, Rect)>,
     pub strip_focus: Option<usize>,
     strip_hover: Option<usize>,
+    /// In a frame with no foot, what the status line would say and where it is said
+    /// ([`Shell::render_tip`]).
+    say: Option<(Rect, Say)>,
+}
+
+/// What the status line says in place of the app's note: the runtime's note, or a tip.
+#[derive(Debug, Clone)]
+enum Say {
+    Note(String),
+    Tip(crate::button::Tip),
 }
 
 /// What a key or a press did to the frame.
@@ -327,18 +356,21 @@ pub enum ShellEvent {
 }
 
 impl<'a> Shell<'a> {
-    pub fn new(look: &'a Look, rail: Rail<'a>, top: TopBar<'a>, foot: StatusLine<'a>) -> Shell<'a> {
+    /// The frame with its rail, its top bar and its foot: a [`StatusLine`], or `None` for a frame
+    /// with no foot (an app with no live state to report, parts/status-line's When to use).
+    pub fn new(look: &'a Look, rail: Rail<'a>, top: TopBar<'a>, foot: impl Into<Option<StatusLine<'a>>>) -> Shell<'a> {
         Shell {
             look,
             rail,
             top,
-            foot,
+            foot: foot.into(),
             banner: None,
             panel: None,
             panel_head: None,
             panel_toggle: false,
             panel_strip: false,
             words: ShellWords::default(),
+            tip: None,
             page_needs: None,
             flush: false,
             rail_mode: RailMode::App,
@@ -412,6 +444,14 @@ impl<'a> Shell<'a> {
 
     pub fn words(mut self, words: ShellWords) -> Self {
         self.words = words;
+        self
+    }
+
+    /// What the page's focused control would say in a tooltip (principle 23), said in the status
+    /// line while no control of the frame's has its own to say: in the foot, or with no foot over
+    /// the content's foot rows ([`Shell::render_tip`]).
+    pub fn tip(mut self, tip: Option<crate::button::Tip>) -> Self {
+        self.tip = tip;
         self
     }
 
@@ -494,7 +534,11 @@ impl<'a> Shell<'a> {
             }
         }
         let shell = if state.kiosk {
-            let foot_h = StatusLine::height(look).min(window.height);
+            let foot_h = if self.foot.is_some() {
+                StatusLine::height(look).min(window.height)
+            } else {
+                0
+            };
             ShellLayout {
                 rail: None,
                 top: Rect { height: 0, ..window },
@@ -518,6 +562,7 @@ impl<'a> Shell<'a> {
                 .window(l.width)
                 .rows()
                 .saturating_sub(TopBar::height(look));
+            let l = if self.foot.is_some() { l } else { l.without_foot() };
             l.top_grown(more)
         };
         state.window = window;
@@ -727,16 +772,40 @@ impl<'a> Shell<'a> {
             .said
             .clone()
             .map(|words| crate::button::Tip { words, shortcut: None });
-        let tip = said.or(tip).or_else(|| {
-            rail.tip()
-                .or_else(|| rail.compact_tip(state.home_focus, state.account_focus))
-                .or_else(|| state.foot_focus.and_then(|k| rail.foot_tip(k)))
-                .map(|words| crate::button::Tip { words, shortcut: None })
-        });
-        match (&state.note, tip) {
-            (Some(note), _) => (&self.foot.clone().note(note.clone(), NoteTone::Plain)).render(shell.foot, buf),
-            (None, Some(tip)) => (&self.foot.clone().tip(Some(tip))).render(shell.foot, buf),
-            (None, None) => (&self.foot).render(shell.foot, buf),
+        let tip = said
+            .or(tip)
+            .or_else(|| {
+                rail.tip()
+                    .or_else(|| rail.compact_tip(state.home_focus, state.account_focus))
+                    .or_else(|| state.foot_focus.and_then(|k| rail.foot_tip(k)))
+                    .map(|words| crate::button::Tip { words, shortcut: None })
+            })
+            .or_else(|| self.tip.clone());
+        let say = match (&state.note, tip) {
+            (Some(note), _) => Some(Say::Note(note.clone())),
+            (None, Some(tip)) => Some(Say::Tip(tip)),
+            (None, None) => None,
+        };
+        state.say = None;
+        match &self.foot {
+            Some(foot) => match say {
+                Some(Say::Note(note)) => (&foot.clone().note(note, NoteTone::Plain)).render(shell.foot, buf),
+                Some(Say::Tip(tip)) => (&foot.clone().tip(Some(tip))).render(shell.foot, buf),
+                None => foot.render(shell.foot, buf),
+            },
+            // No foot: what the status line would say is drawn over the content's foot rows
+            // after the page (`render_tip`), the page where it was.
+            None => {
+                let h = StatusLine::height(look).min(shell.content.height);
+                state.say = say.filter(|_| h > 0).map(|say| {
+                    let at = Rect {
+                        y: shell.content.bottom() - h,
+                        height: h,
+                        ..shell.foot
+                    };
+                    (at, say)
+                });
+            }
         }
         self.draw_strip(buf, state);
         if self.flush { shell.content } else { shell.page(look) }
@@ -755,6 +824,24 @@ impl<'a> Shell<'a> {
             .hovered(state.strip_hover);
         strip.render(r, buf);
         state.strip_tabs = strip.layout(r);
+    }
+
+    /// In a frame with no foot, what the status line would say (the runtime's note, a focused
+    /// control's tip, what the last move said), drawn as a status line over the content's foot
+    /// rows while there is something to say: call it after the page, before the panel's sheet and
+    /// the drawer. The page keeps its room; with a foot, or nothing to say, it draws nothing.
+    pub fn render_tip(&self, buf: &mut Buffer, state: &ShellState) {
+        if self.foot.is_some() {
+            return;
+        }
+        let Some((at, say)) = &state.say else { return };
+        let at = at.intersection(buf.area);
+        Clear.render(at, buf);
+        let line = StatusLine::new(self.look);
+        match say {
+            Say::Note(note) => (&line.note(note.clone(), NoteTone::Plain)).render(at, buf),
+            Say::Tip(tip) => (&line.tip(Some(tip.clone()))).render(at, buf),
+        }
     }
 
     /// The side panel's ground, start edge and head in [`ShellState`]'s frame for it.

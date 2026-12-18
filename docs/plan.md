@@ -88,7 +88,7 @@ the contract say so that it does?
   and parallel (not read in cells at a panel's size), the stat tile's arranged tools, the arranged
   grid's widget palette and its end drop zone.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
-  page over the status line, for a wall display; the palette's Full screen and the settings' Frame
+  page over the status line (or to the window's bottom edge with no foot), for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.
 - `banner`: `Banner` in four tones, in the shell's slot under the top bar (`Shell::banner`,
   `ShellApp::banner`), the page a row lower while it shows, its words in the status line when cut;
@@ -371,7 +371,11 @@ the contract say so that it does?
   them (`Fact::server`: the dot in its state's color and the name, the state's words after it
   while not well, the server menu's words; proposal c58),
   and a focused control's tip in the note's place (principle 23); `ShellLayout` placing them, the
-  drawer below md. The rail fits its longest label (`Rail::fit`, up to `maxSize`) or takes the app's
+  drawer below md. The foot is optional (`Shell::new` takes `None`, `Chrome::foot`): an app with no
+  live state to report has no foot row, the content reaching the window's bottom edge and the
+  account at the rail's own foot (`ShellLayout::without_foot`); a tip is then said in a status line
+  over the content's foot rows while it lasts (`Shell::render_tip`, `ShellApp::tip`, proposal
+  c117), the page not moved. The rail fits its longest label (`Rail::fit`, up to `maxSize`) or takes the app's
   `Rail::size`; a focused entry cut short says its whole label in the status line; a width the
   edge left is kept across runs (`layout.json` beside the kept look). The rail's edge resizes it (a drag, or Tab to it and Left, Right, Home, End,
   Enter; `ShellState::rail_size`, between `minSize` and `maxSize`). The strip (`Rail::strip`: 9

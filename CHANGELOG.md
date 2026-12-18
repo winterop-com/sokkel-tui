@@ -22,9 +22,31 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   and `months`; and `ChartKind` a new kind, `Calendar`, which a match on it without a wildcard
   must name. The release that carries this moves the train to the next minor, the contract first
   (decision 3).
+- The foot is optional (patterns/shell at sokkel-design 75068b4): `Chrome::foot` is now an
+  `Option<StatusLine>`, so an app that builds `Chrome` writes `foot: Some(StatusLine::new(look))`
+  (or `StatusLine::new(look).into()`) where it wrote `foot: StatusLine::new(look)`, and `None` for
+  a frame with no foot. `Shell::new` takes anything that becomes an `Option<StatusLine>`, so a call
+  that gives it a `StatusLine` still compiles.
 
 ### Added
 
+- A frame with no foot (patterns/shell and parts/status-line at sokkel-design 75068b4): an app with
+  no live state to report gives `Chrome::foot` `None` (or `Shell::new` `None`), and the shell
+  draws no strip and no foot row; the content, the page and a full screen's page reach the
+  window's bottom edge, and the rail's foot cell stays at the rail's own foot. Showing or hiding
+  the foot keeps the page where it is, a row of the page more or less at its foot.
+  `ShellLayout::without_foot` lays such a frame out, its `foot` none tall at the window's bottom
+  edge. A focused control's tip, the waiting key's note and what a move said, which a terminal says
+  in the status line (principle 23), are then drawn as a status line over the content's foot rows
+  while they last, after the page (`Shell::render_tip`, which the runtime calls; proposal c117).
+  `ShellApp::tip` and `Shell::tip` give the shell the page's own tip, said in the foot or over
+  the content alike.
+- Examples: 05_palette has a foot only while its rebuild runs ("Rebuilding every index", live), and
+  says what a command did in a toast; 06_shell's `f` pauses the live feed and starts it again,
+  the frame losing and regaining its foot, and its `nofoot` writes such a frame (`make specimens`
+  draws it at 80 and 120 columns, both schemes, sixteen colors, ASCII and the drawer); the status
+  lines of 06_shell and 07_runs no longer list key hints, which never change (parts/status-line,
+  When to use).
 - The chart's zoom slider (proposal c101, as sokkel-design dc8852e answered it in parts/chart's
   cells note): linked panels and the candlestick with a `zoom` draw a slider of two thumbs in a
   row under the last panel's categories, the axis in `rule`, the window `rule-heavy` in `primary`,
@@ -48,7 +70,6 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 - The gallery's `plots` sheet: the candlestick's slider with a thumb focused and the window said,
   and a calendar of one month and of a quarter.
 
-||||||| c92d0cf
 - The map layers' washes, tones and flow as their cells notes read them (proposal c115):
   - `MapTone` (`tone`): friend, hostile, neutral, unknown and pending in their affiliation's token,
     `MapTone::Primary` in `primary`, or plain. A solid zone lays its tone's wash in its flat form

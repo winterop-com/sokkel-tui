@@ -84,7 +84,7 @@ impl ShellApp for Disconnected {
         Chrome {
             rail: Rail::new(look, "T", "Tidevann"),
             top: TopBar::new(look),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
 

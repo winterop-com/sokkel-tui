@@ -492,7 +492,8 @@ impl ShellApp for Overview {
             .facts([
                 Fact::labeled("host", "api.example.org").code(),
                 Fact::new("Updated just now"),
-            ]),
+            ])
+            .into(),
         }
     }
 

@@ -20,7 +20,8 @@ contract.
 ## The contract
 
 - `crates/core/tokens/` holds sokkel-design's `tokens.resolved.json`, `index.json` (`cells`,
-  `colorDepth`) and `glyphs.json`, fetched from GitHub by `make tokens` at the commit
+  `colorDepth`), `glyphs.json` and `json-schema-2020-12.json` (the contract's
+  `vendor/json-schema-2020-12.json`), fetched from GitHub by `make tokens` at the commit
   `sokkel-design.json` pins (`make tokens REF=<commit>` moves the pin). Never edit them, and never
   copy them from a local checkout: that can carry unfinished work. `make tokens-check` fails when
   one is not the pinned commit's.

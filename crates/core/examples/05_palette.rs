@@ -2,7 +2,9 @@
 //! opens the palette: the app's commands first (one disabled with its reason, one refused, one that
 //! answers late enough to show Stop waiting), then the runtime's own (the settings, the scheme,
 //! the density, every theme). `,` opens the settings: the look and the frame, then the app's own
-//! section, Notifications.
+//! section, Notifications. What a command did is said in a toast; the frame has a foot only while
+//! the rebuild runs, the one live state this app has to report, and the page keeps its place as
+//! the foot comes and goes.
 //!
 //! Usage: cargo run --example 05_palette [-- light]
 //! Keys: Ctrl+K the palette, Up and Down, Enter, Escape; `,` the settings, Tab, Enter on a choice;
@@ -12,14 +14,14 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use sokkel_tui::app::{self, Chrome, Cx, Ran, ShellApp};
 use sokkel_tui::{
-    Command, CommandGroup, CommandTone, Fact, Look, NoteTone, PageHeader, Rail, RailEntry, RailFoot, RailGroup,
-    Setting, SettingsSection, StatusLine, TextRole, TopBar,
+    Command, CommandGroup, CommandTone, Look, NoteTone, PageHeader, Rail, RailEntry, RailFoot, RailGroup, Setting,
+    SettingsSection, StatusLine, TextRole, Toast, ToastType, Toaster, TopBar,
 };
 
 const TOLD: [&str; 3] = ["Everyone", "The owner", "No one"];
 
 struct Palette {
-    said: String,
+    toasts: Toaster,
     /// When the slow rebuild started, while it runs.
     rebuilding: Option<u64>,
     now: u64,
@@ -37,11 +39,12 @@ impl ShellApp for Palette {
                     name: "ada".into(),
                 }),
             top: TopBar::new(look).trail(["Tidevann", "Runs"]),
-            foot: StatusLine::new(look).note(self.said.clone(), NoteTone::Plain).facts([
-                Fact::labeled("Ctrl K", "Commands"),
-                Fact::labeled(",", "Settings"),
-                Fact::labeled("told", TOLD[self.told]),
-            ]),
+            // A run in progress is live state the reader needs; with none there is no foot.
+            foot: self.rebuilding.map(|_| {
+                StatusLine::new(look)
+                    .note("Rebuilding every index", NoteTone::Live)
+                    .live(true)
+            }),
         }
     }
 
@@ -89,7 +92,8 @@ impl ShellApp for Palette {
     fn command(&mut self, id: &str) -> Ran {
         match id {
             "export" => {
-                self.said = "Exported 1,200 runs.".into();
+                self.toasts
+                    .add(Toast::new("Exported 1,200 runs").kind(ToastType::Success));
                 Ran::Done
             }
             "retry" => Ran::Refused(Some("sync-inventory is already running".into())),
@@ -106,7 +110,12 @@ impl ShellApp for Palette {
     }
 
     fn stop_waiting(&mut self, _id: &str) {
-        self.said = "Stopped waiting; the rebuild goes on without us.".into();
+        self.toasts
+            .add(Toast::new("Stopped waiting").description("The rebuild goes on; the status line says when it ends."));
+    }
+
+    fn toaster(&mut self) -> Option<&mut Toaster> {
+        Some(&mut self.toasts)
     }
 
     fn tick(&mut self, now: u64) {
@@ -115,7 +124,8 @@ impl ShellApp for Palette {
             && now.saturating_sub(t) > 9000
         {
             self.rebuilding = None;
-            self.said = "Every index rebuilt.".into();
+            self.toasts
+                .add(Toast::new("Every index rebuilt").kind(ToastType::Success));
         }
     }
 
@@ -142,7 +152,7 @@ impl ShellApp for Palette {
 
 fn main() -> std::io::Result<()> {
     let app = Palette {
-        said: "Ctrl+K opens the command palette".into(),
+        toasts: Toaster::new(),
         rebuilding: None,
         now: 0,
         told: 0,

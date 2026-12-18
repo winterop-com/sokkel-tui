@@ -1262,7 +1262,7 @@ impl sokkel_tui::app::ShellApp for Screen {
         sokkel_tui::app::Chrome {
             rail: Rail::new(look, "T", "Tidevann"),
             top: TopBar::new(look),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
 
@@ -1425,4 +1425,158 @@ fn the_panels_sheet_keeps_its_tabs_add_and_more_and_the_strips_sheet_its_title()
     s.render_panel(&mut buf, &mut state);
     assert!(state.panel_tabs().is_empty() && state.panel_add_area().is_none() && state.panel_more_area().is_none());
     assert_eq!(state.strip_tabs().len(), 2);
+}
+
+#[test]
+fn a_frame_with_no_foot_gives_its_rows_to_the_content() {
+    let look = look();
+    let s = ShellLayout::new(&look, Rect::new(0, 0, 120, 30), 29).without_foot();
+    assert_eq!(
+        s.content,
+        Rect::new(29, 2, 91, 28),
+        "the content reaches the window's bottom edge"
+    );
+    assert_eq!(s.foot, Rect::new(29, 30, 91, 0), "no foot row");
+    assert_eq!(s.rail, Some(Rect::new(0, 0, 29, 30)), "the rail as before");
+}
+
+#[test]
+fn a_shell_with_no_foot_draws_no_strip_and_keeps_the_page_in_place() {
+    use sokkel_tui::{Shell, ShellState};
+    let look = look();
+    let window = Rect::new(0, 0, 120, 30);
+    let frame = |foot: Option<StatusLine<'_>>| {
+        let shell = Shell::new(&look, rail(&look), TopBar::new(&look), foot);
+        let mut state = ShellState::default();
+        let mut buf = Buffer::empty(window);
+        let page = shell.render(window, &mut buf, &mut state);
+        (page, state, buf)
+    };
+    let (with, _, footed) = frame(Some(StatusLine::new(&look).note("Live", NoteTone::Live).live(true)));
+    let (without, state, bare) = frame(None);
+    assert_eq!(
+        (without.x, without.y, without.width),
+        (with.x, with.y, with.width),
+        "showing or hiding the foot keeps the page where it is"
+    );
+    assert_eq!(without.bottom(), 30, "the page reaches the window's bottom edge");
+    assert_eq!(without.height, with.height + StatusLine::height(&look));
+    let footed = lines(&footed);
+    let bare = lines(&bare);
+    assert!(footed[29].contains("Live"), "{}", footed[29]);
+    for (y, row) in bare.iter().enumerate().skip(26) {
+        assert_eq!(row.chars().skip(29).filter(|c| *c != ' ').count(), 0, "row {y}: {row}");
+    }
+    let account = state.account().expect("the account in the rail's foot cell");
+    assert_eq!(account.bottom(), 30, "the foot cell stays at the rail's own foot");
+    assert!(bare[account.y as usize].contains("ada"), "{}", bare[account.y as usize]);
+}
+
+#[test]
+fn with_no_foot_a_tip_is_said_over_the_contents_foot_rows() {
+    use sokkel_tui::{Shell, ShellState};
+    let look = look();
+    let window = Rect::new(0, 0, 120, 30);
+    let tip = Tip {
+        words: "Retry sync-inventory".into(),
+        shortcut: None,
+    };
+    let shell = Shell::new(&look, rail(&look), TopBar::new(&look), None).tip(Some(tip));
+    let mut state = ShellState::default();
+    let mut buf = Buffer::empty(window);
+    let page = shell.render(window, &mut buf, &mut state);
+    // The page draws to its bottom row; the tip stands over it, the page not moved.
+    buf.set_string(
+        page.x,
+        page.bottom() - 1,
+        "the page's last row",
+        ratatui::style::Style::new(),
+    );
+    shell.render_tip(&mut buf, &state);
+    let l = lines(&buf);
+    assert!(l[29].contains("Retry sync-inventory"), "{}", l[29]);
+    assert!(!l[29].contains("the page's last row"));
+    assert_eq!(page.bottom(), 30);
+
+    // Nothing to say: nothing drawn over the page.
+    let quiet = Shell::new(&look, rail(&look), TopBar::new(&look), None);
+    let mut state = ShellState::default();
+    let mut buf = Buffer::empty(window);
+    let page = quiet.render(window, &mut buf, &mut state);
+    buf.set_string(
+        page.x,
+        page.bottom() - 1,
+        "the page's last row",
+        ratatui::style::Style::new(),
+    );
+    quiet.render_tip(&mut buf, &state);
+    assert!(lines(&buf)[29].contains("the page's last row"));
+
+    // With a foot the tip is the status line's, and render_tip draws nothing.
+    let footed = Shell::new(&look, rail(&look), TopBar::new(&look), StatusLine::new(&look)).tip(Some(Tip {
+        words: "Retry sync-inventory".into(),
+        shortcut: None,
+    }));
+    let mut state = ShellState::default();
+    let mut buf = Buffer::empty(window);
+    let page = footed.render(window, &mut buf, &mut state);
+    assert!(lines(&buf)[29].contains("Retry sync-inventory"));
+    assert_eq!(page.bottom(), 28);
+}
+
+#[test]
+fn a_kiosk_with_no_foot_fills_the_window() {
+    use sokkel_tui::{Shell, ShellState};
+    let look = look();
+    let window = Rect::new(0, 0, 120, 30);
+    let shell = Shell::new(&look, rail(&look), TopBar::new(&look), None);
+    let mut state = ShellState::default();
+    state.kiosk = true;
+    let mut buf = Buffer::empty(window);
+    let page = shell.render(window, &mut buf, &mut state);
+    assert_eq!(page.bottom(), 30);
+}
+
+/// An app with no live state to report: no foot, and its page's tip said over the content.
+struct Quiet;
+
+impl sokkel_tui::app::ShellApp for Quiet {
+    fn chrome<'a>(&'a self, look: &'a Look) -> sokkel_tui::app::Chrome<'a> {
+        sokkel_tui::app::Chrome {
+            rail: rail(look),
+            top: TopBar::new(look),
+            foot: None,
+        }
+    }
+
+    fn tip(&self) -> Option<Tip> {
+        Some(Tip {
+            words: "Pause nightly-export".into(),
+            shortcut: None,
+        })
+    }
+
+    fn page(&mut self, f: &mut ratatui::Frame, area: Rect, _cx: &mut sokkel_tui::app::Cx) {
+        let style = ratatui::style::Style::new();
+        f.buffer_mut()
+            .set_string(area.x, area.y, "runs of nightly-export", style);
+        f.buffer_mut()
+            .set_string(area.x, area.bottom() - 3, "the page's foot", style);
+    }
+}
+
+#[test]
+fn the_runtime_draws_no_foot_for_an_app_with_none_and_says_its_tip_over_the_page() {
+    let look = look();
+    for (cols, rows) in [(120, 30), (80, 24)] {
+        let buf = sokkel_tui::app::shot(Quiet, look.clone(), (cols, rows), |_| {}, &[]);
+        let l = lines(&buf);
+        let last = rows as usize - 1;
+        assert!(l[last].contains("Pause nightly-export"), "{cols}: {}", l[last]);
+        assert!(
+            l[last - 2].contains("the page's foot"),
+            "{cols}: the page reaches the edge: {}",
+            l[last - 2]
+        );
+    }
 }
