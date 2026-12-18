@@ -11,6 +11,11 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Fixed
+
+- `SceneCanvas`: the unavailable word's default is the spec's, "This view cannot draw the scene."
+  (`sceneCanvas.unavailable`, as proposal c56 asked), where it named a browser and WebGL.
+
 ## 0.43.0 (2026-12-17)
 
 ### Added

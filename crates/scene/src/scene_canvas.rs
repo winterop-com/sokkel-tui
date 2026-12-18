@@ -17,8 +17,8 @@
 //!   reverse video.
 //! - **Loading.** The spinner and the loading word centered, in `muted-foreground`, the help role.
 //! - **Unavailable.** The unavailable words, wrapped and centered, in the message's
-//!   `muted-foreground`, the help role (`text.sm`). The spec's default names a browser and WebGL;
-//!   the words are the app's to set where they are not true of a terminal.
+//!   `muted-foreground`, the help role (`text.sm`): the spec's default, which names no browser
+//!   or engine (proposal c56), or the app's own.
 //! - **Failed.** The failed words centered, then a blank row, then Try again (parts/button,
 //!   outline, with `rotate-cw`), which takes the canvas's stop while it shows.
 //! - **No overlays** while it is not ready: [`SceneCanvas::shows_overlays`].
@@ -66,7 +66,7 @@ impl Default for CanvasWords {
         CanvasWords {
             label: "3D viewport".into(),
             loading: "Loading the 3D view".into(),
-            unavailable: "This browser cannot draw the scene, because WebGL is not available.".into(),
+            unavailable: "This view cannot draw the scene.".into(),
             failed: "The 3D engine could not be loaded.".into(),
             retry: "Try again".into(),
         }
@@ -432,6 +432,22 @@ mod tests {
         );
         assert_eq!(c.handle(&mut st, KeyPress::new(Key::Char('F'))), CanvasEvent::Frame);
         assert_eq!(st.said, None);
+    }
+
+    #[test]
+    fn the_words_are_the_specs() {
+        let w = CanvasWords::default();
+        assert_eq!(w.by_id("sceneCanvas.label"), Some("3D viewport"));
+        assert_eq!(w.by_id("sceneCanvas.loading"), Some("Loading the 3D view"));
+        assert_eq!(
+            w.by_id("sceneCanvas.unavailable"),
+            Some("This view cannot draw the scene.")
+        );
+        assert_eq!(
+            w.by_id("sceneCanvas.failed"),
+            Some("The 3D engine could not be loaded.")
+        );
+        assert_eq!(w.by_id("sceneCanvas.retry"), Some("Try again"));
     }
 
     #[test]
