@@ -39,13 +39,41 @@
 //! and in a strip an item is its icon alone, centered, named in the status line while it has focus
 //! ([`Rail::foot_tip`]), `focus-mark` in `ring` at its row's start as on an icon entry; expanded,
 //! its icon and its label as an entry's.
+//!
+//! The app's own list (a chat or notes app's sidebar), as the cells note reads its four options:
+//!
+//! - A group's [`RailTitleStyle::Sentence`] title: as written, in the label role and
+//!   `muted-foreground` rather than faint, from the entries' icon column (`sentenceTitle`);
+//!   collapsed, the rule in its place as for a caps title.
+//! - A parent's open icon ([`RailEntry::open_icon`]): drawn in its icon's column while it is
+//!   unfolded, and no chevron at its end. On a parent with a page of its own
+//!   ([`RailEntry::own_page`]) that column is its fold button (`foldButton`), a stop of its own after
+//!   the row: Enter or Space folds it ([`crate::app::ShellApp::fold`]), `focus-mark` in `ring` at the
+//!   row's first column while it has focus, and the status line says the parent's label and the
+//!   chevron of its state. Collapsed and in a strip, its icon.
+//! - An entry's menu ([`RailEntry::actions`], the spec's `actions`): the more button, `ellipsis`
+//!   with a column either side over the row's last three columns (three before a chevron), shown
+//!   while the row has hover, keyboard focus or its menu open, the label cut a column before it and
+//!   the count or dot hidden under it. It is always a stop after the entry (and its fold button),
+//!   named "Actions for {item}" ([`RailWords::actions`]) in the status line; Enter, Space or Down
+//!   opens the items under the row ([`Rail::entry_menu`], parts/dropdown-menu's cells, its end at
+//!   the row's end, 192 px), focus on the first; Escape closes it, focus back on the button. A
+//!   terminal's right button is its own: the button is the menu's only way. Expanded rows and
+//!   children only.
+//! - [`RailActiveStyle::Wash`] (`activeStyle` wash): the place shown on its wash alone
+//!   (`washEntry`), no bar glyph, the first column blank but for keyboard focus's `focus-mark`.
+//!
+//! A row under the pointer ([`Rail::hover`]) takes the hover ground, and a parent unfolded over the
+//! place shown is holding: its label in `foreground` at 450, for either style.
 
 use crate::cells::{by_density, cols};
-use crate::look::{Look, Rgba};
+use crate::look::{Depth, Look, Rgba};
+use crate::menu::DropdownMenu;
+use crate::popup::{MenuAlign, PopupRow};
 use crate::sortable_grid::SortableWords;
 use crate::text::{self, TextRole};
 use ratatui::buffer::Buffer;
-use ratatui::layout::Rect;
+use ratatui::layout::{Position, Rect};
 use ratatui::style::Style;
 use ratatui::widgets::{Clear, Widget};
 
@@ -150,6 +178,13 @@ pub struct RailEntry {
     pub parent: Option<bool>,
     /// A status dot in a tone at its end (an instance that is down), its word for the status line.
     pub status: Option<(crate::table::StatusTone, String)>,
+    /// A parent's icon while it is unfolded (`openIcon`), in place of its chevron.
+    pub open_icon: Option<String>,
+    /// A parent with a page of its own (`href`): a press on its row goes there, and with an open
+    /// icon its icon column is the button that folds it.
+    pub own_page: bool,
+    /// Its menu's items (`actions`), from its more button; none, or only separators, for no menu.
+    pub actions: Vec<PopupRow>,
 }
 
 impl RailEntry {
@@ -165,7 +200,50 @@ impl RailEntry {
             depth: 0,
             parent: None,
             status: None,
+            open_icon: None,
+            own_page: false,
+            actions: Vec::new(),
         }
+    }
+
+    /// A parent's icon while it is unfolded (`openIcon`, a folder that opens): drawn in its icon's
+    /// column, and no chevron at its end.
+    pub fn open_icon(mut self, glyph: impl Into<String>) -> Self {
+        self.open_icon = Some(glyph.into());
+        self
+    }
+
+    /// A parent with a page of its own (`href`): its row goes there as any place's does
+    /// ([`crate::app::ShellApp::entry`]); with an [`RailEntry::open_icon`] its icon column is the
+    /// fold button, a stop of its own after the row ([`crate::app::ShellApp::fold`]).
+    pub fn own_page(mut self) -> Self {
+        self.own_page = true;
+        self
+    }
+
+    /// Its menu's items (`actions`, the app's `DataAction`s as parts/tree's row actions take them):
+    /// the more button at the row's end opens them. None, or only separators, draws no menu.
+    pub fn actions(mut self, rows: impl IntoIterator<Item = PopupRow>) -> Self {
+        self.actions = rows.into_iter().collect();
+        self
+    }
+
+    /// Whether it has a menu: an item that is not a separator.
+    pub fn has_menu(&self) -> bool {
+        self.actions.iter().any(|r| !matches!(r, PopupRow::Separator))
+    }
+
+    /// The glyph in its icon's column: the open icon while it is an unfolded parent.
+    fn mark(&self) -> Option<&str> {
+        match (&self.open_icon, self.parent) {
+            (Some(open), Some(true)) => Some(open),
+            _ => self.icon.as_deref().or(self.open_icon.as_deref()),
+        }
+    }
+
+    /// The chevron at its end: a parent without an open icon.
+    fn chevron(&self) -> bool {
+        self.parent.is_some() && self.open_icon.is_none()
     }
 
     /// A line under the label, shown while the rail is expanded.
@@ -240,6 +318,29 @@ pub struct RailGroup {
     pub entries: Vec<RailEntry>,
     /// Its entries move a place from the keyboard (`onReorder`): `,` and `.` in cells.
     pub reorder: bool,
+    /// How its title is written (`titleStyle`).
+    pub title_style: RailTitleStyle,
+}
+
+/// How a group's title is written (`titleStyle`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RailTitleStyle {
+    /// Upper case in faint, small and tracked: the app's sections.
+    #[default]
+    Caps,
+    /// As written, in the label role and `muted-foreground`, from the entries' icon column: pinned
+    /// items or projects rather than the app's sections.
+    Sentence,
+}
+
+/// How the place shown is marked (`activeStyle`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RailActiveStyle {
+    /// The bar (`focus-mark` in the accent at the row's first column) over the wash.
+    #[default]
+    Bar,
+    /// The wash alone (`washEntry`): the first column blank.
+    Wash,
 }
 
 impl RailGroup {
@@ -248,7 +349,14 @@ impl RailGroup {
             title: title.map(String::from),
             entries: entries.into_iter().collect(),
             reorder: false,
+            title_style: RailTitleStyle::Caps,
         }
+    }
+
+    /// Its title written as given (`titleStyle`), or upper case (the default).
+    pub fn title_style(mut self, style: RailTitleStyle) -> Self {
+        self.title_style = style;
+        self
     }
 
     /// The reader puts its entries in order (`onReorder`): `,` moves the focused entry a place up,
@@ -321,6 +429,8 @@ pub struct RailWords {
     pub resize: String,
     pub unread: String,
     pub places: String,
+    /// An entry's more button: "Actions for {item}" (`rail.actions`).
+    pub actions: String,
 }
 
 impl Default for RailWords {
@@ -331,6 +441,7 @@ impl Default for RailWords {
             resize: "Resize the navigation".into(),
             unread: "Unread".into(),
             places: "All places".into(),
+            actions: "Actions for {item}".into(),
         }
     }
 }
@@ -344,8 +455,14 @@ impl RailWords {
             "rail.resize" => &self.resize,
             "rail.unread" => &self.unread,
             "rail.places" => &self.places,
+            "rail.actions" => &self.actions,
             _ => return None,
         })
+    }
+
+    /// The more button's name for the entry labeled `item`.
+    pub fn actions_for(&self, item: &str) -> String {
+        self.actions.replace("{item}", item)
     }
 }
 
@@ -353,6 +470,12 @@ impl RailWords {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RailLayout {
     pub entries: Vec<((usize, usize), Rect)>,
+    /// The fold buttons (a parent's icon column, with an open icon and a page of its own), by
+    /// group and place: each a stop after its entry.
+    pub folds: Vec<((usize, usize), Rect)>,
+    /// The more buttons of the entries with a menu, by group and place: each a stop after its
+    /// entry and its fold button, drawn while its row has hover or focus or its menu is open.
+    pub more: Vec<((usize, usize), Rect)>,
     /// The control that collapses the rail, or, collapsed, the head that expands it.
     pub collapse: Option<Rect>,
     /// The account control in the foot cell: a press opens the account menu.
@@ -435,6 +558,11 @@ pub struct Rail<'a> {
     body: Option<RailBody>,
     view: RailView,
     back_focused: bool,
+    active_style: RailActiveStyle,
+    hover: Option<Position>,
+    fold_focused: Option<(usize, usize)>,
+    more_focused: Option<(usize, usize)>,
+    menu_open: Option<(usize, usize)>,
 }
 
 impl<'a> Rail<'a> {
@@ -462,7 +590,97 @@ impl<'a> Rail<'a> {
             body: None,
             view: RailView::Body,
             back_focused: false,
+            active_style: RailActiveStyle::Bar,
+            hover: None,
+            fold_focused: None,
+            more_focused: None,
+            menu_open: None,
         }
+    }
+
+    /// How the place shown is marked (`activeStyle`): the bar over the wash (the default), or the
+    /// wash alone.
+    pub fn active_style(mut self, style: RailActiveStyle) -> Self {
+        self.active_style = style;
+        self
+    }
+
+    /// Where the pointer is, in a terminal that reports its motion: the row under it takes the
+    /// hover ground and shows its more button.
+    pub fn hover(mut self, at: Option<Position>) -> Self {
+        self.hover = at;
+        self
+    }
+
+    /// The fold button with keyboard focus, by its parent's group and place.
+    pub fn fold_focused(mut self, entry: Option<(usize, usize)>) -> Self {
+        self.fold_focused = entry;
+        self
+    }
+
+    /// The more button with keyboard focus, by its entry's group and place.
+    pub fn more_focused(mut self, entry: Option<(usize, usize)>) -> Self {
+        self.more_focused = entry;
+        self
+    }
+
+    /// The entry whose menu is open: its more button shows, on the open ground.
+    pub fn menu_open(mut self, entry: Option<(usize, usize)>) -> Self {
+        self.menu_open = entry;
+        self
+    }
+
+    /// An entry by its group and place.
+    pub fn entry(&self, group: usize, entry: usize) -> Option<&RailEntry> {
+        self.groups.get(group)?.entries.get(entry)
+    }
+
+    /// An entry's menu (`actions`), where it has one: parts/dropdown-menu, 192 wide, its end at
+    /// the more button's end. Open it under the more button ([`RailLayout::more`]).
+    pub fn entry_menu(&self, group: usize, entry: usize) -> Option<DropdownMenu<'a>> {
+        let e = self.entry(group, entry).filter(|e| e.has_menu())?;
+        Some(
+            DropdownMenu::new(self.look, e.actions.clone())
+                .align(MenuAlign::End)
+                .min_width(cols(192.0)),
+        )
+    }
+
+    /// The expanded rail's rows, where fold buttons and menus are drawn: not collapsed, no strip.
+    fn rows_expanded(&self) -> bool {
+        !self.collapsed && !self.strip
+    }
+
+    /// Whether a parent's icon column is its fold button: an open icon and a page of its own, in
+    /// the expanded rail.
+    fn folds_by_icon(&self, entry: &RailEntry) -> bool {
+        self.rows_expanded() && entry.parent.is_some() && entry.open_icon.is_some() && entry.own_page
+    }
+
+    /// Whether the place shown is among a parent's children: the parent is holding it.
+    fn holds_active(group: &RailGroup, parent: usize) -> bool {
+        group
+            .entries
+            .iter()
+            .skip(parent + 1)
+            .take_while(|e| e.depth > 0)
+            .any(RailEntry::is_place_shown)
+    }
+
+    /// The more button over an expanded row: its last three columns, three before a chevron.
+    fn more_rect(entry: &RailEntry, row: Rect) -> Rect {
+        let end = row.right().saturating_sub(if entry.chevron() { 2 } else { 0 });
+        Rect::new(end.saturating_sub(3), row.y, 3, 1)
+    }
+
+    /// Whether an entry's more button shows: its row has hover or keyboard focus (its own, its
+    /// fold button's or the button's), or its menu is open.
+    fn more_shows(&self, at: (usize, usize), row: Rect) -> bool {
+        self.focused == Some(at)
+            || self.fold_focused == Some(at)
+            || self.more_focused == Some(at)
+            || self.menu_open == Some(at)
+            || self.hover.is_some_and(|p| row.contains(p))
     }
 
     pub fn groups(mut self, groups: impl IntoIterator<Item = RailGroup>) -> Self {
@@ -724,14 +942,14 @@ impl<'a> Rail<'a> {
     /// The columns an entry's end takes: its count, else one for a dot or a chevron.
     fn end_w(entry: &RailEntry) -> u16 {
         entry.count.as_ref().map_or(
-            u16::from(entry.unread || entry.parent.is_some() || entry.status.is_some()),
+            u16::from(entry.unread || entry.chevron() || entry.status.is_some()),
             |c| text::width(c) as u16,
         )
     }
 
     /// Where an expanded entry's label starts, from the rail's start.
     fn label_x(entry: &RailEntry) -> u16 {
-        1 + 2 * entry.depth as u16 + if entry.icon.is_some() { 2 } else { 0 }
+        1 + 2 * entry.depth as u16 + if entry.mark().is_some() { 2 } else { 0 }
     }
 
     /// The rail's width that shows every label whole: the longest one, its start and end.
@@ -771,6 +989,20 @@ impl<'a> Rail<'a> {
     /// What the status line says while an entry has focus: a collapsed entry's label, its count
     /// or unread said in words (principle 23).
     pub fn tip(&self) -> Option<String> {
+        // The more button says its name; the fold button its parent's label and the chevron of
+        // its state (the contract has no word for it yet: proposal c116).
+        if let Some(entry) = self.more_focused.and_then(|(g, e)| self.entry(g, e)) {
+            return Some(self.words.actions_for(&entry.label));
+        }
+        if let Some(entry) = self.fold_focused.and_then(|(g, e)| self.entry(g, e)) {
+            let glyphs = self.look.glyphs();
+            let state = if entry.parent == Some(true) {
+                glyphs.chevron_down
+            } else {
+                glyphs.chevron
+            };
+            return Some(format!("{}  {state}", entry.label));
+        }
         let (g, e) = self.focused?;
         let entry = self.groups.get(g)?.entries.get(e)?;
         if !self.collapsed {
@@ -914,8 +1146,18 @@ impl<'a> Rail<'a> {
                 if y >= bottom {
                     break 'groups;
                 }
-                let rows = self.entry_rows(&group.entries[e]).min(bottom - y);
-                out.entries.push(((g, e), Rect::new(area.x, y, inner_w, rows)));
+                let entry = &group.entries[e];
+                let rows = self.entry_rows(entry).min(bottom - y);
+                let row = Rect::new(area.x, y, inner_w, rows);
+                out.entries.push(((g, e), row));
+                if self.folds_by_icon(entry) {
+                    let x = area.x + 1 + 2 * entry.depth as u16;
+                    out.folds.push(((g, e), Rect::new(x, y, 1, 1)));
+                }
+                if self.rows_expanded() && entry.has_menu() && inner_w > 8 {
+                    out.more
+                        .push(((g, e), Rail::more_rect(entry, Rect { height: 1, ..row })));
+                }
                 y += rows - 1;
                 y += 1;
             }
@@ -936,6 +1178,48 @@ impl<'a> Rail<'a> {
             }
         }
         out
+    }
+}
+
+impl Rail<'_> {
+    /// An entry's more button at `r`: parts/button's ghost xs square, the ellipsis between two
+    /// blank columns, over the row's ground `row`; on the hover ground under the pointer and the
+    /// open ground while its menu is open; the ring's glyphs either side while it has focus.
+    fn draw_more(&self, buf: &mut Buffer, r: Rect, at: (usize, usize), row: Rgba) {
+        let look = self.look;
+        let glyphs = look.glyphs();
+        let t = |c: Rgba| look.terminal(c);
+        let pointed = self.hover.is_some_and(|p| r.contains(p));
+        let open = self.menu_open == Some(at);
+        let state = if pointed { "hover" } else { "rest" };
+        let ink = look
+            .paint(&format!("rail.base.{state}.actions"), "ink")
+            .unwrap_or_else(|| look.color("muted-foreground"));
+        let ground = if open {
+            look.paint("button.ghost.open.container", "ground").unwrap_or(row)
+        } else if pointed {
+            look.paint("rail.base.hover.actions", "ground").unwrap_or(row)
+        } else {
+            row
+        };
+        let style = Style::new().bg(t(ground)).fg(t(ink));
+        buf.set_style(r, style);
+        for c in r.x..r.right() {
+            buf[(c, r.y)].set_symbol(" ");
+        }
+        // Centered in the button's three columns; an ASCII ellipsis fills them.
+        let w = (text::width(glyphs.more) as u16).min(r.width);
+        let gx = r.x + (r.width - w) / 2;
+        buf.set_stringn(gx, r.y, glyphs.more, r.width as usize, style);
+        if self.more_focused == Some(at) {
+            if look.depth() == Depth::None {
+                buf[(gx, r.y)].modifier.insert(ratatui::style::Modifier::REVERSED);
+            } else {
+                let ring = look.color("ring");
+                buf[(r.x, r.y)].set_symbol(glyphs.ring_start).set_fg(t(ring));
+                buf[(r.right() - 1, r.y)].set_symbol(glyphs.ring_end).set_fg(t(ring));
+            }
+        }
     }
 }
 
@@ -1047,13 +1331,23 @@ impl Widget for &Rail<'_> {
                 if y >= bottom {
                     break;
                 }
-                if let (false, Some(title)) = (self.collapsed, &group.title) {
+                if let (false, Some(title), RailTitleStyle::Caps) = (self.collapsed, &group.title, group.title_style) {
                     let ink = paint("rest.groupTitle", "ink").unwrap_or_else(|| look.color("faint"));
                     buf.set_string(
                         area.x + 1,
                         y,
                         text::truncate(&title.to_uppercase(), (inner_w - 2) as usize, glyphs.ellipsis),
                         TextRole::Badge.style(look).fg(t(ink)),
+                    );
+                } else if let (false, Some(title)) = (self.collapsed, &group.title) {
+                    // A sentence title: as written, the label role in muted ink, from the entries'
+                    // icon column.
+                    let ink = paint("rest.sentenceTitle", "ink").unwrap_or_else(|| look.color("muted-foreground"));
+                    buf.set_string(
+                        area.x + 1,
+                        y,
+                        text::truncate(title, (inner_w - 2) as usize, glyphs.ellipsis),
+                        TextRole::Label.style(look).fg(t(ink)),
                     );
                 } else {
                     // A rule takes the title's place.
@@ -1069,32 +1363,41 @@ impl Widget for &Rail<'_> {
                 if y >= bottom {
                     break;
                 }
-                // The place shown wears the wash and the bar; a pressed entry neither, its icon
-                // alone in the accent (sidebar-primary) and its label foreground at 450.
+                // The place shown wears the wash and the bar (the wash alone with activeStyle
+                // wash); a pressed entry neither, its icon alone in the accent (sidebar-primary) and
+                // its label foreground at 450; a parent unfolded over the place shown is holding.
                 let (place, pressed) = (entry.is_place_shown(), entry.is_pressed());
-                let state = if place {
-                    "active"
-                } else if pressed {
-                    "pressed"
-                } else {
-                    "rest"
+                let expanded = self.rows_expanded();
+                let holding = expanded && entry.parent == Some(true) && Rail::holds_active(group, e);
+                let row_at = layout.entries.iter().find(|(k, _)| *k == (g, e)).map(|(_, r)| *r);
+                let hovered = expanded && self.hover.is_some_and(|p| row_at.is_some_and(|r| r.contains(p)));
+                let state = match (place, pressed, holding, hovered) {
+                    (true, _, _, true) => "active+hover",
+                    (true, _, _, false) => "active",
+                    (_, true, _, _) => "pressed",
+                    (_, _, true, true) => "holding+hover",
+                    (_, _, true, false) => "holding",
+                    (_, _, _, true) => "hover",
+                    _ => "rest",
                 };
-                let key = format!("{state}.entry");
+                let wash = self.active_style == RailActiveStyle::Wash && !self.collapsed;
+                let key = format!("{state}.{}", if wash { "washEntry" } else { "entry" });
                 let eg = paint(&key, "ground").unwrap_or(ground);
                 let ei = paint(&key, "ink").unwrap_or(ground);
                 let row = Rect::new(area.x, y, inner_w, 1);
                 buf.set_style(row, Style::new().bg(t(eg)));
-                if place {
+                if place && !wash {
                     let bar = paint("active.entry", "edge").unwrap_or_else(|| look.color("primary"));
                     buf[(area.x, y)].set_symbol(glyphs.focus_mark).set_fg(t(bar));
                 }
-                if self.focused == Some((g, e)) {
+                // Keyboard focus on the row, or on its fold button: focus-mark at its start.
+                if self.focused == Some((g, e)) || self.fold_focused == Some((g, e)) {
                     buf[(area.x, y)]
                         .set_symbol(glyphs.focus_mark)
                         .set_fg(look.token("ring"));
                 }
                 let st = TextRole::Body.style(look).fg(t(ei));
-                let st = if entry.active {
+                let st = if entry.active || holding {
                     st.patch(TextRole::Label.style(look))
                 } else {
                     st
@@ -1116,9 +1419,11 @@ impl Widget for &Rail<'_> {
                     st
                 };
                 if self.collapsed {
+                    // Collapsed and in a strip, a parent with an open icon shows its own icon.
                     let icon = entry
                         .icon
                         .clone()
+                        .or_else(|| entry.open_icon.clone())
                         .unwrap_or_else(|| entry.label.chars().take(1).collect());
                     buf.set_string(area.x + inner_w.saturating_sub(1) / 2, y, icon, icon_st);
                     if let Some((tone, _)) = &entry.status {
@@ -1163,19 +1468,32 @@ impl Widget for &Rail<'_> {
                 } else {
                     // A child lines up under its parent's label; a parent's chevron at the end.
                     let mut x = area.x + 1 + 2 * entry.depth as u16;
-                    if let Some(icon) = &entry.icon {
+                    if let Some(icon) = entry.mark() {
+                        // A fold button under the pointer takes its hover ground and ink.
+                        let fold_hover = self.folds_by_icon(entry) && self.hover.is_some_and(|p| p.x == x && p.y == y);
+                        let icon_st = if fold_hover {
+                            let fg = paint("hover.foldButton", "ground").unwrap_or(eg);
+                            let fi = paint("hover.foldButton", "ink").unwrap_or(ei);
+                            icon_st.bg(t(fg)).fg(t(fi))
+                        } else {
+                            icon_st
+                        };
                         buf.set_string(x, y, icon, icon_st);
                         x += 2;
                     }
-                    let end_w = entry.count.as_ref().map_or(
-                        if entry.unread || entry.parent.is_some() || entry.status.is_some() {
-                            1
-                        } else {
-                            0
-                        },
-                        |c| text::width(c) as u16,
-                    );
-                    let room = (area.x + inner_w - 1).saturating_sub(x + end_w + 1);
+                    let end_w = Rail::end_w(entry);
+                    // The more button over the row's end, while it shows: the label cut a column
+                    // before it, the count or dot hidden under it.
+                    let more = layout
+                        .more
+                        .iter()
+                        .find(|(k, _)| *k == (g, e))
+                        .map(|(_, r)| *r)
+                        .filter(|r| row_at.is_some_and(|row| self.more_shows((g, e), row)) && r.x > x + 1);
+                    let room = match more {
+                        Some(r) => r.x.saturating_sub(x + 1),
+                        None => (area.x + inner_w - 1).saturating_sub(x + end_w + 1),
+                    };
                     buf.set_string(
                         x,
                         y,
@@ -1192,10 +1510,13 @@ impl Widget for &Rail<'_> {
                     } else if entry.unread {
                         let dot = paint("rest.unreadDot", "ground").unwrap_or(ei);
                         buf.set_string(ex, y, glyphs.status_dot, Style::new().fg(t(dot)));
-                    } else if let Some(open) = entry.parent {
+                    } else if let Some(open) = entry.parent.filter(|_| entry.chevron()) {
                         let g = if open { glyphs.chevron_down } else { glyphs.chevron };
                         let ink = look.color("muted-foreground");
                         buf.set_string(ex, y, g, Style::new().fg(t(ink)));
+                    }
+                    if let Some(r) = more {
+                        self.draw_more(buf, r, (g, e), eg);
                     }
                     if let Some(d) = entry.description.as_ref().filter(|_| y + 1 < bottom) {
                         y += 1;

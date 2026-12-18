@@ -13,6 +13,30 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- The rail as an app's own list (parts/rail at sokkel-design 299cb89 and e0418b3, the contract
+  pinned at 1b8d8e7), as its cells note reads the four options:
+  - `RailGroup::title_style(RailTitleStyle::Sentence)` (`titleStyle`): the title as written, in
+    the label role and `muted-foreground`, from the entries' icon column; collapsed, the rule in
+    its place.
+  - `RailEntry::open_icon` (`openIcon`): an unfolded parent draws it in its icon's column and no
+    chevron. With `RailEntry::own_page` (a page of its own) the icon column is the fold button, a
+    stop of its own after the row: Enter or Space (or a press) folds it through the new
+    `ShellApp::fold`, `focus-mark` in `ring` at the row's start, the status line saying the label
+    and the chevron of its state (proposal c116).
+  - `RailEntry::actions` (`actions`, `PopupRow`s as the tree's row actions take them): the more
+    button, the ellipsis over the row's last three columns (three before a chevron), shown while
+    the row has hover, focus or its menu open, the label cut before it and the count or dot
+    hidden; always a stop after the entry, named by `RailWords::actions` ("Actions for {item}",
+    `rail.actions`). Enter, Space, Down or a press opens `Rail::entry_menu` under the row, focus on
+    the first item; a row chosen goes to the new `ShellApp::rail_action`; Escape closes it, focus
+    back on the button. No right-click: the terminal's right button is its own. `RailLayout::folds`
+    and `RailLayout::more`, `ShellState::rail_folds` and `rail_more`.
+  - `Rail::active_style(RailActiveStyle::Wash)` (`activeStyle`): the place shown on its wash
+    alone (`washEntry`), no bar glyph, in the hover, focus, active, holding and pressed states.
+- The expanded rail's rows take the hover ground under the pointer (`Rail::hover`), and a parent
+  unfolded over the place shown is drawn holding (its label in `foreground` at 450).
+- The gallery's `rail` sheet: a chat app's sidebar (its places, Pinned, Projects with folders and
+  conversations, Recent) in its states. 06_shell's projects carry a menu.
 - `CodeEditor`: a document naming the JSON Schema 2020-12 dialect that the app answers none for
   (`EditorState::resolve` with `None`, or no answer yet) is checked against the dialect's
   meta-schema, as sokkel-ui's checker carries it. `json_schema_2020_12` is sokkel-ui's flattened

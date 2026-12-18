@@ -4291,6 +4291,24 @@ ring and hatching), `colors` (an app's color as each ink, `appColor`'s reading i
 and `group` (a press on any feature of a thing selecting all of them). sokkel-tui draws them with
 the flow's change to `Link`, `Zone` and `Cone`, so the three structs change once.
 
+## (c116) The rail's sentence title column and the fold button's state in cells
+
+sokkel-tui draws the rail's four options for an app's own list (sokkel-design 299cb89 and
+e0418b3) as `cells.pieces` reads them, with two readings the note leaves open:
+
+1. **The sentence title's column.** `sentenceTitle` says "from the entries' icon column (one
+   column further in than a caps title)". In sokkel-tui the caps title and the entries' icons
+   both stand at the rail's second column (the first holds the bar and `focus-mark`), so the two
+   halves of the sentence point at different columns. sokkel-tui follows the first half and the
+   anatomy ("level with the entries' marks"): the sentence title starts in the icon column, the
+   same column as a caps title. Asked for: the parenthetical dropped, or the caps title's column
+   named in `groupTitle` if it is meant to stand a column before the icons.
+2. **The fold button's state in words.** `foldButton` says the status line names the parent and
+   whether it is open (principle 23), but `words` has no word for open or folded. sokkel-tui
+   writes the label and the chevron of its state (`chevron-down` open, `chevron-right` folded),
+   as the chevron would stand at the row's end. Asked for: that reading in the note, or two words
+   (`rail.open` "Open", `rail.folded` "Folded", say) to say instead.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

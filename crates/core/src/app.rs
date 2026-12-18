@@ -525,6 +525,14 @@ pub trait ShellApp {
     /// down, `onReorder`): apply it to the app's list ([`crate::RailMove::apply`]). Focus follows
     /// the entry to [`crate::RailMove::to`], and the status line says the move.
     fn reorder(&mut self, _m: crate::RailMove) {}
+    /// A rail parent's fold button was pressed (a parent with an open icon and a page of its own,
+    /// [`crate::RailEntry::own_page`]), by (group, entry): fold or unfold it
+    /// ([`crate::RailFolds::toggle`]).
+    fn fold(&mut self, _group: usize, _entry: usize) {}
+    /// A row of a rail entry's menu was chosen ([`crate::RailEntry::actions`]), by the entry's
+    /// (group, entry), the row's place among its rows and its place in a submenu. The menu has
+    /// closed, focus back on the entry's more button.
+    fn rail_action(&mut self, _group: usize, _entry: usize, _row: usize, _sub: Option<usize>) {}
     /// One of the rail's foot items besides the account was pressed ([`crate::Rail::foot_items`]),
     /// by its place.
     fn foot_item(&mut self, _item: usize) {}
@@ -572,6 +580,8 @@ enum Layer {
     PanelMenu,
     /// A collapsed parent's children, beside the rail: by its group and place.
     Flyout(usize, usize),
+    /// A rail entry's menu, under its more button: by its group and place.
+    EntryMenu(usize, usize),
 }
 
 /// What a shortcut does: the runtime's own, or the app's command.
@@ -671,6 +681,25 @@ fn banner_stop(k: usize) -> FocusId {
 }
 fn entry_stop(g: usize, e: usize) -> FocusId {
     FocusId::new("sokkel.rail").child((g as u64) << 32 | e as u64)
+}
+fn fold_stop(g: usize, e: usize) -> FocusId {
+    FocusId::new("sokkel.rail-fold").child((g as u64) << 32 | e as u64)
+}
+fn more_stop(g: usize, e: usize) -> FocusId {
+    FocusId::new("sokkel.rail-more").child((g as u64) << 32 | e as u64)
+}
+
+/// The rail's entries as stops, each followed by its fold button and its more button.
+fn rail_stops(focus: &mut Focus, shell: &ShellState) {
+    for &((g, e), r) in shell.entries() {
+        focus.stop(entry_stop(g, e), r);
+        if let Some((_, f)) = shell.rail_folds().iter().find(|(k, _)| *k == (g, e)) {
+            focus.stop(fold_stop(g, e), *f);
+        }
+        if let Some((_, m)) = shell.rail_more().iter().find(|(k, _)| *k == (g, e)) {
+            focus.stop(more_stop(g, e), *m);
+        }
+    }
 }
 
 /// The side panel's head as `app` gives it this frame: none without tabs.
@@ -927,6 +956,50 @@ impl<A: ShellApp> Host<A> {
         self.app.entry(g, e);
     }
 
+    /// Open a rail entry's menu under its more button, the first item highlighted.
+    fn open_entry_menu(&mut self, g: usize, e: usize) {
+        let rows = self
+            .app
+            .chrome(&self.look)
+            .rail
+            .entry(g, e)
+            .map(|x| x.actions.clone())
+            .unwrap_or_default();
+        if !rows.iter().any(|r| !matches!(r, PopupRow::Separator)) {
+            return;
+        }
+        self.open(Layer::EntryMenu(g, e));
+        self.flyout = MenuState {
+            open: true,
+            highlight: crate::popup::stops(&rows).first().copied().unwrap_or(0),
+            sub: None,
+        };
+    }
+
+    /// A rail entry's menu and where it opens: under its more button, its end at the row's end.
+    fn entry_menu(&self, g: usize, e: usize) -> Option<(DropdownMenu<'_>, Rect)> {
+        let anchor = self.shell.rail_more().iter().find(|(k, _)| *k == (g, e))?.1;
+        let menu = self.app.chrome(&self.look).rail.entry_menu(g, e)?;
+        Some((menu, anchor))
+    }
+
+    /// What a rail entry's menu did: a row chosen goes to the app; either way, closed, focus goes
+    /// back on its more button.
+    fn entry_menu_event(&mut self, g: usize, e: usize, event: MenuEvent) {
+        match event {
+            MenuEvent::Closed => {
+                self.layer = Layer::None;
+                self.focus.set(more_stop(g, e));
+            }
+            MenuEvent::Action(i, sub) => {
+                self.layer = Layer::None;
+                self.focus.set(more_stop(g, e));
+                self.app.rail_action(g, e, i, sub);
+            }
+            _ => {}
+        }
+    }
+
     /// The flyout's menu: the parent's children, and the anchor it opens at, beside the rail.
     fn flyout_menu(&self, g: usize, e: usize) -> (DropdownMenu<'_>, Vec<usize>, Rect) {
         let children = self.app.chrome(&self.look).rail.children(g, e);
@@ -995,7 +1068,9 @@ impl<A: ShellApp> Host<A> {
             home_stop(),
             edge_stop(),
         ];
-        let entry = self.shell.entries().iter().any(|&((g, e), _)| entry_stop(g, e) == id);
+        let entry = self.shell.entries().iter().any(|&((g, e), _)| entry_stop(g, e) == id)
+            || self.shell.rail_folds().iter().any(|&((g, e), _)| fold_stop(g, e) == id)
+            || self.shell.rail_more().iter().any(|&((g, e), _)| more_stop(g, e) == id);
         let foot = self.shell.foot_items().iter().any(|&(k, _)| foot_item_stop(k) == id);
         !frame.contains(&id) && !entry && !foot
     }
@@ -1139,6 +1214,22 @@ impl<A: ShellApp> Host<A> {
             .iter()
             .map(|(e, _)| *e)
             .find(|&(g, e)| self.focus.ring(entry_stop(g, e)));
+        self.shell.rail_fold_focus = self
+            .shell
+            .rail_folds()
+            .iter()
+            .map(|(e, _)| *e)
+            .find(|&(g, e)| self.focus.ring(fold_stop(g, e)));
+        self.shell.rail_more_focus = self
+            .shell
+            .rail_more()
+            .iter()
+            .map(|(e, _)| *e)
+            .find(|&(g, e)| self.focus.ring(more_stop(g, e)));
+        self.shell.rail_menu = match self.layer {
+            Layer::EntryMenu(g, e) => Some((g, e)),
+            _ => None,
+        };
         self.shell.edge_focus = self.focus.ring(edge_stop());
         self.shell.panel_edge_focus = self.focus.ring(panel_edge_stop());
         self.shell.panel_toggle_focus = self.focus.ring(panel_toggle_stop());
@@ -1219,9 +1310,7 @@ impl<A: ShellApp> Host<A> {
             if let Some(r) = self.shell.rail_back_area() {
                 self.focus.stop(rail_back_stop(), r);
             }
-            for &((g, e), r) in self.shell.entries() {
-                self.focus.stop(entry_stop(g, e), r);
-            }
+            rail_stops(&mut self.focus, &self.shell);
             // The rail's edge, after its entries: keys resize the rail.
             if let Some(r) = self.shell.edge_area() {
                 self.focus.stop(edge_stop(), r);
@@ -1446,9 +1535,7 @@ impl<A: ShellApp> Host<A> {
                 self.focus.stop(home_stop(), r);
                 self.ring_mark(f, home_stop(), r);
             }
-            for &((g, e), r) in self.shell.entries() {
-                self.focus.stop(entry_stop(g, e), r);
-            }
+            rail_stops(&mut self.focus, &self.shell);
             // The foot's items and the account in the drawer's foot, after its entries, as in the
             // rail's foot.
             for &(k, r) in self.shell.foot_items() {
@@ -1533,6 +1620,30 @@ impl<A: ShellApp> Host<A> {
     /// A key on one of the frame's own stops: Enter or Space acts, the arrows move along the
     /// rail. True when the frame took it.
     fn frame_key(&mut self, key: KeyPress) -> bool {
+        // A parent's fold button: Enter or Space folds or unfolds it.
+        if key.is_press()
+            && let Some((g, e)) = self
+                .shell
+                .rail_folds()
+                .iter()
+                .map(|(k, _)| *k)
+                .find(|&(g, e)| self.focus.is(fold_stop(g, e)))
+        {
+            self.app.fold(g, e);
+            return true;
+        }
+        // An entry's more button: Enter, Space or Down opens its menu.
+        if (key.is_press() || key.is(Key::Down))
+            && let Some((g, e)) = self
+                .shell
+                .rail_more()
+                .iter()
+                .map(|(k, _)| *k)
+                .find(|&(g, e)| self.focus.is(more_stop(g, e)))
+        {
+            self.open_entry_menu(g, e);
+            return true;
+        }
         let entries: Vec<(usize, usize)> = self.shell.entries().iter().map(|(e, _)| *e).collect();
         let on = entries.iter().position(|&(g, e)| self.focus.is(entry_stop(g, e)));
         if let Some(i) = on {
@@ -2051,7 +2162,7 @@ impl<A: ShellApp> Host<A> {
                 highlight: crate::popup::stops(&rows).first().copied().unwrap_or(0),
                 sub: None,
             };
-        } else {
+        } else if !matches!(layer, Layer::EntryMenu(..)) {
             self.shell.drawer = false;
         }
     }
@@ -2217,7 +2328,7 @@ impl<A: ShellApp> Program for Host<A> {
                     self.key(k);
                 }
             }
-            Layer::Account | Layer::PanelMenu | Layer::Shortcuts | Layer::Flyout(..) => {}
+            Layer::Account | Layer::PanelMenu | Layer::Shortcuts | Layer::Flyout(..) | Layer::EntryMenu(..) => {}
             Layer::None if self.shell.searching => {
                 for k in typed().collect::<Vec<_>>() {
                     self.shell.key(k);
@@ -2353,6 +2464,16 @@ impl<A: ShellApp> Program for Host<A> {
                 let event = DropdownMenu::new(&self.look, self.app.panel_menu()).handle(&mut st, key);
                 self.account = st;
                 self.panel_menu_event(event);
+                return false;
+            }
+            Layer::EntryMenu(g, e) => {
+                let mut st = self.flyout;
+                let event = match self.entry_menu(g, e) {
+                    Some((menu, _)) => menu.handle(&mut st, key),
+                    None => MenuEvent::Closed,
+                };
+                self.flyout = st;
+                self.entry_menu_event(g, e, event);
                 return false;
             }
             Layer::None => {}
@@ -2538,6 +2659,16 @@ impl<A: ShellApp> Program for Host<A> {
                 self.account = st;
                 self.account_event(event, &acts);
             }
+            Layer::EntryMenu(g, e) => {
+                let mut st = self.flyout;
+                let window = self.window;
+                let event = match self.entry_menu(g, e) {
+                    Some((menu, anchor)) => menu.pointer(&mut st, window, anchor, p),
+                    None => MenuEvent::Closed,
+                };
+                self.flyout = st;
+                self.entry_menu_event(g, e, event);
+            }
             Layer::PanelMenu => {
                 let Some(anchor) = self.shell.panel_more_area() else {
                     self.layer = Layer::None;
@@ -2558,6 +2689,29 @@ impl<A: ShellApp> Program for Host<A> {
                     return;
                 }
                 if p.kind == PointerKind::Press && !self.app.layer_open() {
+                    // An entry's more button opens its menu; a fold button folds its parent.
+                    if let Some((g, e)) = self
+                        .shell
+                        .rail_more()
+                        .iter()
+                        .find(|(_, r)| r.contains(p.at))
+                        .map(|(k, _)| *k)
+                    {
+                        self.focus.press(p.at);
+                        self.open_entry_menu(g, e);
+                        return;
+                    }
+                    if let Some((g, e)) = self
+                        .shell
+                        .rail_folds()
+                        .iter()
+                        .find(|(_, r)| r.contains(p.at))
+                        .map(|(k, _)| *k)
+                    {
+                        self.focus.press(p.at);
+                        self.app.fold(g, e);
+                        return;
+                    }
                     if self.shell.rail_back_area().is_some_and(|r| r.contains(p.at)) {
                         self.focus.press(p.at);
                         self.app.rail_view(crate::rail::RailView::Places);
@@ -2805,6 +2959,11 @@ impl<A: ShellApp> Program for Host<A> {
                     DropdownMenu::new(&self.look, rows).render(window, anchor, f.buffer_mut(), &self.account);
                 }
             }
+            Layer::EntryMenu(g, e) => {
+                if let Some((menu, anchor)) = self.entry_menu(g, e) {
+                    menu.render(window, anchor, f.buffer_mut(), &self.flyout);
+                }
+            }
             Layer::PanelMenu => {
                 if let Some(anchor) = self.shell.panel_more_area() {
                     DropdownMenu::new(&self.look, self.app.panel_menu())
@@ -2926,4 +3085,81 @@ pub fn write_look(path: &std::path::Path, look: &Look) -> std::io::Result<()> {
         std::fs::create_dir_all(dir)?;
     }
     std::fs::write(path, serde_json::to_string_pretty(&v)? + "\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::popup::Item;
+    use crate::{RailEntry, RailGroup, Scheme};
+
+    /// A rail with a folder that has a page of its own and a menu on it.
+    #[derive(Default)]
+    struct Folder {
+        open: bool,
+        heard: Vec<String>,
+    }
+
+    impl ShellApp for Folder {
+        fn chrome<'a>(&'a self, look: &'a Look) -> Chrome<'a> {
+            let harbor = RailEntry::new("harbor")
+                .icon("D")
+                .open_icon("O")
+                .own_page()
+                .parent(self.open)
+                .actions([PopupRow::Item(Item::new("Rename"))]);
+            Chrome {
+                rail: crate::Rail::new(look, "T", "Tidevann")
+                    .groups([RailGroup::new(None, [harbor, RailEntry::new("a").child()])]),
+                top: crate::TopBar::new(look),
+                foot: crate::StatusLine::new(look),
+            }
+        }
+
+        fn fold(&mut self, g: usize, e: usize) {
+            self.open = !self.open;
+            self.heard.push(format!("fold {g} {e}"));
+        }
+
+        fn entry(&mut self, g: usize, e: usize) {
+            self.heard.push(format!("entry {g} {e}"));
+        }
+
+        fn rail_action(&mut self, g: usize, e: usize, row: usize, _sub: Option<usize>) {
+            self.heard.push(format!("action {g} {e} {row}"));
+        }
+
+        fn page(&mut self, _f: &mut Frame, _area: Rect, _cx: &mut Cx) {}
+    }
+
+    fn frame(host: &mut Host<Folder>, term: &mut ratatui::Terminal<ratatui::backend::TestBackend>) {
+        term.draw(|f| host.draw(f)).expect("a frame");
+    }
+
+    #[test]
+    fn a_press_on_the_fold_button_folds_and_one_on_the_more_button_opens_the_menu() {
+        let look = Look::new("tidevann", Scheme::Dark).unwrap();
+        let mut host = Host::new(Folder::default(), look, None);
+        let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 30)).unwrap();
+        frame(&mut host, &mut term);
+        let fold = host.shell.rail_folds()[0].1;
+        let more = host.shell.rail_more()[0].1;
+        let press = |r: Rect| Pointer::new(PointerKind::Press, Position::new(r.x, r.y));
+        host.pointer(press(fold));
+        assert_eq!(host.app.heard, ["fold 0 0"]);
+        assert!(host.app.open);
+        frame(&mut host, &mut term);
+        // The row beside it goes to its page.
+        let row = host.shell.entries()[0].1;
+        host.pointer(Pointer::new(PointerKind::Press, Position::new(row.x + 5, row.y)));
+        assert_eq!(host.app.heard.last().unwrap(), "entry 0 0");
+        frame(&mut host, &mut term);
+        host.pointer(press(more));
+        assert_eq!(host.layer, Layer::EntryMenu(0, 0));
+        frame(&mut host, &mut term);
+        assert!(crate::snapshot::text(term.backend().buffer()).contains("Rename"));
+        host.key(KeyPress::new(Key::Enter));
+        assert_eq!(host.app.heard.last().unwrap(), "action 0 0 0");
+        assert_eq!(host.layer, Layer::None);
+    }
 }

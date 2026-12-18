@@ -376,7 +376,11 @@ the contract say so that it does?
   (`stripAccount`: its tile alone, its name in the status line on focus, its menu beside the strip
   level with the foot) and the tile as the link home (proposal c29). The link home (`Rail::home`,
   `markHref`: the expanded head's mark and name, or a strip's tile; the rail's first stop, going to
-  the route by `ShellApp::go`). A side panel (`ShellApp::panel_width`/`panel`, `Shell::panel`: from lg a
+  the route by `ShellApp::go`). The app's own list (sokkel-design 299cb89): sentence titles
+  (`RailTitleStyle`), a parent's open icon and its fold button (`RailEntry::open_icon`,
+  `own_page`, `ShellApp::fold`), an entry's menu from its more button (`RailEntry::actions`,
+  `ShellApp::rail_action`, `rail.actions`) and the wash alone (`RailActiveStyle::Wash`); the
+  sentence title's column and the fold button's words asked in proposal c116. A side panel (`ShellApp::panel_width`/`panel`, `Shell::panel`: from lg a
   column at the window's end on the `sidebar` ground behind an edge, level with the top bar, a
   sheet over the page under the scrim below it), its head (`SidePanel`: tabs or a title,
   `ShellApp::panel_tabs`; its end keeping 6 columns for the toggle, 1 in the sheet; tabs as pane
