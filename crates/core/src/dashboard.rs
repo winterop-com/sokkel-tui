@@ -1854,6 +1854,12 @@ pub struct ChartWords {
     pub max: String,
     pub avg: String,
     pub current: String,
+    /// The weekdays' names, Monday first: a calendar draws their first letters. sokkel-tui's
+    /// words, English unless the app gives its locale's (the web's are its locale library's).
+    pub weekdays: [String; 7],
+    /// The months' short names, January first: a calendar running its weeks across names each
+    /// month over its first week.
+    pub months: [String; 12],
 }
 
 impl Default for ChartWords {
@@ -1883,6 +1889,20 @@ impl Default for ChartWords {
             max: "Max".into(),
             avg: "Avg".into(),
             current: "Current".into(),
+            weekdays: [
+                "Monday",
+                "Tuesday",
+                "Wednesday",
+                "Thursday",
+                "Friday",
+                "Saturday",
+                "Sunday",
+            ]
+            .map(String::from),
+            months: [
+                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+            ]
+            .map(String::from),
         }
     }
 }
@@ -2071,7 +2091,7 @@ impl Default for LinkedPanel {
 }
 
 mod chart;
-pub use chart::{BarGauge, Bins, ChartKind, ChartPanel, ChartZoom, GaugeBar};
+pub use chart::{BarGauge, Bins, ChartKind, ChartPanel, ChartZoom, GaugeBar, ZoomEnd, ZoomGrab};
 
 /// The theme's order for series without a color of their own (parts/chart).
 pub const SERIES_ORDER: [&str; 8] = [

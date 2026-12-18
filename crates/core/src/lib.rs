@@ -291,6 +291,7 @@ pub use dashboard::{
     ArrangeWords, Arranged, BarGauge, Bins, Candle, ChartBand, ChartKind, ChartLayer, ChartLine, ChartMark, ChartPanel,
     ChartWords, ChartZoom, ColorMode, DashboardPanel, Fill, GaugeBar, Legend, LinkedPanel, PanelEvent, PanelFigure,
     PanelLayout, PanelRead, PanelTool, PanelWords, Points, Series, Span, StatPanel, Threshold, TimeSeriesPanel,
+    ZoomEnd, ZoomGrab,
 };
 pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, DateState, DateWords, Day};
 pub use deck::{

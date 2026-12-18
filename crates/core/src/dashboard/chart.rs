@@ -48,7 +48,10 @@
 //! - A two-axis chart is its bars on the start's axis and its lines on the end's; linked panels
 //!   stack on one category axis, each with its own value axis; a candlestick is a column a
 //!   category, its wick the box's down and its body eighths, its volume a panel of bars under it
-//!   and its averages braille lines (proposal c101).
+//!   and its averages braille lines (proposal c101). Their zoom is a slider of two thumbs under
+//!   the last panel, its keys and the pointer answering with a new window (`zoom`'s module).
+//! - A calendar is a heatmap of days: one month a wall calendar, more their weeks across
+//!   (`calendar`'s module).
 //! - The tooltip is said in the status line ([`ChartPanel::say`]); the legend is a row of entries
 //!   that hide their series (or slices, or stages), as the time series' does: a hidden one's
 //!   swatch `swatch-hollow` and its name struck, both in `chart.base.hidden.legendItem`'s faded
@@ -60,8 +63,10 @@ use super::{
 };
 
 mod bands;
+mod calendar;
 mod panels;
 mod spread;
+mod zoom;
 use crate::cells::cols;
 use crate::glyphs::Charset;
 use crate::look::{Depth, Look, Rgba};
@@ -70,6 +75,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::Widget;
+pub use zoom::{ZoomEnd, ZoomGrab};
 
 // The pieces every chart shares.
 
@@ -743,6 +749,10 @@ pub enum ChartKind {
     Linked,
     /// A candle a category ([`ChartPanel::candles`]), its volume under it and its moving averages.
     Candlestick,
+    /// Days on a calendar, each shaded by the first series' figure: the categories are days
+    /// (`YYYY-MM-DD`), shown over the whole months they fall in; one month a wall calendar, more
+    /// running their weeks across ([`ChartPanel::horizontal`] sets the way).
+    Calendar,
 }
 
 /// A histogram's bins (`bins`): about `count` of them on round edges, or each `width` wide.
@@ -798,6 +808,9 @@ pub struct ChartPanel<'a> {
     zoom: Option<ChartZoom>,
     /// The closes before a zoomed window, which its moving averages start from.
     prior: Vec<Option<f64>>,
+    /// The zoom's slider under the last panel, on the chart narrowed to its window.
+    slider: Option<zoom::Slider>,
+    zoom_focus: Option<ZoomEnd>,
 }
 
 /// The part of a linked or candlestick chart's shared category axis in view (`zoom`): by percent
@@ -809,6 +822,9 @@ pub enum ChartZoom {
     Percent(f64, f64),
     /// The first and the last category in view, by name.
     Categories(String, String),
+    /// The first and the last category in view, by place from 0: what the slider's keys and the
+    /// pointer answer with ([`ChartPanel::zoom_key`], [`ChartPanel::zoom_pointer`]).
+    Window(usize, usize),
 }
 
 /// Where a chart put its plot in its panel's body, and its value axis' ends.
@@ -865,6 +881,8 @@ impl<'a> ChartPanel<'a> {
             volume: None,
             zoom: None,
             prior: Vec::new(),
+            slider: None,
+            zoom_focus: None,
         }
     }
 
@@ -1158,10 +1176,11 @@ impl<'a> ChartPanel<'a> {
     /// The part of a linked or a candlestick chart's shared axis in view (`zoom`): the panels,
     /// their figures, the candles and the volume drawn and said for those categories alone, each
     /// value axis fitting the figures in view and the moving averages read from the closes before
-    /// it too. The categories [`ChartPanel::category_at`] gives and [`ChartPanel::say`] takes are
-    /// counted from the window's first. Moving the window is the app's (the zoom slider's reading
-    /// in cells is open, proposal c101): it gives the window each frame. Other kinds draw every
-    /// category.
+    /// it too, and the zoom's slider in a row under the last panel's categories. The categories
+    /// [`ChartPanel::category_at`] gives and [`ChartPanel::say`] takes are counted from the
+    /// window's first. The window is the app's: the slider's keys ([`ChartPanel::zoom_key`]) and
+    /// the pointer ([`ChartPanel::zoom_pointer`]) answer with a new one, which the app gives back
+    /// the next frame. Other kinds draw every category and no slider.
     pub fn zoom(mut self, zoom: ChartZoom) -> Self {
         self.zoom = Some(zoom);
         self
@@ -1170,6 +1189,12 @@ impl<'a> ChartPanel<'a> {
     /// The first and the last category in view, where `zoom` narrows a linked or candlestick
     /// chart; `None` where every category is drawn.
     pub fn window(&self) -> Option<(usize, usize)> {
+        let (a, b) = self.span()?;
+        (a > 0 || b + 1 < self.x.len()).then_some((a, b))
+    }
+
+    /// The window `zoom` gives a linked or candlestick chart, the whole axis included.
+    fn span(&self) -> Option<(usize, usize)> {
         if !matches!(self.kind, ChartKind::Linked | ChartKind::Candlestick) || self.x.is_empty() {
             return None;
         }
@@ -1189,18 +1214,19 @@ impl<'a> ChartPanel<'a> {
                 let b = self.x.iter().position(|c| c == to).unwrap_or(last);
                 (a.min(b), a.max(b))
             }
+            ChartZoom::Window(a, b) => (*a.min(b), *a.max(b)),
         };
-        let (a, b) = (a.min(last), b.min(last));
-        (a > 0 || b < last).then_some((a, b))
+        Some((a.min(last), b.min(last)))
     }
 
-    /// The chart narrowed to its window: its categories, its series' figures and its candles,
-    /// with the closes before it kept for the moving averages.
+    /// The chart narrowed to its window, with the zoom's slider: its categories, its series'
+    /// figures and its candles, with the closes before it kept for the moving averages.
     fn windowed(&self) -> Option<ChartPanel<'a>> {
-        let (a, b) = self.window()?;
+        let (a, b) = self.span()?;
         let cut = |v: &[Option<f64>]| (a..=b).map(|i| v.get(i).copied().flatten()).collect::<Vec<_>>();
         let mut w = self.clone();
         w.zoom = None;
+        w.slider = Some(zoom::Slider { a, b, n: self.x.len() });
         w.x = self.x[a..=b].to_vec();
         for s in &mut w.series {
             s.values = cut(&s.values);
@@ -1228,6 +1254,9 @@ impl<'a> ChartPanel<'a> {
     pub fn height(&self, width: u16) -> u16 {
         if let Some(w) = self.windowed() {
             return w.height(width);
+        }
+        if self.kind == ChartKind::Calendar {
+            return frame_rows(&self.frame, width) + self.calendar_rows();
         }
         if self.kind == ChartKind::Histogram {
             return self.binned().height(width);
@@ -1264,11 +1293,14 @@ impl<'a> ChartPanel<'a> {
             }
             ChartKind::Histogram => 0,
             ChartKind::Range | ChartKind::Fan | ChartKind::Stream | ChartKind::Dual => 8 + 2 + legend,
-            ChartKind::Candlestick => 8 + 2 + legend + if self.has_volume() { 4 } else { 0 },
+            ChartKind::Candlestick => {
+                8 + 2 + legend + if self.has_volume() { 4 } else { 0 } + u16::from(self.slider.is_some())
+            }
             ChartKind::Linked => {
                 let n = self.linked_panels().len() as u16;
-                n * 5 + 2 + legend
+                n * 5 + 2 + legend + u16::from(self.slider.is_some())
             }
+            ChartKind::Calendar => self.calendar_rows(),
         };
         frame + body
     }
@@ -1408,7 +1440,9 @@ impl<'a> ChartPanel<'a> {
                     )
                 })
                 .collect(),
-            ChartKind::Gauge | ChartKind::Heatmap | ChartKind::Boxplot | ChartKind::Histogram => Vec::new(),
+            ChartKind::Gauge | ChartKind::Heatmap | ChartKind::Boxplot | ChartKind::Histogram | ChartKind::Calendar => {
+                Vec::new()
+            }
         }
     }
 
@@ -1492,6 +1526,9 @@ impl<'a> ChartPanel<'a> {
             return None;
         }
         let look = self.frame.look;
+        if self.kind == ChartKind::Calendar {
+            return Some(self.calendar_geo(body));
+        }
         let legend_h = self.legend_rows(look, body.width);
         if let Some(g) = self.panel_geo(body, legend_h) {
             return (g.plot.width >= 4 && g.plot.height >= 1).then_some(g);
@@ -1717,7 +1754,7 @@ impl<'a> ChartPanel<'a> {
             ChartKind::Scatter => self.point_at(g, at),
             ChartKind::Range | ChartKind::Fan | ChartKind::Stream | ChartKind::Linked => {
                 let band = Rect {
-                    height: g.legend.y.saturating_sub(p.y).max(p.height),
+                    height: self.below_plot(g).saturating_sub(p.y).max(p.height),
                     ..p
                 };
                 if !band.contains(at) {
@@ -1730,7 +1767,7 @@ impl<'a> ChartPanel<'a> {
             }
             ChartKind::Dual | ChartKind::Candlestick => {
                 let band = Rect {
-                    height: g.legend.y.saturating_sub(p.y).max(p.height),
+                    height: self.below_plot(g).saturating_sub(p.y).max(p.height),
                     ..p
                 };
                 if !band.contains(at) {
@@ -1783,6 +1820,7 @@ impl<'a> ChartPanel<'a> {
                     .map(|(i, _, _)| i)
             }
             ChartKind::Gauge => g.body.contains(at).then_some(0),
+            ChartKind::Calendar => self.calendar_category_at(g, at),
         }
     }
 
@@ -1824,6 +1862,7 @@ impl<'a> ChartPanel<'a> {
             ChartKind::Stream | ChartKind::Linked => self.say_series(category),
             ChartKind::Dual => self.say_dual(category),
             ChartKind::Candlestick => self.say_candle(category),
+            ChartKind::Calendar => self.say_day(category),
             ChartKind::Bar | ChartKind::Heatmap => {
                 let x = self.x.get(category)?;
                 let figures: Vec<String> = self
@@ -2083,12 +2122,14 @@ impl Widget for &ChartPanel<'_> {
             ChartKind::Dual => self.draw_dual(buf, look, &inks, g),
             ChartKind::Linked => self.draw_linked(buf, look, &inks, g),
             ChartKind::Candlestick => self.draw_candles(buf, look, &inks, g),
+            ChartKind::Calendar => self.draw_calendar(buf, look, &inks, g),
             ChartKind::Histogram => {}
             ChartKind::Gauge => self.draw_gauge(buf, look, &inks, g),
             ChartKind::Heatmap => self.draw_heatmap(buf, look, &inks, g),
             ChartKind::Donut | ChartKind::Pie => self.draw_donut(buf, look, &inks, g),
             ChartKind::Funnel => self.draw_funnel(buf, look, &inks, g),
         }
+        self.draw_zoom(buf, look, &inks, g);
         if self.legend == Legend::List && g.legend.height > 0 {
             let entries = self.entries(look);
             let places = legend_places(&entries, g.legend.x, g.legend.y, g.legend.right(), g.legend.height);

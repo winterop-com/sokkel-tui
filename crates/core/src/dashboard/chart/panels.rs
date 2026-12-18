@@ -46,7 +46,9 @@ impl ChartPanel<'_> {
                 legend_h.min(body.height.saturating_sub(rows)),
             )
         };
-        let h = body.height.saturating_sub(legend_h + 2);
+        // The zoom's slider takes a row under the category axis, over the legend.
+        let zr = u16::from(self.slider.is_some());
+        let h = body.height.saturating_sub(legend_h + 2 + zr);
         let widest = |ends: (f64, f64)| {
             [ends.1, (ends.0 + ends.1) / 2.0, ends.0]
                 .map(|v| text::width(&self.figure(v)))
@@ -95,7 +97,7 @@ impl ChartPanel<'_> {
             lo,
             hi,
             label_w,
-            legend: legend_at(h + 2),
+            legend: legend_at(h + 2 + zr),
         })
     }
 

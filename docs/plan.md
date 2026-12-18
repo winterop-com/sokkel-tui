@@ -78,10 +78,15 @@ the contract say so that it does?
   figures without a grid), linked panels (`LinkedPanel`: a panel a series, each named with its own
   axis, line, area or bars, hanging or standing, by weight) and a candlestick (`Candle`: the wick
   and a body of eighths in the rise's or the fall's tone, OHLC bars, the volume panel, moving
-  `averages`), its window in view by `zoom` (`ChartZoom`), which the app moves. Not yet: the
-  zoom's slider and keys (c101, open), radar, rose, rings, treemap, sunburst, sankey and parallel
-  (not read in cells at a panel's size), calendar (no reading of a month in cells yet), the stat
-  tile's arranged tools, the arranged grid's widget palette and its end drop zone.
+  `averages`), its window in view by `zoom` (`ChartZoom`), which the app holds, with the zoom's
+  slider under the last panel (c101 as sokkel-design dc8852e answered it): two thumbs, each a Tab
+  stop (`zoom_focus`, `ZoomEnd`), the arrows, PageUp, PageDown, Home and End (`zoom_key`), a drag
+  on an end, the window or a panel and Ctrl with the wheel (`zoom_pointer`, `ZoomGrab`), the
+  window said (`say_window`, `Mon to Fri`). The calendar (`ChartKind::Calendar`): a heatmap of
+  days in `shades` in `colors.value`'s token, one month a wall calendar, more running their weeks
+  across, the day under the pointer said. Not yet: radar, rose, rings, treemap, sunburst, sankey
+  and parallel (not read in cells at a panel's size), the stat tile's arranged tools, the arranged
+  grid's widget palette and its end drop zone.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
   page over the status line, for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.
