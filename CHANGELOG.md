@@ -167,6 +167,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   `slides` sheet shows one with its own step and its words.
 - The contract pinned at sokkel-design dc8852e: the tone variants of zone-layer and
   coverage-layer, the scene canvas's rotate rings' paints.
+- The contract pinned at sokkel-design d733041, contract 0.44.0 (from e1cad0b): the presentation
+  parts stable, the resolved tokens naming sokkel-ui 060a176 (no value changes).
 
 ### Fixed
 
