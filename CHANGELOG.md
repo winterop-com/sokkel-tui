@@ -11,6 +11,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.44.0 (2026-12-18)
+
 ### Breaking
 
 - `Column` has a new public field, `stack` (a `StackPlace`, `Line` by default); code that builds a
