@@ -151,6 +151,13 @@ fn the_steps_follow_the_deck_slides_step() {
     let dark = s_look(&look);
     let s = StepsSlide::new(&look, ["Fetch", "Transform", "Validate"]).headline("Three steps");
     assert_eq!(s.steps(), 3);
+    // In a deck the deck says the step; given its own outside one, the slide offers the words.
+    assert_eq!(s.tip(), None);
+    assert_eq!(s.clone().step(1).tip().as_deref(), Some("Step 2 of 3"));
+    assert_eq!(
+        s.clone().step(9).step_of("{number}/{count}").tip().as_deref(),
+        Some("3/3")
+    );
     let buf = stage(&s, 80, SlideStep::at(1, 3));
     let (tx, ty) = find(&buf, " 2 ").expect("the current tile");
     assert_eq!(

@@ -138,14 +138,16 @@ fn a_parent_with_a_page_and_an_open_icon_has_a_fold_button_after_its_row() {
         (row_at.x + 1, row_at.y, 1),
         "its icon's column"
     );
-    // Focus on it: focus-mark at the row's start, the label and the chevron of its state said.
+    // Focus on it: focus-mark at the row's start, the label and what Enter does said in words
+    // (foldingRail.fold while it is open, foldingRail.unfold while it is folded).
     let focused = rail.clone().fold_focused(Some((2, 0)));
     let buf = draw(&focused, 29, 20);
     assert_eq!(buf[(0, row_at.y)].symbol(), look.glyphs().focus_mark);
-    assert_eq!(
-        focused.tip().unwrap(),
-        format!("harbor  {}", look.glyphs().chevron_down)
-    );
+    assert_eq!(focused.tip().unwrap(), "harbor  Fold");
+    let shut = Rail::new(&look, "T", "Tidevann")
+        .groups(groups(false))
+        .fold_focused(Some((2, 0)));
+    assert_eq!(shut.tip().unwrap(), "harbor  Unfold");
     // Collapsed and in a strip there is none.
     assert!(rail.clone().collapsed(true, true).layout(area, 0).folds.is_empty());
     assert!(rail.clone().strip().layout(area, 0).folds.is_empty());
@@ -346,10 +348,12 @@ fn enter_on_the_fold_button_folds_its_parent() {
     // harbor holds the place shown: it starts unfolded, and the button folds it.
     let before = shot(&fold);
     assert!(before.contains("Plan for rebuild-index"), "{before}");
+    assert!(status(&before).contains("harbor  Fold"), "{before}");
     fold.push("enter");
     let after = shot(&fold);
     assert!(after.contains("heard fold 2 0 false"), "{after}");
     assert!(!after.contains("Plan for rebuild-index"), "{after}");
+    assert!(status(&after).contains("harbor  Unfold"), "{after}");
 }
 
 #[test]

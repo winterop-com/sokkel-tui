@@ -105,7 +105,12 @@ pub fn draw(f: &mut Frame, look: &Look) {
         ],
     )
     .kicker("The pipeline")
-    .headline("Four steps a night");
+    .headline("Four steps a night")
+    .step(1);
+    let steps_said = format!(
+        "its own step outside a deck, said \"{}\": done raised, current in the accent, to come dimmed",
+        steps.tip().unwrap_or_default()
+    );
     let hidden = StepsSlide::new(look, ["Fetch", "Transform", "Validate", "Upload", "Index", "Notify"])
         .headline("Six steps, the rest to come")
         .later(StepsLater::Hidden);
@@ -150,12 +155,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
             &statement,
             SlideStep::OUTSIDE,
         ),
-        (
-            "StepsSlide",
-            "step 2 of 4: done raised, current in the accent, to come dimmed",
-            &steps,
-            SlideStep::at(1, 4),
-        ),
+        ("StepsSlide", &steps_said, &steps, SlideStep::OUTSIDE),
         (
             "StepsSlide",
             "six steps a size down, those to come hidden in their places",

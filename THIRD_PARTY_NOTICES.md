@@ -4,7 +4,8 @@ sokkel-tui carries the following work of others.
 
 ## BSD 3-Clause License
 
-- `crates/core/src/code_editor/json-schema-2020-12.json` is the JSON Schema 2020-12 meta-schema
+- `crates/core/tokens/json-schema-2020-12.json`, sokkel-design's `vendor/json-schema-2020-12.json`
+  fetched at the pinned commit, is the JSON Schema 2020-12 meta-schema
   (https://json-schema.org/draft/2020-12/schema) and its seven vocabulary meta-schemas, merged into
   one object whose references stay inside it, as sokkel-ui's `JSON_SCHEMA_2020_12` holds them
   (`packages/core/src/components/json-schema.ts`, written out as JSON). Copyright (c) 2022 JSON
