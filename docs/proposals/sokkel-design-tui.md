@@ -3176,7 +3176,9 @@ edges it shares; its 3 px ring at half strength is a blend no cell draws, and wi
 active place is in reverse video. The caret is the terminal's cursor in the empty active place, and
 stays at the code's end: a character typed fills the next place, Backspace takes the last one away,
 a character the places do not take is not typed, and a paste is taken whole when the places take
-every character in it (spaces left out), filling from the caret, else refused. The issues below
+every character in it (its separators left out: any space, the hyphen, the dashes U+2010 to
+U+2015 and the minus sign, as the contract's input row now says), filling from the caret, else
+refused. The issues below
 are lines under the places, each its tone's mark and a column before its words in the tone's ink,
 its detail and actions in `muted-foreground` under it, the help after them; with `mark` the issue
 mark stands a column after the places' last row and is a stop after the input. `reason` shuts the

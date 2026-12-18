@@ -23,8 +23,9 @@
 //! - The caret stays at the code's end: a character typed goes into the next place, Backspace takes
 //!   the last one away. A terminal's one input has no caret to move between the places, as a phone
 //!   does not offer one either. A character the places do not take (a letter in a digits code) is
-//!   not typed; a paste is taken whole when every character in it is taken (spaces left out),
-//!   filling the places from the caret, and refused otherwise.
+//!   not typed; a paste is taken whole when every character in it is taken, its separators left
+//!   out (any space, the hyphen, the dashes U+2010 to U+2015 and the minus sign, as sokkel-ui's
+//!   `codeFromPaste`), filling the places from the caret, and refused otherwise.
 //! - The issues below (`issuePlacement` below, the default) are lines under the places, each its
 //!   tone's mark and a column before its words in the tone's ink, its detail and actions in
 //!   `muted-foreground` under it; the help after them. With `mark`, the issue mark stands a column
@@ -84,6 +85,19 @@ pub enum OneTimeCodeFocus {
     Input,
     /// The issue mark, with `mark` placement.
     Mark,
+}
+
+/// A pasted code without the separators it is written with ("123 456", "123-456"), so its
+/// characters fill the places: any space, the hyphen, the dashes U+2010 to U+2015 and the minus
+/// sign U+2212 are left out, as sokkel-ui's `codeFromPaste` leaves them out. A paste with any other
+/// character the places do not take is still refused whole.
+pub fn code_from_paste(pasted: &str) -> String {
+    pasted.chars().filter(|&c| !is_code_separator(c)).collect()
+}
+
+/// A character a code is written with between its groups (ECMAScript's `\s` with the dashes).
+fn is_code_separator(c: char) -> bool {
+    c.is_whitespace() || c == '\u{feff}' || c == '-' || ('\u{2010}'..='\u{2015}').contains(&c) || c == '\u{2212}'
 }
 
 /// What a key or a paste did.
@@ -437,12 +451,13 @@ impl<'a> OneTimeCodeField<'a> {
     }
 
     /// Text pasted into the input: taken whole when the places take every character in it
-    /// (spaces left out), from the caret, as far as the places go; refused otherwise.
+    /// (its separators left out: see [`code_from_paste`]), from the caret, as far as the places
+    /// go; refused otherwise.
     pub fn paste(&self, state: &OneTimeCodeState, text: &str) -> OneTimeCodeEvent {
         if self.shut() || state.focus != OneTimeCodeFocus::Input {
             return OneTimeCodeEvent::Ignored;
         }
-        let pasted: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
+        let pasted: Vec<char> = code_from_paste(text).chars().collect();
         if pasted.is_empty() || !pasted.iter().all(|&c| self.characters.takes(c)) {
             return OneTimeCodeEvent::Ignored;
         }

@@ -380,7 +380,7 @@ pub use number_field::{
 };
 pub use one_time_code_field::{
     CodeCharacters, CodeIssuePlacement, OneTimeCodeEvent, OneTimeCodeField, OneTimeCodeFocus, OneTimeCodeState,
-    code_groups,
+    code_from_paste, code_groups,
 };
 pub use page_header::{HeaderLayout, PageHeader, PageHeaderWords};
 pub use page_state::{Outcome, PageState, PageStateWords, StateTone};

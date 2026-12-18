@@ -11,6 +11,12 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Fixed
+
+- `OneTimeCodeField`: a paste leaves out its separators as the contract's input row and sokkel-ui's
+  `codeFromPaste` do (any space, the hyphen, the dashes U+2010 to U+2015 and the minus sign), so a
+  code pasted as 123-456 fills the places where it was refused. `code_from_paste` is public.
+
 ## 0.43.0 (2026-12-17)
 
 ### Added

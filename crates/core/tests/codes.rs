@@ -10,8 +10,8 @@ use sokkel_tui::{
     Charset, CodeCharacters, CodeIssuePlacement, CodeReadout, CodeReadoutEvent, CodeReadoutWords, CodeVariant,
     Countdown, CountdownShape, CountdownState, CountdownTone, CountdownWords, Depth, Issue, Key, KeyPress, Look,
     OneTimeCodeEvent, OneTimeCodeField, OneTimeCodeFocus, OneTimeCodeState, PhoneEvent, PhoneNumber, PhoneNumberWords,
-    Pointer, PointerKind, Scheme, code_chunks, code_groups, countdown_at, countdown_ms, countdown_text, snapshot,
-    spoken_code, tel_href,
+    Pointer, PointerKind, Scheme, code_chunks, code_from_paste, code_groups, countdown_at, countdown_ms,
+    countdown_text, snapshot, spoken_code, tel_href,
 };
 
 fn look() -> Look {
@@ -112,7 +112,7 @@ fn a_code_pasted_whole_fills_the_places() {
     let field = OneTimeCodeField::new(&look, "Code", "");
     assert_eq!(field.paste(&st, "481 226"), OneTimeCodeEvent::Complete("481226".into()));
     assert_eq!(
-        field.paste(&st, "48-1226"),
+        field.paste(&st, "48a1226"),
         OneTimeCodeEvent::Ignored,
         "a character it does not take"
     );
@@ -121,6 +121,42 @@ fn a_code_pasted_whole_fills_the_places() {
         field.paste(&st, "12269999"),
         OneTimeCodeEvent::Complete("481226".into())
     );
+}
+
+#[test]
+fn a_paste_leaves_its_separators_out() {
+    let look = look();
+    let st = OneTimeCodeState::new().focused(OneTimeCodeFocus::Input);
+    let field = OneTimeCodeField::new(&look, "Code", "");
+    for pasted in [
+        "481-226",
+        "481\u{2010}226",
+        "481\u{2011}226",
+        "481\u{2012}226",
+        "481\u{2013}226",
+        "481\u{2014}226",
+        "481\u{2015}226",
+        "481\u{2212}226",
+        " 481 - 226\t",
+        "481\u{a0}226",
+    ] {
+        assert_eq!(
+            field.paste(&st, pasted),
+            OneTimeCodeEvent::Complete("481226".into()),
+            "{pasted:?}"
+        );
+    }
+    assert_eq!(
+        code_from_paste("12\u{2016}34"),
+        "12\u{2016}34",
+        "the double bar is no dash"
+    );
+    assert_eq!(
+        field.paste(&st, "481_226"),
+        OneTimeCodeEvent::Ignored,
+        "an underscore is no separator"
+    );
+    assert_eq!(field.paste(&st, "- -"), OneTimeCodeEvent::Ignored, "separators alone");
 }
 
 #[test]
