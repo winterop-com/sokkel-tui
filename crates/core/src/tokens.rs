@@ -5,7 +5,9 @@
 //! lengths in px, text roles), the density levels, and the resolved paints keyed
 //! `<part>.<variant>.<state>.<piece>`, each with its opaque `flat` and `faded` forms.
 //! `index.json` holds the cell grid (`cells`) and the color depths (`colorDepth`); `glyphs.json`
-//! the glyphs a part draws in cells, in Unicode and ASCII.
+//! the glyphs a part draws in cells, in Unicode and ASCII. `json-schema-2020-12.json`, the
+//! contract's `vendor/` copy of the JSON Schema 2020-12 meta-schema, is the code editor's
+//! ([`crate::json_schema_2020_12`]).
 
 use serde_json::Value;
 use std::sync::OnceLock;

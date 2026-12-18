@@ -49,8 +49,10 @@
 //!   unfolded, and no chevron at its end. On a parent with a page of its own
 //!   ([`RailEntry::own_page`]) that column is its fold button (`foldButton`), a stop of its own after
 //!   the row: Enter or Space folds it ([`crate::app::ShellApp::fold`]), `focus-mark` in `ring` at the
-//!   row's first column while it has focus, and the status line says the parent's label and the
-//!   chevron of its state. Collapsed and in a strip, its icon.
+//!   row's first column while it has focus, and the status line says the parent's label and what
+//!   Enter does to it in words, "Unfold" while it is folded and "Fold" while it is open
+//!   ([`RailWords::unfold`], [`RailWords::fold`], `foldingRail.unfold` and `foldingRail.fold`).
+//!   Collapsed and in a strip, its icon.
 //! - An entry's menu ([`RailEntry::actions`], the spec's `actions`): the more button, `ellipsis`
 //!   with a column either side over the row's last three columns (three before a chevron), shown
 //!   while the row has hover, keyboard focus or its menu open, the label cut a column before it and
@@ -431,6 +433,10 @@ pub struct RailWords {
     pub places: String,
     /// An entry's more button: "Actions for {item}" (`rail.actions`).
     pub actions: String,
+    /// What Enter does on an open parent's fold button: "Fold" (`foldingRail.fold`).
+    pub fold: String,
+    /// What Enter does on a folded parent's fold button: "Unfold" (`foldingRail.unfold`).
+    pub unfold: String,
 }
 
 impl Default for RailWords {
@@ -442,6 +448,8 @@ impl Default for RailWords {
             unread: "Unread".into(),
             places: "All places".into(),
             actions: "Actions for {item}".into(),
+            fold: "Fold".into(),
+            unfold: "Unfold".into(),
         }
     }
 }
@@ -456,6 +464,8 @@ impl RailWords {
             "rail.unread" => &self.unread,
             "rail.places" => &self.places,
             "rail.actions" => &self.actions,
+            "foldingRail.fold" => &self.fold,
+            "foldingRail.unfold" => &self.unfold,
             _ => return None,
         })
     }
@@ -989,19 +999,18 @@ impl<'a> Rail<'a> {
     /// What the status line says while an entry has focus: a collapsed entry's label, its count
     /// or unread said in words (principle 23).
     pub fn tip(&self) -> Option<String> {
-        // The more button says its name; the fold button its parent's label and the chevron of
-        // its state (the contract has no word for it yet: proposal c116).
+        // The more button says its name; the fold button its parent's label and, in words, what
+        // Enter does to it, which says whether it is open (`foldButton`, proposal c116).
         if let Some(entry) = self.more_focused.and_then(|(g, e)| self.entry(g, e)) {
             return Some(self.words.actions_for(&entry.label));
         }
         if let Some(entry) = self.fold_focused.and_then(|(g, e)| self.entry(g, e)) {
-            let glyphs = self.look.glyphs();
-            let state = if entry.parent == Some(true) {
-                glyphs.chevron_down
+            let does = if entry.parent == Some(true) {
+                &self.words.fold
             } else {
-                glyphs.chevron
+                &self.words.unfold
             };
-            return Some(format!("{}  {state}", entry.label));
+            return Some(format!("{}  {does}", entry.label));
         }
         let (g, e) = self.focused?;
         let entry = self.groups.get(g)?.entries.get(e)?;

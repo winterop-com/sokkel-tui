@@ -3,7 +3,7 @@
 # Read, never written.
 
 TOKENS := crates/core/tokens
-FILES := tokens/tokens.resolved.json index.json glyphs.json
+FILES := tokens/tokens.resolved.json index.json glyphs.json vendor/json-schema-2020-12.json
 PIN := $(shell python3 -c "import json;print(json.load(open('sokkel-design.json'))['commit'])")
 REF ?= $(PIN)
 FETCH = gh api -H "Accept: application/vnd.github.raw" "repos/winterop-com/sokkel-design/contents/$(1)?ref=$(2)"
@@ -11,7 +11,7 @@ FETCH = gh api -H "Accept: application/vnd.github.raw" "repos/winterop-com/sokke
 .PHONY: help tokens tokens-check fmt fmt-check check test specimens release all clean
 
 help:
-	@echo "make tokens        fetch sokkel-design's tokens, index and glyphs at the pin (REF=<commit> moves it)"
+	@echo "make tokens        fetch sokkel-design's tokens, index, glyphs and meta-schema at the pin (REF=<commit> moves it)"
 	@echo "make tokens-check  fail when the copy is not sokkel-design's"
 	@echo "make fmt           format the workspace"
 	@echo "make check         clippy with warnings denied"

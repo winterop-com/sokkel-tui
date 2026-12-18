@@ -380,7 +380,8 @@ the contract say so that it does?
   (`RailTitleStyle`), a parent's open icon and its fold button (`RailEntry::open_icon`,
   `own_page`, `ShellApp::fold`), an entry's menu from its more button (`RailEntry::actions`,
   `ShellApp::rail_action`, `rail.actions`) and the wash alone (`RailActiveStyle::Wash`); the
-  sentence title's column and the fold button's words asked in proposal c116. A side panel (`ShellApp::panel_width`/`panel`, `Shell::panel`: from lg a
+  sentence title in the entries' icon column and the fold button's state said in words
+  (`foldingRail.unfold` and `foldingRail.fold`, c116 as sokkel-design dc8852e answered it). A side panel (`ShellApp::panel_width`/`panel`, `Shell::panel`: from lg a
   column at the window's end on the `sidebar` ground behind an edge, level with the top bar, a
   sheet over the page under the scrim below it), its head (`SidePanel`: tabs or a title,
   `ShellApp::panel_tabs`; its end keeping 6 columns for the toggle, 1 in the sheet; tabs as pane
@@ -513,7 +514,7 @@ the contract say so that it does?
   `u` flag reads them), and the query's `\n` a line break; Ctrl+D selecting the word at
   the caret and bringing the selection's next occurrence into view. A document naming the 2020-12
   dialect that the app answers none for is checked against its meta-schema
-  (`json_schema_2020_12`, sokkel-ui's flattened copy, carried until the contract ships one, c96),
+  (`json_schema_2020_12`, the contract's `vendor/json-schema-2020-12.json` fetched with the tokens, c96),
   the checker following `$dynamicRef` and reading `propertyNames` and the `uri`,
   `uri-reference` and `regex` formats. Left out: selecting every match (one selection range, as
   the cells note allows).
@@ -811,7 +812,8 @@ the contract say so that it does?
   title and the muted subtitle), `statement_slide` (`StatementSlide`, the figure in a block-figure
   font of half blocks three rows tall where it fits and its words in ASCII, over the statement and
   the detail), `steps_slide` (`StepsSlide`, the step tiles as number cells, done raised, current in
-  the accent, to come dimmed or hidden in their places, reverse video and dim without color),
+  the accent, to come dimmed or hidden in their places, reverse video and dim without color; given
+  its own step outside a deck, `StepsSlide::tip` offers `Step 2 of 4` for the status line),
   `comparison_slide` (`ComparisonSlide`, two equal panels with the after panel's bar, the arrow
   between, the after panel and the arrow from the second step), `quote_slide` (`QuoteSlide`, the
   mark in half blocks, the words, the name bold and the role muted on one row), `picture_slide`

@@ -15,6 +15,11 @@
 //!   hidden in its place with [`StepsLater::Hidden`], so the list does not move as steps come in.
 //! - The items are 16 px apart (12 past four), and with no room for that, none; the list is
 //!   centered in the frame under the header, 32 px under it.
+//!
+//! The current step is marked for a reader in words, not by its tile alone: in a deck the deck's
+//! status line says it ([`crate::Deck::tip`], `Step 2 of 4`); a slide given its own step outside
+//! one offers the same words ([`StepsSlide::tip`], `deck.stepOf`), which the app says in the status
+//! line while what shows the slide has focus.
 
 use crate::look::{Depth, Look, Rgba};
 use crate::slide::{self, Canvas, SlideContent, SlideStep};
@@ -67,6 +72,7 @@ pub struct StepsSlide {
     kicker: Option<String>,
     step: Option<usize>,
     later: StepsLater,
+    step_of: String,
 }
 
 impl StepsSlide {
@@ -80,6 +86,7 @@ impl StepsSlide {
             kicker: None,
             step: None,
             later: StepsLater::Dimmed,
+            step_of: "Step {number} of {count}".into(),
         }
     }
 
@@ -107,6 +114,26 @@ impl StepsSlide {
     /// How many steps a deck slide showing it takes: one per item.
     pub fn steps(&self) -> usize {
         self.items.len().max(1)
+    }
+
+    /// The words the current step is said in, `{number}` and `{count}` put in (`deck.stepOf`,
+    /// "Step {number} of {count}").
+    pub fn step_of(mut self, words: impl Into<String>) -> Self {
+        self.step_of = words.into();
+        self
+    }
+
+    /// The current step in words for the status line (`Step 2 of 4`), while the slide has its own
+    /// step ([`StepsSlide::step`]); in a deck the deck says it ([`crate::Deck::tip`]), and with no
+    /// step every step shows and there is none to say.
+    pub fn tip(&self) -> Option<String> {
+        let count = self.steps();
+        let number = self.step?.min(count - 1) + 1;
+        Some(
+            self.step_of
+                .replace("{number}", &number.to_string())
+                .replace("{count}", &count.to_string()),
+        )
     }
 }
 

@@ -22,7 +22,9 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
     chevron. With `RailEntry::own_page` (a page of its own) the icon column is the fold button, a
     stop of its own after the row: Enter or Space (or a press) folds it through the new
     `ShellApp::fold`, `focus-mark` in `ring` at the row's start, the status line saying the label
-    and the chevron of its state (proposal c116).
+    and what Enter does in words (`RailWords::fold` and `RailWords::unfold`, the catalog's
+    `foldingRail.fold` "Fold" and `foldingRail.unfold` "Unfold"), as sokkel-design dc8852e answered
+    proposal c116: a chevron gives a reader a symbol, not a state.
   - `RailEntry::actions` (`actions`, `PopupRow`s as the tree's row actions take them): the more
     button, the ellipsis over the row's last three columns (three before a chevron), shown while
     the row has hover, focus or its menu open, the label cut before it and the count or dot
@@ -44,8 +46,10 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   (`EditorState::resolve` with `None`, or no answer yet) is checked against the dialect's
   meta-schema, as sokkel-ui's checker carries it. `json_schema_2020_12` is sokkel-ui's flattened
   `JSON_SCHEMA_2020_12`, which an app may give as `schema` to check and complete a JSON Schema
-  being written; `JSON_SCHEMA_2020_12_ID` its address. THIRD_PARTY_NOTICES.md carries its
-  license.
+  being written; `JSON_SCHEMA_2020_12_ID` its address. It is read from the contract's
+  `vendor/json-schema-2020-12.json`, which `make tokens` now fetches at the pin with the tokens
+  (proposal c96, item 4, accepted in sokkel-design dc8852e), in place of the crate's own copy;
+  the same file. THIRD_PARTY_NOTICES.md carries its license.
 - The code editor's and the schema form's checkers follow `$dynamicRef` and `$ref` to `#` or to
   the root's anchor, and read the `uri`, `uri-reference` and `regex` formats as ajv-formats does;
   the code editor's reads `propertyNames`.
@@ -56,6 +60,13 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   too. `ChartPanel::window` gives the categories in view. The app moves the window; the slider
   under the last panel waits for proposal c101's answer. The gallery's candlestick opens on its
   last ten days.
+- `StepsSlide::tip`: a steps slide given its own step outside a deck (`StepsSlide::step`) offers
+  its current step in words for the status line, `Step 2 of 4` (`deck.stepOf`, set by
+  `StepsSlide::step_of`), which the app says while what shows the slide has focus; in a deck the
+  deck's tip says it (parts/steps-slide's cells note at sokkel-design dc8852e). The gallery's
+  `slides` sheet shows one with its own step and its words.
+- The contract pinned at sokkel-design dc8852e: the tone variants of zone-layer and
+  coverage-layer, the scene canvas's rotate rings' paints.
 
 ### Fixed
 
