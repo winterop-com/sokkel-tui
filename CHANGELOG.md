@@ -13,6 +13,29 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- The chart's zoom slider (proposal c101, as sokkel-design dc8852e answered it in parts/chart's
+  cells note): linked panels and the candlestick with a `zoom` draw a slider of two thumbs in a
+  row under the last panel's categories, the axis in `rule`, the window `rule-heavy` in `primary`,
+  each end a `status-dot` in `ring`. `ChartPanel::zoom_focus` (`ZoomEnd`) rings the thumb with
+  focus (reverse video without color), a Tab stop after the legend's entries that the app moves
+  to. `ChartPanel::zoom_key` answers the arrows (an end a category, never past the other),
+  PageUp and PageDown (the window its own width) and Home and End (the end to the axis's first or
+  last category); `ChartPanel::zoom_pointer` (`ZoomGrab`, kept by the app from press to release)
+  a drag on an end, on the window or across a panel, and Ctrl with the wheel narrowing or
+  widening the window about the pointer. Each answers with a `ChartZoom::Window(first, last)`
+  (new) the app holds and gives back. `ChartPanel::say_window` says the window for the status
+  line (`Apr to Aug`, `words.to`). `ChartPanel::zoom_slider` gives the slider's row and thumbs.
+- `ChartKind::Calendar` (parts/chart's cells note, 2026-12-18): a heatmap of days in `shades`'
+  four glyphs in `colors.value`'s token (`chart-2`), lightest lowest, a day with no figure
+  `missing`, over the whole months the days fall in, the week from Monday. One month is a wall
+  calendar of 34 columns (a day its date in two, then two of its shade, weeks down); more months,
+  or `horizontal(true)`, run their weeks across in seven rows under the months' short names, a day
+  two columns, or one where the weeks do not all fit. The day under the pointer is said
+  (`2026-03-04  runs 12`). The weekdays' and months' names are new `ChartWords::weekdays` and
+  `ChartWords::months`, English unless the app gives its locale's.
+- The gallery's `plots` sheet: the candlestick's slider with a thumb focused and the window said,
+  and a calendar of one month and of a quarter.
+
 - The rail as an app's own list (parts/rail at sokkel-design 299cb89 and e0418b3, the contract
   pinned at 1b8d8e7), as its cells note reads the four options:
   - `RailGroup::title_style(RailTitleStyle::Sentence)` (`titleStyle`): the title as written, in

@@ -662,3 +662,312 @@ fn a_candlestick_has_wicks_bodies_volume_and_an_average() {
     // Rises hidden: only the falls stand.
     assert_eq!(p.clone().hidden(["Rise"]).say(0).as_deref(), Some("1  runs 100"));
 }
+
+// The zoom's slider (proposal c101, chart's cells note).
+
+use sokkel_tui::{Key, KeyPress, Pointer, PointerKind, ZoomEnd, ZoomGrab};
+
+fn twelve() -> Vec<String> {
+    [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+fn zoomed(look: &Look, from: usize, to: usize) -> ChartPanel<'_> {
+    ChartPanel::new(DashboardPanel::new(look, "Harbor"), ChartKind::Linked, twelve())
+        .series([
+            Series::new("queued", (0..12).map(|i| i as f64)),
+            Series::new("failed", (0..12).map(|i| (i % 3) as f64)),
+        ])
+        .zoom(ChartZoom::Window(from, to))
+}
+
+fn key(k: Key) -> KeyPress {
+    KeyPress {
+        key: k,
+        ctrl: false,
+        alt: false,
+        shift: false,
+    }
+}
+
+#[test]
+fn the_zoom_is_a_slider_of_two_thumbs_under_the_last_panel() {
+    let look = look();
+    let p = zoomed(&look, 3, 7);
+    let area = Rect::new(0, 0, 60, 22);
+    let (row, a, b) = p.zoom_slider(area).expect("a slider");
+    assert!(a.x < b.x && row.contains(a) && row.contains(b));
+    let mut buf = Buffer::empty(area);
+    (&p).render(area, &mut buf);
+    let g = look.glyphs();
+    assert_eq!(buf[(a.x, a.y)].symbol(), g.status_dot);
+    assert_eq!(buf[(b.x, b.y)].symbol(), g.status_dot);
+    assert_eq!(buf[(a.x, a.y)].fg, look.token("ring"));
+    assert_eq!(buf[(a.x + 1, a.y)].symbol(), g.heavy_rule, "the window in view");
+    assert_eq!(buf[(a.x + 1, a.y)].fg, look.token("primary"));
+    assert_eq!(buf[(row.x, row.y)].symbol(), g.rule, "the whole axis");
+    // Under the categories' labels, over the legend.
+    let text = snapshot::text(&buf);
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[row.y as usize - 1].contains("Apr"), "{text}");
+    assert!(lines[row.y as usize + 1].contains("queued"), "{text}");
+    // A chart with no zoom has none, and is a row shorter.
+    let whole = zoomed(&look, 0, 11);
+    assert!(
+        whole.zoom_slider(area).is_some(),
+        "the whole axis in view still has its slider"
+    );
+    let none = ChartPanel::new(DashboardPanel::new(&look, "Harbor"), ChartKind::Linked, twelve()).series([
+        Series::new("queued", (0..12).map(|i| i as f64)),
+        Series::new("failed", (0..12).map(|i| (i % 3) as f64)),
+    ]);
+    assert!(none.zoom_slider(area).is_none());
+    assert_eq!(p.height(60), none.height(60) + 1);
+    // Focus draws the ring either side of the thumb; without color the thumb is reversed.
+    let focused = p.clone().zoom_focus(Some(ZoomEnd::End));
+    let mut buf = Buffer::empty(area);
+    (&focused).render(area, &mut buf);
+    assert_eq!(buf[(b.x - 1, b.y)].symbol(), g.ring_start);
+    assert_eq!(buf[(b.x + 1, b.y)].symbol(), g.ring_end);
+    let bare = look.clone().with_depth(Depth::None);
+    let plain = zoomed(&bare, 3, 7).zoom_focus(Some(ZoomEnd::Start));
+    let mut buf = Buffer::empty(area);
+    (&plain).render(area, &mut buf);
+    assert!(buf[(a.x, a.y)].modifier.contains(Modifier::REVERSED));
+}
+
+#[test]
+fn the_zoom_keys_move_an_end_or_the_window_and_the_status_line_says_it() {
+    let look = look();
+    let p = zoomed(&look, 3, 7);
+    assert_eq!(p.say_window().as_deref(), Some("Apr to Aug"));
+    let k = |end, k| p.zoom_key(end, key(k));
+    assert_eq!(k(ZoomEnd::Start, Key::Left), Some(ChartZoom::Window(2, 7)));
+    assert_eq!(k(ZoomEnd::Start, Key::Down), Some(ChartZoom::Window(2, 7)));
+    assert_eq!(k(ZoomEnd::Start, Key::Right), Some(ChartZoom::Window(4, 7)));
+    assert_eq!(k(ZoomEnd::End, Key::Up), Some(ChartZoom::Window(3, 8)));
+    assert_eq!(k(ZoomEnd::End, Key::Left), Some(ChartZoom::Window(3, 6)));
+    // The whole window its own width, to the axis's ends at most.
+    assert_eq!(k(ZoomEnd::Start, Key::PageUp), Some(ChartZoom::Window(0, 4)));
+    assert_eq!(k(ZoomEnd::End, Key::PageDown), Some(ChartZoom::Window(7, 11)));
+    // Home and End take the end with focus to the axis's first or last.
+    assert_eq!(k(ZoomEnd::Start, Key::Home), Some(ChartZoom::Window(0, 7)));
+    assert_eq!(k(ZoomEnd::End, Key::End), Some(ChartZoom::Window(3, 11)));
+    assert_eq!(
+        k(ZoomEnd::Start, Key::End),
+        Some(ChartZoom::Window(7, 7)),
+        "never past the other end"
+    );
+    assert_eq!(k(ZoomEnd::Start, Key::Enter), None);
+    // One category in view at least.
+    let one = zoomed(&look, 5, 5);
+    assert_eq!(
+        one.zoom_key(ZoomEnd::Start, key(Key::Right)),
+        Some(ChartZoom::Window(5, 5))
+    );
+    assert_eq!(
+        one.zoom_key(ZoomEnd::End, key(Key::Left)),
+        Some(ChartZoom::Window(5, 5))
+    );
+    assert_eq!(one.say_window().as_deref(), Some("Jun"));
+    // The app gives the window back: the chart draws and says those categories.
+    let moved = zoomed(&look, 0, 4);
+    assert_eq!(moved.window(), Some((0, 4)));
+    assert_eq!(moved.say_window().as_deref(), Some("Jan to May"));
+    let words = ChartWords {
+        to: "til".into(),
+        ..ChartWords::default()
+    };
+    assert_eq!(
+        p.clone().chart_words(words).say_window().as_deref(),
+        Some("Apr til Aug")
+    );
+}
+
+#[test]
+fn the_pointer_drags_an_end_the_window_or_the_panels_and_the_wheel_zooms() {
+    let look = look();
+    let p = zoomed(&look, 3, 7);
+    let area = Rect::new(0, 0, 60, 22);
+    let (row, a, b) = p.zoom_slider(area).unwrap();
+    let at = |kind, x: u16, y: u16| Pointer::new(kind, Position::new(x, y));
+    let mut grab = None;
+    // A drag on the start's thumb moves it.
+    assert!(
+        p.zoom_pointer(area, at(PointerKind::Press, a.x, a.y), &mut grab)
+            .is_some()
+    );
+    assert_eq!(grab, Some(ZoomGrab::End(ZoomEnd::Start)));
+    match p.zoom_pointer(area, at(PointerKind::Drag, row.x, row.y), &mut grab) {
+        Some(ChartZoom::Window(0, 7)) => {}
+        other => panic!("{other:?}"),
+    }
+    // Never past the other end.
+    match p.zoom_pointer(area, at(PointerKind::Drag, row.right() - 1, row.y), &mut grab) {
+        Some(ChartZoom::Window(7, 7)) => {}
+        other => panic!("{other:?}"),
+    }
+    p.zoom_pointer(area, at(PointerKind::Release, a.x, a.y), &mut grab);
+    assert_eq!(grab, None);
+    // A drag on the window between the thumbs moves it whole.
+    let mid = (a.x + b.x) / 2;
+    p.zoom_pointer(area, at(PointerKind::Press, mid, row.y), &mut grab);
+    assert!(matches!(grab, Some(ZoomGrab::Window { panel: false, .. })));
+    match p.zoom_pointer(area, at(PointerKind::Drag, mid + 10, row.y), &mut grab) {
+        Some(ChartZoom::Window(s, e)) => assert!(s > 3 && e - s == 4, "{s} {e}"),
+        other => panic!("{other:?}"),
+    }
+    grab = None;
+    // A drag across a panel moves the window the other way, the category taken under the pointer.
+    p.zoom_pointer(area, at(PointerKind::Press, 40, 6), &mut grab);
+    assert!(matches!(grab, Some(ZoomGrab::Window { panel: true, .. })));
+    match p.zoom_pointer(area, at(PointerKind::Drag, 20, 6), &mut grab) {
+        Some(ChartZoom::Window(s, e)) => assert!(s > 3 && e - s == 4, "{s} {e}"),
+        other => panic!("{other:?}"),
+    }
+    // Ctrl with the wheel narrows (up) or widens (down) the window about the pointer.
+    let mut wheel = at(PointerKind::ScrollUp, mid, row.y);
+    assert_eq!(p.zoom_pointer(area, wheel, &mut None), None, "the wheel alone scrolls");
+    wheel.ctrl = true;
+    match p.zoom_pointer(area, wheel, &mut None) {
+        Some(ChartZoom::Window(s, e)) => assert!(e - s < 4 && s >= 3 && e <= 7, "{s} {e}"),
+        other => panic!("{other:?}"),
+    }
+    wheel.kind = PointerKind::ScrollDown;
+    match p.zoom_pointer(area, wheel, &mut None) {
+        Some(ChartZoom::Window(s, e)) => assert!(e - s > 4, "{s} {e}"),
+        other => panic!("{other:?}"),
+    }
+}
+
+// The calendar (chart's cells note).
+
+fn calendar<'a>(look: &'a Look, days: &[(String, Option<f64>)]) -> ChartPanel<'a> {
+    let mut s = Series::new("runs", []);
+    s.values = days.iter().map(|(_, v)| *v).collect();
+    ChartPanel::new(
+        DashboardPanel::new(look, "Runs a day"),
+        ChartKind::Calendar,
+        days.iter().map(|(d, _)| d.clone()),
+    )
+    .series([s])
+}
+
+fn march() -> Vec<(String, Option<f64>)> {
+    (1..=31)
+        .map(|d| (format!("2026-03-{d:02}"), (d != 17).then_some(d as f64)))
+        .collect()
+}
+
+#[test]
+fn one_month_is_a_wall_calendar_of_its_dates_and_shades() {
+    let look = look();
+    let p = calendar(&look, &march());
+    let area = Rect::new(0, 0, 50, p.height(50));
+    let mut buf = Buffer::empty(area);
+    (&p).render(area, &mut buf);
+    let text = snapshot::text(&buf);
+    let lines: Vec<&str> = text.lines().collect();
+    let head = lines
+        .iter()
+        .position(|l| l.contains("M    T    W    T    F    S    S"))
+        .expect(&text);
+    // March 2026 starts on a Sunday: its 1 in the last column, then a row a week.
+    let first = lines[head + 1];
+    let sunday = first.find(" 1").expect(&text);
+    let monday = lines[head + 2].find(" 2").unwrap();
+    assert_eq!(sunday - monday, 30, "seven days of five columns:\n{text}");
+    assert!(
+        lines[head + 6].contains("30") && lines[head + 6].contains("31"),
+        "{text}"
+    );
+    // Each day its two columns of shade, lightest lowest, in chart-2; the 17th missing.
+    let shades = look.glyphs().shades;
+    let row2 = head as u16 + 2;
+    let x2 = (0..50).find(|&x| buf[(x, row2)].symbol() == "2").unwrap();
+    assert_eq!(buf[(x2 + 1, row2)].symbol(), shades[0], "the 2nd, low");
+    assert_eq!(buf[(x2 + 1, row2)].fg, look.token("chart-2"));
+    assert_eq!(buf[(x2 + 2, row2)].symbol(), shades[0]);
+    assert!(text.contains(&format!("17{}", look.glyphs().missing)), "{text}");
+    assert!(text.contains(&format!("31{}", shades[3])), "the highest:\n{text}");
+    let frame = DashboardPanel::new(&look, "Runs a day");
+    let framed = 50 - frame.layout(Rect::new(0, 0, 50, 50)).body.height;
+    assert_eq!(
+        p.height(50),
+        framed + 1 + 6,
+        "the frame's rows, the weekdays' row and six weeks"
+    );
+    // The day under the pointer is said.
+    let at = Position::new(x2 + 1, row2);
+    let i = p.category_at(area, at).expect("the 2nd");
+    assert_eq!(p.say(i).as_deref(), Some("2026-03-02  runs 2"));
+    let line = text.lines().nth(head + 4).unwrap();
+    let missing = line[..line.find("17").unwrap()].chars().count() as u16;
+    assert_eq!(p.category_at(area, Position::new(missing + 2, head as u16 + 4)), None);
+    // colors.value names another token.
+    let other = p.clone().colors([("value", "chart-4")]);
+    let mut buf = Buffer::empty(area);
+    (&other).render(area, &mut buf);
+    assert_eq!(buf[(x2 + 1, row2)].fg, look.token("chart-4"));
+}
+
+#[test]
+fn more_months_run_their_weeks_across_with_the_months_named() {
+    let look = look();
+    let start = sokkel_tui::Day::new(2026, 1, 1).unwrap();
+    let quarter: Vec<(String, Option<f64>)> = (0..90).map(|k| (start.plus(k).iso(), Some(k as f64))).collect();
+    let p = calendar(&look, &quarter);
+    let w = 50;
+    let area = Rect::new(0, 0, w, p.height(w));
+    let frame = DashboardPanel::new(&look, "Runs a day");
+    let framed = w - frame.layout(Rect::new(0, 0, w, w)).body.height;
+    assert_eq!(p.height(w), framed + 8, "the months' row and seven days");
+    let mut buf = Buffer::empty(area);
+    (&p).render(area, &mut buf);
+    let text = snapshot::text(&buf);
+    let lines: Vec<&str> = text.lines().collect();
+    let months = lines
+        .iter()
+        .position(|l| l.contains("Jan") && l.contains("Feb"))
+        .expect(&text);
+    assert!(lines[months].contains("Mar"));
+    for (k, l) in "MTWTFSS".chars().enumerate() {
+        assert!(
+            lines[months + 1 + k].trim_start_matches(['│', ' ']).starts_with(l),
+            "{text}"
+        );
+    }
+    // 14 weeks at two columns each fit 50; Jan 1 2026 is a Thursday, in the first week's column.
+    let jan = lines[months][..lines[months].find("Jan").unwrap()].chars().count();
+    let thursday = lines[months + 4];
+    let shade = look.glyphs().shades[0];
+    assert_eq!(
+        thursday.chars().nth(jan).map(String::from).as_deref(),
+        Some(shade),
+        "{text}"
+    );
+    // Where every week does not fit at two, a day is one column.
+    let year: Vec<(String, Option<f64>)> = (0..365).map(|k| (start.plus(k).iso(), Some(1.0))).collect();
+    let y = calendar(&look, &year);
+    let area = Rect::new(0, 0, 80, y.height(80));
+    let mut buf = Buffer::empty(area);
+    (&y).render(area, &mut buf);
+    let text = snapshot::text(&buf);
+    let monday = text
+        .lines()
+        .find(|l| l.contains("M ") && l.contains(shade.repeat(4).as_str()));
+    assert!(monday.is_some_and(|l| l.matches(shade).count() >= 52), "{text}");
+    // horizontal(false) draws a single month as a wall calendar still, and true runs it across.
+    let across = calendar(&look, &march()).horizontal(true);
+    assert_eq!(across.height(50), framed + 8);
+    // The day under the pointer, across.
+    let p2 = calendar(&look, &quarter);
+    let area = Rect::new(0, 0, w, p2.height(w));
+    let i = p2
+        .category_at(area, Position::new(jan as u16, months as u16 + 4))
+        .expect("Jan 1");
+    assert_eq!(p2.say(i).as_deref(), Some("2026-01-01  runs 0"));
+}

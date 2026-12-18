@@ -2,13 +2,14 @@
 //! a scatter with named axes and a hidden group, histograms of one and of two
 //! groups, box plots up and along, bullets along and up (proposals c98, c99); a range, a fan with
 //! its truth and a mark, a stream, a two-axis chart, linked panels with one hanging, a candlestick
-//! with its volume and an average, zoomed to its last ten days (proposals c100, c101); then what
-//! the status line says for each.
+//! with its volume and an average, zoomed to its last ten days, the zoom's slider under it with
+//! the window's first end focused (proposals c100, c101); a calendar of one month and of three;
+//! then what the status line says for each, and the window.
 
 use ratatui::{Frame, layout::Rect, widgets::Widget};
 use sokkel_tui::{
     Bins, Candle, ChartBand, ChartKind, ChartLine, ChartMark, ChartPanel, ChartZoom, DashboardPanel, LinkedPanel, Look,
-    Points, Series, TextRole, Threshold, text,
+    Points, Series, TextRole, Threshold, ZoomEnd, text,
 };
 
 fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -296,8 +297,43 @@ fn plots(look: &Look) -> Vec<(ChartPanel<'_>, usize)> {
         .candles(candles)
         .averages([3])
         .volume("runs")
-        .zoom(ChartZoom::Percent(30.0, 100.0)),
+        .zoom(ChartZoom::Percent(30.0, 100.0))
+        .zoom_focus(Some(ZoomEnd::Start)),
         3,
+    ));
+    // The calendar: runs a day, one month as a wall calendar and a quarter running its weeks
+    // across, a quiet day missing in each.
+    let runs = |d: i64| 4.0 + ((d * 7) % 11) as f64 + if d % 7 >= 5 { -3.0 } else { 0.0 };
+    let series = |days: &[(String, Option<f64>)]| {
+        let mut s = Series::new("runs", []);
+        s.values = days.iter().map(|(_, v)| *v).collect();
+        s
+    };
+    let month: Vec<(String, Option<f64>)> = (1..=31)
+        .map(|d| (format!("2026-03-{d:02}"), (d != 17).then(|| runs(d))))
+        .collect();
+    out.push((
+        ChartPanel::new(
+            panel(look, "Runs a day", "March, as a wall calendar"),
+            ChartKind::Calendar,
+            month.iter().map(|(d, _)| d.clone()),
+        )
+        .series([series(&month)]),
+        3,
+    ));
+    let start = sokkel_tui::Day::new(2026, 1, 1).unwrap();
+    let quarter: Vec<(String, Option<f64>)> = (0..90)
+        .map(|k| (start.plus(k).iso(), (k != 40).then(|| runs(k + 3))))
+        .collect();
+    out.push((
+        ChartPanel::new(
+            panel(look, "Runs a day", "a quarter, its weeks across"),
+            ChartKind::Calendar,
+            quarter.iter().map(|(d, _)| d.clone()),
+        )
+        .series([series(&quarter)])
+        .colors([("value", "chart-3")]),
+        12,
     ));
     out
 }
@@ -333,6 +369,8 @@ pub fn draw(f: &mut Frame, look: &Look) {
                 chart.render(r, f.buffer_mut());
             }
             said.extend(chart.say(*at));
+            // A thumb of the zoom's slider with focus: the window said.
+            said.extend(chart.say_window());
         }
         y += h + 1;
         k += row.len();
