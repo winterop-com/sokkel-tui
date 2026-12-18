@@ -4357,6 +4357,17 @@ waiting key sequence's note is said the same way.
 Asked for: that reading in principle 23 (or in patterns/shell's `cells` note), or another place
 for the tip in a frame with no foot.
 
+Answered in sokkel-design ac60d13 (#466), decision 13: accepted, in principle 23 and patterns/shell's
+`cells` note. With no foot, what the status line would say (a focused control's tip, a disabled
+control's reason, a field's issues, a key sequence's note while it waits, what a move said) is said
+in a status line over the content's foot rows (the rule row at regular, then its row) while there
+is something to say, over the page and under the panel's sheet, the drawer and the dialogs; the page
+keeps its rows and its place. The shell stays recorded built. The same round recorded the markdown
+view partial for sokkel-tui as of 614ade1: a part whose marker stands in a sentence is not drawn
+(where a part cannot stand among a line's words it goes under its block), and allowed HTML drops
+every tag and keeps every word, a script's and a style's included, where the spec drops a script
+and a style with their content and draws what the sanitizer keeps in markdown's own looks.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
