@@ -506,9 +506,12 @@ the contract say so that it does?
   bar's pattern across lines where it can match a line break, read by fancy-regex with its
   lookarounds and backreferences (`\d`, `\w` and `\b` in ASCII, as the web's `RegExp` without the
   `u` flag reads them), and the query's `\n` a line break; Ctrl+D selecting the word at
-  the caret and bringing the selection's next occurrence into view. Not yet: selecting every
-  match (one selection range, as the cells note allows), and the 2020-12 dialect's meta-schema,
-  which the tui does not carry (c96).
+  the caret and bringing the selection's next occurrence into view. A document naming the 2020-12
+  dialect that the app answers none for is checked against its meta-schema
+  (`json_schema_2020_12`, sokkel-ui's flattened copy, carried until the contract ships one, c96),
+  the checker following `$dynamicRef` and reading `propertyNames` and the `uri`,
+  `uri-reference` and `regex` formats. Left out: selecting every match (one selection range, as
+  the cells note allows).
 - `markdown_tree`, `markdown_view`, `json_tree`, `letter`, `item_card`, `task_card`,
   `sortable_grid`, `board_item_panel`: seven content parts, the JSON tree by its `cells` note and the
   rest by sokkel-tui's reading (proposal c13). The markdown tree read from text or from the
