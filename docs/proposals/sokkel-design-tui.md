@@ -4343,6 +4343,20 @@ glyph gives a reader a symbol, not a state, so the status line says the parent's
 Enter does to it in the catalog's words, `foldingRail.unfold` (Unfold) while folded and
 `foldingRail.fold` (Fold) while open. The rail is recorded partial until it says them.
 
+## (c117) A tip in a frame with no foot
+
+sokkel-design 75068b4 (#453) made the foot optional: a frame with no foot draws no strip and no
+foot row, the content reaching the window's bottom edge. sokkel-tui draws it so. A terminal says a
+focused control's tip, a disabled control's reason and a field's issues in the status line's note
+(principle 23), so a frame with no status line still needs a place for them. sokkel-tui draws a
+status line over the content's foot rows (`spacing-shell-foot`, its rule row at regular) while
+there is something to say, as a layer over the page, under the panel's sheet, the drawer and
+the dialogs: the page keeps its rows and its place, and a tip that ends gives the rows back. A
+waiting key sequence's note is said the same way.
+
+Asked for: that reading in principle 23 (or in patterns/shell's `cells` note), or another place
+for the tip in a frame with no foot.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

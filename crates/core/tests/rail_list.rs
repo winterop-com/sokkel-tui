@@ -265,7 +265,7 @@ impl sokkel_tui::app::ShellApp for Sidebar {
                 .folds(&folds)
                 .active_style(RailActiveStyle::Wash),
             top: TopBar::new(look),
-            foot: StatusLine::new(look).facts([Fact::new("12s ago")]),
+            foot: Some(StatusLine::new(look).facts([Fact::new("12s ago")])),
         }
     }
 

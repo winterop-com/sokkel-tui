@@ -14,24 +14,28 @@
 //! it a place up and down (elsewhere `,` is the settings), Run log at the rail's foot opens the
 //! panel on its log, the panel head's add opens a note tab (closable) and its more button the
 //! panel's menu, `m` steps the rail's mode (as the app holds it, narrowed to its icons, hidden
-//! behind the menu button at every width, none), Escape closes what is open; the mouse
+//! behind the menu button at every width, none), `f` pauses the live feed and starts it again (paused,
+//! there is nothing live to report, so the frame has no foot: the content reaches the window's
+//! bottom edge, the account stays at the rail's foot, and the page keeps its place and its focus),
+//! Escape closes what is open; the mouse
 //! on the rail's
 //! collapse, its entries, the menu button below md (90 columns: resize the terminal), the palette
 //! button. Ctrl+Q quits.
 //!
 //! With arguments it writes one frame out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 06_shell -- <theme> <light|dark> <cols> <rows> <out-without-extension> [collapsed] [drawer] [compact] [strip] [icons] [body] [panel] [tabs] [hidden] [norail] [ansi16]
+//! cargo run --example 06_shell -- <theme> <light|dark> <cols> <rows> <out-without-extension> [collapsed] [drawer] [compact] [strip] [icons] [body] [panel] [tabs] [hidden] [norail] [nofoot] [ansi16] [ascii] [nocolor]
 //! (`tabs`: the panel's strip at the foot below md, panelStrip; the interactive run has it.
-//! `icons`: the strip without its labels. `hidden` and `norail`: railMode hidden and none.)
+//! `icons`: the strip without its labels. `hidden` and `norail`: railMode hidden and none.
+//! `nofoot`: the live feed paused, a frame with no foot.)
 
 use ratatui::{Frame, layout::Rect};
 use sokkel_tui::app::{self, Chrome, Cx, Flow, ShellApp};
 use sokkel_tui::cells::Width;
 use sokkel_tui::{
-    Align, Button, ButtonVariant, Cell, Column, ColumnWidth, Density, Depth, DetailPane, Fact, Item as PopupItem, Key,
-    KeyPress, Look, NoteTone, PageHeader, PaneSection, PanelTab, PopupRow, Rail, RailBody, RailEntry, RailFoot,
-    RailFootItem, RailGroup, RailMode, RailMove, RailView, Row, RowTone, Scheme, Setting, SettingsSection, SortDir,
-    StatusLine, Table, TableState, TextRole, TopBar, snapshot,
+    Align, Button, ButtonVariant, Cell, Charset, Column, ColumnWidth, Density, Depth, DetailPane, Fact,
+    Item as PopupItem, Key, KeyPress, Look, NoteTone, PageHeader, PaneSection, PanelTab, PopupRow, Rail, RailBody,
+    RailEntry, RailFoot, RailFootItem, RailGroup, RailMode, RailMove, RailView, Row, RowTone, Scheme, Setting,
+    SettingsSection, SortDir, StatusLine, Table, TableState, TextRole, TopBar, snapshot,
 };
 
 struct RunRow {
@@ -162,6 +166,8 @@ struct Runs {
     notes: Vec<usize>,
     /// How the frame draws the rail (`m` steps it).
     rail_mode: RailMode,
+    /// The live feed paused (`f`): nothing live to report, so no status line.
+    paused: bool,
 }
 
 impl ShellApp for Runs {
@@ -181,11 +187,12 @@ impl ShellApp for Runs {
             )
             .body(self.body.then(|| RailBody::new().title("Saved views")), self.view),
             top: TopBar::new(look).trail(["Tidevann", "Runs"]).search(""),
-            foot: StatusLine::new(look).note("Live", NoteTone::Live).live(true).facts([
-                Fact::labeled("host", "api.example.org").code(),
-                Fact::new("Updated 12s ago"),
-                Fact::labeled("?", "Shortcuts"),
-            ]),
+            foot: (!self.paused).then(|| {
+                StatusLine::new(look).note("Live", NoteTone::Live).live(true).facts([
+                    Fact::labeled("host", "api.example.org").code(),
+                    Fact::new("Updated 12s ago"),
+                ])
+            }),
         }
     }
 
@@ -228,6 +235,10 @@ impl ShellApp for Runs {
     fn key(&mut self, key: KeyPress, _cx: &mut Cx) -> Flow {
         if key.is(Key::Char('p')) {
             self.panel = !self.panel;
+            return Flow::Handled;
+        }
+        if key.is(Key::Char('f')) {
+            self.paused = !self.paused;
             return Flow::Handled;
         }
         if key.is(Key::Char('b')) {
@@ -478,6 +489,12 @@ fn main() -> std::io::Result<()> {
     if flag("ansi16") {
         look = look.with_depth(Depth::Ansi16);
     }
+    if flag("ascii") {
+        look = look.with_charset(Charset::Ascii);
+    }
+    if flag("nocolor") {
+        look = look.with_depth(Depth::None);
+    }
     let (cols, rows): (u16, u16) = (args[3].parse().unwrap(), args[4].parse().unwrap());
     let (collapsed, drawer) = (flag("collapsed"), flag("drawer"));
     let runs = Runs {
@@ -486,6 +503,7 @@ fn main() -> std::io::Result<()> {
         body: flag("body"),
         panel: flag("panel"),
         tabs: flag("tabs"),
+        paused: flag("nofoot"),
         rail_mode: if flag("norail") {
             RailMode::None
         } else if flag("hidden") {

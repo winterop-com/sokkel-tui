@@ -232,7 +232,7 @@ impl sokkel_tui::app::ShellApp for Refuses {
         sokkel_tui::app::Chrome {
             rail: Rail::new(look, "T", "Tidevann").groups([RailGroup::new(None, [RailEntry::new("Runs")])]),
             top: TopBar::new(look).trail(["Tidevann", "Runs"]),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
 
@@ -287,7 +287,7 @@ impl sokkel_tui::app::ShellApp for Places {
         sokkel_tui::app::Chrome {
             rail: Rail::new(look, "T", "Tidevann"),
             top: TopBar::new(look),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
 
@@ -399,7 +399,7 @@ impl sokkel_tui::app::ShellApp for Hosts {
                 ],
             )]),
             top: TopBar::new(look),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
 
@@ -450,7 +450,7 @@ impl sokkel_tui::app::ShellApp for Paneled {
         sokkel_tui::app::Chrome {
             rail: Rail::new(look, "T", "Tidevann"),
             top: TopBar::new(look),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
 
@@ -570,7 +570,7 @@ impl sokkel_tui::app::ShellApp for Says {
         sokkel_tui::app::Chrome {
             rail: Rail::new(look, "T", "Tidevann"),
             top: TopBar::new(look),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
     fn page(&mut self, f: &mut ratatui::Frame, area: Rect, cx: &mut sokkel_tui::app::Cx) {
@@ -616,7 +616,7 @@ impl sokkel_tui::app::ShellApp for Launches {
             rail: Rail::new(look, "T", "Tidevann")
                 .groups([RailGroup::new(None, [RailEntry::new("Runs"), RailEntry::new("Jobs")])]),
             top: TopBar::new(look),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
 
@@ -731,7 +731,7 @@ fn an_app_says_where_its_look_is_kept() {
             sokkel_tui::app::Chrome {
                 rail: Rail::new(look, "T", "Tidevann"),
                 top: TopBar::new(look),
-                foot: StatusLine::new(look),
+                foot: Some(StatusLine::new(look)),
             }
         }
         fn page(&mut self, _f: &mut ratatui::Frame, _area: Rect, _cx: &mut sokkel_tui::app::Cx) {}
@@ -766,7 +766,7 @@ impl sokkel_tui::app::ShellApp for Tall {
         sokkel_tui::app::Chrome {
             rail: Rail::new(look, "T", "Tidevann"),
             top: TopBar::new(look),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
 
@@ -887,7 +887,7 @@ impl sokkel_tui::app::ShellApp for Signed {
                     name: "ada".into(),
                 }),
             top: TopBar::new(look),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
 
@@ -1020,7 +1020,7 @@ impl sokkel_tui::app::ShellApp for Toggled {
         sokkel_tui::app::Chrome {
             rail: Rail::new(look, "T", "Tidevann"),
             top: TopBar::new(look),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
 
@@ -1087,7 +1087,7 @@ impl sokkel_tui::app::ShellApp for Stripped {
         sokkel_tui::app::Chrome {
             rail: Rail::new(look, "T", "Tidevann"),
             top: TopBar::new(look),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
 
@@ -1207,7 +1207,7 @@ impl sokkel_tui::app::ShellApp for Icons {
                 .strip()
                 .labels(false),
             top: TopBar::new(look),
-            foot: StatusLine::new(look).facts([Fact::new("12s ago")]),
+            foot: Some(StatusLine::new(look).facts([Fact::new("12s ago")])),
         }
     }
 
@@ -1305,7 +1305,7 @@ impl sokkel_tui::app::ShellApp for Ordered {
         sokkel_tui::app::Chrome {
             rail: if self.strip { rail.strip().labels(false) } else { rail },
             top: TopBar::new(look),
-            foot: StatusLine::new(look).facts([Fact::new("12s ago")]),
+            foot: Some(StatusLine::new(look).facts([Fact::new("12s ago")])),
         }
     }
 
@@ -1409,7 +1409,7 @@ impl sokkel_tui::app::ShellApp for Added {
         sokkel_tui::app::Chrome {
             rail: Rail::new(look, "T", "Tidevann"),
             top: TopBar::new(look),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
 
@@ -1517,7 +1517,7 @@ impl sokkel_tui::app::ShellApp for Moded {
         sokkel_tui::app::Chrome {
             rail: Rail::new(look, "T", "Tidevann").groups([RailGroup::new(None, [RailEntry::new("Runs").active()])]),
             top: TopBar::new(look).trail(["Tidevann", "Runs"]),
-            foot: StatusLine::new(look),
+            foot: Some(StatusLine::new(look)),
         }
     }
 

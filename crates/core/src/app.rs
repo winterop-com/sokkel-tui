@@ -200,10 +200,14 @@ impl Default for PaletteSearch {
     }
 }
 
+/// The frame's parts an app gives each frame: its rail, its top bar and its foot.
 pub struct Chrome<'a> {
     pub rail: Rail<'a>,
     pub top: TopBar<'a>,
-    pub foot: StatusLine<'a>,
+    /// The status line, only where the app reports live state the reader needs (a stream, a sync,
+    /// a run in progress); `None` for a frame with no foot, the content reaching the window's
+    /// bottom edge and the rail's foot cell at the rail's own foot.
+    pub foot: Option<StatusLine<'a>>,
 }
 
 /// The rows an app adds to the account menu, each with the id its command answers to
@@ -331,7 +335,13 @@ pub trait ShellApp {
     /// What the reader did in the toasts: an action pressed, a toast closed. The runtime has
     /// already closed a toast that was closed.
     fn toast_event(&mut self, _event: crate::toast::ToastEvent) {}
-    /// The rail, the top bar and the status line, this frame.
+    /// What the page's focused control would say in a tooltip (principle 23): the runtime says it
+    /// in the status line, the app's foot or, in a frame with no foot, one drawn over the content's
+    /// foot rows while it lasts. None: nothing to say.
+    fn tip(&self) -> Option<crate::button::Tip> {
+        None
+    }
+    /// The rail, the top bar and, where the app reports live state, the status line, this frame.
     fn chrome<'a>(&'a self, look: &'a Look) -> Chrome<'a>;
     /// How the frame draws the rail (`railMode`), whatever the reader holds: as the app keeps it
     /// ([`crate::RailMode::App`]), narrowed to its icons, hidden behind the menu button as the
@@ -1283,6 +1293,7 @@ impl<A: ShellApp> Host<A> {
                 .panel_head(panel_head_of(&self.app, look))
                 .panel_toggle(self.app.panel_toggle() || self.app.shell_panel().is_some())
                 .words(self.shell_words())
+                .tip(self.app.tip())
                 .panel_strip(self.app.panel_strip())
                 .page_needs(self.app.page_width())
                 .page_flush(self.app.page_flush())
@@ -1419,6 +1430,11 @@ impl<A: ShellApp> Host<A> {
                 .focus
                 .current()
                 .is_some_and(|id| cx.focus.named_after(self.page_mark, id));
+        // In a frame with no foot, a tip or the note over the content's foot rows, over the page.
+        {
+            let chrome = self.app.chrome(look);
+            Shell::new(look, chrome.rail, chrome.top, chrome.foot).render_tip(f.buffer_mut(), &self.shell);
+        }
         // Below lg the side panel is a sheet over the page: the page under the scrim, out of
         // reach, the sheet drawn over it.
         if self.shell.panel_sheet().is_some() {
@@ -3160,7 +3176,7 @@ mod tests {
                 rail: crate::Rail::new(look, "T", "Tidevann")
                     .groups([RailGroup::new(None, [harbor, RailEntry::new("a").child()])]),
                 top: crate::TopBar::new(look),
-                foot: crate::StatusLine::new(look),
+                foot: None,
             }
         }
 

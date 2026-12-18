@@ -354,11 +354,8 @@ impl ShellApp for Runs {
                 Some(said) => StatusLine::new(look).note(said.clone(), NoteTone::Plain),
                 None => StatusLine::new(look).note("Live", NoteTone::Live).live(true),
             }
-            .facts([
-                Fact::labeled("host", "api.example.org").code(),
-                Fact::labeled("?", "Shortcuts"),
-                Fact::labeled("Ctrl K", "Commands"),
-            ]),
+            .facts([Fact::labeled("host", "api.example.org").code()])
+            .into(),
         }
     }
 

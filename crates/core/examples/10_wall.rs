@@ -229,7 +229,8 @@ impl ShellApp for Wall {
                 .note("Live", NoteTone::Live)
                 .live(true)
                 .tip(self.tip.clone().map(|words| Tip { words, shortcut: None }))
-                .facts([Fact::labeled("host", "api.example.org").code()]),
+                .facts([Fact::labeled("host", "api.example.org").code()])
+                .into(),
         }
     }
 
