@@ -600,14 +600,17 @@ the contract say so that it does?
   corners, affiliations, kinds and the measures), `map_controls` (compass, coordinates with the
   scale bar, follow banner, go-to field, ruler), `map_layers` (tracks with trails, leaders,
   selection, labels and clusters; coverage cones, range rings and a sweep; links with measures and
-  arcs; zones solid, hatched or none), `track` (glyph, card, roster) and `playback_timeline` (a
+  arcs; zones solid, hatched or none; as c115 was answered in sokkel-design dc8852e, each tone's
+  wash in its flat form (`zone-layer.<tone>.<state>.container`, `coverage-layer.<tone>.rest.container`),
+  `MapTone` with the primary tone, `colors` for an app's own, `group`, `opacity`, and the links'
+  flow as comets on the app's clock, `Flow`), `track` (glyph, card, roster) and `playback_timeline` (a
   tick on Shift with an arrow where the terminal reports it, its PageUp, PageDown, Home and End
   being its own; `index.json`'s cell rule since sokkel-design a13fe9c), and `TrackMotion` (proposal
   c104): a track with a speed and a heading coasting on for a minute and settling onto each new
   report over a second without going back, any other gliding to it over 600 ms, as sokkel-ui's
   track layer reckons them on the sphere, by the app's clock, a cell a step, nothing moving with
-  motion reduced. On the `map` sheet. Not yet: the ripple, pulse, halo and glow (blends), a toned
-  area's fill.
+  motion reduced. On the `map` sheet. Not drawn in cells (principle 21): the ripple, pulse, halo,
+  glow, casing and the sweep's glow (blends).
 - More of the map's parts, in preview from contract 0.41.7 (`map_tools`, proposals c73 to c76):
   `MapNote` (a box of words in its corner, wrapping, the icon before them), `MapLayerToggle` (a map
   button pressed while its layer shows, its name in the status line), `MapSearch` (the go-to

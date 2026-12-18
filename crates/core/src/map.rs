@@ -705,6 +705,20 @@ pub(crate) fn stroke(
     ink: Rgba,
     dashed: bool,
 ) -> Vec<Position> {
+    stroke_in(look, buf, clip, pts, pen, look.terminal(ink), dashed)
+}
+
+/// [`stroke`] in a terminal color already read: a color the app gives (`colors`) is read by
+/// [`Look::app_ink`], not as a theme color.
+pub(crate) fn stroke_in(
+    look: &Look,
+    buf: &mut Buffer,
+    clip: Rect,
+    pts: &[(f64, f64)],
+    pen: Pen,
+    ink: ratatui::style::Color,
+    dashed: bool,
+) -> Vec<Position> {
     let clip = clip.intersection(buf.area);
     let mut drawn: Vec<Position> = Vec::new();
     for (k, (cx, cy, dx, dy)) in trace(pts).into_iter().enumerate() {
@@ -718,12 +732,45 @@ pub(crate) fn stroke(
         if holds_words(buf, at) {
             continue;
         }
-        buf[(at.x, at.y)]
-            .set_symbol(step_glyph(look, pen, dx, dy))
-            .set_fg(look.terminal(ink));
+        buf[(at.x, at.y)].set_symbol(step_glyph(look, pen, dx, dy)).set_fg(ink);
         drawn.push(at);
     }
     drawn
+}
+
+/// Runs of `len` cells of the heavy box along a line through `pts`, each ending at a share of its
+/// way from its first cell to its last (`heads`, 0 to 1), trailing back toward its start, in `ink`
+/// inside `clip` and off the cells that hold words: a link's flow (link-layer's cells note).
+pub(crate) fn comets(
+    look: &Look,
+    buf: &mut Buffer,
+    clip: Rect,
+    pts: &[(f64, f64)],
+    heads: &[f64],
+    len: usize,
+    ink: ratatui::style::Color,
+) {
+    let clip = clip.intersection(buf.area);
+    let cells = trace(pts);
+    let n = cells.len();
+    if n == 0 {
+        return;
+    }
+    for &h in heads {
+        let head = ((h.clamp(0.0, 1.0) * n as f64).floor() as usize).min(n - 1);
+        for &(cx, cy, dx, dy) in &cells[head + 1 - len.min(head + 1)..=head] {
+            if cx < clip.x as i64 || cy < clip.y as i64 || cx >= clip.right() as i64 || cy >= clip.bottom() as i64 {
+                continue;
+            }
+            let at = Position::new(cx as u16, cy as u16);
+            if holds_words(buf, at) {
+                continue;
+            }
+            buf[(at.x, at.y)]
+                .set_symbol(step_glyph(look, Pen::Heavy, dx, dy))
+                .set_fg(ink);
+        }
+    }
 }
 
 /// A stable number for an id: where a cone's sweep starts its turn.

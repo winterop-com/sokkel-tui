@@ -12,6 +12,7 @@ use sokkel_tui::{
     TrackCardEvent, TrackCardFocus, TrackEntry, TrackGlyph, TrackKind, TrackLayer, TrackRoster, Unit, Zone, ZoneFill,
     ZoneLayer, parse_position, snapshot,
 };
+use sokkel_tui::{Flow, MapTone, Rgba};
 
 fn look() -> Look {
     Look::new("tidevann", Scheme::Light).unwrap()
@@ -277,7 +278,7 @@ fn square(c: LonLat, d: f64) -> Vec<LonLat> {
 }
 
 #[test]
-fn a_plain_zone_fills_its_flat_ground_and_a_toned_one_only_its_edge() {
+fn a_zone_lays_its_wash_in_its_flat_form_plain_or_toned() {
     let look = look();
     let v = view();
     let zones = [Zone::new("harbor", square(HARBOR, 0.15))];
@@ -285,11 +286,38 @@ fn a_plain_zone_fills_its_flat_ground_and_a_toned_one_only_its_edge() {
     assert_eq!(buf[(20, 9)].bg, look.fill("zone-layer.base.rest.fill", "ground"));
     let toned = [Zone::new("juniper", square(HARBOR, 0.15)).tone(Affiliation::Hostile)];
     let sea = Color::Rgb(1, 2, 3);
+    let layer = ZoneLayer::new(&look, v, &toned);
     let buf = draw(40, 20, |f| {
         ground(f.buffer_mut(), sea);
-        f.render_widget(&ZoneLayer::new(&look, v, &toned), f.area());
+        f.render_widget(&layer, f.area());
     });
-    assert_eq!(buf[(20, 9)].bg, sea, "a toned fill has no flat color");
+    assert_eq!(
+        buf[(20, 9)].bg,
+        look.fill("zone-layer.hostile.rest.container", "ground"),
+        "a toned zone's wash is its tone's variant"
+    );
+    for (st, layer) in [
+        ("hover", layer.clone().hovered(Some("juniper"))),
+        ("selected", layer.clone().selected(Some("juniper"))),
+    ] {
+        let buf = draw(40, 20, |f| f.render_widget(&layer, f.area()));
+        assert_eq!(
+            buf[(20, 9)].bg,
+            look.fill(&format!("zone-layer.hostile.{st}.container"), "ground"),
+            "{st}"
+        );
+    }
+    // In sixteen colors no wash: the edge carries it.
+    let sixteen = look.clone().with_depth(Depth::Ansi16);
+    let buf = draw(40, 20, |f| {
+        ground(f.buffer_mut(), sea);
+        f.render_widget(&ZoneLayer::new(&sixteen, v, &toned), f.area());
+    });
+    assert_eq!(buf[(20, 9)].bg, sea);
+    let buf = draw(40, 20, |f| {
+        ground(f.buffer_mut(), sea);
+        f.render_widget(&layer, f.area());
+    });
     let edge = (0..40)
         .find(|&x| buf[(x, 10)].symbol() == "│")
         .expect("an edge down the side");
@@ -334,6 +362,144 @@ fn coverage_draws_its_rings_and_a_still_beam() {
     assert_eq!(layer.beam(&cones[0]), Some(108.0), "three tenths of the way round");
     let buf = draw(40, 20, |f| f.render_widget(&layer, f.area()));
     assert_eq!(buf[(20, 10)].bg, look.fill("coverage-layer.base.rest.cone", "ground"));
+}
+
+#[test]
+fn a_toned_cone_is_one_wash_of_its_tones_variant_inside_its_edge() {
+    let look = look();
+    let v = view();
+    for tone in [MapTone::Friend, MapTone::Primary] {
+        let cones = [Cone::new("radar", HARBOR, 8_000.0).tone(tone)];
+        let buf = draw(40, 20, |f| {
+            f.render_widget(&CoverageLayer::new(&look, v, &cones, &[]), f.area())
+        });
+        let key = format!("coverage-layer.{}.rest.container", tone.key());
+        assert_eq!(buf[(20, 10)].bg, look.fill(&key, "ground"), "{tone:?}");
+        let edge = (0..20)
+            .find(|&x| buf[(x, 10)].symbol() != " ")
+            .expect("an edge on the west");
+        assert_eq!(buf[(edge, 10)].fg, look.fill(&key, "edge"), "{tone:?}");
+    }
+}
+
+#[test]
+fn a_tone_in_a_color_the_app_gives_lays_no_wash() {
+    let look = look();
+    let v = view();
+    let own = Rgba(0x12, 0x80, 0x40, 0xff);
+    let sea = Color::Rgb(1, 2, 3);
+    let zones = [Zone::new("harbor", square(HARBOR, 0.15)).tone(MapTone::Primary)];
+    let layer = ZoneLayer::new(&look, v, &zones).colors([(MapTone::Primary, own)]);
+    let buf = draw(40, 20, |f| {
+        ground(f.buffer_mut(), sea);
+        f.render_widget(&layer, f.area());
+    });
+    assert_eq!(buf[(20, 9)].bg, sea, "no resolved flat form, so no wash");
+    let edge = (0..40).find(|&x| buf[(x, 10)].symbol() == "│").unwrap();
+    assert_eq!(buf[(edge, 10)].fg, Color::Rgb(0x12, 0x80, 0x40));
+    // In sixteen colors an app's color is the terminal's default.
+    let sixteen = look.clone().with_depth(Depth::Ansi16);
+    let buf = draw(40, 20, |f| {
+        let l = ZoneLayer::new(&sixteen, v, &zones).colors([(MapTone::Primary, own)]);
+        f.render_widget(&l, f.area());
+    });
+    assert_eq!(buf[(edge, 10)].fg, Color::Reset);
+    // The primary tone without colors: the primary token and its variant's wash.
+    let buf = draw(40, 20, |f| f.render_widget(&ZoneLayer::new(&look, v, &zones), f.area()));
+    assert_eq!(buf[(edge, 10)].fg, look.token("primary"));
+    assert_eq!(
+        buf[(20, 9)].bg,
+        look.fill("zone-layer.primary.rest.container", "ground")
+    );
+}
+
+#[test]
+fn a_group_is_selected_as_one_and_a_press_selects_it() {
+    let look = look();
+    let v = view();
+    let to = v.position(Position::new(34, 3)).unwrap();
+    let from = v.position(Position::new(26, 3)).unwrap();
+    let zones = [Zone::new("harbor-yard", square(HARBOR, 0.1)).group("harbor")];
+    let links = [Link::new("harbor-link", from, to).group("harbor")];
+    let zl = ZoneLayer::new(&look, v, &zones);
+    let ll = LinkLayer::new(&look, v, &links);
+    assert_eq!(zl.pointer(press(20, 10)), Some(MapPick::Selected("harbor".into())));
+    assert_eq!(ll.pointer(press(30, 3)), Some(MapPick::Selected("harbor".into())));
+    let hover = Pointer::new(PointerKind::Move, Position::new(30, 3));
+    assert_eq!(ll.pointer(hover), Some(MapPick::Hovered(Some("harbor-link".into()))));
+    // The selection naming the thing draws both selected.
+    let buf = draw(40, 20, |f| {
+        f.render_widget(&zl.clone().selected(Some("harbor")), f.area());
+        f.render_widget(&ll.clone().selected(Some("harbor")), f.area());
+    });
+    assert_eq!(buf[(30, 3)].symbol(), "━");
+    assert_eq!(buf[(30, 3)].fg, look.fill("link-layer.base.selected.line", "ink"));
+    let edge = (0..40).find(|&x| buf[(x, 10)].symbol() == "┃").expect("a heavy edge");
+    assert_eq!(buf[(edge, 10)].fg, look.fill("zone-layer.base.selected.edge", "edge"));
+}
+
+#[test]
+fn a_layer_is_drawn_whole_above_no_opacity_and_not_at_all_at_none() {
+    let look = look();
+    let v = view();
+    let zones = [Zone::new("harbor", square(HARBOR, 0.15))];
+    let half = draw(40, 20, |f| {
+        f.render_widget(&ZoneLayer::new(&look, v, &zones).opacity(0.3), f.area())
+    });
+    let whole = draw(40, 20, |f| f.render_widget(&ZoneLayer::new(&look, v, &zones), f.area()));
+    assert_eq!(half, whole);
+    let none = draw(40, 20, |f| {
+        f.render_widget(&ZoneLayer::new(&look, v, &zones).opacity(0.0), f.area())
+    });
+    assert_eq!(none, draw(40, 20, |_| {}));
+    let to = v.position(Position::new(34, 10)).unwrap();
+    let from = v.position(Position::new(6, 10)).unwrap();
+    let links = [Link::new("l", from, to)];
+    let cones = [Cone::new("radar", HARBOR, 5_000.0)];
+    let none = draw(40, 20, |f| {
+        f.render_widget(&LinkLayer::new(&look, v, &links).opacity(0.0), f.area());
+        f.render_widget(&CoverageLayer::new(&look, v, &cones, &[]).opacity(0.0), f.area());
+    });
+    assert_eq!(none, draw(40, 20, |_| {}));
+}
+
+#[test]
+fn a_links_flow_is_comets_of_two_heavy_cells_by_its_rate() {
+    let look = look();
+    let v = view();
+    let to = v.position(Position::new(36, 10)).unwrap();
+    let from = v.position(Position::new(4, 10)).unwrap();
+    let quiet = Link::new("quiet", from, to).rate(0.0).tone(Affiliation::Friend);
+    let busy = Link::new("busy", from, to).rate(1.0);
+    let layer = |l: &[Link], flow: Flow| {
+        let l = l.to_vec();
+        let look = Look::new("tidevann", Scheme::Light).unwrap();
+        draw(40, 20, move |f| {
+            f.render_widget(&LinkLayer::new(&look, v, &l).flow(flow), f.area())
+        })
+    };
+    let at = LinkLayer::new(&look, v, &[]).flow(Flow::At(0));
+    assert_eq!(at.comets(&quiet).len(), 1);
+    assert_eq!(at.comets(&busy).len(), 3);
+    assert_eq!(at.comets(&Link::new("half", from, to)).len(), 2, "half unless given");
+    // Off: the line alone. Running: runs of two heavy cells over it, in the link's tone.
+    let off = layer(std::slice::from_ref(&quiet), Flow::Off);
+    assert!(!row(&off, 10).contains('━'));
+    let on = layer(std::slice::from_ref(&quiet), Flow::At(0));
+    assert!(row(&on, 10).contains("━━"), "{}", row(&on, 10));
+    let x = (0..40).find(|&x| on[(x, 10)].symbol() == "━").unwrap();
+    assert_eq!(on[(x, 10)].fg, look.token("track-friend"));
+    assert_eq!(row(&on, 10).matches('━').count(), 2);
+    let busy_on = layer(std::slice::from_ref(&busy), Flow::At(0));
+    assert_eq!(row(&busy_on, 10).matches('━').count(), 6);
+    // It moves on the app's clock, from the start toward the end, and holds while still.
+    let later = layer(std::slice::from_ref(&quiet), Flow::At(2000));
+    let x2 = (0..40).find(|&x| later[(x, 10)].symbol() == "━").unwrap();
+    assert_ne!(x, x2);
+    assert_eq!(
+        layer(std::slice::from_ref(&quiet), Flow::Still),
+        layer(std::slice::from_ref(&quiet), Flow::At(1200))
+    );
 }
 
 #[test]
