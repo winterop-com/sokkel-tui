@@ -112,23 +112,36 @@ pub fn types(schema: &Value) -> (Vec<String>, bool) {
 }
 
 /// The schema a field stands on: a `$ref` into the root's `$defs` or `definitions` followed, the
-/// field's own keys kept over it.
+/// field's own keys kept over it. `#` is the root, and `#name` (a `$ref` or a `$dynamicRef`) the
+/// root where it is the anchor of that name (`$anchor` or `$dynamicAnchor`), as a schema that
+/// refers back to itself names it (the 2020-12 meta-schema's `$dynamicRef: "#meta"`).
 pub fn field_schema(schema: &Value, root: &Value) -> Value {
     let mut at = schema.clone();
     for _ in 0..16 {
-        let Some(r) = at.get("$ref").and_then(Value::as_str) else {
+        let Some((key, r)) = ["$ref", "$dynamicRef"]
+            .into_iter()
+            .find_map(|k| at.get(k).and_then(Value::as_str).map(|r| (k, r)))
+        else {
             break;
         };
-        let target = r
-            .strip_prefix("#/")
-            .and_then(|p| p.split('/').try_fold(root, |v, k| v.get(k)))
-            .cloned();
+        let target = if r == "#" {
+            Some(root.clone())
+        } else if let Some(p) = r.strip_prefix("#/") {
+            p.split('/').try_fold(root, |v, k| v.get(k)).cloned()
+        } else if let Some(name) = r.strip_prefix('#') {
+            ["$anchor", "$dynamicAnchor"]
+                .iter()
+                .any(|a| root.get(*a).and_then(Value::as_str) == Some(name))
+                .then(|| root.clone())
+        } else {
+            None
+        };
         let Some(Value::Object(mut base)) = target else {
             break;
         };
         if let Value::Object(own) = &at {
             for (k, v) in own {
-                if k != "$ref" {
+                if k != key {
                     base.insert(k.clone(), v.clone());
                 }
             }

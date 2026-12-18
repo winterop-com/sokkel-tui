@@ -75,7 +75,10 @@
 //! the schema a document names (a top-level `$schema`, or YAML's
 //! `# yaml-language-server: $schema=` line) is asked of the app at the start and once typing in
 //! its address has paused [`RESOLVE_MS`] ([`EditorEvent::Resolve`],
-//! [`EditorState::resolve`]); the editor fetches nothing. [`EditorEvent::Document`] says, at the
+//! [`EditorState::resolve`]); the editor fetches nothing. A document naming the JSON Schema
+//! 2020-12 dialect ([`JSON_SCHEMA_2020_12_ID`]) that the app answers none for is checked against
+//! the dialect's meta-schema ([`json_schema_2020_12`], sokkel-ui's flattened copy), as the web's
+//! checker carries it. [`EditorEvent::Document`] says, at the
 //! start and [`READ_MS`] after an edit, that the document reads ([`CodeEditor::document`]), both
 //! on the app's clock through [`CodeEditor::tick`]. A [`SharedDocument`] is one text and one
 //! history several editors edit ([`EditorState::shared`]), each with its own caret.
@@ -118,6 +121,7 @@ mod fold;
 mod jinja;
 mod jq;
 mod markdown;
+mod meta;
 mod read;
 mod schema;
 mod shared;
@@ -130,6 +134,7 @@ pub use schema::CodeSchemaWords;
 pub use shared::SharedDocument;
 
 use complete::{Offer, Tip};
+pub use meta::{JSON_SCHEMA_2020_12_ID, json_schema_2020_12};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -745,7 +750,8 @@ impl EditorState {
 
     /// The schema the app found for an address the document names (`resolveSchema`), checked
     /// against and completed from while the document names it and no `schema` is given; `None`
-    /// where there is none.
+    /// where there is none. The 2020-12 dialect's address with no answer is checked against its
+    /// meta-schema ([`json_schema_2020_12`]).
     pub fn resolve(&mut self, address: &str, schema: Option<Value>) {
         self.named = schema.map(|s| (address.to_string(), Rc::new(s)));
     }
@@ -2264,12 +2270,16 @@ impl<'a> CodeEditor<'a> {
     }
 
     /// The schema the document is checked against: the one given, else the one the app resolved
-    /// for the address the document names.
+    /// for the address the document names, else, where that address is the 2020-12 dialect's,
+    /// its meta-schema ([`json_schema_2020_12`]), as the web's checker carries it.
     fn schema_of<'s>(&'s self, state: &'s EditorState) -> Option<&'s Value> {
         self.data_json()?;
         self.schema.or_else(|| {
-            let (address, schema) = state.named.as_ref()?;
-            (state.address.as_ref() == Some(address)).then_some(&**schema)
+            let address = state.address.as_deref()?;
+            match &state.named {
+                Some((named, schema)) if named == address => Some(&**schema),
+                _ => meta::names_2020_12(address).then(json_schema_2020_12),
+            }
         })
     }
 

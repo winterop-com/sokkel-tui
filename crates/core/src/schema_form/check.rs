@@ -4,7 +4,8 @@
 //! sokkel-tui's checker reads the keywords a form's fields draw: `required`, `type`, `enum`,
 //! `const`, `minimum`, `maximum` and their exclusive forms, `minLength`, `maxLength`, `minItems`,
 //! `maxItems`, `uniqueItems`, `additionalProperties: false`, `deprecated`, and the formats
-//! `email`, `date`, `date-time`, `time`, `uuid` and `ipv4`, and `pattern` (proposal c81): read by
+//! `email`, `date`, `date-time`, `time`, `uuid`, `ipv4`, `uri`, `uri-reference` and `regex`, and
+//! `pattern` (proposal c81): read by
 //! the `regex` crate, whose matching takes time linear in the text, so no pattern can stall a form
 //! (sokkel-ui guards its backtracking engine by the text's length for the same end). A pattern the
 //! engine cannot read (a look-around, a back-reference) leaves the value unchecked: one issue at
@@ -17,6 +18,31 @@ use regex::Regex;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::LazyLock;
+
+/// ajv-formats' `uri` and `uri-reference` (RFC 3986, case ignored), an IP literal read as hex
+/// digits, colons and dots between its brackets.
+static URI: LazyLock<(Regex, Regex)> = LazyLock::new(|| {
+    let pct = "%[0-9a-f]{2}";
+    let made = |extra: &str, optional_scheme: bool| {
+        let pchar = format!("(?:[a-z0-9\\-._~!$&'{extra}()*+,;=:@]|{pct})");
+        let reg = format!("(?:[a-z0-9\\-._~!$&'{extra}()*+,;=]|{pct})*");
+        let user = format!("(?:(?:[a-z0-9\\-._~!$&'()*+,;=:]|{pct})*@)?");
+        let ip = "\\[(?:[0-9a-f:.]+|v[0-9a-f]+\\.[a-z0-9\\-._~!$&'()*+,;=:]+)\\]";
+        let tail = format!("(?:[a-z0-9\\-._~!$&'{extra}()*+,;=:@/?]|{pct})*");
+        let hier = format!(
+            "(?:/?/{user}(?:{ip}|{reg})(?::\\d*)?(?:/{pchar}*)*|/(?:{pchar}+(?:/{pchar}*)*)?|{pchar}+(?:/{pchar}*)*)"
+        );
+        let scheme = if optional_scheme {
+            "(?:[a-z][a-z0-9+\\-.]*:)?"
+        } else {
+            "(?:[a-z][a-z0-9+\\-.]*:)"
+        };
+        let hier = if optional_scheme { format!("{hier}?") } else { hier };
+        Regex::new(&format!("(?i)^{scheme}{hier}(?:\\?{tail})?(?:#{tail})?$")).expect("the URI pattern reads")
+    };
+    (made("", false), made("\"", true))
+});
 
 thread_local! {
     static PATTERNS: RefCell<HashMap<String, Result<Regex, String>>> = RefCell::new(HashMap::new());
@@ -250,6 +276,16 @@ pub(crate) fn format_fits(format: &str, s: &str) -> bool {
                     .iter()
                     .zip(&p)
                     .all(|(n, x)| x.len() == *n && x.chars().all(|c| c.is_ascii_hexdigit()))
+        }
+        "uri" => (s.contains('/') || s.contains(':')) && URI.0.is_match(s),
+        "uri-reference" => URI.1.is_match(s),
+        // ajv-formats' `regex`: no `\Z`, and read as ECMAScript reads a pattern (look-arounds and
+        // back-references included).
+        "regex" => {
+            !s.as_bytes()
+                .windows(3)
+                .any(|w| w[0] != b'\\' && w[1] == b'\\' && w[2] == b'Z')
+                && fancy_regex::Regex::new(s).is_ok()
         }
         "ipv4" => {
             let p: Vec<&str> = s.split('.').collect();
@@ -505,4 +541,39 @@ pub fn schema_issues(schema: &Value, value: &Value, words: &SchemaIssueWords) ->
     };
     c.check(schema, value, &mut Vec::new());
     c.out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_fits;
+
+    #[test]
+    fn uris_are_read_as_ajv_formats_reads_them() {
+        for s in [
+            "https://example.org/jobs/nightly-export?run=4#log",
+            "urn:isbn:0451450523",
+            "mailto:ada@example.org",
+            "HTTP://[::1]:8080/",
+            "https://json-schema.org/draft/2020-12/schema",
+        ] {
+            assert!(format_fits("uri", s), "{s}");
+            assert!(format_fits("uri-reference", s), "{s}");
+        }
+        for s in ["example.org/jobs", "/jobs/sync-inventory", "#/$defs/run", "", "?q=1"] {
+            assert!(!format_fits("uri", s), "{s}");
+            assert!(format_fits("uri-reference", s), "{s}");
+        }
+        for s in ["https://example.org/a b", "https://example.org/%zz", "a b"] {
+            assert!(!format_fits("uri", s), "{s}");
+            assert!(!format_fits("uri-reference", s), "{s}");
+        }
+    }
+
+    #[test]
+    fn a_regex_is_one_ecmascript_reads() {
+        assert!(format_fits("regex", "^[a-z]+(?=-)"));
+        assert!(format_fits("regex", "(a)\\1"));
+        assert!(!format_fits("regex", "("));
+        assert!(!format_fits("regex", "a\\Z"));
+    }
 }
