@@ -4239,6 +4239,58 @@ plays the narration, and the deck player follows it. sokkel-tui builds the cue-f
 Asked for: the spec to say the audio element is the renderer's, so a cell renderer that hands
 the sound to its app follows the same cues; and `k` as the play key in the `cells` note.
 
+## (c115) The map layers' washes, glows and flow in cells
+
+zone-layer, coverage-layer and link-layer have no `cells` note beyond sixteen colors' `mapWash`,
+and sokkel-tui draws them by c17's reading. What keeps the three partial is what c17 asked for and
+the contract has not answered, and what the specs gained since (the primary tone in ddc42fe,
+`group` in ef82694, the flow and the glow in d8efe36). Each is either a blend a cell cannot draw or
+a paint with no resolved color, so sokkel-tui asks for a reading rather than drawing a guess:
+
+1. **A toned area's wash.** A zone's solid fill (the tone at 18, 24 under the pointer, 30
+   selected) and a cone's (the tone at 28) are painted as `muted-foreground/18` and the rest with
+   a note "in the tone token", so only the plain tone's flat form is resolved. sokkel-tui lays the
+   plain one in 24-bit and 256 colors and lays none for a toned area, its edge and hatching
+   carrying it. Three readings:
+   - **a.** Each tone a variant, as C28 settled for picture-zones: `zone-layer.<tone>.<state>.fill`
+     and `coverage-layer.<tone>.rest.cone` for friend, hostile, neutral, unknown, pending and
+     primary, their `flat` forms over `card`. A color the app gives in `colors` has no flat form
+     and its area lays no wash, as `appColor` reads an app's color.
+   - **b.** The plain tone's flat wash for every tone, the edge in the tone, as C10 settled a
+     track color's washes in `primary`'s forms.
+   - **c.** No wash for a toned area at any depth, `mapWash`'s sixteen-color reading made the rule.
+   Recommended: **a**, so a hostile zone reads as one at a glance on a 24-bit terminal, and the
+   tones are six tokens with no blend left to the renderer.
+2. **A cone's fade over its bands.** `bands` (6) fade the wash out with distance, each band less;
+   the count is the app's, so no band but the nearest has a resolved color. sokkel-tui draws the
+   whole cone in the nearest band's flat wash. Asked for: that reading in coverage-layer's cells,
+   one wash whatever `bands` says, since a cell cannot fade.
+3. **Glows, halos and casings.** A zone's glow, the selected zone's 5 wide halo in `card`, a
+   link's casing 2.5 wider in `card/80` and the sweep's phosphor glow behind its beam are blurs or
+   lines under a line, below a cell. Asked for: the three notes to say they are not drawn in
+   cells, and that a layer drawn without them is built, as principle 21 says of a pulse drawn
+   still. The sweep's beam stays a light line in the sweep's tone, turning on the app's clock.
+4. **Widths.** An edge's 1.5, 2 and 2.5 and a link's `width` are a cell's line: light at rest, the
+   heavy box under the pointer and selected (c17, 1). Asked for: that reading in the notes, and
+   `width` not read in cells.
+5. **The flow.** Light running along each link by its `rate`, brighter the busier, the other lines
+   stepping back to 30 percent. The brightness and the step back are blends; the running is not.
+   sokkel-tui's reading: each link one to three comets by its rate (as sokkel-egui counts them),
+   each a run of two cells of the heavy box in the tone's ink moving a cell at a time along the
+   link's stepped cells on the app's clock, faster the busier, each link starting at its own
+   point drawn from its id; the other lines drawn as they are; held 1.2 seconds in while motion
+   is reduced, as the web holds it. Asked for: that reading, or the flow left out in cells as the
+   live pulse is drawn still (C15). sokkel-tui has not drawn it: a link's `rate` is a field
+   `Link` lacks, and adding one breaks code that builds a link field by field, which moves the
+   release train; it waits for this answer to change `Link` once.
+6. **Opacity.** The whole layer's `opacity` is a blend. Asked for: in cells a layer is drawn whole
+   at any opacity above 0, and not at 0.
+
+Not asked here, since they need no reading: the primary tone (`primary` for an edge, a line, a
+ring and hatching), `colors` (an app's color as each ink, `appColor`'s reading in sixteen colors)
+and `group` (a press on any feature of a thing selecting all of them). sokkel-tui draws them with
+the flow's change to `Link`, `Zone` and `Cone`, so the three structs change once.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned
