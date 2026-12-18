@@ -2,21 +2,37 @@
 //! `parts/link-layer` and `parts/zone-layer`.
 //!
 //! The map is the app's (proposal c10, 0): a layer draws over the cells the app drew into its
-//! [`MapView`], glyphs and box lines in its paints, keeping the cells' grounds. None of these specs
-//! has a `cells` note yet; this is sokkel-tui's reading (proposal c17):
+//! [`MapView`], glyphs and box lines in its paints, keeping the cells' grounds. As the specs'
+//! `cells` notes read proposals c17 and c115:
 //!
 //! - **Lines** (links, rings, edges, the ruler) are stepped through cells: the cells a straight
 //!   segment passes, each a light box line by the way the segment runs on screen (`─` `│` `╱` `╲`,
 //!   a row counted twice as tall as a column), in the line's ink over the cell's ground. A line
 //!   under the pointer, or a selected zone's edge, takes the heavier `━` and `┃`. Dashed draws two
 //!   cells of three. Braille dots were tried and left: they draw unevenly from font to font and
-//!   fight the app's own map glyphs. Casings, glows, halos and blurs are blends and are not drawn.
-//! - **Areas** (zones, cones): the outline stepped as a line in the edge's color. A fill is drawn
-//!   as a ground only where the spec's fill has a flat color: the plain tone's (`zone-layer` fill,
-//!   `coverage-layer` cone, resolved over `card`), and only in 24-bit and 256 colors. A toned
-//!   area's fill (`track-friend` at 18 percent) has no resolved color and is not drawn; a hatched
-//!   fill is drawn in any tone, `╱` in the tone's ink in every third diagonal of the inside's blank
-//!   cells. A cone's fade by distance is not drawn: one flat color cannot fade.
+//!   fight the app's own map glyphs. A line's width is below a cell: light at rest and heavy under
+//!   the pointer and selected, whatever it is. Casings, glows, halos and blurs are blends and are
+//!   not drawn, and a layer drawn without them is built (principle 21).
+//! - **Areas** (zones, cones): the outline stepped as a line in the edge's color. A solid fill is
+//!   the area's wash in its flat form over `card`, in 24-bit and 256 colors: a plain zone's
+//!   `zone-layer.base.<state>.fill` and a toned one's `zone-layer.<tone>.<state>.container`, at
+//!   rest, under the pointer and selected; a plain cone's `coverage-layer.base.rest.cone` and a
+//!   toned one's `coverage-layer.<tone>.rest.container` (proposal c115). A cone is one wash
+//!   whatever its bands, its nearest band's, since a cell cannot fade. An area in a color the app
+//!   gives ([`ZoneLayer::colors`]) has no resolved flat form and lays no wash, its edge and
+//!   hatching carrying it. A hatched fill is drawn in any tone, `╱` in the tone's ink in every
+//!   third diagonal of the inside's blank cells.
+//! - **Tones** ([`MapTone`]): a track affiliation's token, `primary` for what belongs to the app
+//!   itself, or plain (`muted-foreground`, the layer's own paints); a color the app gives for a
+//!   tone in `colors` as given, and in sixteen colors the terminal's default
+//!   (`colorDepth.ansi16.appColor`).
+//! - **The flow** of links ([`LinkLayer::flow`]): one to three comets a link by its rate, each two
+//!   cells of the heavy box in the link's tone, moving a cell at a time from its start to its end
+//!   on the app's clock, faster the busier, each link from its own point; held 1.2 seconds in while
+//!   motion is reduced. The lines are drawn as they are (stepping them back is a blend).
+//! - **Opacity** is a blend: a layer is drawn whole at any opacity above 0 and not at all at 0.
+//! - **Groups**: a zone or a link naming a `group` is drawn selected when the map's selection is
+//!   its group, and a press on it selects the group, as the web's features of one thing.
 //! - **Tracks** are one cell each: the kind's glyph in `track-<affiliation>` over the cell's ground
 //!   ([`TrackKind::glyph`]: an aircraft's triangle turned to its heading in eight ways; in sixteen
 //!   colors the affiliation's role color, [`Affiliation::color`]). Any other moving track (not a
@@ -45,7 +61,7 @@ use crate::map::{
 use crate::text::TextRole;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
-use ratatui::style::Modifier;
+use ratatui::style::{Color, Modifier};
 use ratatui::widgets::Widget;
 
 /// What the pointer did to a layer: the thing it is over, or the one it pressed (the map's
@@ -56,18 +72,107 @@ pub enum MapPick {
     Selected(String),
 }
 
-fn pick(p: Pointer, hit: Option<String>) -> Option<MapPick> {
+/// Hovered names the feature under the pointer; a press selects the thing it is a part of (its
+/// group), else the feature.
+fn pick(p: Pointer, hit: Option<(String, Option<String>)>) -> Option<MapPick> {
     match p.kind {
-        PointerKind::Move => Some(MapPick::Hovered(hit)),
-        PointerKind::Press => hit.map(MapPick::Selected),
+        PointerKind::Move => Some(MapPick::Hovered(hit.map(|(id, _)| id))),
+        PointerKind::Press => hit.map(|(id, group)| MapPick::Selected(group.unwrap_or(id))),
         _ => None,
     }
 }
 
-/// A layer's tone: a track affiliation's color, or plain (`muted-foreground`, the layer's own
-/// paints).
-fn tone_ink(look: &Look, tone: Option<Affiliation>, plain: Rgba) -> Rgba {
-    tone.map_or(plain, |a| a.color(look))
+/// Whether a feature is drawn selected: the selection names it, or the thing it is a part of.
+fn chosen(selected: Option<&str>, id: &str, group: Option<&str>) -> bool {
+    selected.is_some_and(|s| s == id || group == Some(s))
+}
+
+/// The color an overlay on the map is drawn in (`tone`): a track affiliation's, so a zone, a
+/// sensor's cover or a link reads as the side it belongs to; primary for what belongs to the app
+/// itself, such as the area it serves; or plain for what belongs to no side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
+pub enum MapTone {
+    #[default]
+    Plain,
+    Friend,
+    Hostile,
+    Neutral,
+    Unknown,
+    Pending,
+    Primary,
+}
+
+impl From<Affiliation> for MapTone {
+    fn from(a: Affiliation) -> MapTone {
+        match a {
+            Affiliation::Friend => MapTone::Friend,
+            Affiliation::Hostile => MapTone::Hostile,
+            Affiliation::Neutral => MapTone::Neutral,
+            Affiliation::Unknown => MapTone::Unknown,
+            Affiliation::Pending => MapTone::Pending,
+        }
+    }
+}
+
+impl MapTone {
+    /// Every tone, in the order a legend lists them.
+    pub const ALL: [MapTone; 7] = [
+        MapTone::Friend,
+        MapTone::Hostile,
+        MapTone::Neutral,
+        MapTone::Unknown,
+        MapTone::Pending,
+        MapTone::Primary,
+        MapTone::Plain,
+    ];
+
+    /// Its name in the spec, and its variant's in the paints (`zone-layer.friend.rest.container`).
+    pub fn key(self) -> &'static str {
+        match self {
+            MapTone::Plain => "plain",
+            MapTone::Friend => "friend",
+            MapTone::Hostile => "hostile",
+            MapTone::Neutral => "neutral",
+            MapTone::Unknown => "unknown",
+            MapTone::Pending => "pending",
+            MapTone::Primary => "primary",
+        }
+    }
+
+    /// The affiliation it is drawn as, if any.
+    pub fn affiliation(self) -> Option<Affiliation> {
+        Some(match self {
+            MapTone::Friend => Affiliation::Friend,
+            MapTone::Hostile => Affiliation::Hostile,
+            MapTone::Neutral => Affiliation::Neutral,
+            MapTone::Unknown => Affiliation::Unknown,
+            MapTone::Pending => Affiliation::Pending,
+            MapTone::Plain | MapTone::Primary => return None,
+        })
+    }
+
+    /// Its color: the affiliation's ([`Affiliation::color`], a role color in sixteen colors),
+    /// `primary`, or for plain the layer's own paint `plain`.
+    pub fn color(self, look: &Look, plain: Rgba) -> Rgba {
+        match self {
+            MapTone::Plain => plain,
+            MapTone::Primary => look.color("primary"),
+            t => t.affiliation().map_or(plain, |a| a.color(look)),
+        }
+    }
+}
+
+/// A tone's ink: the color the app gives it in `colors` (read as an app color), else its own.
+fn tone_ink(look: &Look, colors: &[(MapTone, Rgba)], tone: MapTone, plain: Rgba) -> Color {
+    match colors.iter().find(|(t, _)| *t == tone) {
+        Some((_, c)) => look.app_ink(*c),
+        None => look.terminal(tone.color(look, plain)),
+    }
+}
+
+/// Whether the app gives the tone a color of its own: such an area lays no wash.
+fn app_colored(colors: &[(MapTone, Rgba)], tone: MapTone) -> bool {
+    colors.iter().any(|(t, _)| *t == tone)
 }
 
 fn label_paint(look: &Look, part: &str, selected: bool) -> ChipPaint {
@@ -590,7 +695,7 @@ impl<'a> TrackLayer<'a> {
         if !self.interactive {
             return None;
         }
-        pick(p, self.hit(p.at))
+        pick(p, self.hit(p.at).map(|id| (id, None)))
     }
 }
 
@@ -801,10 +906,12 @@ pub struct Zone {
     pub id: String,
     /// Each part: its outline first, then its holes.
     pub parts: Vec<Vec<Vec<LonLat>>>,
-    pub tone: Option<Affiliation>,
+    pub tone: MapTone,
     pub fill: Option<ZoneFill>,
     pub edge: Option<Dash>,
     pub label: Option<String>,
+    /// The thing it is a part of: selected with it, and selected by a press on it.
+    pub group: Option<String>,
 }
 
 impl Zone {
@@ -812,10 +919,11 @@ impl Zone {
         Zone {
             id: id.into(),
             parts: vec![vec![outline.into_iter().collect()]],
-            tone: None,
+            tone: MapTone::Plain,
             fill: None,
             edge: None,
             label: None,
+            group: None,
         }
     }
 
@@ -833,8 +941,15 @@ impl Zone {
         self
     }
 
-    pub fn tone(mut self, tone: Affiliation) -> Self {
-        self.tone = Some(tone);
+    /// Its tone: an affiliation's, [`MapTone::Primary`], or plain.
+    pub fn tone(mut self, tone: impl Into<MapTone>) -> Self {
+        self.tone = tone.into();
+        self
+    }
+
+    /// The thing it is a part of (`group`).
+    pub fn group(mut self, group: impl Into<String>) -> Self {
+        self.group = Some(group.into());
         self
     }
 
@@ -903,6 +1018,8 @@ pub struct ZoneLayer<'a> {
     interactive: bool,
     selected: Option<String>,
     hovered: Option<String>,
+    colors: Vec<(MapTone, Rgba)>,
+    opacity: f64,
 }
 
 impl<'a> ZoneLayer<'a> {
@@ -918,7 +1035,23 @@ impl<'a> ZoneLayer<'a> {
             interactive: true,
             selected: None,
             hovered: None,
+            colors: Vec::new(),
+            opacity: 1.0,
         }
+    }
+
+    /// Colors for the tones in place of their tokens (`colors`). A zone in one lays no wash, its
+    /// edge and hatching in the color carrying it; in sixteen colors they take the terminal's
+    /// default.
+    pub fn colors(mut self, colors: impl IntoIterator<Item = (MapTone, Rgba)>) -> Self {
+        self.colors = colors.into_iter().collect();
+        self
+    }
+
+    /// How opaque the layer is (`opacity`): drawn whole above 0, and not at all at 0.
+    pub fn opacity(mut self, opacity: f64) -> Self {
+        self.opacity = opacity;
+        self
     }
 
     /// How each zone's inside is drawn unless the zone says.
@@ -959,6 +1092,10 @@ impl<'a> ZoneLayer<'a> {
 
     /// The zone at `at`: the last given whose inside holds the cell's middle.
     pub fn hit(&self, at: Position) -> Option<String> {
+        self.hit_zone(at).map(|z| z.id.clone())
+    }
+
+    fn hit_zone(&self, at: Position) -> Option<&Zone> {
         if !self.visible || !self.view.area().contains(at) {
             return None;
         }
@@ -967,20 +1104,25 @@ impl<'a> ZoneLayer<'a> {
             .iter()
             .rev()
             .find(|z| z.parts.iter().any(|part| map::in_part(&rings_of(&self.view, part), p)))
-            .map(|z| z.id.clone())
     }
 
+    /// The pointer over the layer: the zone it is over, or on a press the zone's group, else the
+    /// zone, as the map's selection.
     pub fn pointer(&self, p: Pointer) -> Option<MapPick> {
         if !self.interactive {
             return None;
         }
-        pick(p, self.hit(p.at))
+        pick(p, self.hit_zone(p.at).map(|z| (z.id.clone(), z.group.clone())))
+    }
+
+    fn chosen(&self, z: &Zone) -> bool {
+        chosen(self.selected.as_deref(), &z.id, z.group.as_deref())
     }
 }
 
 impl Widget for &ZoneLayer<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        if !self.visible {
+        if !self.visible || self.opacity <= 0.0 {
             return;
         }
         let look = self.look;
@@ -992,7 +1134,7 @@ impl Widget for &ZoneLayer<'_> {
             .unwrap_or_else(|| look.color("muted-foreground"));
         let mut middles: Vec<(&Zone, (f64, f64))> = Vec::new();
         for z in self.zones {
-            let selected = self.selected.as_deref() == Some(z.id.as_str());
+            let selected = self.chosen(z);
             let hovered = self.hovered.as_deref() == Some(z.id.as_str());
             let st = if selected {
                 "selected"
@@ -1001,39 +1143,43 @@ impl Widget for &ZoneLayer<'_> {
             } else {
                 "rest"
             };
-            let tone = tone_ink(look, z.tone, plain_edge);
+            let tone = tone_ink(look, &self.colors, z.tone, plain_edge);
             let fill = z.fill.unwrap_or(self.fill);
             let dashed = z.edge.unwrap_or(self.edge) == Dash::Dashed;
+            // The wash in its flat form: a plain zone's fill, a toned one's variant; none in a
+            // color the app gives, nor in sixteen colors (colorDepth.ansi16.mapWash).
+            let wash = (fill == ZoneFill::Solid && map::grounds(look) && !app_colored(&self.colors, z.tone))
+                .then(|| match z.tone {
+                    MapTone::Plain => look.paint(&format!("zone-layer.base.{st}.fill"), "ground"),
+                    t => look.paint(&format!("zone-layer.{}.{st}.container", t.key()), "ground"),
+                })
+                .flatten();
             let mut biggest: Option<((f64, f64), f64)> = None;
             for part in &z.parts {
                 let rings = rings_of(&self.view, part);
-                match fill {
-                    ZoneFill::Solid if z.tone.is_none() && map::grounds(look) => {
-                        if let Some(gr) = look.paint(&format!("zone-layer.base.{st}.fill"), "ground") {
-                            for c in map::cells_inside(&rings, clip) {
-                                buf[(c.x, c.y)].set_bg(t(gr));
-                            }
+                if let Some(gr) = wash {
+                    for c in map::cells_inside(&rings, clip) {
+                        buf[(c.x, c.y)].set_bg(t(gr));
+                    }
+                }
+                if fill == ZoneFill::Hatched {
+                    for c in map::cells_inside(&rings, clip) {
+                        let cell = &mut buf[(c.x, c.y)];
+                        if hatches(c) && cell.symbol() == " " {
+                            cell.set_symbol(g.line_rise).set_fg(tone);
                         }
                     }
-                    ZoneFill::Hatched => {
-                        for c in map::cells_inside(&rings, clip) {
-                            let cell = &mut buf[(c.x, c.y)];
-                            if hatches(c) && cell.symbol() == " " {
-                                cell.set_symbol(g.line_rise).set_fg(t(tone));
-                            }
-                        }
-                    }
-                    _ => {}
                 }
                 let edge = if selected {
-                    look.paint("zone-layer.base.selected.edge", "edge")
-                        .unwrap_or_else(|| look.color("map-selection"))
+                    t(look
+                        .paint("zone-layer.base.selected.edge", "edge")
+                        .unwrap_or_else(|| look.color("map-selection")))
                 } else {
                     tone
                 };
                 let pen = if selected || hovered { Pen::Heavy } else { Pen::Light };
                 for ring in &rings {
-                    map::stroke(look, buf, clip, ring, pen, edge, dashed);
+                    map::stroke_in(look, buf, clip, ring, pen, edge, dashed);
                 }
                 if let Some(outline) = rings.first() {
                     let (m, a) = centroid(outline);
@@ -1049,7 +1195,7 @@ impl Widget for &ZoneLayer<'_> {
         if !self.labels {
             return;
         }
-        middles.sort_by_key(|(z, _)| self.selected.as_deref() != Some(z.id.as_str()));
+        middles.sort_by_key(|(z, _)| !self.chosen(z));
         let mut placed: Vec<Rect> = Vec::new();
         for (z, m) in middles {
             let Some(label) = &z.label else { continue };
@@ -1057,7 +1203,7 @@ impl Widget for &ZoneLayer<'_> {
             if y < clip.y as f64 || y >= clip.bottom() as f64 {
                 continue;
             }
-            let selected = self.selected.as_deref() == Some(z.id.as_str());
+            let selected = self.chosen(z);
             let r = map::chip_rect(clip, m.0.floor() as i64, y as u16, label);
             if placed.iter().any(|p| map::crowds(*p, r)) && !selected {
                 continue;
@@ -1083,10 +1229,14 @@ pub struct Link {
     pub id: String,
     pub from: LonLat,
     pub to: LonLat,
-    pub tone: Option<Affiliation>,
+    pub tone: MapTone,
     pub path: Option<LinkPath>,
     pub dashed: Option<bool>,
     pub measure: Option<bool>,
+    /// How busy it is, 0 to 1 (0.5 unless given): its flow's comets, one to three, and their pace.
+    pub rate: Option<f64>,
+    /// The thing it is a part of: selected with it, and selected by a press on it.
+    pub group: Option<String>,
 }
 
 impl Link {
@@ -1095,15 +1245,30 @@ impl Link {
             id: id.into(),
             from,
             to,
-            tone: None,
+            tone: MapTone::Plain,
             path: None,
             dashed: None,
             measure: None,
+            rate: None,
+            group: None,
         }
     }
 
-    pub fn tone(mut self, tone: Affiliation) -> Self {
-        self.tone = Some(tone);
+    /// Its tone: an affiliation's, [`MapTone::Primary`], or plain.
+    pub fn tone(mut self, tone: impl Into<MapTone>) -> Self {
+        self.tone = tone.into();
+        self
+    }
+
+    /// How busy it is, 0 to 1 (`rate`), which the flow reads.
+    pub fn rate(mut self, rate: f64) -> Self {
+        self.rate = Some(rate);
+        self
+    }
+
+    /// The thing it is a part of (`group`).
+    pub fn group(mut self, group: impl Into<String>) -> Self {
+        self.group = Some(group.into());
         self
     }
 
@@ -1138,6 +1303,23 @@ impl Default for LinkWords {
     }
 }
 
+/// Light running along each link from its start to its end (`flow`), on the app's clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Flow {
+    #[default]
+    Off,
+    /// Held 1.2 seconds in: motion reduced.
+    Still,
+    /// Running: where the comets stand `ms` into the run.
+    At(u64),
+}
+
+/// The moment the flow holds at while motion is reduced, in seconds, as the web holds it.
+const FLOW_STILL: f64 = 1.2;
+
+/// A flowing link as drawn: its course, its comets' heads and its tone's ink.
+type Flowing = (Vec<(f64, f64)>, Vec<f64>, Color);
+
 /// Lines between two positions, each in its tone, with a measure midway where asked.
 #[derive(Debug, Clone)]
 pub struct LinkLayer<'a> {
@@ -1154,6 +1336,9 @@ pub struct LinkLayer<'a> {
     selected: Option<String>,
     hovered: Option<String>,
     words: LinkWords,
+    colors: Vec<(MapTone, Rgba)>,
+    opacity: f64,
+    flow: Flow,
 }
 
 impl<'a> LinkLayer<'a> {
@@ -1172,7 +1357,45 @@ impl<'a> LinkLayer<'a> {
             selected: None,
             hovered: None,
             words: LinkWords::default(),
+            colors: Vec::new(),
+            opacity: 1.0,
+            flow: Flow::Off,
         }
+    }
+
+    /// Colors for the tones in place of their tokens (`colors`); in sixteen colors such a link takes
+    /// the terminal's default (`colorDepth.ansi16.appColor`).
+    pub fn colors(mut self, colors: impl IntoIterator<Item = (MapTone, Rgba)>) -> Self {
+        self.colors = colors.into_iter().collect();
+        self
+    }
+
+    /// How opaque the layer is (`opacity`): drawn whole above 0, and not at all at 0.
+    pub fn opacity(mut self, opacity: f64) -> Self {
+        self.opacity = opacity;
+        self
+    }
+
+    /// The flow (`flow`): comets along each link by its rate, where the app's clock puts them.
+    pub fn flow(mut self, flow: Flow) -> Self {
+        self.flow = flow;
+        self
+    }
+
+    /// Where a link's comets' heads stand, each a share of its way from its start to its end: one
+    /// to three by its rate (0.5 unless given), each moving its share of the way a second, `0.06 +
+    /// 0.3 × rate`, starting at its own point drawn from its id, as the web's shader runs them.
+    pub fn comets(&self, link: &Link) -> Vec<f64> {
+        let secs = match self.flow {
+            Flow::Off => return Vec::new(),
+            Flow::Still => FLOW_STILL,
+            Flow::At(ms) => ms as f64 / 1000.0,
+        };
+        let rate = link.rate.unwrap_or(0.5).clamp(0.0, 1.0);
+        let count = 1 + (rate * 2.999).floor() as usize;
+        let start = (map::id_hash(&link.id) % 1000) as f64 / 1000.0;
+        let head = (secs * (0.06 + 0.3 * rate) * count as f64 + start).fract();
+        (0..count).map(|k| (head + k as f64) / count as f64).collect()
     }
 
     pub fn path(mut self, path: LinkPath) -> Self {
@@ -1292,27 +1515,33 @@ impl<'a> LinkLayer<'a> {
 
     /// The link whose line passes `at`, the last given first.
     pub fn hit(&self, at: Position) -> Option<String> {
+        self.hit_link(at).map(|l| l.id.clone())
+    }
+
+    fn hit_link(&self, at: Position) -> Option<&Link> {
         if !self.visible || !self.view.area().contains(at) {
             return None;
         }
-        self.links
-            .iter()
-            .rev()
-            .find(|l| map::passes(&self.course(l).0, at))
-            .map(|l| l.id.clone())
+        self.links.iter().rev().find(|l| map::passes(&self.course(l).0, at))
     }
 
+    /// The pointer over the layer: the link it is over, or on a press the link's group, else the
+    /// link, as the map's selection.
     pub fn pointer(&self, p: Pointer) -> Option<MapPick> {
         if !self.interactive {
             return None;
         }
-        pick(p, self.hit(p.at))
+        pick(p, self.hit_link(p.at).map(|l| (l.id.clone(), l.group.clone())))
+    }
+
+    fn chosen(&self, l: &Link) -> bool {
+        chosen(self.selected.as_deref(), &l.id, l.group.as_deref())
     }
 }
 
 impl Widget for &LinkLayer<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        if !self.visible {
+        if !self.visible || self.opacity <= 0.0 {
             return;
         }
         let look = self.look;
@@ -1320,28 +1549,36 @@ impl Widget for &LinkLayer<'_> {
         let plain = look
             .paint("link-layer.base.rest.line", "ink")
             .unwrap_or_else(|| look.color("muted-foreground"));
-        let selection = look
-            .paint("link-layer.base.selected.line", "ink")
-            .unwrap_or_else(|| look.color("map-selection"));
+        let selection = look.terminal(
+            look.paint("link-layer.base.selected.line", "ink")
+                .unwrap_or_else(|| look.color("map-selection")),
+        );
         let mut order: Vec<&Link> = self.links.iter().collect();
-        order.sort_by_key(|l| self.selected.as_deref() == Some(l.id.as_str()));
+        order.sort_by_key(|l| self.chosen(l));
         let mut chips: Vec<(&Link, (f64, f64))> = Vec::new();
+        // Each flowing link's course, its comets' heads and its tone's ink.
+        let mut flows: Vec<Flowing> = Vec::new();
         for l in order {
-            let selected = self.selected.as_deref() == Some(l.id.as_str());
+            let selected = self.chosen(l);
             let hovered = self.hovered.as_deref() == Some(l.id.as_str());
-            let ink = if selected {
-                selection
-            } else {
-                tone_ink(look, l.tone, plain)
-            };
+            let tone = tone_ink(look, &self.colors, l.tone, plain);
+            let ink = if selected { selection } else { tone };
             let pen = if selected || hovered { Pen::Heavy } else { Pen::Light };
             let (pts, mid) = self.course(l);
-            map::stroke(look, buf, clip, &pts, pen, ink, l.dashed.unwrap_or(self.dashed));
+            map::stroke_in(look, buf, clip, &pts, pen, ink, l.dashed.unwrap_or(self.dashed));
+            let heads = self.comets(l);
+            if !heads.is_empty() {
+                flows.push((pts, heads, tone));
+            }
             if l.measure.unwrap_or(self.measure) {
                 chips.push((l, mid));
             }
         }
-        chips.sort_by_key(|(l, _)| self.selected.as_deref() != Some(l.id.as_str()));
+        // The flow over the lines: two cells of the heavy box a comet, in the link's tone.
+        for (pts, heads, tone) in &flows {
+            map::comets(look, buf, clip, pts, heads, 2, *tone);
+        }
+        chips.sort_by_key(|(l, _)| !self.chosen(l));
         let key = "link-layer.base.rest.chip";
         let paint = ChipPaint {
             ground: look.paint(key, "ground").unwrap_or_else(|| look.color("card")),
@@ -1359,7 +1596,7 @@ impl Widget for &LinkLayer<'_> {
             // On the row above the line's middle (the 8 px lift), or below it where that crowds
             // another measure or words an earlier layer drew (a zone's name, a ring's distance).
             let words = self.measured(l);
-            let selected = self.selected.as_deref() == Some(l.id.as_str());
+            let selected = self.chosen(l);
             let above = (my as u16).saturating_sub(1).max(clip.y);
             let below = (my as u16 + 1).min(clip.bottom() - 1);
             let rect = |y: u16| map::chip_rect(clip, mx as i64, y, &words);
@@ -1385,7 +1622,7 @@ pub struct Cone {
     pub range: f64,
     pub bearing: f64,
     pub width: f64,
-    pub tone: Option<Affiliation>,
+    pub tone: MapTone,
 }
 
 impl Cone {
@@ -1396,7 +1633,7 @@ impl Cone {
             range,
             bearing: 0.0,
             width: 360.0,
-            tone: None,
+            tone: MapTone::Plain,
         }
     }
 
@@ -1407,8 +1644,9 @@ impl Cone {
         self
     }
 
-    pub fn tone(mut self, tone: Affiliation) -> Self {
-        self.tone = Some(tone);
+    /// Its tone: an affiliation's, [`MapTone::Primary`], or plain.
+    pub fn tone(mut self, tone: impl Into<MapTone>) -> Self {
+        self.tone = tone.into();
         self
     }
 }
@@ -1470,6 +1708,8 @@ pub struct CoverageLayer<'a> {
     sweep: Sweep,
     period: u64,
     trail: f64,
+    colors: Vec<(MapTone, Rgba)>,
+    opacity: f64,
 }
 
 impl<'a> CoverageLayer<'a> {
@@ -1485,7 +1725,22 @@ impl<'a> CoverageLayer<'a> {
             sweep: Sweep::Off,
             period: 4000,
             trail: 90.0,
+            colors: Vec::new(),
+            opacity: 1.0,
         }
+    }
+
+    /// Colors for the tones in place of their tokens (`colors`). A cone in one lays no wash, its
+    /// edge carrying it; in sixteen colors it takes the terminal's default.
+    pub fn colors(mut self, colors: impl IntoIterator<Item = (MapTone, Rgba)>) -> Self {
+        self.colors = colors.into_iter().collect();
+        self
+    }
+
+    /// How opaque the layer is (`opacity`): drawn whole above 0, and not at all at 0.
+    pub fn opacity(mut self, opacity: f64) -> Self {
+        self.opacity = opacity;
+        self
     }
 
     pub fn unit(mut self, unit: Unit) -> Self {
@@ -1555,7 +1810,7 @@ impl<'a> CoverageLayer<'a> {
 
 impl Widget for &CoverageLayer<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        if !self.visible {
+        if !self.visible || self.opacity <= 0.0 {
             return;
         }
         let look = self.look;
@@ -1567,31 +1822,42 @@ impl Widget for &CoverageLayer<'_> {
         };
         for cone in self.cones {
             let outline = self.outline(cone);
-            // The inside on the plain cone's flat ground: a toned cone's has no resolved color.
-            if cone.tone.is_none()
-                && map::grounds(look)
-                && let Some(gr) = look.paint("coverage-layer.base.rest.cone", "ground")
-            {
+            let own = app_colored(&self.colors, cone.tone);
+            // One wash whatever the bands, the nearest band's flat form: a plain cone's piece, a
+            // toned one's variant; none in a color the app gives, nor in sixteen colors.
+            let variant = format!("coverage-layer.{}.rest.container", cone.tone.key());
+            let wash = (map::grounds(look) && !own)
+                .then(|| match cone.tone {
+                    MapTone::Plain => look.paint("coverage-layer.base.rest.cone", "ground"),
+                    _ => look.paint(&variant, "ground"),
+                })
+                .flatten();
+            if let Some(gr) = wash {
                 for c in map::cells_inside(std::slice::from_ref(&outline), clip) {
                     buf[(c.x, c.y)].set_bg(t(gr));
                 }
             }
-            let edge = tone_ink(look, cone.tone, plain("edge", "edge"));
-            map::stroke(look, buf, clip, &outline, Pen::Light, edge, false);
+            // The edge: a toned cone's variant's where the look lays washes, else its tone's.
+            let edge = match look.paint(&variant, "edge") {
+                Some(e) if !own && cone.tone != MapTone::Plain && map::grounds(look) => t(e),
+                _ => tone_ink(look, &self.colors, cone.tone, plain("edge", "edge")),
+            };
+            map::stroke_in(look, buf, clip, &outline, Pen::Light, edge, false);
             if let Some(b) = self.beam(cone) {
-                let ink = tone_ink(look, cone.tone, plain("sweep", "ground"));
+                let ink = tone_ink(look, &self.colors, cone.tone, plain("sweep", "ground"));
                 let end = map::destination(cone.position, b, cone.range);
                 let pts = [self.view.point(cone.position), self.view.point(end)];
-                map::stroke(look, buf, clip, &pts, Pen::Light, ink, false);
+                map::stroke_in(look, buf, clip, &pts, Pen::Light, ink, false);
             }
         }
         for set in self.rings {
-            let ink = tone_ink(look, set.tone, plain("ring", "edge"));
+            let tone = set.tone.map_or(MapTone::Plain, MapTone::from);
+            let ink = tone_ink(look, &self.colors, tone, plain("ring", "edge"));
             for &d in &set.distances {
                 let pts: Vec<(f64, f64)> = (0..=72)
                     .map(|k| self.view.point(map::destination(set.position, k as f64 * 5.0, d)))
                     .collect();
-                map::stroke(look, buf, clip, &pts, Pen::Light, ink, true);
+                map::stroke_in(look, buf, clip, &pts, Pen::Light, ink, true);
             }
         }
         if !self.labels {

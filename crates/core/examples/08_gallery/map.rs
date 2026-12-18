@@ -4,11 +4,11 @@
 
 use ratatui::{Frame, layout::Rect, style::Style, widgets::Clear};
 use sokkel_tui::{
-    Affiliation, Cone, Corner, CoverageLayer, Dash, Filter, FilterStop, GoToFocus, GoToState, Key, KeyPress, Link,
-    LinkLayer, LonLat, Look, MapCompass, MapCoordinates, MapFollow, MapGoTo, MapRuler, MapView, PlaybackFocus,
-    PlaybackState, PlaybackTimeline, RangeRings, RosterFocus, RosterState, RulerState, StatusTone, Sweep, TextRole,
-    Track, TrackCard, TrackCardFocus, TrackEntry, TrackFlag, TrackGlyph, TrackKind, TrackLayer, TrackMotion,
-    TrackRoster, Zone, ZoneFill, ZoneLayer,
+    Affiliation, Cone, Corner, CoverageLayer, Dash, Filter, FilterStop, Flow, GoToFocus, GoToState, Key, KeyPress,
+    Link, LinkLayer, LonLat, Look, MapCompass, MapCoordinates, MapFollow, MapGoTo, MapRuler, MapTone, MapView,
+    PlaybackFocus, PlaybackState, PlaybackTimeline, RangeRings, RosterFocus, RosterState, RulerState, StatusTone,
+    Sweep, TextRole, Track, TrackCard, TrackCardFocus, TrackEntry, TrackFlag, TrackGlyph, TrackKind, TrackLayer,
+    TrackMotion, TrackRoster, Zone, ZoneFill, ZoneLayer,
 };
 use sokkel_tui::{
     AreaFocus, AreaHandle, AreaShape, Bounds, DrawnArea, MapArea, MapAreaState, MapLayerToggle, MapNote, MapPlace,
@@ -186,6 +186,84 @@ fn map(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     }
     y += 2;
     y - y0
+}
+
+/// The layers' tones and the links' flow (proposal c115): each tone's wash in its flat form, the
+/// primary tone, a tone in a color the app gives, a group selected as one, and comets along the
+/// links at a moment of the app's clock. The rows it took.
+fn washes(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
+    let mut y = y0;
+    heading(f, look, x, y, "Tones, groups and flow");
+    y += 1;
+    note(
+        f,
+        look,
+        x,
+        y,
+        "harbor (primary) and its link one group, selected; juniper in the app's color",
+    );
+    y += 2;
+    let h = 14u16;
+    let r = Rect::new(x, y, w, h).intersection(f.area());
+    stand_in(f, look, r);
+    let view = MapView::fit(r, LonLat::new(9.6, 59.6), LonLat::new(11.25, 60.22));
+    // Places by the share of the map's width and its rows, so the sheet reads at any width.
+    let p = |sx: f64, row: u16| {
+        let at = ratatui::layout::Position::new(r.x + (r.width as f64 * sx) as u16, r.y + row);
+        view.position(at).unwrap_or(HARBOR)
+    };
+    let quad = |x0: f64, x1: f64, y0: u16, y1: u16| [p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)];
+    let zones = [
+        Zone::new("harbor-area", quad(0.42, 0.6, 5, 9))
+            .tone(MapTone::Primary)
+            .group("harbor")
+            .label("harbor"),
+        Zone::new("larkspur", quad(0.08, 0.26, 8, 12))
+            .tone(Affiliation::Friend)
+            .label("larkspur"),
+        Zone::new("juniper", quad(0.76, 0.94, 1, 5))
+            .tone(Affiliation::Neutral)
+            .label("juniper"),
+    ];
+    // The app's own color for neutral: a token it reads, standing in for a color of its own.
+    let own = [(MapTone::Neutral, look.color("chart-4"))];
+    let selected = Some("harbor");
+    f.render_widget(&ZoneLayer::new(look, view, &zones).colors(own).selected(selected), r);
+    let range = crate_distance(p(0.12, 3), p(0.3, 3));
+    let cones = [Cone::new("radar-west", p(0.12, 3), range)
+        .sector(90.0, 70.0)
+        .tone(Affiliation::Hostile)];
+    f.render_widget(&CoverageLayer::new(look, view, &cones, &[]), r);
+    let links = [
+        Link::new("harbor-juniper", p(0.6, 6), p(0.76, 4))
+            .tone(MapTone::Primary)
+            .group("harbor")
+            .rate(0.2),
+        Link::new("larkspur-harbor", p(0.26, 10), p(0.42, 8))
+            .tone(Affiliation::Friend)
+            .rate(0.9),
+    ];
+    f.render_widget(
+        &LinkLayer::new(look, view, &links)
+            .flow(Flow::At(2_600))
+            .selected(selected),
+        r,
+    );
+    y += h + 1;
+    note(
+        f,
+        look,
+        x,
+        y,
+        "the flow 2.6 s in: one comet on a quiet link, three on a busy one",
+    );
+    y += 2;
+    y - y0
+}
+
+/// The meters between two positions along the great circle.
+fn crate_distance(a: LonLat, b: LonLat) -> f64 {
+    sokkel_tui::map::distance(a, b)
 }
 
 /// Motion between reports (proposal c104): a vessel coasting on its heading after its report and
@@ -594,6 +672,7 @@ pub fn draw(f: &mut Frame, look: &Look) {
     let full = area.width.saturating_sub(4);
     let wide = area.width >= 100;
     let mut y = y0 + map(f, look, x0, y0, full);
+    y += washes(f, look, x0, y, full);
     y += motion(f, look, x0, y, full);
     y += tools(f, look, x0, y, full);
     if wide {

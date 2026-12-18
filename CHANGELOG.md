@@ -11,6 +11,18 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Breaking
+
+- The map layers' tones, groups and rates (proposal c115, answered in sokkel-design dc8852e):
+  `Zone`, `Link` and `Cone` have new public fields, and their `tone` is now a `MapTone` (plain by
+  default) in place of `Option<Affiliation>`. `Zone` gains `group`, `Link` gains `rate` and
+  `group`. Code that builds them field by field, or reads `tone` as an `Option`, breaks; the
+  builders (`.tone(Affiliation::Friend)`) still compile, since `tone` takes anything that becomes
+  a `MapTone`. `RailWords` has two new fields, `fold` and `unfold`; `ChartWords` two, `weekdays`
+  and `months`; and `ChartKind` a new kind, `Calendar`, which a match on it without a wildcard
+  must name. The release that carries this moves the train to the next minor, the contract first
+  (decision 3).
+
 ### Added
 
 - The chart's zoom slider (proposal c101, as sokkel-design dc8852e answered it in parts/chart's
@@ -35,6 +47,28 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   `ChartWords::months`, English unless the app gives its locale's.
 - The gallery's `plots` sheet: the candlestick's slider with a thumb focused and the window said,
   and a calendar of one month and of a quarter.
+
+||||||| c92d0cf
+- The map layers' washes, tones and flow as their cells notes read them (proposal c115):
+  - `MapTone` (`tone`): friend, hostile, neutral, unknown and pending in their affiliation's token,
+    `MapTone::Primary` in `primary`, or plain. A solid zone lays its tone's wash in its flat form
+    over `card` (`zone-layer.<tone>.<state>.container`, at rest, under the pointer and selected),
+    and a cone its tone's (`coverage-layer.<tone>.rest.container`, its edge too), one wash whatever
+    its bands; a plain one's as before. Not in sixteen colors (`mapWash`).
+  - `ZoneLayer::colors`, `LinkLayer::colors` and `CoverageLayer::colors` (`colors`): a color the
+    app gives a tone, its edges, lines and hatching drawn in it (the terminal's default in sixteen
+    colors, `appColor`) and no wash laid, as it has no resolved flat form.
+  - `Zone::group` and `Link::group` (`group`): the selection naming the thing draws every feature
+    of it selected, and a press on one selects the thing (`MapPick::Selected` with the group).
+  - `opacity` on the three layers: drawn whole above 0, not at all at 0.
+  - `LinkLayer::flow` with `Flow` (`flow`) and `Link::rate` (`rate`, 0.5 unless given): one to
+    three comets a link by its rate, two cells of the heavy box in its tone, moving from its start
+    to its end on the app's clock (`Flow::At`), faster the busier, each link from its own point;
+    `Flow::Still` holds them 1.2 seconds in while motion is reduced. `LinkLayer::comets` says
+    where they stand.
+  - Glows, the selected zone's halo, a link's casing and the sweep's glow are not drawn in cells,
+    and a layer drawn without them is built (principle 21); widths are light and heavy box lines.
+  - The gallery's `map` sheet: tones, a group and the flow on a map of their own.
 
 - The rail as an app's own list (parts/rail at sokkel-design 299cb89 and e0418b3, the contract
   pinned at 1b8d8e7), as its cells note reads the four options:

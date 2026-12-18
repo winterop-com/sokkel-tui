@@ -348,8 +348,8 @@ pub use map_controls::{
     RulerWords, parse_position,
 };
 pub use map_layers::{
-    Cluster, Cone, CoverageLayer, Dash, Link, LinkLayer, LinkPath, LinkWords, MapPick, RangeRings, Sweep, Track,
-    TrackLayer, TrackMotion, Zone, ZoneFill, ZoneLayer,
+    Cluster, Cone, CoverageLayer, Dash, Flow, Link, LinkLayer, LinkPath, LinkWords, MapPick, MapTone, RangeRings,
+    Sweep, Track, TrackLayer, TrackMotion, Zone, ZoneFill, ZoneLayer,
 };
 pub use map_tools::{
     AreaFocus, AreaHandle, AreaShape, Bounds, DrawnArea, MapArea, MapAreaEvent, MapAreaState, MapAreaWords,
