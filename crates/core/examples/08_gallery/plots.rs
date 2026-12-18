@@ -2,12 +2,13 @@
 //! a scatter with named axes and a hidden group, histograms of one and of two
 //! groups, box plots up and along, bullets along and up (proposals c98, c99); a range, a fan with
 //! its truth and a mark, a stream, a two-axis chart, linked panels with one hanging, a candlestick
-//! with its volume and an average (proposals c100, c101); then what the status line says for each.
+//! with its volume and an average, zoomed to its last ten days (proposals c100, c101); then what
+//! the status line says for each.
 
 use ratatui::{Frame, layout::Rect, widgets::Widget};
 use sokkel_tui::{
-    Bins, Candle, ChartBand, ChartKind, ChartLine, ChartMark, ChartPanel, DashboardPanel, LinkedPanel, Look, Points,
-    Series, TextRole, Threshold, text,
+    Bins, Candle, ChartBand, ChartKind, ChartLine, ChartMark, ChartPanel, ChartZoom, DashboardPanel, LinkedPanel, Look,
+    Points, Series, TextRole, Threshold, text,
 };
 
 fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -294,7 +295,8 @@ fn plots(look: &Look) -> Vec<(ChartPanel<'_>, usize)> {
         )
         .candles(candles)
         .averages([3])
-        .volume("runs"),
+        .volume("runs")
+        .zoom(ChartZoom::Percent(30.0, 100.0)),
         3,
     ));
     out
