@@ -13,6 +13,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Breaking
 
+- `Column` has a new public field, `stack` (a `StackPlace`, `Line` by default); code that builds a
+  `Column` field by field breaks, `Column::new` and its builders do not.
 - The map layers' tones, groups and rates (proposal c115, answered in sokkel-design dc8852e):
   `Zone`, `Link` and `Cone` have new public fields, and their `tone` is now a `MapTone` (plain by
   default) in place of `Option<Affiliation>`. `Zone` gains `group`, `Link` gains `rate` and
@@ -30,6 +32,26 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- A table's cards by where each column stands (parts/table at sokkel-design 9cecb2b):
+  `Column::stack` takes a `StackPlace`: `Line` (the default) a line of its own, `Lead` before the
+  title as wide as it is, `End` at the end of the title's line before the card's inline actions
+  and its menu, a column apart, as wide as it is up to half the line together with the others,
+  the widest giving way first and the title cut short, and `None` not on a card. The title is the
+  first column shown that is neither a lead nor an end value, where it was always the row's first
+  cell, so a row's name is the title and never a lead. A card is as tall as its title's line and
+  its lines; its names stand in a column as wide as the widest line's, the values two columns
+  after it (`cardLabelGap`, 12 px, read as the table's own gap between cells). Placeholder cards
+  keep a short bar at the title line's end where there are end values. Stacked or in the grid
+  alike. The gallery's new `cards` sheet draws them: stacked at the sheet's width, a narrow card,
+  a lead, the grid and the placeholders.
+- The kiosk's foot stays in sight (patterns/kiosk at sokkel-design e1cad0b): where the frame is
+  taller than its room the foot is held at the room's bottom, the blank row before it and the
+  padding under it on the frame's ground, while the rest scrolls behind it; where the frame fits
+  nothing moves. `KioskState::foot` says where it stands on screen, `KioskState::at` hands a
+  press on it to the foot's cells and one on the blank rows around it to nothing,
+  `KioskState::shown` cuts what scrolls to the rows over it, and `KioskState::reveal` (new) and
+  `reveal_in_aside` bring a stop into view clear of it. The `kiosk` sheet draws a short frame at
+  its top with the ticker held.
 - A frame with no foot (patterns/shell and parts/status-line at sokkel-design 75068b4): an app with
   no live state to report gives `Chrome::foot` `None` (or `Shell::new` `None`), and the shell
   draws no strip and no foot row; the content, the page and a full screen's page reach the

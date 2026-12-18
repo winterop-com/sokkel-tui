@@ -10,10 +10,11 @@
 //! 80 columns, for `make specimens`.
 //!
 //! With arguments it writes one sheet out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|plots|dashboard|kiosk|work|inspector|form|panes|tree|assets|dock|money|codes|schema|editor|slides|deck|rail> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
+//! cargo run --example 08_gallery -- <controls|page|table|cards|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|plots|dashboard|kiosk|work|inspector|form|panes|tree|assets|dock|money|codes|schema|editor|slides|deck|rail> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
 //!
 //! `controls` is Button and TextField; `page` is PageState, PageHeader and Section; `table` is the
-//! table; `overlays` the dialog, the dropdown menu and the select; `palette` the command palette
+//! table; `cards` its rows stacked as cards by where each column stands (`stack`); `overlays`
+//! the dialog, the dropdown menu and the select; `palette` the command palette
 //! and the settings dialog; `values` the meter, the rating, the tags field and the notification
 //! inbox, in preview; `simple` the badge, the chip, the group label, the stat, the unfoldable, the
 //! choice list, the description list, the issue count, the API link and the problem; `fields` the
@@ -64,6 +65,7 @@ use sokkel_tui::{
 
 mod assets;
 mod calendar;
+mod cards;
 mod charts;
 mod chat;
 mod codes;
@@ -423,10 +425,11 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 
 /// The sheets, and the rows each takes at 120 and at 80 columns: the one list of them, which
 /// `make specimens` reads from `08_gallery sheets`.
-const SHEETS: [(&str, u16, u16); 34] = [
+const SHEETS: [(&str, u16, u16); 35] = [
     ("controls", 51, 73),
     ("page", 147, 198),
     ("table", 340, 340),
+    ("cards", 102, 102),
     ("overlays", 86, 140),
     ("palette", 98, 168),
     ("values", 58, 102),
@@ -443,7 +446,7 @@ const SHEETS: [(&str, u16, u16); 34] = [
     ("charts", 131, 211),
     ("plots", 173, 289),
     ("dashboard", 46, 46),
-    ("kiosk", 80, 80),
+    ("kiosk", 103, 103),
     ("work", 145, 145),
     ("inspector", 85, 153),
     ("form", 68, 96),
@@ -481,6 +484,7 @@ fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {
     match sheet {
         "page" => page::draw(f, look),
         "table" => table::draw(f, look),
+        "cards" => cards::draw(f, look),
         "overlays" => overlays::draw(f, look),
         "palette" => palette::draw(f, look),
         "values" => values::draw(f, look),
@@ -672,7 +676,7 @@ fn main() {
     }
     if args.len() < 7 {
         eprintln!(
-            "usage: cargo run --example 08_gallery -- <controls|page|table|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|plots|dashboard|kiosk|work|inspector|form|panes|tree|assets|dock|money> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
+            "usage: cargo run --example 08_gallery -- <controls|page|table|cards|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|plots|dashboard|kiosk|work|inspector|form|panes|tree|assets|dock|money> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
         );
         std::process::exit(2);
     }

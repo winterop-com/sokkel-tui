@@ -469,8 +469,8 @@ pub use swatch_picker::{Swatch, SwatchEvent, SwatchPicker, SwatchSize, SwatchSta
 pub use switch::{Switch, SwitchField, SwitchSize, SwitchWords};
 pub use table::{
     ActionButton, Align, BarStop, Cell, CellValue, Column, ColumnWidth, InlineAction, InlineActions, Row, RowAction,
-    RowTone, SortDir, StatusTone, Table, TableBar, TableEvent, TableHit, TableState, TableVariant, TableView,
-    TableWords,
+    RowTone, SortDir, StackPlace, StatusTone, Table, TableBar, TableEvent, TableHit, TableState, TableVariant,
+    TableView, TableWords,
 };
 pub use tags_field::{Refusal, SuggestionList, TagsEvent, TagsField, TagsState, TagsWords};
 pub use task_card::{TaskAction, TaskCard, TaskCardWords, TaskEvent, TaskState};

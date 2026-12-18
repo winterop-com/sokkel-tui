@@ -1423,3 +1423,121 @@ fn a_server_in_the_status_line_says_its_state_only_when_wrong() {
             .ends_with("● ha… Not answering ")
     );
 }
+
+/// Runs with their state and time taken stacked at the end of a card's title line.
+fn ended() -> (Vec<Column>, Vec<Row>) {
+    use sokkel_tui::{RowAction, StackPlace};
+    let c = vec![
+        Column::new("State").stack(StackPlace::End),
+        Column::new("Job").width(ColumnWidth::Fill(1)),
+        Column::new("By"),
+        Column::new("Took").stack(StackPlace::End),
+    ];
+    let r = vec![
+        Row::new([
+            Cell::status("failed"),
+            Cell::text("sync-inventory"),
+            Cell::text("grace"),
+            Cell::text("2m 41s"),
+        ])
+        .actions([RowAction::new("Retry")]),
+    ];
+    (c, r)
+}
+
+#[test]
+fn a_cards_end_values_stand_at_its_title_lines_end_before_the_menu() {
+    let look = look();
+    let (c, r) = ended();
+    let table = Table::new(&look, &c, &r).row_actions(true);
+    let (_, lines) = draw(&table, 60, 11, &mut TableState::default());
+    // The title is the first column that is neither a lead nor an end value: the job, not the state.
+    let title = &lines[4];
+    assert!(title.starts_with("│ │ sync-inventory"), "{lines:?}");
+    let more = look.glyphs().more;
+    let state = title.find("● failed").expect("the state on the title's line");
+    let took = title.find("2m 41s").expect("the time taken on the title's line");
+    let menu = title.rfind(more).expect("the menu");
+    assert!(
+        title.find("sync-inventory").unwrap() < state && state < took && took < menu,
+        "{title}"
+    );
+    assert_eq!(&title[state + "● failed".len()..took], " ", "end values a column apart");
+    // A line each for the rest, the end values on no line of their own: one line under the title.
+    assert!(lines[5].contains("By") && lines[5].contains("grace"), "{lines:?}");
+    assert!(lines[6].trim_matches(['│', ' ']).is_empty(), "{lines:?}");
+    assert!(lines.iter().filter(|l| l.contains("2m 41s")).count() == 1);
+    // The value two columns after the column of names.
+    assert!(lines[5].starts_with("│ │ By  grace"), "{lines:?}");
+}
+
+#[test]
+fn a_narrow_cards_end_values_take_at_most_half_its_line_and_the_title_gives_way() {
+    let look = look();
+    let (c, r) = ended();
+    let table = Table::new(&look, &c, &r).row_actions(true);
+    let (_, lines) = draw(&table, 30, 11, &mut TableState::default());
+    let title = &lines[4];
+    let ellipsis = look.glyphs().ellipsis;
+    // The card's line is 22 columns: the end values together at most 11, the title cut short.
+    let inner: String = title.chars().skip(4).take(22).collect();
+    let cut = inner.split_whitespace().next().unwrap_or_default();
+    assert!(cut.starts_with("sync") && cut.ends_with(ellipsis), "{title}");
+    let state = inner.find('●').expect("the state");
+    let more = inner.rfind(look.glyphs().more).expect("the menu, the last on the line");
+    let ends = inner[state..more].trim_end();
+    assert!(text_width(ends) <= 11, "{ends:?} in {inner:?}");
+    assert!(ends.contains("2m"), "{ends:?}");
+}
+
+fn text_width(s: &str) -> usize {
+    s.chars().count()
+}
+
+#[test]
+fn a_lead_stands_before_the_title_and_a_column_stacked_none_is_left_out() {
+    use sokkel_tui::StackPlace;
+    let look = look();
+    let c = vec![
+        Column::new("Kind").stack(StackPlace::Lead),
+        Column::new("Job").width(ColumnWidth::Fill(1)),
+        Column::new("Id").stack(StackPlace::None),
+        Column::new("By"),
+    ];
+    let r = vec![Row::new([
+        Cell::text("sync"),
+        Cell::text("sync-inventory"),
+        Cell::text("run-412"),
+        Cell::text("grace"),
+    ])];
+    let table = Table::new(&look, &c, &r);
+    let (_, lines) = draw(&table, 50, 11, &mut TableState::default());
+    assert!(lines[4].starts_with("│ │ sync sync-inventory"), "{lines:?}");
+    assert!(lines[5].starts_with("│ │ By  grace"), "{lines:?}");
+    assert!(
+        !lines.iter().any(|l| l.contains("run-412") || l.contains("Id")),
+        "{lines:?}"
+    );
+    assert!(
+        lines[6].trim_matches(['│', ' ']).is_empty(),
+        "one line under the title: {lines:?}"
+    );
+}
+
+#[test]
+fn placeholder_cards_keep_a_bar_for_the_end_values() {
+    let look = look();
+    let (c, _) = ended();
+    let empty: Vec<Row> = Vec::new();
+    let table = Table::new(&look, &c, &empty).loading(true);
+    let (buf, _) = draw(&table, 40, 11, &mut TableState::default());
+    let card = look
+        .paint("table.base.rest.card", "ground")
+        .unwrap_or_else(|| look.color("card"));
+    let ground = look.terminal(card);
+    // The title line (row 4): a bar at its start and a short bar at its end, the card's ground between.
+    let bg = |x: u16| buf[(x, 4)].style().bg;
+    assert_ne!(bg(4), Some(ground), "the title's bar");
+    assert_ne!(bg(34), Some(ground), "the end values' bar at the line's end");
+    assert_eq!(bg(27), Some(ground), "the title's bar gives way before it");
+}

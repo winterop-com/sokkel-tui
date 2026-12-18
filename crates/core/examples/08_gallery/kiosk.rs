@@ -1,8 +1,8 @@
 //! The kiosk sheet: the wall's frame (patterns/kiosk) with everything in it (the mark, the title,
 //! quiet actions and the clock, the counters, a run timeline on the stage, a status wall in the
-//! aside and the alert ticker along the bottom), the frame alone, and a narrow frame stacked and
-//! scrolled to its end with focus on an action. Each frame is edged here so the sheet shows where
-//! it ends; on a wall it fills the window.
+//! aside and the alert ticker along the bottom), the frame alone, and a narrow frame stacked, at
+//! its top with the ticker held at the foot and scrolled to its end. Each frame is edged here so
+//! the sheet shows where it ends; on a wall it fills the window.
 
 use ratatui::{Frame, layout::Rect, style::Style, widgets::StatefulWidget};
 use sokkel_tui::{
@@ -253,6 +253,17 @@ pub fn draw(f: &mut Frame, look: &Look) {
     note(f, look, x0, y, "The frame alone: the stage takes the room left");
     let r = Rect::new(x0, y + 2, w, 13);
     alone(f, look, r);
+    y = r.bottom() + 2;
+
+    note(
+        f,
+        look,
+        x0,
+        y,
+        "60 columns, stacked, at its top: the ticker held at the foot",
+    );
+    let r = Rect::new(x0, y + 2, 60.min(w), 20);
+    wall(f, look, r, &[], None);
     y = r.bottom() + 2;
 
     note(f, look, x0, y, "60 columns, stacked and scrolled to its end (End)");
