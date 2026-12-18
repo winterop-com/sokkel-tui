@@ -4,7 +4,8 @@
 //!
 //! The check reads the keywords sokkel-tui's schema form reads (`type`, `enum`, `const`, the
 //! bounds, the lengths and counts, `uniqueItems`, `pattern`, the formats, `required`,
-//! `additionalProperties`, `deprecated`) and follows `$ref`, `allOf`, `if` with its `then` or
+//! `additionalProperties`, `propertyNames`, `deprecated`) and follows `$ref` and `$dynamicRef`,
+//! `allOf`, `if` with its `then` or
 //! `else`, and `anyOf` and `oneOf` as
 //! sokkel-ui's `validate` reads them: a value passes `anyOf` when a branch passes and `oneOf` when
 //! exactly one does; a failed choice says the issues of the branch that fits the value (the one
@@ -486,6 +487,19 @@ fn keywords(at: &Value, root: &Value, value: &Value, path: &mut Vec<String>, out
                     path.pop();
                 }
                 _ => {}
+            }
+        }
+        // Each key read as a string against `propertyNames`; a key that fails says what is wrong
+        // at the object, then ajv's own words, as the web says them.
+        if let Some(names) = at.get("propertyNames").filter(|n| n.is_object()) {
+            for k in map.keys() {
+                let mut found = Vec::new();
+                walk(names, root, &Value::String(k.clone()), &mut path.clone(), &mut found);
+                found.retain(|f| f.critical);
+                if !found.is_empty() {
+                    out.extend(found);
+                    put(out, path, Kind::Other("property name must be valid".into()));
+                }
             }
         }
     }

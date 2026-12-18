@@ -269,8 +269,8 @@ pub use clip_timeline::{
 };
 pub use code_editor::{
     ActiveLine, CodeEditor, CodeEditorWords, CodeSchemaWords, Completion, CompletionKind, EditorEvent, EditorState,
-    EditorVariant, FindFocus, HOVER_MS, LARGE_DOCUMENT, Language, Mark, MarkTone, READ_MS, RESOLVE_MS, Reveal,
-    SharedDocument, WikiLink, YamlVersion,
+    EditorVariant, FindFocus, HOVER_MS, JSON_SCHEMA_2020_12_ID, LARGE_DOCUMENT, Language, Mark, MarkTone, READ_MS,
+    RESOLVE_MS, Reveal, SharedDocument, WikiLink, YamlVersion, json_schema_2020_12,
 };
 pub use code_readout::{
     CodeReadout, CodeReadoutEvent, CodeReadoutWords, CodeSize, CodeVariant, code_chunks, spoken_code,

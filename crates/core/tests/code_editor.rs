@@ -6,8 +6,8 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Modifier;
 use sokkel_tui::{
-    CodeEditor, Completion, Depth, EditorEvent, EditorState, EditorVariant, FindFocus, Key, KeyPress, Language, Look,
-    Pointer, PointerKind, Reveal, Scheme, snapshot,
+    CodeEditor, Completion, Depth, EditorEvent, EditorState, EditorVariant, FindFocus, JSON_SCHEMA_2020_12_ID, Key,
+    KeyPress, Language, Look, Pointer, PointerKind, Reveal, Scheme, json_schema_2020_12, snapshot,
 };
 
 fn look() -> Look {
@@ -1364,6 +1364,92 @@ fn a_document_names_its_schema_and_the_app_resolves_it() {
     let mut st = EditorState::new("# yaml-language-server: $schema=https://example.org/digest.json\njob: send-digest");
     assert_eq!(e.tick(&mut st, 0), EditorEvent::Resolve);
     assert_eq!(st.schema_address(), Some("https://example.org/digest.json"));
+}
+
+#[test]
+fn a_document_naming_the_2020_12_dialect_is_checked_against_its_meta_schema() {
+    let look = look();
+    let e = CodeEditor::new(&look).language(Language::Json);
+    let doc = |body: &str| format!("{{\n  \"$schema\": \"{JSON_SCHEMA_2020_12_ID}\",\n{body}\n}}");
+    let mut st = EditorState::new(&doc("  \"type\": \"object\",\n  \"required\": [\"code\"]"));
+    assert_eq!(e.tick(&mut st, 0), EditorEvent::Resolve);
+    assert!(messages(&e, &st).is_empty(), "a schema that is one passes");
+    let mut st = EditorState::new(&doc("  \"type\": \"object\",\n  \"required\": \"code\""));
+    e.tick(&mut st, 0);
+    // The app answers none: the dialect's own meta-schema checks it, as the web's checker does.
+    st.resolve(JSON_SCHEMA_2020_12_ID, None);
+    assert_eq!(
+        messages(&e, &st),
+        vec![(4, Some((15, 21)), "Expected an array".to_string())]
+    );
+    // The app's answer stands over it.
+    st.resolve(JSON_SCHEMA_2020_12_ID, Some(serde_json::json!({})));
+    assert!(messages(&e, &st).is_empty());
+    // A trailing # names the same dialect, in YAML too.
+    let e = CodeEditor::new(&look).language(Language::Yaml);
+    let mut st = EditorState::new(&format!(
+        "$schema: \"{JSON_SCHEMA_2020_12_ID}#\"\ntype: object\nproperties:\n  code:\n    type: text\n"
+    ));
+    e.tick(&mut st, 0);
+    let found = messages(&e, &st);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, 5, "on the type it is about: {found:?}");
+    // Another address with no answer is not checked.
+    let mut st = EditorState::new("$schema: https://example.org/job.json\ntype: 4\n");
+    e.tick(&mut st, 0);
+    assert!(messages(&e, &st).is_empty());
+}
+
+#[test]
+fn the_meta_schema_checks_and_completes_a_schema_being_written() {
+    let look = look();
+    let meta = json_schema_2020_12();
+    let e = CodeEditor::new(&look).language(Language::Json).schema(meta);
+    let st = EditorState::new(
+        "{\n  \"type\": \"object\",\n  \"required\": [\"code\"],\n  \"properties\": { \"code\": { \"type\": \"string\" } }\n}",
+    );
+    assert!(messages(&e, &st).is_empty());
+    let st = EditorState::new(
+        "{\n  \"type\": \"object\",\n  \"required\": \"code\",\n  \"properties\": {\n    \"code\": { \"type\": \"text\", \"minLength\": -1 }\n  },\n  \"items\": { \"pattern\": 4 },\n  \"$id\": \"a b\",\n  \"$anchor\": \"9x\",\n  \"patternProperties\": { \"(\": {} }\n}",
+    );
+    let found: Vec<(usize, String)> = messages(&e, &st).into_iter().map(|m| (m.0, m.2)).collect();
+    for want in [
+        (3, "Expected an array"),
+        (
+            5,
+            "Expected one of \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\"",
+        ),
+        (5, "Must be at least 0"),
+        (7, "Expected a string"),
+        (8, "Expected the uri-reference format"),
+        (9, "Must match ^[A-Za-z_][-A-Za-z0-9._]*$"),
+        (10, "Expected the regex format"),
+        (10, "Property name must be valid"),
+    ] {
+        assert!(found.contains(&(want.0, want.1.to_string())), "{want:?} in {found:?}");
+    }
+    // Its keywords are offered at the top, inside a property and inside items.
+    let mut st = EditorState::new("{\n  \"\n}").focused(true);
+    st.set_caret(2, 4);
+    e.handle(&mut st, ctrl(' '));
+    let (offered, _) = st.offered();
+    for k in ["$schema", "type", "properties", "required", "items", "allOf", "title"] {
+        assert!(offered.contains(&k.to_string()), "{k} in {offered:?}");
+    }
+    let mut st = EditorState::new("{\n  \"type\": \"object\",\n  \"properties\": {\n    \"code\": { \"\" }\n  }\n}")
+        .focused(true);
+    st.set_caret(4, 15);
+    e.handle(&mut st, ctrl(' '));
+    let (offered, _) = st.offered();
+    for k in ["type", "description", "enum", "pattern", "properties"] {
+        assert!(offered.contains(&k.to_string()), "{k} in {offered:?}");
+    }
+    let e = CodeEditor::new(&look).language(Language::Yaml).schema(meta);
+    let mut st = EditorState::new("type: array\nitems:\n  ty\n").focused(true);
+    st.set_caret(3, 5);
+    e.handle(&mut st, ctrl(' '));
+    let (offered, _) = st.offered();
+    assert!(offered.contains(&"type".to_string()), "{offered:?}");
 }
 
 /// The find bar open on a query read as a pattern, its focus on the regexp switch.

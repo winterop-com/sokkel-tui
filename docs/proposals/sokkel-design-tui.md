@@ -3833,9 +3833,13 @@ sokkel-tui now builds them by this reading, and asks:
    the app answers a resolve with the schema it found (or none). The editor fetches nothing.
    Asked for: the two pauses as values the contract names, as `HOVER_MS` is the tooltip's.
 4. **The 2020-12 dialect.** The web checks a document that names the 2020-12 meta-schema against
-   the copy ajv carries; sokkel-tui carries none, so that address is asked of the app like any
-   other. Asked for: whether the contract will ship `JSON_SCHEMA_2020_12` as a file the tokens
-   fetch can pin, so a cell grid reads the same meta-schema.
+   the copy ajv carries. sokkel-tui asks the app for that address like any other, and where the
+   app answers none checks it against sokkel-ui's `JSON_SCHEMA_2020_12` (the meta-schema with its
+   vocabularies merged into one object), carried as `json-schema-2020-12.json` under the BSD
+   3-Clause License, its checker following `$dynamicRef: "#meta"` back to the root and reading
+   `propertyNames` and the `uri`, `uri-reference` and `regex` formats as ajv-formats does. Asked
+   for: whether the contract will ship `JSON_SCHEMA_2020_12` as a file the tokens fetch can pin, so
+   every renderer reads the same copy; until it does sokkel-tui keeps sokkel-ui's.
 5. **The shared document.** `SharedDocument` holds the text and one history; each editor's state
    keeps its caret, selection, folds and scroll, and takes another's edit the next time it answers
    a key or the pointer or is drawn, a caret below the edit moving with its line. A new editor
@@ -4103,8 +4107,9 @@ yet built. sokkel-tui now builds them by this reading, and asks:
    word where the selection is one, is brought into view, the selection kept, and the next key
    brings the caret back, as the wheel's view is kept. Asked for: nothing new.
 
-What stays out: the 2020-12 meta-schema where the app answers none (c96, open), and selecting every
-match, which one selection range has nothing to make.
+What stays out: selecting every match, which one selection range has nothing to make. The 2020-12
+meta-schema where the app answers none, left out here at first, is now checked against
+sokkel-ui's copy (c96, item 4).
 
 ## (c109) A slide's stage, its large type and its figure in cells
 
