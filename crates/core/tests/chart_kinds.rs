@@ -443,7 +443,7 @@ fn a_bullet_draws_its_bands_darkest_first_its_bar_and_its_target() {
 
 // Bands and panels (proposals c100, c101).
 
-use sokkel_tui::{Candle, ChartBand, ChartLayer, ChartMark, LinkedPanel};
+use sokkel_tui::{Candle, ChartBand, ChartLayer, ChartMark, ChartZoom, LinkedPanel};
 
 fn days() -> Vec<String> {
     (1..=6).map(|d| d.to_string()).collect()
@@ -572,6 +572,61 @@ fn linked_panels_share_their_categories_and_one_hangs() {
     let one = p.clone().hidden(["failed"]);
     let text = draw(40, 20, &one);
     assert_eq!(text.matches("failed").count(), 1, "only its legend entry:\n{text}");
+}
+
+#[test]
+fn a_zoom_draws_and_says_the_window_of_linked_panels() {
+    let look = look();
+    let p = ChartPanel::new(DashboardPanel::new(&look, "Harbor"), ChartKind::Linked, days()).series([
+        Series::new("queued", [4.0, 6.0, 80.0, 6.0, 5.0, 3.0]),
+        Series::new("failed", [0.0, 1.0, 3.0, 0.0, 2.0, 1.0]),
+    ]);
+    assert_eq!(p.window(), None, "no zoom: every category");
+    let z = p.clone().zoom(ChartZoom::Categories("4".into(), "6".into()));
+    assert_eq!(z.window(), Some((3, 5)));
+    assert_eq!(
+        z.say(0).as_deref(),
+        Some("4  queued 6, failed 0"),
+        "counted from the window's first"
+    );
+    assert_eq!(z.say(3), None);
+    let text = draw(40, 20, &z);
+    assert!(!text.contains("80"), "the axis fits the figures in view:\n{text}");
+    assert!(text.contains('4') && text.contains('6'), "{text}");
+    // By percent: the categories whose places fall inside it.
+    assert_eq!(p.clone().zoom(ChartZoom::Percent(20.0, 60.0)).window(), Some((1, 3)));
+    assert_eq!(p.clone().zoom(ChartZoom::Percent(0.0, 100.0)).window(), None);
+    assert_eq!(p.clone().zoom(ChartZoom::Percent(50.0, 55.0)).window(), Some((3, 3)));
+    // Other kinds draw every category.
+    let bars = ChartPanel::new(DashboardPanel::new(&look, "Harbor"), ChartKind::Bar, days())
+        .zoom(ChartZoom::Percent(0.0, 50.0));
+    assert_eq!(bars.window(), None);
+}
+
+#[test]
+fn a_zoomed_candlestick_reads_its_averages_from_before_the_window() {
+    let look = look();
+    let candles = [
+        Candle::new(10.0, 14.0, 8.0, 12.0).volume(100.0),
+        Candle::new(12.0, 13.0, 7.0, 9.0).volume(80.0),
+        Candle::new(9.0, 15.0, 9.0, 14.0).volume(120.0),
+    ];
+    let p = ChartPanel::new(
+        DashboardPanel::new(&look, "Depth"),
+        ChartKind::Candlestick,
+        ["1", "2", "3"],
+    )
+    .candles(candles.map(Some))
+    .averages([2])
+    .volume("runs")
+    .zoom(ChartZoom::Categories("2".into(), "3".into()));
+    assert_eq!(
+        p.say(0).as_deref(),
+        Some("2  Open 12, High 13, Low 7, Close 9, Average 2 10, runs 80"),
+        "the average reads the close before the window: without it there would be none"
+    );
+    let text = draw(40, 22, &p);
+    assert!(text.contains("runs"), "{text}");
 }
 
 #[test]

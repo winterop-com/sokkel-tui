@@ -795,6 +795,20 @@ pub struct ChartPanel<'a> {
     averages: Vec<usize>,
     ohlc_bars: bool,
     volume: Option<String>,
+    zoom: Option<ChartZoom>,
+    /// The closes before a zoomed window, which its moving averages start from.
+    prior: Vec<Option<f64>>,
+}
+
+/// The part of a linked or candlestick chart's shared category axis in view (`zoom`): by percent
+/// of the axis, or by its first and last category.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChartZoom {
+    /// From and to, each 0 to 100 along the axis: the categories whose places fall inside it, at
+    /// least the one nearest its start.
+    Percent(f64, f64),
+    /// The first and the last category in view, by name.
+    Categories(String, String),
 }
 
 /// Where a chart put its plot in its panel's body, and its value axis' ends.
@@ -849,6 +863,8 @@ impl<'a> ChartPanel<'a> {
             averages: Vec::new(),
             ohlc_bars: false,
             volume: None,
+            zoom: None,
+            prior: Vec::new(),
         }
     }
 
@@ -1139,6 +1155,68 @@ impl<'a> ChartPanel<'a> {
         self
     }
 
+    /// The part of a linked or a candlestick chart's shared axis in view (`zoom`): the panels,
+    /// their figures, the candles and the volume drawn and said for those categories alone, each
+    /// value axis fitting the figures in view and the moving averages read from the closes before
+    /// it too. The categories [`ChartPanel::category_at`] gives and [`ChartPanel::say`] takes are
+    /// counted from the window's first. Moving the window is the app's (the zoom slider's reading
+    /// in cells is open, proposal c101): it gives the window each frame. Other kinds draw every
+    /// category.
+    pub fn zoom(mut self, zoom: ChartZoom) -> Self {
+        self.zoom = Some(zoom);
+        self
+    }
+
+    /// The first and the last category in view, where `zoom` narrows a linked or candlestick
+    /// chart; `None` where every category is drawn.
+    pub fn window(&self) -> Option<(usize, usize)> {
+        if !matches!(self.kind, ChartKind::Linked | ChartKind::Candlestick) || self.x.is_empty() {
+            return None;
+        }
+        let last = self.x.len() - 1;
+        let (a, b) = match self.zoom.as_ref()? {
+            ChartZoom::Percent(from, to) => {
+                let (from, to) = (from.clamp(0.0, 100.0), to.clamp(0.0, 100.0));
+                let (from, to) = (from.min(to), from.max(to));
+                let at = |p: f64| p / 100.0 * last as f64;
+                let a = (at(from) - 1e-9).ceil() as usize;
+                let b = (at(to) + 1e-9).floor() as usize;
+                let near = at(from).round() as usize;
+                if a <= b { (a, b) } else { (near, near) }
+            }
+            ChartZoom::Categories(from, to) => {
+                let a = self.x.iter().position(|c| c == from).unwrap_or(0);
+                let b = self.x.iter().position(|c| c == to).unwrap_or(last);
+                (a.min(b), a.max(b))
+            }
+        };
+        let (a, b) = (a.min(last), b.min(last));
+        (a > 0 || b < last).then_some((a, b))
+    }
+
+    /// The chart narrowed to its window: its categories, its series' figures and its candles,
+    /// with the closes before it kept for the moving averages.
+    fn windowed(&self) -> Option<ChartPanel<'a>> {
+        let (a, b) = self.window()?;
+        let cut = |v: &[Option<f64>]| (a..=b).map(|i| v.get(i).copied().flatten()).collect::<Vec<_>>();
+        let mut w = self.clone();
+        w.zoom = None;
+        w.x = self.x[a..=b].to_vec();
+        for s in &mut w.series {
+            s.values = cut(&s.values);
+        }
+        if !self.candles.is_empty() {
+            w.prior = self
+                .prior
+                .iter()
+                .copied()
+                .chain(self.candles.iter().take(a).map(|c| c.map(|c| c.close)))
+                .collect();
+            w.candles = (a..=b).map(|i| self.candles.get(i).copied().flatten()).collect();
+        }
+        Some(w)
+    }
+
     /// The frame, for its layout and its tools.
     pub fn frame(&self) -> &DashboardPanel<'a> {
         &self.frame
@@ -1148,6 +1226,9 @@ impl<'a> ChartPanel<'a> {
     /// pieces are rows (bars along, a gauge, a heatmap, a donut, a funnel) by them, bars up and a
     /// waterfall by a plot of eight rows.
     pub fn height(&self, width: u16) -> u16 {
+        if let Some(w) = self.windowed() {
+            return w.height(width);
+        }
         if self.kind == ChartKind::Histogram {
             return self.binned().height(width);
         }
@@ -1605,6 +1686,9 @@ impl<'a> ChartPanel<'a> {
     /// The legend's entries in a panel drawn at `area`, by their place: a press, or Enter or Space
     /// on one, hides or shows what it names (the app keeps [`ChartPanel::hidden`]).
     pub fn legend_areas(&self, area: Rect) -> Vec<(usize, Rect)> {
+        if let Some(w) = self.windowed() {
+            return w.legend_areas(area);
+        }
         if self.kind == ChartKind::Histogram {
             return self.binned().legend_areas(area);
         }
@@ -1621,6 +1705,9 @@ impl<'a> ChartPanel<'a> {
     /// The category under a pointer at `at` in a panel drawn at `area`: a bar's band, a heatmap's
     /// column, a funnel's stage, a donut's slice.
     pub fn category_at(&self, area: Rect, at: Position) -> Option<usize> {
+        if let Some(w) = self.windowed() {
+            return w.category_at(area, at);
+        }
         if self.kind == ChartKind::Histogram {
             return self.binned().category_at(area, at);
         }
@@ -1723,6 +1810,9 @@ impl<'a> ChartPanel<'a> {
     /// so far; a donut the slice's figure and share; a funnel the stage's figure and its share of
     /// the first; a gauge its figure. A missing figure is left out.
     pub fn say(&self, category: usize) -> Option<String> {
+        if let Some(w) = self.windowed() {
+            return w.say(category);
+        }
         let w = &self.words;
         match self.kind {
             ChartKind::Histogram => self.binned().say(category),
@@ -1966,6 +2056,9 @@ impl<'a> ChartPanel<'a> {
 
 impl Widget for &ChartPanel<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
+        if let Some(w) = self.windowed() {
+            return (&w).render(area, buf);
+        }
         if self.kind == ChartKind::Histogram {
             return (&self.binned()).render(area, buf);
         }

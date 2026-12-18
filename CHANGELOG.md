@@ -22,6 +22,13 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 - The code editor's and the schema form's checkers follow `$dynamicRef` and `$ref` to `#` or to
   the root's anchor, and read the `uri`, `uri-reference` and `regex` formats as ajv-formats does;
   the code editor's reads `propertyNames`.
+- `ChartPanel::zoom` with `ChartZoom` (parts/chart's `zoom`, for linked panels and the
+  candlestick): the window of the shared axis in view, in percent or by its first and last
+  category; the panels, the candles and the volume drawn and said for those categories alone,
+  each value axis fitting the figures in view, the moving averages read from the closes before it
+  too. `ChartPanel::window` gives the categories in view. The app moves the window; the slider
+  under the last panel waits for proposal c101's answer. The gallery's candlestick opens on its
+  last ten days.
 
 ### Fixed
 

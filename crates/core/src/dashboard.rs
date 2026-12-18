@@ -2071,7 +2071,7 @@ impl Default for LinkedPanel {
 }
 
 mod chart;
-pub use chart::{BarGauge, Bins, ChartKind, ChartPanel, GaugeBar};
+pub use chart::{BarGauge, Bins, ChartKind, ChartPanel, ChartZoom, GaugeBar};
 
 /// The theme's order for series without a color of their own (parts/chart).
 pub const SERIES_ORDER: [&str; 8] = [

@@ -78,9 +78,10 @@ the contract say so that it does?
   figures without a grid), linked panels (`LinkedPanel`: a panel a series, each named with its own
   axis, line, area or bars, hanging or standing, by weight) and a candlestick (`Candle`: the wick
   and a body of eighths in the rise's or the fall's tone, OHLC bars, the volume panel, moving
-  `averages`). Not yet: the linked and candlestick zoom, radar, rose, rings, treemap, sunburst,
-  sankey, calendar and parallel (not read in cells at a panel's size), the stat tile's arranged
-  tools, the arranged grid's widget palette and its end drop zone.
+  `averages`), its window in view by `zoom` (`ChartZoom`), which the app moves. Not yet: the
+  zoom's slider and keys (c101, open), radar, rose, rings, treemap, sunburst, sankey and parallel
+  (not read in cells at a panel's size), calendar (no reading of a month in cells yet), the stat
+  tile's arranged tools, the arranged grid's widget palette and its end drop zone.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
   page over the status line, for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.

@@ -3979,7 +3979,11 @@ draws them by this reading and asks for it in the note:
    panel, Ctrl and the wheel) is not drawn: a slider of two handles under a plot reads in cells as
    a range on a ruler, but the keys that move a window over the categories have no reading yet.
    Asked for: whether the zoom in cells is the window's two ends as a slider's thumbs (the arrows
-   moving the one with focus, PageUp and PageDown the window whole), or left to the app.
+   moving the one with focus, PageUp and PageDown the window whole), or left to the app. Either
+   way the chart draws the window it is given: `ChartPanel::zoom` (`ChartZoom`, in percent or by
+   the first and last category, as `zoom` sets it) draws and says the categories in view alone,
+   each value axis fitting the figures in view and the moving averages read from the closes
+   before the window too, the app moving it; the slider waits for this answer.
 
 Asked for: the end's figures without a grid, a panel's name row and its own axis, the candle in one
 column with its wick and body, the volume in its candle's flat tone, and a reading of the zoom.
