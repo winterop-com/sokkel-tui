@@ -1541,3 +1541,54 @@ fn placeholder_cards_keep_a_bar_for_the_end_values() {
     assert_ne!(bg(34), Some(ground), "the end values' bar at the line's end");
     assert_eq!(bg(27), Some(ground), "the title's bar gives way before it");
 }
+
+#[test]
+fn an_empty_table_whose_bar_would_hold_only_the_columns_button_draws_no_bar() {
+    let look = look();
+    let c = columns();
+    let none: Vec<Row> = Vec::new();
+    let columns_glyph = look.glyphs().columns;
+
+    // With rows, a plain bar holds the count and the Columns button, no search.
+    let r = rows();
+    let plain = Table::new(&look, &c, &r).plain_bar();
+    let (_, lines) = draw(&plain, 80, 9, &mut TableState::default());
+    assert!(
+        lines[1].trim_end().ends_with(&format!("3 rows  {columns_glyph}  │")),
+        "{lines:?}"
+    );
+    assert!(!lines[1].contains('⌕'), "no search: {lines:?}");
+
+    // Empty, the bar would hold only the Columns button: none, the heads at the top.
+    let empty = Table::new(&look, &c, &none).plain_bar();
+    let (_, lines) = draw(&empty, 80, 9, &mut TableState::default());
+    assert!(lines[1].starts_with("│ Job"), "the heads where the bar was: {lines:?}");
+    assert!(!lines.iter().any(|l| l.contains(columns_glyph)), "{lines:?}");
+    let mut s = TableState::default();
+    empty.enter(&mut s, true);
+    assert_eq!(s.bar_stop, None, "no Columns button to land on");
+
+    // keep_bar (bar true) keeps it.
+    let kept = Table::new(&look, &c, &none).plain_bar().keep_bar(true);
+    let (_, lines) = draw(&kept, 80, 9, &mut TableState::default());
+    assert!(lines[1].contains(columns_glyph), "{lines:?}");
+    assert!(lines[2].starts_with("│ Job"), "{lines:?}");
+
+    // A search keeps it, and so do rows on their way or failed.
+    let searched = Table::new(&look, &c, &none).bar("", "Search runs", false);
+    let (_, lines) = draw(&searched, 80, 9, &mut TableState::default());
+    assert!(lines[1].contains("⌕ Search runs"), "{lines:?}");
+    let loading = Table::new(&look, &c, &none).plain_bar().loading(true);
+    let (_, lines) = draw(&loading, 80, 9, &mut TableState::default());
+    assert!(lines[1].contains(columns_glyph), "{lines:?}");
+    let failed = Table::new(&look, &c, &none)
+        .plain_bar()
+        .failed(PageState::failed(&look, Some(Outcome::Status(500))));
+    let (_, lines) = draw(&failed, 80, 9, &mut TableState::default());
+    assert!(lines[1].contains(columns_glyph), "{lines:?}");
+
+    // Without heads, a column that sorts puts the sort menu in the bar: it stays.
+    let sorted = Table::new(&look, &c, &none).plain_bar().column_heads(false);
+    let (_, lines) = draw(&sorted, 80, 9, &mut TableState::default());
+    assert!(lines[1].contains("Sort"), "{lines:?}");
+}
