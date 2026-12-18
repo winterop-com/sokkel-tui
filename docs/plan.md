@@ -359,7 +359,11 @@ the contract say so that it does?
   stacked or in the grid, and rows without heads (`Table::column_heads`) stand under the bar,
   which holds the sort menu's button (the order's arrow and the sorted column) and its menu (the
   columns that sort, then the order); the bar's controls are Tab stops of their own
-  (`TableState::bar_stop`), as sokkel-design 47b3025 answers c32.
+  (`TableState::bar_stop`), as sokkel-design 47b3025 answers c32. A card's columns by where each
+  stands (`Column::stack`, `StackPlace`): leads before the title, the title the first column that
+  is neither a lead nor an end value, end values at the end of the title's line before its
+  actions and menu (at most half the line, the title giving way), and a line each for the rest,
+  their values two columns after the column of names (sokkel-design 9cecb2b).
 - `rail`, `top_bar`, `status_line`, `shell` (step 5): the rail's head, groups, entries (icon,
   label, count, unread dot, the active bar, a description under it, parents folding their
   children under their labels, a status dot in a tone; collapsed, a parent's children in a flyout beside the rail, which
@@ -554,7 +558,8 @@ the contract say so that it does?
   the clock wrapping first, then the actions), the counters as
   `Stat` tiles in equal columns of at least 17, the stage taking the rows left (at least 8), the
   aside beside it from 90 columns of its own room (30, 38 or 46 columns, scrolling by itself) or
-  under it, and the foot; stacked and scrolling down below 90. PageUp, PageDown, Home and End
+  under it, and the foot, held at the room's bottom while the frame scrolls behind it
+  (`KioskState::foot`); stacked and scrolling down below 90. PageUp, PageDown, Home and End
   scroll the aside while the focus is in it beside the stage, otherwise the frame. The app draws the mark, the stage,
   the aside and the foot in the cells it is handed. `ShellApp::page_flush` gives it the content
   to its edges. On the `kiosk` sheet and in `10_wall`, full screen from the start.

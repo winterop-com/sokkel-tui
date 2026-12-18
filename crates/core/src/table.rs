@@ -93,6 +93,25 @@ pub enum Align {
     End,
 }
 
+/// Where a column stands once the rows are drawn as cards (`stack`), stacked or in the grid.
+///
+/// The title is the first column shown that is neither [`StackPlace::Lead`] nor
+/// [`StackPlace::End`], so a row's name belongs in it, never in a lead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StackPlace {
+    /// A line of its own, its name in the column of names and its value after it (`line`).
+    #[default]
+    Line,
+    /// On the title's line before the title, as wide as it is: a mark of its kind or a box
+    /// (`lead`).
+    Lead,
+    /// At the end of the title's line, before the card's actions and its menu, as wide as it is up
+    /// to half the line, the title giving way: a state or an amount (`end`).
+    End,
+    /// Not drawn on a card (`none`).
+    None,
+}
+
 /// One column: its header, width, alignment and whether it sorts.
 #[derive(Debug, Clone)]
 pub struct Column {
@@ -115,6 +134,8 @@ pub struct Column {
     /// Its cells edit as a date (`edit` with the `date` editor): `YYYY-MM-DD`, typed or picked
     /// from the date field's calendar.
     pub date: bool,
+    /// Where it stands on a card (`stack`): a line of its own by default.
+    pub stack: StackPlace,
 }
 
 impl Column {
@@ -130,7 +151,16 @@ impl Column {
             choices: Vec::new(),
             hideable: true,
             date: false,
+            stack: StackPlace::Line,
         }
+    }
+
+    /// Where it stands once the rows are drawn as cards (`stack`): a line of its own
+    /// ([`StackPlace::Line`], the default), before the title ([`StackPlace::Lead`]), at the end of
+    /// the title's line ([`StackPlace::End`]), or not at all ([`StackPlace::None`]).
+    pub fn stack(mut self, place: StackPlace) -> Self {
+        self.stack = place;
+        self
     }
 
     /// Its cells edit as a date (a date editor), in a table with [`Table::editing`]: its cells'
@@ -1643,6 +1673,26 @@ struct BarLayout {
     columns: Option<Rect>,
 }
 
+/// A card's columns by their places (`stack`), each the index of a column, in the order shown.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct CardParts {
+    /// Before the title on its line.
+    leads: Vec<usize>,
+    /// The first column shown that is neither a lead nor an end value.
+    title: Option<usize>,
+    /// At the end of the title's line.
+    ends: Vec<usize>,
+    /// A line each, under the title's line.
+    lines: Vec<usize>,
+}
+
+/// A stacked line's value stands this many columns after the column of names (`cardLabelGap`,
+/// 12 px): the table's own gap between cells, so the names read as a column of their own.
+const CARD_LABEL_GAP: u16 = 2;
+
+/// A placeholder card's bar for its end values, at its title line's end (the web's 48 px).
+const END_BAR: u16 = 6;
+
 /// Where cards stand: the room under the bar, cards a line, their size and gaps.
 #[derive(Debug, Clone, Copy)]
 struct CardGeom {
@@ -1781,6 +1831,30 @@ impl<'a> Table<'a> {
             Some(t) => field.today(t),
             None => field,
         }
+    }
+
+    /// The columns shown, by where each stands on a card: the leads, the title (the first that is
+    /// neither a lead nor an end value), the end values and the lines, as sokkel-ui's
+    /// `stackColumns` splits them.
+    fn card_parts(&self) -> CardParts {
+        let place = |i: usize| self.columns[i].stack;
+        let mut parts = CardParts {
+            title: self
+                .shown
+                .iter()
+                .copied()
+                .find(|&i| !matches!(place(i), StackPlace::Lead | StackPlace::End)),
+            ..CardParts::default()
+        };
+        for &i in &self.shown {
+            match place(i) {
+                StackPlace::Lead => parts.leads.push(i),
+                StackPlace::End => parts.ends.push(i),
+                StackPlace::Line if Some(i) != parts.title => parts.lines.push(i),
+                StackPlace::Line | StackPlace::None => {}
+            }
+        }
+        parts
     }
 
     /// Whether the rows are drawn as cards: stacked by the box's width, or the grid view chosen.
@@ -1994,7 +2068,8 @@ impl<'a> Table<'a> {
         } else {
             ((body.width + gap_x) / (self.card_width + gap_x)).max(1) as usize
         };
-        let card_h = 2 + 2 * pad_y + self.shown.len().max(1) as u16;
+        // The edge, the padding, the title's line and a line for each line column.
+        let card_h = 2 + 2 * pad_y + 1 + self.card_parts().lines.len() as u16;
         CardGeom {
             body,
             per_line,
@@ -4063,6 +4138,24 @@ fn draw_heads(table: &Table, geo: &Geom, widths: &[u16], buf: &mut Buffer, state
     }
 }
 
+/// The widths of a card's end values: each as wide as it is, together with a column between each
+/// at most `room`; past it the widest gives way a column at a time, as a flex row's items shrink.
+fn end_widths(natural: &[u16], room: u16) -> Vec<u16> {
+    let mut widths = natural.to_vec();
+    let between = natural.len().saturating_sub(1) as u16;
+    let room = room.saturating_sub(between);
+    while widths.iter().sum::<u16>() > room {
+        let Some(widest) = widths.iter_mut().max_by_key(|w| **w) else {
+            break;
+        };
+        if *widest == 0 {
+            break;
+        }
+        *widest -= 1;
+    }
+    widths
+}
+
 /// Placeholder cards while the first rows load, as the web's grid draws them: a card's box with
 /// a placeholder bar a line, filling the view; the bar over them as the table's.
 fn draw_card_placeholders(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableState) {
@@ -4089,6 +4182,7 @@ fn draw_card_placeholders(table: &Table, area: Rect, buf: &mut Buffer, state: &m
     };
     let bar = look.paint("table.base.rest.placeholder", "ground").unwrap_or(edge);
     let pad_y = by_density(look, 1, 0);
+    let ended = !table.card_parts().ends.is_empty();
     let mut y = cg.body.y;
     while y + cg.card_h <= cg.body.bottom() {
         for col in 0..cg.per_line {
@@ -4102,8 +4196,16 @@ fn draw_card_placeholders(table: &Table, area: Rect, buf: &mut Buffer, state: &m
             buf.set_style(inner, Style::new().bg(t(ground)));
             let w = inner.width.saturating_sub(2);
             for (k, ly) in (inner.y + pad_y..inner.bottom().saturating_sub(pad_y)).enumerate() {
-                // The title's bar the widest, each field's a little shorter.
-                let len = if k == 0 { w * 6 / 10 } else { w * 4 / 10 }.max(1);
+                // The title's bar the widest, each field's a little shorter; with end values a
+                // short bar at the title line's end (the web's 48 px), the title's giving way.
+                let mut len = if k == 0 { w * 6 / 10 } else { w * 4 / 10 }.max(1);
+                if k == 0 && ended && w > END_BAR + 2 {
+                    len = len.min(w - END_BAR - 1);
+                    buf.set_style(
+                        Rect::new(inner.x + 1 + w - END_BAR, ly, END_BAR, 1),
+                        Style::new().bg(t(bar)),
+                    );
+                }
                 buf.set_style(Rect::new(inner.x + 1, ly, len, 1), Style::new().bg(t(bar)));
             }
         }
@@ -4321,10 +4423,11 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
         let quiet = TextRole::Help.style(look).fg(look.token("muted-foreground")).bg(t(hg));
         buf.set_string(r.x + 1 + text::width(&name) as u16 + 1, r.y, count(n), quiet);
     }
-    let name_w = table
-        .shown
+    let parts = table.card_parts();
+    // The column of names: as wide as the widest line's name, at most 12rem (`stackLabelMax`).
+    let name_w = parts
+        .lines
         .iter()
-        .skip(1)
         .map(|&i| text::width(&table.columns[i].header))
         .max()
         .unwrap_or(0)
@@ -4396,10 +4499,52 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
             buf.set_string(tx, ly, g, Style::new().fg(t(ink)).bg(t(ground)));
             tx += 4;
         }
+        // The leads, each as wide as it is and a column after it, before the title.
+        for &i in &parts.leads {
+            let room = (x + w).saturating_sub(tx);
+            if room == 0 {
+                break;
+            }
+            let cell = r.cells.get(i).cloned().unwrap_or_else(Cell::missing);
+            let lead_w = (cell.width(look) as u16).min(room);
+            let mut lx = tx;
+            for (s, style) in table.cell_spans(&cell, lead_w, ground, ink, table.columns[i].cut) {
+                buf.set_stringn(lx, ly, &s, (tx + lead_w).saturating_sub(lx) as usize, style);
+                lx += text::width(&s) as u16;
+            }
+            tx = (tx + lead_w + 1).min(x + w);
+        }
         // The title line's end: the inline actions where they show always, then the menu button.
-        let ends = table.end_rects(row, true, x + w, ly);
-        let ends_w: u16 = ends.iter().map(|(_, r)| r.width).sum();
-        for (piece, er) in ends {
+        let actions = table.end_rects(row, true, x + w, ly);
+        let actions_w: u16 = actions.iter().map(|(_, r)| r.width).sum();
+        // The end values before them, a column apart and a column before the actions, each as
+        // wide as it is up to half the line together; the title gives way.
+        let end_right = (x + w).saturating_sub(if actions_w > 0 { actions_w + 1 } else { 0 });
+        let cells_at: Vec<(usize, Cell)> = parts
+            .ends
+            .iter()
+            .map(|&i| (i, r.cells.get(i).cloned().unwrap_or_else(Cell::missing)))
+            .collect();
+        let end_widths = end_widths(
+            &cells_at.iter().map(|(_, c)| c.width(look) as u16).collect::<Vec<_>>(),
+            (w / 2).min(end_right.saturating_sub(tx)),
+        );
+        let ends_w = end_widths.iter().sum::<u16>() + end_widths.len().saturating_sub(1) as u16;
+        let mut ex = end_right.saturating_sub(ends_w);
+        for ((i, cell), &ew) in cells_at.iter().zip(&end_widths) {
+            let mut vx = ex;
+            for (s, style) in table.cell_spans(cell, ew, ground, ink, table.columns[*i].cut) {
+                buf.set_stringn(vx, ly, &s, (ex + ew).saturating_sub(vx) as usize, style);
+                vx += text::width(&s) as u16;
+            }
+            ex += ew + 1;
+        }
+        let title_end = if ends_w > 0 {
+            end_right.saturating_sub(ends_w + 1)
+        } else {
+            end_right
+        };
+        for (piece, er) in actions {
             match piece {
                 EndPiece::Menu => {
                     let lit = (marked && k == state.active) || table.action_hover == Some((k, None));
@@ -4414,31 +4559,35 @@ fn draw_cards(table: &Table, area: Rect, buf: &mut Buffer, state: &mut TableStat
                 EndPiece::Inline(i) => table.draw_action(row, k, i, er, buf),
             }
         }
-        let title = r.cells.first().cloned().unwrap_or_else(Cell::missing);
-        let title_w = w
-            .saturating_sub(tx - x)
-            .saturating_sub(if ends_w > 0 { ends_w + 1 } else { 0 });
-        let title_cut = table.columns.first().map_or(crate::text::Cut::End, |c| c.cut);
-        for (s, style) in table.cell_spans(&title, title_w, ground, ink, title_cut) {
-            buf.set_stringn(
-                tx,
-                ly,
-                &s,
-                (x + w).saturating_sub(tx) as usize,
-                style.patch(TextRole::Label.style(look)),
-            );
-            tx += text::width(&s) as u16;
+        // The title: the first column that is neither a lead nor an end value, cut to the room
+        // the leads and the end values leave it.
+        if let Some(ti) = parts.title {
+            let title = r.cells.get(ti).cloned().unwrap_or_else(Cell::missing);
+            let title_w = title_end.saturating_sub(tx);
+            if title_w > 0 {
+                for (s, style) in table.cell_spans(&title, title_w, ground, ink, table.columns[ti].cut) {
+                    buf.set_stringn(
+                        tx,
+                        ly,
+                        &s,
+                        title_end.saturating_sub(tx) as usize,
+                        style.patch(TextRole::Label.style(look)),
+                    );
+                    tx += text::width(&s) as u16;
+                }
+            }
         }
         ly += 1;
         // A narrow card gives its names no more than half its width.
         let name_w = name_w.min(w / 2);
-        for &i in table.shown.iter().skip(1) {
+        let gap = CARD_LABEL_GAP;
+        for &i in &parts.lines {
             let c = &table.columns[i];
             let name = text::truncate(&c.header, name_w as usize, glyphs.ellipsis);
             buf.set_string(x, ly, &name, TextRole::Help.style(look).fg(t(quiet)).bg(t(ground)));
             let cell = r.cells.get(i).cloned().unwrap_or_else(Cell::missing);
-            let mut vx = x + name_w + 2;
-            for (s, style) in table.cell_spans(&cell, w.saturating_sub(name_w + 2), ground, ink, c.cut) {
+            let mut vx = x + name_w + gap;
+            for (s, style) in table.cell_spans(&cell, w.saturating_sub(name_w + gap), ground, ink, c.cut) {
                 buf.set_stringn(vx, ly, &s, (x + w).saturating_sub(vx) as usize, style);
                 vx += text::width(&s) as u16;
             }
