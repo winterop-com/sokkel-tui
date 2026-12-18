@@ -1624,6 +1624,10 @@ pub struct Table<'a> {
     /// How many rows come before these in the whole (a page's start), for the range.
     before: usize,
     bar: Option<TableBar>,
+    /// The bar holds the search ([`Table::bar`]); a plain bar ([`Table::plain_bar`]) holds none.
+    bar_search: bool,
+    /// The bar stays over an empty table that would hold only the Columns button (`bar` true).
+    keep_bar: bool,
     /// Below this many columns of its own box the rows stack (`stackBelow`); None never stacks.
     stack_below: Option<u16>,
     /// The narrowest its columns go (`minWidth`), in columns; never less than their least width.
@@ -1766,6 +1770,8 @@ impl<'a> Table<'a> {
             load_more: false,
             before: 0,
             bar: None,
+            bar_search: false,
+            keep_bar: false,
             stack_below: Some(cols(STACK_BELOW_PX)),
             min_width: cols(MIN_WIDTH_PX),
             reorder: false,
@@ -1968,7 +1974,7 @@ impl<'a> Table<'a> {
         out.count_end = end;
         let x = row.x + g.pad;
         let w = (row.width / 2).min(32).min(end.saturating_sub(x + 1));
-        out.search = (w > 4).then(|| Rect::new(x, y, w, 1));
+        out.search = (self.bar_search && w > 4).then(|| Rect::new(x, y, w, 1));
         Some(out)
     }
 
@@ -2145,7 +2151,25 @@ impl<'a> Table<'a> {
             .collect();
         t.gripped =
             self.reorder && state.sort.is_none() && state.group.is_none() && !self.rows.iter().any(|r| r.depth > 0);
+        if self.bare_bar(state) {
+            t.bar = None;
+        }
         t
+    }
+
+    /// Whether the bar is left out: an empty table, its rows neither loading nor failed, nothing
+    /// selected, whose bar would hold only the Columns button (no search, sort menu or view switch),
+    /// unless [`Table::keep_bar`] keeps it.
+    fn bare_bar(&self, state: &TableState) -> bool {
+        self.bar.is_some()
+            && !self.keep_bar
+            && !self.bar_search
+            && self.rows.is_empty()
+            && !self.loading
+            && self.failed.is_none()
+            && state.selected.is_empty()
+            && !self.has_sort_menu(state)
+            && !self.has_view_switch(state)
     }
 
     /// The columns the menu lists, in order: every column but the first where they move, else the
@@ -2539,6 +2563,27 @@ impl<'a> Table<'a> {
             placeholder: placeholder.into(),
             focused,
         });
+        self.bar_search = true;
+        self
+    }
+
+    /// The bar without a search (the web's bar on a table given no `search`): the count, and the
+    /// controls the table offers (the Columns button, the view switch, the sort menu's button).
+    pub fn plain_bar(mut self) -> Self {
+        self.bar = Some(TableBar {
+            query: String::new(),
+            placeholder: String::new(),
+            focused: false,
+        });
+        self.bar_search = false;
+        self
+    }
+
+    /// Keeps the bar over an empty table (`bar` true). By default an empty table, its rows neither
+    /// loading nor failed, whose bar would hold only the Columns button (no search, sort menu or
+    /// view switch) draws no bar.
+    pub fn keep_bar(mut self, on: bool) -> Self {
+        self.keep_bar = on;
         self
     }
 

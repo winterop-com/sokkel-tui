@@ -169,6 +169,11 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   coverage-layer, the scene canvas's rotate rings' paints.
 - The contract pinned at sokkel-design d733041, contract 0.44.0 (from e1cad0b): the presentation
   parts stable, the resolved tokens naming sokkel-ui 060a176 (no value changes).
+- parts/table's bar over an empty table: `Table::plain_bar` is the bar without a search (the web's
+  bar on a table given no search: the count, the Columns button, the view switch and the sort
+  menu's button), and an empty table, its rows neither loading nor failed, whose bar would hold
+  only the Columns button (no search, sort menu or view switch) draws no bar, its heads at the
+  top; `Table::keep_bar(true)` keeps it there, as the web's `bar` true.
 
 ### Fixed
 
