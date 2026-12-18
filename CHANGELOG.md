@@ -11,6 +11,18 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- `CodeEditor`: a document naming the JSON Schema 2020-12 dialect that the app answers none for
+  (`EditorState::resolve` with `None`, or no answer yet) is checked against the dialect's
+  meta-schema, as sokkel-ui's checker carries it. `json_schema_2020_12` is sokkel-ui's flattened
+  `JSON_SCHEMA_2020_12`, which an app may give as `schema` to check and complete a JSON Schema
+  being written; `JSON_SCHEMA_2020_12_ID` its address. THIRD_PARTY_NOTICES.md carries its
+  license.
+- The code editor's and the schema form's checkers follow `$dynamicRef` and `$ref` to `#` or to
+  the root's anchor, and read the `uri`, `uri-reference` and `regex` formats as ajv-formats does;
+  the code editor's reads `propertyNames`.
+
 ### Fixed
 
 - `OneTimeCodeField`: a paste leaves out its separators as the contract's input row and sokkel-ui's
