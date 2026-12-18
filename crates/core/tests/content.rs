@@ -1055,3 +1055,109 @@ fn markdown_opens_at_a_line_and_marks_the_block_it_reached() {
     assert_eq!(find(&buf, "Run 2 of").map(|p| p.1), Some(0));
     assert_eq!(st.focus, None);
 }
+
+#[test]
+fn a_part_marked_in_a_sentence_is_drawn_under_its_block() {
+    let look = look();
+    // A paragraph: the part a blank row under it, at the full width; the next block a row under.
+    let tree = MarkdownTree::parse("The runs <!-- part:chart --> by hour.\n\nNext.\n");
+    let view = MarkdownView::new(&look, &tree).part("chart", 2);
+    let mut st = MarkdownState::new();
+    let buf = draw_md(&view, &mut st, 40, 8);
+    assert_eq!(row(&buf, 0).trim_end(), "The runs by hour.");
+    assert_eq!(
+        view.slots(&st),
+        vec![(Slot::Part("chart".into()), Rect::new(0, 2, 40, 2))]
+    );
+    assert_eq!(row(&buf, 5).trim_end(), "Next.");
+    assert_eq!(view.height(&st, 40), 6);
+    // A list item: under the item, at the item's inset, before the next item.
+    let tree = MarkdownTree::parse("- one **<!-- part:chart -->**\n- two\n");
+    let view = MarkdownView::new(&look, &tree).part("chart", 2);
+    let mut st = MarkdownState::new();
+    let buf = draw_md(&view, &mut st, 40, 8);
+    assert_eq!(
+        view.slots(&st),
+        vec![(Slot::Part("chart".into()), Rect::new(2, 2, 38, 2))]
+    );
+    assert!(row(&buf, 4).contains("two"), "{}", snapshot::text(&buf));
+    // A table: under the table.
+    let tree = MarkdownTree::parse("| Job | Chart |\n|---|---|\n| nightly-export | <!-- part:chart --> |\n");
+    let view = MarkdownView::new(&look, &tree).part("chart", 1);
+    let mut st = MarkdownState::new();
+    let _ = draw_md(&view, &mut st, 40, 8);
+    assert_eq!(
+        view.slots(&st),
+        vec![(Slot::Part("chart".into()), Rect::new(0, 3, 40, 1))]
+    );
+    // A part the app does not draw takes no rows.
+    let tree = MarkdownTree::parse("The runs <!-- part:other --> by hour.\n");
+    let view = MarkdownView::new(&look, &tree).part("chart", 2);
+    assert_eq!(view.height(&MarkdownState::new(), 40), 1);
+}
+
+#[test]
+fn allowed_html_is_drawn_in_markdowns_own_looks_a_script_and_a_style_dropped() {
+    let look = look();
+    let text = "<script>alert('run')</script>\n\n<style>p { color: red }</style>\n\n\
+        <blockquote>Quoted <b>words</b></blockquote>\n\n\
+        <pre><code class=\"language-rust\">let retries = 2;</code></pre>\n\n\
+        <table><tr><th>Job</th><th>Owner</th></tr><tr><td>nightly-export</td><td>ada</td></tr></table>\n\n\
+        <ul><li><input type=\"checkbox\" checked> done</li><li>open</li></ul>\n\n\
+        Run <script>steal()</script>a <mark>marked</mark> word,<br>a break and x<sup>2</sup> &amp; more.\n";
+    let tree = MarkdownTree::parse(text);
+    let view = MarkdownView::new(&look, &tree).allow_html(true);
+    let mut st = MarkdownState::new();
+    let h = view.height(&st, 60);
+    let buf = draw_md(&view, &mut st, 60, h);
+    let all = snapshot::text(&buf);
+    for gone in ["alert", "color", "steal", "<", ">"] {
+        assert!(!all.contains(gone), "{gone}: {all}");
+    }
+    let g = look.glyphs();
+    let (qx, qy) = find(&buf, "Quoted").unwrap();
+    assert_eq!(buf[(qx - 2, qy)].symbol(), g.rule_start, "a quote: {all}");
+    let (wx, wy) = find(&buf, "words").unwrap();
+    assert!(buf[(wx, wy)].modifier.contains(Modifier::BOLD));
+    let (cx, cy) = find(&buf, "let retries = 2;").unwrap();
+    assert!(
+        row(&buf, cy - 1).contains("rust"),
+        "a code block with its language: {all}"
+    );
+    assert!(cx > 0);
+    assert!(all.contains("nightly-export"));
+    let (_, jy) = find(&buf, "JOB").or_else(|| find(&buf, "Job")).unwrap();
+    assert!(
+        row(&buf, jy).contains(look.box_glyphs("radius-surface").down),
+        "a table: {all}"
+    );
+    assert!(all.contains(&format!("{} done", g.checkbox_on)), "a task's box: {all}");
+    let (mx, my) = find(&buf, "marked").unwrap();
+    assert_eq!(
+        buf[(mx, my)].bg,
+        look.terminal(look.paint("markdown-view.base.rest.mark", "ground").unwrap())
+    );
+    assert!(row(&buf, my).trim_end().ends_with("word,"), "a line break: {all}");
+    assert!(row(&buf, my + 1).starts_with("a break and x2 & more."), "{all}");
+    // Not allowed: shown as typed.
+    let view = MarkdownView::new(&look, &tree);
+    let mut st = MarkdownState::new();
+    let buf = draw_md(&view, &mut st, 60, 40);
+    assert!(snapshot::text(&buf).contains("<script>alert('run')</script>"));
+}
+
+#[test]
+fn a_mermaid_fence_is_drawn_as_its_source_with_its_copy() {
+    let look = look();
+    let tree = MarkdownTree::parse("```mermaid\ngraph TD\n  a --> b\n```\n");
+    let view = MarkdownView::new(&look, &tree);
+    let mut st = MarkdownState::new();
+    let buf = draw_md(&view, &mut st, 40, 5);
+    let all = snapshot::text(&buf);
+    assert!(
+        row(&buf, 0).contains("mermaid") && row(&buf, 0).contains("Copy"),
+        "{all}"
+    );
+    assert!(all.contains("a --> b"), "{all}");
+    assert_eq!(view.stop_count(&st), 1, "its copy, no toggle or expand");
+}

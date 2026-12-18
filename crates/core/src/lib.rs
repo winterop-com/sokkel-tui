@@ -152,6 +152,7 @@ pub mod map;
 pub mod map_controls;
 pub mod map_layers;
 pub mod map_tools;
+mod markdown_html;
 pub mod markdown_tree;
 pub mod markdown_view;
 pub mod mention_list;

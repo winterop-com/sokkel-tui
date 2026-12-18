@@ -175,6 +175,15 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   code pasted as 123-456 fills the places where it was refused. `code_from_paste` is public.
 - `SceneCanvas`: the unavailable word's default is the spec's, "This view cannot draw the scene."
   (`sceneCanvas.unavailable`, as proposal c56 asked), where it named a browser and WebGL.
+- `MarkdownView`: a part whose marker stands in a sentence is drawn under that sentence's block
+  (a paragraph, a list item, a table), a blank row below it at the block's full width, where it
+  was not drawn (sokkel-design decision 13, f92).
+- `MarkdownView::allow_html`: allowed HTML is drawn in markdown's own looks, where every tag was
+  dropped and every word kept. A script and a style are dropped with their content; `br` is a line
+  break, `blockquote` a quote, `pre` a code block, `table` a table, an `input` checkbox a task's
+  box, `mark` highlighted, and `b`, `i`, `del`, `code`, `a`, `img`, the headings, `hr` and the
+  lists their looks; any other element is its words, a block element's a block of their own
+  (decision 13, f93).
 
 ## 0.43.0 (2026-12-17)
 
