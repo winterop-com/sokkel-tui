@@ -428,10 +428,20 @@ impl ChartPanel<'_> {
 
     /// The candles' moving averages: each its name (`Average 5`) and its figures.
     fn moving(&self) -> Vec<(String, Vec<Option<f64>>)> {
-        let closes: Vec<Option<f64>> = self.candles.iter().map(|c| c.map(|c| c.close)).collect();
+        // A zoomed window's averages start from the closes before it, as the web's run over them all.
+        let closes: Vec<Option<f64>> = self
+            .prior
+            .iter()
+            .copied()
+            .chain(self.candles.iter().map(|c| c.map(|c| c.close)))
+            .collect();
+        let skip = self.prior.len();
         self.averages
             .iter()
-            .map(|&span| (format!("{} {span}", self.words.average), moving_average(&closes, span)))
+            .map(|&span| {
+                let all = moving_average(&closes, span);
+                (format!("{} {span}", self.words.average), all[skip..].to_vec())
+            })
             .collect()
     }
 
