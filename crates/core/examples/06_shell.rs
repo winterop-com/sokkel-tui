@@ -68,6 +68,17 @@ const NAVIGATION: [&str; 3] = ["Full", "Strip", "Icons"];
 /// The Details entry: a press that opens the side panel beside the runs, pressed while it is open.
 const DETAILS: (usize, usize) = (0, 7);
 
+/// Each project's menu, from its more button at the row's end (`actions`).
+fn project_menu() -> Vec<sokkel_tui::popup::PopupRow> {
+    use sokkel_tui::popup::{Item, PopupRow};
+    vec![
+        PopupRow::Item(Item::new("Run all jobs")),
+        PopupRow::Item(Item::new("Rename")),
+        PopupRow::Separator,
+        PopupRow::Item(Item::new("Archive").destructive()),
+    ]
+}
+
 fn rail<'a>(
     look: &'a Look,
     collapsed: bool,
@@ -104,9 +115,9 @@ fn rail<'a>(
             RailGroup::new(
                 Some("Projects"),
                 [
-                    RailEntry::new("harbor").icon("●"),
-                    RailEntry::new("juniper").icon("●"),
-                    RailEntry::new("larkspur").icon("●"),
+                    RailEntry::new("harbor").icon("●").actions(project_menu()),
+                    RailEntry::new("juniper").icon("●").actions(project_menu()),
+                    RailEntry::new("larkspur").icon("●").actions(project_menu()),
                 ],
             )
             .reorder(),
@@ -250,6 +261,19 @@ impl ShellApp for Runs {
                 );
             }
         }
+    }
+
+    /// Hosts folded or unfolded from the keyboard (ArrowRight, ArrowLeft).
+    fn fold(&mut self, group: usize, entry: usize) {
+        if (group, entry) == (0, 3) {
+            self.hosts_open = !self.hosts_open;
+        }
+    }
+
+    /// A project's menu row chosen: the side panel opens on its details.
+    fn rail_action(&mut self, _group: usize, _entry: usize, _row: usize, _sub: Option<usize>) {
+        self.tab = 0;
+        self.panel = true;
     }
 
     /// A project moved a place in the rail.

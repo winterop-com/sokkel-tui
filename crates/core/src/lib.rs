@@ -408,8 +408,8 @@ pub use prompt::{Prompt, PromptEvent, PromptFocus, PromptState, PromptWords};
 pub use property_row::{PropertyGroup, PropertyRow, RowEvent};
 pub use quote_slide::QuoteSlide;
 pub use rail::{
-    BodyPlaces, Rail, RailBody, RailEntry, RailFolds, RailFoot, RailFootItem, RailGroup, RailLayout, RailMove,
-    RailView, RailWords,
+    BodyPlaces, Rail, RailActiveStyle, RailBody, RailEntry, RailFolds, RailFoot, RailFootItem, RailGroup, RailLayout,
+    RailMove, RailTitleStyle, RailView, RailWords,
 };
 pub use rating::{Rating, RatingWords};
 pub use reaction_bar::{

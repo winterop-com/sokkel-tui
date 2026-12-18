@@ -201,6 +201,15 @@ pub struct ShellState {
     /// Keyboard focus on the frame's controls, as the runtime's focus says: the ring is drawn on
     /// them.
     pub rail_focus: Option<(usize, usize)>,
+    /// Keyboard focus on a rail parent's fold button and on an entry's more button, by group and
+    /// place, as the runtime's focus says; the entry whose menu is open.
+    pub rail_fold_focus: Option<(usize, usize)>,
+    pub rail_more_focus: Option<(usize, usize)>,
+    pub rail_menu: Option<(usize, usize)>,
+    /// Where the pointer last moved, for the rail's rows under it.
+    rail_hover: Option<Position>,
+    rail_folds: Vec<((usize, usize), Rect)>,
+    rail_more: Vec<((usize, usize), Rect)>,
     pub top_focus: TopBarFocus,
     /// What the status line says in place of the app's note (a sequence waiting for its second
     /// key).
@@ -436,6 +445,10 @@ impl<'a> Shell<'a> {
             .clone()
             .collapsed(state.collapsed, true)
             .focused(state.rail_focus)
+            .fold_focused(state.rail_fold_focus)
+            .more_focused(state.rail_more_focus)
+            .menu_open(state.rail_menu)
+            .hover(state.rail_hover)
             .foot_focused(state.foot_focus)
             .size(state.rail_size.or(self.rail.size))
             .edge(state.dragging || state.edge_hover || state.edge_focus)
@@ -527,6 +540,8 @@ impl<'a> Shell<'a> {
             state.drawer = false;
         }
         state.entries.clear();
+        state.rail_folds.clear();
+        state.rail_more.clear();
         state.collapse = None;
         state.account = None;
         state.foot_items.clear();
@@ -538,6 +553,8 @@ impl<'a> Shell<'a> {
             (&rail).render(r, buf);
             let l = rail.layout(r, 0);
             state.entries = l.entries;
+            state.rail_folds = l.folds;
+            state.rail_more = l.more;
             state.collapse = l.collapse;
             state.account = l.account;
             state.foot_items = l.foot_items;
@@ -855,6 +872,10 @@ impl<'a> Shell<'a> {
             .clone()
             .collapsed(false, false)
             .focused(state.rail_focus)
+            .fold_focused(state.rail_fold_focus)
+            .more_focused(state.rail_more_focus)
+            .menu_open(state.rail_menu)
+            .hover(state.rail_hover)
             .foot_focused(state.foot_focus)
             .back_focused(state.rail_back_focus);
         let r = ShellLayout::drawer(state.window, rail.width());
@@ -862,6 +883,8 @@ impl<'a> Shell<'a> {
         (&rail).render(r, buf);
         let l = rail.layout(r, 0);
         state.entries = l.entries;
+        state.rail_folds = l.folds;
+        state.rail_more = l.more;
         state.account = l.account;
         state.foot_items = l.foot_items;
         state.home = l.home;
@@ -941,6 +964,8 @@ impl ShellState {
             _ => {}
         }
         if p.kind == PointerKind::Move {
+            // The rail's rows under the pointer: their hover ground, and their more buttons.
+            self.rail_hover = Some(p.at);
             let over = self.strip_hit(p.at).filter(|_| self.drawer_at.is_none());
             if over != self.strip_hover {
                 self.strip_hover = over;
@@ -1071,6 +1096,17 @@ impl ShellState {
     /// The rail's entries as drawn, by (group, entry), in the frame or in the open drawer.
     pub fn entries(&self) -> &[((usize, usize), Rect)] {
         &self.entries
+    }
+
+    /// The rail's fold buttons as drawn, by their parent's (group, entry): each a stop after it.
+    pub fn rail_folds(&self) -> &[((usize, usize), Rect)] {
+        &self.rail_folds
+    }
+
+    /// The rail's more buttons as drawn, by their entry's (group, entry): each a stop after it
+    /// (and its fold button), opening its menu.
+    pub fn rail_more(&self) -> &[((usize, usize), Rect)] {
+        &self.rail_more
     }
 
     /// The top bar's menu button as drawn: below md, it opens the rail as the drawer.
