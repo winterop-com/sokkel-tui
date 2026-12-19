@@ -331,18 +331,19 @@ fn task_card_head_line_and_clock() {
 fn task_card_state_chip_by_state() {
     let look = look();
     let cases = [
-        (TaskState::Pending, "neutral", "status-pending", "pending"),
-        (TaskState::Executing, "info", "status-running", "executing"),
+        (TaskState::Pending, "status-pending", "status-pending", "pending"),
+        (TaskState::Executing, "status-running", "status-running", "executing"),
         (TaskState::Paused, "warning", "warning", "paused"),
         (TaskState::Done, "good", "good", "done"),
+        (TaskState::Failed, "critical", "critical", "failed"),
     ];
-    for (state, tone, dot, word) in cases {
+    for (state, variant, dot, word) in cases {
         let c = TaskCard::new(&look, "Follow").state(state).elapsed(64_000);
         let w = 50;
         let mut buf = Buffer::empty(Rect::new(0, 0, w, c.height(w)));
         (&c).render(Rect::new(0, 0, w, c.height(w)), &mut buf);
         let (fx, fy) = find(&buf, word).unwrap();
-        let key = format!("chip.{tone}.rest.container");
+        let key = format!("chip.{variant}.rest.container");
         let ground = look.paint_on(&key, "ground", "card").unwrap();
         assert_eq!(buf[(fx, fy)].bg, look.terminal(ground), "{word}");
         assert_eq!(

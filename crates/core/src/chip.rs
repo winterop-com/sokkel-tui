@@ -7,8 +7,11 @@
 //! In cells (sokkel-tui's reading, proposal c11) a chip is one row at both sizes: a pad column at
 //! each end (6 px and 10 px both round to one), the icon and a column before the words (4 px rounds
 //! up to one), the words in the badge role (`text.badge`; `md` in the body role, `text.xs`).
-//! A status chip's dot ([`Chip::dot`]) is `status-dot` in the state's color a column before the
-//! icon or the words, still where the state is live (principle 21).
+//! A status chip wears its status's own paint ([`Chip::status`]): the chip variant the contract's
+//! `statuses` names for the status's color (a tone's, or a run color's own, `status-pending`), at
+//! rest only, as sokkel-ui's `StatusChip` draws it; it has no remove button. Its dot
+//! ([`Chip::dot`]) is `status-dot` in the state's color a column before the icon or the words,
+//! still where the state is live (principle 21).
 //! A menu's trigger ends its words in a column and `chevron-down`, an external link in a column and
 //! the arrow up and right. The remove button is `x` a column after the words, the end's pad column
 //! after it, as the tags field draws its chips. A tone or a hue that draws an edge draws it as
@@ -32,6 +35,7 @@ use crate::look::{Depth, Look, Rgba};
 use crate::menu::{DropdownMenu, MenuEvent, MenuState};
 use crate::popup::{MenuAlign, PopupRow};
 use crate::text::{self, TextRole};
+use crate::tokens;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
@@ -252,6 +256,7 @@ pub struct Chip<'a> {
     words: String,
     tone: ChipTone,
     hue: Option<ChipHue>,
+    status: Option<String>,
     size: ChipSize,
     mono: bool,
     icon: Option<&'a str>,
@@ -276,6 +281,7 @@ impl<'a> Chip<'a> {
             words: words.into(),
             tone: ChipTone::Neutral,
             hue: None,
+            status: None,
             size: ChipSize::Sm,
             mono: false,
             icon: None,
@@ -353,6 +359,19 @@ impl<'a> Chip<'a> {
 
     pub fn hue(mut self, hue: ChipHue) -> Self {
         self.hue = Some(hue);
+        self
+    }
+
+    /// A status chip's paint, by the status's color in the contract's `statuses` (`pending`,
+    /// `running`, `completed_with_errors`, or a tone: `good`, `neutral`): the chip variant its `chip`
+    /// names, worn in place of the tone. A color the map lacks wears `neutral`'s.
+    pub fn status(mut self, color: &str) -> Self {
+        let colors = &tokens::index()["statuses"]["colors"];
+        let variant = colors[color]["chip"]
+            .as_str()
+            .or_else(|| colors["neutral"]["chip"].as_str())
+            .unwrap_or("neutral");
+        self.status = Some(variant.to_string());
         self
     }
 
@@ -443,7 +462,7 @@ impl<'a> Chip<'a> {
         if self.face != ChipFace::Plain {
             s.push(ChipPart::Face);
         }
-        if self.removable {
+        if self.removes() {
             s.push(ChipPart::Remove);
         }
         s
@@ -463,23 +482,31 @@ impl<'a> Chip<'a> {
         let icon = self.icon.map_or(0, |g| text::width(g) + 1);
         let dot = self.dot.map_or(0, |_| text::width(self.look.glyphs().status_dot) + 1);
         let trail = self.trail().map_or(0, |g| text::width(g) + 1);
-        let remove = if self.removable { 2 } else { 0 };
+        let remove = if self.removes() { 2 } else { 0 };
         (1 + dot + icon + text::width(&self.words) + trail + remove + 1) as u16
     }
 
     /// The paint key of its container in its state.
     pub fn key(&self) -> String {
-        let variant = self.hue.map_or_else(|| self.tone.key().to_string(), |h| h.key());
-        let state = if self.selected && self.tone != ChipTone::Absent {
+        format!("chip.{}.{}.container", self.variant(), self.state())
+    }
+
+    /// Its variant: the hue's, else the status's, else the tone's.
+    fn variant(&self) -> String {
+        match (self.hue, &self.status) {
+            (Some(h), _) => h.key(),
+            (None, Some(v)) => v.clone(),
+            (None, None) => self.tone.key().to_string(),
+        }
+    }
+
+    /// `selected` where the variant paints one (absent and a status chip do not), else `rest`.
+    fn state(&self) -> &'static str {
+        if self.selected && self.tone != ChipTone::Absent && (self.hue.is_some() || self.status.is_none()) {
             "selected"
         } else {
             "rest"
-        };
-        format!("chip.{variant}.{state}.container")
-    }
-
-    fn variant(&self) -> String {
-        self.hue.map_or_else(|| self.tone.key().to_string(), |h| h.key())
+        }
     }
 
     fn surface_paint(&self, key: &str, field: &str) -> Option<Rgba> {
@@ -505,10 +532,15 @@ impl<'a> Chip<'a> {
         (ground, edge, ink)
     }
 
+    /// Whether it ends in a remove button: a status chip never does (`variantsWithout`).
+    fn removes(&self) -> bool {
+        self.removable && (self.hue.is_some() || self.status.is_none())
+    }
+
     /// The remove button's area in the chip's `area`.
     pub fn remove_area(&self, area: Rect) -> Option<Rect> {
         let w = self.width().min(area.width);
-        (self.removable && w >= 3).then(|| Rect::new(area.x + w - 2, area.y, 1, 1))
+        (self.removes() && w >= 3).then(|| Rect::new(area.x + w - 2, area.y, 1, 1))
     }
 
     /// What the status line says while a stop has focus or the pointer is over the chip.
@@ -537,7 +569,7 @@ impl<'a> Chip<'a> {
         }
         let press = matches!(key.key, Key::Enter | Key::Char(' '));
         match part {
-            ChipPart::Remove if self.removable && press => Some(ChipEvent::Remove),
+            ChipPart::Remove if self.removes() && press => Some(ChipEvent::Remove),
             ChipPart::Face if press => self.face_event(),
             ChipPart::Face if key.key == Key::Down && self.face == ChipFace::Menu => Some(ChipEvent::OpenMenu),
             _ => None,
@@ -612,7 +644,7 @@ impl Widget for &Chip<'_> {
         }
         let icon_style = base.fg(t(ink));
         let y = rect.y;
-        let end = rect.right() - 1 - if self.removable { 2 } else { 0 };
+        let end = rect.right() - 1 - if self.removes() { 2 } else { 0 };
         let mut x = rect.x + 1;
         if let Some(c) = self.dot {
             x = put(buf, x, y, end, glyphs.status_dot, base.fg(t(c)));
@@ -639,11 +671,7 @@ impl Widget for &Chip<'_> {
         // The remove button: its ink at 70 percent folded over the chip until hovered.
         if let Some(r) = self.remove_area(rect) {
             let variant = self.variant();
-            let state = if self.selected && self.tone != ChipTone::Absent {
-                "selected"
-            } else {
-                "rest"
-            };
+            let state = self.state();
             let surface = self.surface.unwrap_or("background");
             let mut st = base;
             if self.hovered == Some(ChipPart::Remove) {

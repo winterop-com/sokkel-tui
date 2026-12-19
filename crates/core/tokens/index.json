@@ -344,24 +344,25 @@
         }
     },
     "statuses": {
-        "$description": "The states every status part (a status chip, a dot, a timeline's event, a table's status cell, a rail entry's dot) knows without being told, as sokkel-ui's lib/status holds them: each said by its name in lower case, underscores as spaces, drawn in its color's `color` (the dot, a chip's wash) with its words and an outline in its `ink`; `running` alone is live, its dot pulsing. An app names its own states with a word and one of `colors`, which win over these; a state no map knows is said by its name in `neutral`. Each glyph is the status dot (glyphs.json) beside the state's word, so a state reads without color (principle 22).",
+        "$description": "The states every status part (a status chip, a dot, a timeline's event, a table's status cell, a rail entry's dot) knows without being told, as sokkel-ui's lib/status holds them: each said by its name in lower case, underscores as spaces, drawn in its color's `color` (the dot, a chip's wash) with its words and an outline in its `ink`, and as a status chip in the chip variant its `chip` names (parts/chip: a tone's, or the run color's own), resolved with its flat forms as every chip's paint is; `running` alone is live, its dot pulsing. An app names its own states with a word and one of `colors`, which win over these; a state no map knows is said by its name in `neutral`. Each glyph is the status dot (glyphs.json) beside the state's word, so a state reads without color (principle 22).",
         "colors": {
-            "good": {"color": "good", "ink": "status-succeeded-ink"},
-            "critical": {"color": "critical", "ink": "status-failed-ink"},
-            "warning": {"color": "warning", "ink": "status-completed-with-errors-ink"},
-            "info": {"color": "info", "ink": "status-running-ink"},
-            "neutral": {"color": "faint", "ink": "muted-foreground"},
-            "succeeded": {"color": "status-succeeded", "ink": "status-succeeded-ink"},
-            "failed": {"color": "status-failed", "ink": "status-failed-ink"},
-            "running": {"color": "status-running", "ink": "status-running-ink"},
-            "queued": {"color": "status-queued", "ink": "status-queued-ink"},
-            "pending": {"color": "status-pending", "ink": "status-pending-ink"},
-            "waiting": {"color": "status-waiting", "ink": "status-waiting-ink"},
-            "cancelled": {"color": "status-cancelled", "ink": "status-cancelled-ink"},
-            "skipped": {"color": "status-skipped", "ink": "status-skipped-ink"},
+            "good": {"color": "good", "ink": "status-succeeded-ink", "chip": "good"},
+            "critical": {"color": "critical", "ink": "status-failed-ink", "chip": "critical"},
+            "warning": {"color": "warning", "ink": "status-completed-with-errors-ink", "chip": "warning"},
+            "info": {"color": "info", "ink": "status-running-ink", "chip": "info"},
+            "neutral": {"color": "faint", "ink": "muted-foreground", "chip": "neutral"},
+            "succeeded": {"color": "status-succeeded", "ink": "status-succeeded-ink", "chip": "status-succeeded"},
+            "failed": {"color": "status-failed", "ink": "status-failed-ink", "chip": "status-failed"},
+            "running": {"color": "status-running", "ink": "status-running-ink", "chip": "status-running"},
+            "queued": {"color": "status-queued", "ink": "status-queued-ink", "chip": "status-queued"},
+            "pending": {"color": "status-pending", "ink": "status-pending-ink", "chip": "status-pending"},
+            "waiting": {"color": "status-waiting", "ink": "status-waiting-ink", "chip": "status-waiting"},
+            "cancelled": {"color": "status-cancelled", "ink": "status-cancelled-ink", "chip": "status-cancelled"},
+            "skipped": {"color": "status-skipped", "ink": "status-skipped-ink", "chip": "status-skipped"},
             "completed_with_errors": {
                 "color": "status-completed-with-errors",
-                "ink": "status-completed-with-errors-ink"
+                "ink": "status-completed-with-errors-ink",
+                "chip": "status-completed-with-errors"
             }
         },
         "run": {

@@ -645,6 +645,14 @@ every status in `index.json`'s `statuses`, as sokkel-ui's `StatusChip` washes ea
 its ink; whether those are chip variants per status or a status chip's own pieces is left open for
 the next round. Until then sokkel-tui's pending chip stays the neutral one.
 
+Item 4's pending chip settled in sokkel-design 43d785d (#478), decision 14's follow-up: the paints
+are chip variants, one per run color (`chip.status-succeeded` to `chip.status-completed-with-errors`,
+skipped a dashed edge), the tones' own for good, critical, warning, info and neutral, and
+`index.json`'s `statuses` names each color's variant in `chip`. sokkel-tui draws them:
+`Chip::status` reads the variant from `statuses` and wears its `flatOn.card`, so pending is
+`status-pending/15` with `status-pending-ink` and executing `status-running`'s, mixed nowhere here,
+and the task card's drift entry goes.
+
 ## (c14) The partly drawn parts finished
 
 Nine parts the contract lists as partial in sokkel-tui, compared with their specs at the pinned

@@ -582,3 +582,44 @@ fn a_problems_technical_row_under_the_pointer_takes_foreground() {
     assert_eq!(buf[(4, 1)].fg, look.token("foreground"), "the chevron too");
     assert_eq!(buf[(6, 1)].bg, rest[(6, 1)].bg, "the box's ground kept");
 }
+
+#[test]
+fn a_status_chip_wears_its_status_paint_from_the_contract() {
+    // Every color in index.json's statuses has a chip paint: a tone's, or a run color's own.
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let look = Look::new("tidevann", scheme).unwrap();
+        for (color, variant) in [
+            ("pending", "status-pending"),
+            ("running", "status-running"),
+            ("completed_with_errors", "status-completed-with-errors"),
+            ("good", "good"),
+            ("neutral", "neutral"),
+        ] {
+            let chip = Chip::new(&look, "harbor").status(color).on("card");
+            let key = format!("chip.{variant}.rest.container");
+            assert_eq!(chip.key(), key, "{color}");
+            let (ground, _, ink) = chip.colors();
+            assert_eq!(ground, look.paint_on(&key, "ground", "card"), "{color}");
+            assert_eq!(ink, look.paint(&key, "ink").unwrap(), "{color}");
+        }
+        // Pending's own wash differs from the neutral chip's in the dark scheme.
+        let pending = Chip::new(&look, "pending").status("pending").on("card").colors();
+        let neutral = Chip::new(&look, "pending").tone(ChipTone::Neutral).on("card").colors();
+        if scheme == Scheme::Dark {
+            assert_ne!(pending.0, neutral.0);
+        }
+    }
+    let look = look();
+    // A color no map knows wears neutral's; a status chip has no selected paint and no remove button.
+    assert_eq!(
+        Chip::new(&look, "x").status("draft").key(),
+        "chip.neutral.rest.container"
+    );
+    let chip = Chip::new(&look, "pending")
+        .status("pending")
+        .selected(true)
+        .removable(true);
+    assert_eq!(chip.key(), "chip.status-pending.rest.container");
+    assert!(chip.stops().is_empty());
+    assert_eq!(chip.width(), Chip::new(&look, "pending").status("pending").width());
+}
