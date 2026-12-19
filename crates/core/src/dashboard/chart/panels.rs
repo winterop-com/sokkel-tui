@@ -3,8 +3,8 @@
 
 use super::bands::along;
 use super::{
-    Candle, ChartKind, ChartLayer, ChartPanel, Dots, Entry, Geo, Inks, LinkedPanel, Seg, bar_run, category_axis,
-    put_cell, row_of, series_color, token_or, value_axis,
+    Candle, ChartKind, ChartLayer, ChartPanel, Dots, Entry, Geo, Inks, LinkedPanel, Seg, bar_run, category_axis, held,
+    middle, put_cell, row_of, series_color, token_or, value_axis,
 };
 use crate::dashboard::{ChartMark, Series};
 use crate::look::{Look, Rgba};
@@ -49,8 +49,8 @@ impl ChartPanel<'_> {
         // The zoom's slider takes a row under the category axis, over the legend.
         let zr = u16::from(self.slider.is_some());
         let h = body.height.saturating_sub(legend_h + 2 + zr);
-        let widest = |ends: (f64, f64)| {
-            [ends.1, (ends.0 + ends.1) / 2.0, ends.0]
+        let widest = |ends: (f64, f64), least: f64| {
+            [ends.1, middle(ends, least).unwrap_or(ends.0), ends.0]
                 .map(|v| text::width(&self.figure(v)))
                 .into_iter()
                 .max()
@@ -76,14 +76,20 @@ impl ChartPanel<'_> {
             ChartKind::Linked => (
                 self.linked_panels()
                     .iter()
-                    .map(|(_, s, _)| widest(Self::panel_bounds(s)))
+                    .map(|(_, s, _)| widest(self.panel_bounds(s), self.least()))
                     .max()
                     .unwrap_or(1),
                 0,
             ),
-            ChartKind::Dual if self.two_axes() => (widest((lo, hi)), widest(self.side_bounds(true)) + 1),
-            ChartKind::Candlestick if self.has_volume() => (widest((lo, hi)).max(widest(self.volume_bounds())), 0),
-            _ => (widest((lo, hi)), 0),
+            ChartKind::Dual if self.two_axes() => (
+                widest((lo, hi), self.least()),
+                widest(self.side_bounds(true), self.right_least()) + 1,
+            ),
+            ChartKind::Candlestick if self.has_volume() => (
+                widest((lo, hi), self.least()).max(widest(self.volume_bounds(), self.least())),
+                0,
+            ),
+            _ => (widest((lo, hi), self.least()), 0),
         };
         let plot = Rect::new(
             body.x + label_w + 1,
@@ -149,9 +155,9 @@ impl ChartPanel<'_> {
                 .flat_map(|(_, s)| s.values.iter().flatten().copied()),
         );
         if right {
-            (lo, hi)
+            held((lo, hi), self.right_least(), (false, false))
         } else {
-            (self.min.unwrap_or(lo), self.max.unwrap_or(hi))
+            self.held_ends((self.min.unwrap_or(lo), self.max.unwrap_or(hi)))
         }
     }
 
@@ -200,11 +206,23 @@ impl ChartPanel<'_> {
         let t = |c: Rgba| look.terminal(c);
         let p = g.plot;
         let figure = |v: f64| self.figure(v);
-        value_axis(buf, look, inks, g.body.x, g.label_w, p, (g.lo, g.hi), &figure);
+        value_axis(
+            buf,
+            look,
+            inks,
+            g.body.x,
+            g.label_w,
+            p,
+            (g.lo, g.hi),
+            self.least(),
+            &figure,
+        );
         let right = self.side_bounds(true);
         if self.two_axes() {
             let help = inks.help(look).fg(t(inks.quiet));
-            for (k, v) in [right.1, (right.0 + right.1) / 2.0, right.0].into_iter().enumerate() {
+            let at = [Some(right.1), middle(right, self.right_least()), Some(right.0)];
+            for (k, v) in at.into_iter().enumerate() {
+                let Some(v) = v else { continue };
                 let y = row_of(p, right.0, right.1, v);
                 if k == 1 && (y <= p.y + 1 || y + 2 >= p.bottom()) {
                     continue;
@@ -276,9 +294,13 @@ impl ChartPanel<'_> {
             .collect()
     }
 
-    /// A panel's value axis: from zero over its figures.
-    fn panel_bounds(s: &Series) -> (f64, f64) {
-        from_zero(s.values.iter().flatten().copied())
+    /// A panel's value axis: from zero over its figures, held to the chart's least step.
+    fn panel_bounds(&self, s: &Series) -> (f64, f64) {
+        held(
+            from_zero(s.values.iter().flatten().copied()),
+            self.least(),
+            (false, false),
+        )
     }
 
     /// Linked panels: each its name in a row over it, its own value axis (top and foot), its
@@ -333,7 +355,7 @@ impl ChartPanel<'_> {
                 help,
             );
             let pp = Rect::new(p.x, y + 1, p.width, h);
-            let (lo, hi) = Self::panel_bounds(s);
+            let (lo, hi) = self.panel_bounds(s);
             // Its figures at its top and foot, the grid across at its top; a hanging one from zero.
             let (top, foot) = if style.hang { (lo, hi) } else { (hi, lo) };
             for (v, row) in [(top, pp.y), (foot, pp.bottom() - 1)] {
@@ -425,7 +447,11 @@ impl ChartPanel<'_> {
     }
 
     fn volume_bounds(&self) -> (f64, f64) {
-        from_zero(self.candles.iter().flatten().filter_map(|c| c.volume))
+        held(
+            from_zero(self.candles.iter().flatten().filter_map(|c| c.volume)),
+            self.least(),
+            (false, false),
+        )
     }
 
     /// The candles' moving averages: each its name (`Average 5`) and its figures.
@@ -474,7 +500,7 @@ impl ChartPanel<'_> {
         let (lo, hi) = if lo > hi { (0.0, 1.0) } else { (lo, hi) };
         let lo = self.min.unwrap_or(lo);
         let hi = self.max.unwrap_or(hi);
-        (lo, if hi <= lo { lo + 1.0 } else { hi })
+        self.held_ends((lo, if hi <= lo { lo + 1.0 } else { hi }))
     }
 
     /// The legend: Rise and Fall, then each average.
@@ -547,7 +573,17 @@ impl ChartPanel<'_> {
         let vol_h = if volume { (p.height / 4).max(2) } else { 0 };
         let price = Rect::new(p.x, p.y, p.width, p.height.saturating_sub(vol_h + u16::from(volume)));
         let figure = |v: f64| self.figure(v);
-        value_axis(buf, look, inks, g.body.x, g.label_w, price, (g.lo, g.hi), &figure);
+        value_axis(
+            buf,
+            look,
+            inks,
+            g.body.x,
+            g.label_w,
+            price,
+            (g.lo, g.hi),
+            self.least(),
+            &figure,
+        );
         let bands = self.category_bands(p.x, p.width, self.x.len());
         let lines = look.box_glyphs("radius-surface");
         let e = |v: f64| {

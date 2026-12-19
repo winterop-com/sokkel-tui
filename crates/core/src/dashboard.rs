@@ -2273,7 +2273,8 @@ impl<'a> TimeSeriesPanel<'a> {
             return None;
         }
         let (lo, hi) = self.bounds();
-        let labels = [hi, (lo + hi) / 2.0, lo].map(|v| self.figure(v));
+        let mid = chart::middle((lo, hi), self.least()).unwrap_or(lo);
+        let labels = [hi, mid, lo].map(|v| self.figure(v));
         let label_w = labels.iter().map(|l| text::width(l)).max().unwrap_or(0) as u16;
         let plot = Rect::new(
             body.x + label_w + 1,
@@ -2311,6 +2312,9 @@ impl<'a> TimeSeriesPanel<'a> {
         self
     }
 
+    /// Places each figure is written with. The value axis never writes a figure closer than one
+    /// step of the last place (parts/chart's `minStep`: 1 for 0, 0.1 for 1), so a panel of counts
+    /// is written at whole figures.
     pub fn decimals(mut self, decimals: usize) -> Self {
         self.decimals = decimals;
         self
@@ -2384,7 +2388,12 @@ impl<'a> TimeSeriesPanel<'a> {
             .fold((0.0f64, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
         let lo = self.min.unwrap_or(lo);
         let hi = self.max.unwrap_or(if hi <= lo { lo + 1.0 } else { hi });
-        (lo, hi)
+        chart::held((lo, hi), self.least(), (self.min.is_some(), self.max.is_some()))
+    }
+
+    /// The value axis' least step: one step of the last place `decimals` writes.
+    fn least(&self) -> f64 {
+        chart::min_step_of(self.decimals)
     }
 
     fn figure(&self, v: f64) -> String {
@@ -2427,7 +2436,7 @@ impl Widget for &TimeSeriesPanel<'_> {
         let (quiet, ground) = (inks.quiet, inks.ground);
         let figure = |v: f64| self.figure(v);
         // The value labels and the grid lines across at them, the scale's steps dashed across.
-        chart::value_axis(buf, look, &inks, body.x, label_w, plot, (lo, hi), &figure);
+        chart::value_axis(buf, look, &inks, body.x, label_w, plot, (lo, hi), self.least(), &figure);
         chart::steps_across(buf, look, &inks, plot, (lo, hi), &self.thresholds, &figure);
         // The axis line under the plot, and the category labels under it at their points.
         let n = self.x.len().max(1);
