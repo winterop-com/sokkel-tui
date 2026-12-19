@@ -637,6 +637,14 @@ For the others this is sokkel-tui's reading, asked for as their notes, or a bett
    `muted-foreground`: the step's `faded.readOnly` is empty; asked, its colors. The activity a row
    an event (dot, title, time at the end) with its detail under it.
 
+Item 4's pending chip answered in sokkel-design 310d0b0 (#476), decision 14: drift kept, the paint
+to add. The platform does not force the neutral chip (the resolver can lay a status's wash flat over
+`card`, as it does the five tones'), and a reader sees another color than the web's in the dark
+schemes, so task-card's drift entry stands. The contract is to resolve a status chip's paint for
+every status in `index.json`'s `statuses`, as sokkel-ui's `StatusChip` washes each at 15 percent in
+its ink; whether those are chip variants per status or a status chip's own pieces is left open for
+the next round. Until then sokkel-tui's pending chip stays the neutral one.
+
 ## (c14) The partly drawn parts finished
 
 Nine parts the contract lists as partial in sokkel-tui, compared with their specs at the pinned
@@ -1402,6 +1410,12 @@ its place a column from the window's end, the ring in five of the six columns ke
 drawn while the panel's strip stands) and lists `panel-right` and the ring's glyphs. sokkel-tui
 draws the toggle from glyphs.json's `panel-right` now, in its Unicode or ASCII form as every icon
 (it has no Nerd Font set yet), and the toggle as drawn matches `panelToggle`.
+
+Item 3's sheet answered in sokkel-design 310d0b0 (#476), decision 14: accepted. Below lg the sheet
+the toggle raises stands in the content's rows, under the top bar and the banner and down to the
+status line, the window's width less 6 columns from its end, the top bar's row under the scrim with
+the toggle over its end, so the sheet's head keeps 1 column; written in patterns/shell's `cells`
+note, and the shell's drift entry "the sheet" is removed (it has none left).
 
 ## (c26) The panel's strip and the narrowed rail in cells
 
@@ -2437,6 +2451,10 @@ here as follows; three points the cells notes do not settle are asked for.
    wall's terminal takes a larger font for its distance. sokkel-tui takes `scale` (`KioskScale`)
    and draws `Room` as `Page`, every piece in the same cells. Asked for: the pattern's cells note
    to say so, that `scale` is the terminal's font in cells.
+
+Item 7 answered in sokkel-design 310d0b0 (#476), decision 14: accepted. The kiosk's `cells` note had
+said since this proposal that `scale` is the terminal's font; `options.scale` now says it too, and
+the stale drift entry "scale" is removed. `KioskScale::Room` is drawn as `Page`, as here.
 
 ## (c42) Button's href in cells
 
