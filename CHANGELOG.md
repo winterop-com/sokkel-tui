@@ -11,6 +11,19 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.46.0 (2026-12-19)
+
+### Added
+
+- The contract pinned at sokkel-design b7774dd, contract 0.46.0 (from bb0c8d6): every preview
+  part stable; the paints of sub-nav, checkbox-field, switch-field and the dashboard parts
+  (gauge-panel, bar-gauge, heatmap-panel, dashboard-row, dashboard-arrange, variables-bar,
+  time-range-picker, refresh-control), with a few more for reference-field, swatch-picker,
+  scene-canvas and axis-gizmo; the agenda's head, the line items', the asset grid's tiles'
+  and the transform tools' and transform space's inks `inherit`, their flat forms the inks they
+  held (no change drawn here); the resolved tokens naming sokkel-ui 3a3557a. What sokkel-tui does
+  not build yet stays recorded as its drift in the contract.
+
 ## 0.45.0 (2026-12-19)
 
 ### Breaking
