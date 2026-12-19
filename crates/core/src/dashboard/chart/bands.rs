@@ -34,7 +34,7 @@ impl ChartPanel<'_> {
         let (lo, hi) = if lo > hi { (0.0, 1.0) } else { (lo, hi) };
         let lo = self.min.unwrap_or(lo);
         let hi = self.max.unwrap_or(hi);
-        (lo, if hi <= lo { lo + 1.0 } else { hi })
+        self.held_ends((lo, if hi <= lo { lo + 1.0 } else { hi }))
     }
 
     /// Whether the chart is one fan, whose parts the legend names apart (median, bands, truth).
@@ -129,7 +129,17 @@ impl ChartPanel<'_> {
         let t = |c: Rgba| look.terminal(c);
         let p = g.plot;
         let figure = |v: f64| self.figure(v);
-        value_axis(buf, look, inks, g.body.x, g.label_w, p, (g.lo, g.hi), &figure);
+        value_axis(
+            buf,
+            look,
+            inks,
+            g.body.x,
+            g.label_w,
+            p,
+            (g.lo, g.hi),
+            self.least(),
+            &figure,
+        );
         let n = self.x.len();
         let steps = n.saturating_sub(1).max(1) as f64;
         let fan = self.kind == super::ChartKind::Fan;

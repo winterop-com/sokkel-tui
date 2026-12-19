@@ -21,6 +21,16 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- parts/chart's `minStep`: `ChartPanel::min_step` sets the least step between the value axis'
+  figures and grid lines, and `ChartPanel::right_min_step` a two-axis chart's end axis' own (the
+  chart's where it sets none). Unset, it is one step of the last place `decimals` writes. The axis'
+  ends are held to whole steps (an end `range` fixes stays) and its middle figure is the whole step
+  nearest the middle, left out where that is an end, so counts from 0 to 1 are written at 0 and 1,
+  never at a half: bars up and along, waterfalls, box plots, bullets, scatters' value axis, ranges,
+  fans, both axes of a two-axis chart, every linked panel and a candlestick with its volume.
+- time-series-panel: `decimals` also sets the value axis' least step, one step of the last place
+  written (1 for 0 places, 0.1 for 1), so a panel of counts is written at whole figures.
+
 - parts/segmented's `optionWidth`: `Segmented::option_width(SegmentedOptionWidth::Content)` sizes
   each labelled option to its own label with a column either side; with `fill`, or where the
   options wrap, every option grows by the same amount. `Equal`, the widest label's share, stays

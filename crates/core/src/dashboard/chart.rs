@@ -139,8 +139,9 @@ pub(super) fn row_of(plot: Rect, lo: f64, hi: f64, v: f64) -> u16 {
 }
 
 /// The value axis down the plot's start: the top, middle and foot figures right-aligned in
-/// `label_w` columns from `x` (the middle only with a row of its own between the ends), and the
-/// grid's dots across at the top and the middle.
+/// `label_w` columns from `x` (the middle only with a row of its own between the ends, and never
+/// closer to them than `least`, the least step: see [`middle`]), and the grid's dots across at the
+/// top and the middle.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn value_axis(
     buf: &mut Buffer,
@@ -150,12 +151,14 @@ pub(super) fn value_axis(
     label_w: u16,
     plot: Rect,
     (lo, hi): (f64, f64),
+    least: f64,
     figure: &dyn Fn(f64) -> String,
 ) {
     let t = |c: Rgba| look.terminal(c);
     let help = inks.help(look);
-    let at = [hi, (lo + hi) / 2.0, lo];
+    let at = [Some(hi), middle((lo, hi), least), Some(lo)];
     for (k, v) in at.iter().enumerate() {
+        let Some(v) = v else { continue };
         let y = row_of(plot, lo, hi, *v);
         if k == 1 && (y <= row_of(plot, lo, hi, hi) + 1 || y + 1 >= row_of(plot, lo, hi, lo)) {
             continue;
@@ -685,6 +688,58 @@ pub(super) fn nice_step(raw: f64) -> f64 {
     best * power
 }
 
+/// The least step a value axis takes for figures written to `decimals` places: 1 for none, as
+/// counts are, 0.1 for one, so no figure falls between two the chart can write (sokkel-ui's
+/// `minStepOf`).
+pub(super) fn min_step_of(decimals: usize) -> f64 {
+    10f64.powi(-(decimals.min(15) as i32))
+}
+
+/// `v` cleared of the float's noise at the places `least` reaches: 0.30000000000000004 is 0.3.
+fn on_step(v: f64, least: f64) -> f64 {
+    let places = (-least.log10()).ceil().clamp(0.0, 15.0) as i32;
+    let f = 10f64.powi(places);
+    (v * f).round() / f
+}
+
+/// A value axis' ends held to whole steps of `least` (sokkel-ui's `niceExtent` with its least
+/// step): the foot down and the top up to a whole step, at least one step apart; an end the chart
+/// fixes (`min`, `max`) stays. No least step (0) leaves them as they are.
+pub(super) fn held((lo, hi): (f64, f64), least: f64, (fixed_lo, fixed_hi): (bool, bool)) -> (f64, f64) {
+    if !(least > 0.0 && least.is_finite()) {
+        return (lo, hi);
+    }
+    let lo = if fixed_lo {
+        lo
+    } else {
+        on_step((lo / least + 1e-9).floor() * least, least)
+    };
+    let mut hi = if fixed_hi {
+        hi
+    } else {
+        on_step((hi / least - 1e-9).ceil() * least, least)
+    };
+    if !fixed_hi && hi - lo < least * (1.0 - 1e-9) {
+        hi = on_step(lo + least, least);
+    }
+    (lo, hi)
+}
+
+/// The figure a value axis writes between its ends: the middle, or with a least step the whole
+/// step nearest it (a tie to the even one, as the figure is written); none where that is an end,
+/// so counts from 0 to 1 write 0 and 1 alone.
+pub(super) fn middle((lo, hi): (f64, f64), least: f64) -> Option<f64> {
+    let mid = (lo + hi) / 2.0;
+    if !(least > 0.0 && least.is_finite()) {
+        return Some(mid);
+    }
+    // the steps to the middle, cleared of the float's noise first so a tie is one
+    let steps = ((mid / least) * 1e9).round() / 1e9;
+    let v = on_step(steps.round_ties_even() * least, least);
+    let near = least * 1e-6;
+    (v > lo + near && v < hi - near).then_some(v)
+}
+
 /// `v` rounded up to a whole number of nice steps (sokkel-ui's `niceCeil`).
 pub(super) fn nice_ceil(v: f64) -> f64 {
     if v.is_nan() || v <= 0.0 || !v.is_finite() {
@@ -778,6 +833,11 @@ pub struct ChartPanel<'a> {
     targets: Vec<ChartLine>,
     unit: Option<String>,
     decimals: usize,
+    /// The least step between the value axis' figures (`minStep`); one step of the last place
+    /// `decimals` writes when `None`.
+    min_step: Option<f64>,
+    /// A two-axis chart's end axis' own least step (`axes.right.minStep`).
+    right_min_step: Option<f64>,
     min: Option<f64>,
     max: Option<f64>,
     legend: Legend,
@@ -853,6 +913,8 @@ impl<'a> ChartPanel<'a> {
             targets: Vec::new(),
             unit: None,
             decimals: 0,
+            min_step: None,
+            right_min_step: None,
             min: None,
             max: None,
             legend: Legend::List,
@@ -923,6 +985,13 @@ impl<'a> ChartPanel<'a> {
     /// The unit of a two-axis chart's end axis (`unit`'s second).
     pub fn right_unit(mut self, unit: impl Into<String>) -> Self {
         self.right_unit = Some(unit.into());
+        self
+    }
+
+    /// A two-axis chart's end axis' least step between its figures (`axes.right.minStep`); the
+    /// chart's [`ChartPanel::min_step`] where it sets none.
+    pub fn right_min_step(mut self, step: f64) -> Self {
+        self.right_min_step = Some(step);
         self
     }
 
@@ -1116,8 +1185,19 @@ impl<'a> ChartPanel<'a> {
         self
     }
 
+    /// Places each figure is written with. The value axis never writes a figure closer than one
+    /// step of the last place (1 for 0, 0.1 for 1) unless [`ChartPanel::min_step`] says another.
     pub fn decimals(mut self, decimals: usize) -> Self {
         self.decimals = decimals;
+        self
+    }
+
+    /// The least step between the value axis' figures and grid lines (`minStep`): 1 for counts,
+    /// so counts from 0 to 1 are written at 0 and 1 and never at a half. A two-axis chart's start
+    /// axis takes it, and its end axis too unless [`ChartPanel::right_min_step`] gives its own; a
+    /// linked chart's every panel. One step of the last place `decimals` writes by default.
+    pub fn min_step(mut self, step: f64) -> Self {
+        self.min_step = Some(step);
         self
     }
 
@@ -1307,6 +1387,22 @@ impl<'a> ChartPanel<'a> {
 
     fn figure(&self, v: f64) -> String {
         format_value(v, self.decimals)
+    }
+
+    /// The value axis' least step (its start's on a two-axis chart): `min_step`, else one step of
+    /// the last place `decimals` writes.
+    pub(super) fn least(&self) -> f64 {
+        self.min_step.unwrap_or_else(|| min_step_of(self.decimals))
+    }
+
+    /// A two-axis chart's end axis' least step: its own, else the chart's.
+    pub(super) fn right_least(&self) -> f64 {
+        self.right_min_step.unwrap_or_else(|| self.least())
+    }
+
+    /// Ends held to the value axis' least step, `min` and `max` staying where they fix them.
+    pub(super) fn held_ends(&self, ends: (f64, f64)) -> (f64, f64) {
+        held(ends, self.least(), (self.min.is_some(), self.max.is_some()))
     }
 
     fn with_unit(&self, v: f64) -> String {
@@ -1510,7 +1606,7 @@ impl<'a> ChartPanel<'a> {
             .fold((0.0f64, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
         let lo = self.min.unwrap_or(lo);
         let hi = self.max.unwrap_or(if hi <= lo { lo + 1.0 } else { hi });
-        (lo, hi)
+        self.held_ends((lo, hi))
     }
 
     /// The widest of the categories' labels, at most a third of `room`.
@@ -1549,7 +1645,7 @@ impl<'a> ChartPanel<'a> {
             || self.kind == ChartKind::Scatter;
         let geo = if vertical {
             // As the time series: the value labels at the start, the axis and its labels under.
-            let label_w = [hi, (lo + hi) / 2.0, lo]
+            let label_w = [hi, middle((lo, hi), self.least()).unwrap_or(lo), lo]
                 .map(|v| text::width(&self.figure(v)))
                 .into_iter()
                 .max()
@@ -2145,7 +2241,17 @@ impl ChartPanel<'_> {
         let t = |c: Rgba| look.terminal(c);
         let p = g.plot;
         let figure = |v: f64| self.figure(v);
-        value_axis(buf, look, inks, g.body.x, g.label_w, p, (g.lo, g.hi), &figure);
+        value_axis(
+            buf,
+            look,
+            inks,
+            g.body.x,
+            g.label_w,
+            p,
+            (g.lo, g.hi),
+            self.least(),
+            &figure,
+        );
         let names = self.categories();
         let bands = self.category_bands(p.x, p.width, names.len());
         let levels = &look.glyphs().spark;
@@ -2229,7 +2335,7 @@ impl ChartPanel<'_> {
             p.x + (f * p.width.saturating_sub(1) as f64).round() as u16
         };
         // The grid down at the middle and the end of the value axis.
-        for v in [(g.lo + g.hi) / 2.0, g.hi] {
+        for v in [middle((g.lo, g.hi), self.least()), Some(g.hi)].into_iter().flatten() {
             let x = col_of(v);
             for y in p.y..p.bottom() {
                 buf[(x, y)].set_symbol(glyphs.dot).set_fg(t(inks.grid));
@@ -2273,24 +2379,38 @@ impl ChartPanel<'_> {
                 buf[(x, y)].set_symbol(down).set_fg(t(c));
             }
         }
-        self.figures_under(buf, look, inks, g, p.bottom(), &col_of);
+        self.figures_under(buf, look, inks, g, p.bottom(), self.least(), &col_of);
     }
 
     /// A value axis along the foot: its start, its middle where it has room and its end, on row
     /// `y` (bars along, a bullet, a box plot along, a scatter's x).
-    fn figures_under(&self, buf: &mut Buffer, look: &Look, inks: &Inks, g: Geo, y: u16, col_of: &dyn Fn(f64) -> u16) {
+    #[allow(clippy::too_many_arguments)]
+    fn figures_under(
+        &self,
+        buf: &mut Buffer,
+        look: &Look,
+        inks: &Inks,
+        g: Geo,
+        y: u16,
+        least: f64,
+        col_of: &dyn Fn(f64) -> u16,
+    ) {
         let t = |c: Rgba| look.terminal(c);
         let p = g.plot;
         let help = inks.help(look);
-        let (lo, mid, hi) = (self.figure(g.lo), self.figure((g.lo + g.hi) / 2.0), self.figure(g.hi));
+        let (lo, hi) = (self.figure(g.lo), self.figure(g.hi));
         let hw = text::width(&hi) as u16;
         buf.set_string(p.x, y, &lo, help.fg(t(inks.quiet)));
         let hx = (col_of(g.hi) + 1)
             .saturating_sub(hw.div_ceil(2))
             .min(g.body.right().saturating_sub(hw));
         buf.set_string(hx, y, &hi, help.fg(t(inks.quiet)));
+        let Some(at) = middle((g.lo, g.hi), least) else {
+            return;
+        };
+        let mid = self.figure(at);
         let mw = text::width(&mid) as u16;
-        let mx = col_of((g.lo + g.hi) / 2.0).saturating_sub(mw / 2);
+        let mx = col_of(at).saturating_sub(mw / 2);
         if mx > p.x + text::width(&lo) as u16 + 1 && mx + mw + 1 < hx {
             buf.set_string(mx, y, &mid, help.fg(t(inks.quiet)));
         }

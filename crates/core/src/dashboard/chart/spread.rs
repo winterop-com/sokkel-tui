@@ -72,7 +72,7 @@ impl ChartPanel<'_> {
             (lo, if hi <= lo { lo + 1.0 } else { hi })
         };
         let y = ends(&|p| p.1);
-        let y = (self.min.unwrap_or(y.0), self.max.unwrap_or(y.1));
+        let y = self.held_ends((self.min.unwrap_or(y.0), self.max.unwrap_or(y.1)));
         (ends(&|p| p.0), y)
     }
 
@@ -139,7 +139,17 @@ impl ChartPanel<'_> {
         let t = |c: Rgba| look.terminal(c);
         let p = g.plot;
         let figure = |v: f64| self.figure(v);
-        value_axis(buf, look, inks, g.body.x, g.label_w, p, (g.lo, g.hi), &figure);
+        value_axis(
+            buf,
+            look,
+            inks,
+            g.body.x,
+            g.label_w,
+            p,
+            (g.lo, g.hi),
+            self.least(),
+            &figure,
+        );
         let ((xlo, xhi), _) = self.scatter_bounds();
         let col_of = |v: f64| {
             let f = ((v - xlo) / (xhi - xlo).max(f64::EPSILON)).clamp(0.0, 1.0);
@@ -162,7 +172,7 @@ impl ChartPanel<'_> {
         }
         dots.draw(buf, look, inks.ground);
         let along = Geo { lo: xlo, hi: xhi, ..g };
-        self.figures_under(buf, look, inks, along, p.bottom(), &col_of);
+        self.figures_under(buf, look, inks, along, p.bottom(), 0.0, &col_of);
         let help = inks.help(look).fg(t(inks.quiet));
         if let Some(y_name) = &self.axis_names.1 {
             let l = text::truncate(y_name, g.body.width as usize, look.glyphs().ellipsis);
@@ -194,7 +204,7 @@ impl ChartPanel<'_> {
         let (lo, hi) = if lo > hi { (0.0, 1.0) } else { (lo, hi) };
         let lo = self.min.unwrap_or(lo);
         let hi = self.max.unwrap_or(hi);
-        (lo, if hi <= lo { lo + 1.0 } else { hi })
+        self.held_ends((lo, if hi <= lo { lo + 1.0 } else { hi }))
     }
 
     /// The boxes' color: the first series' token, else the theme's first.
@@ -279,11 +289,21 @@ impl ChartPanel<'_> {
                     buf.set_string(col_of(*o), y, glyphs.dot_hollow, ink);
                 }
             }
-            self.figures_under(buf, look, inks, g, p.bottom(), &col_of);
+            self.figures_under(buf, look, inks, g, p.bottom(), self.least(), &col_of);
             return;
         }
         let figure = |v: f64| self.figure(v);
-        value_axis(buf, look, inks, g.body.x, g.label_w, p, (g.lo, g.hi), &figure);
+        value_axis(
+            buf,
+            look,
+            inks,
+            g.body.x,
+            g.label_w,
+            p,
+            (g.lo, g.hi),
+            self.least(),
+            &figure,
+        );
         let bands = self.category_bands(p.x, p.width, self.x.len());
         let row = |v: f64| row_of(p, g.lo, g.hi, v);
         for (i, &(a, w)) in bands.iter().enumerate() {
@@ -330,7 +350,7 @@ impl ChartPanel<'_> {
             .fold(0.0f64, f64::max);
         let lo = self.min.unwrap_or(0.0);
         let hi = self.max.unwrap_or(nice_ceil(largest));
-        (lo, if hi <= lo { lo + 1.0 } else { hi })
+        self.held_ends((lo, if hi <= lo { lo + 1.0 } else { hi }))
     }
 
     /// The bands: each one's end, its shade (darkest first) and its ink, whether it is shown.
@@ -460,11 +480,21 @@ impl ChartPanel<'_> {
                     buf.set_string(col_of(v), y, heavy.down, target_ink);
                 }
             }
-            self.figures_under(buf, look, inks, g, p.bottom(), &col_of);
+            self.figures_under(buf, look, inks, g, p.bottom(), self.least(), &col_of);
             return;
         }
         let figure = |v: f64| self.figure(v);
-        value_axis(buf, look, inks, g.body.x, g.label_w, p, (g.lo, g.hi), &figure);
+        value_axis(
+            buf,
+            look,
+            inks,
+            g.body.x,
+            g.label_w,
+            p,
+            (g.lo, g.hi),
+            self.least(),
+            &figure,
+        );
         let places = self.category_bands(p.x, p.width, self.x.len());
         for (i, &(a, w)) in places.iter().enumerate() {
             let sw = if w >= 3 { (w - (w / 5).max(1)).min(5) } else { w.max(1) };
