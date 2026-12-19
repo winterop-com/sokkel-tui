@@ -2,7 +2,8 @@
 //!
 //! A choice from a small fixed set, every option in view as one control: a row of pressed
 //! buttons, the chosen one marked by the variant's look. Each labelled option takes an equal
-//! share, as wide as the widest labelled face; `fill` stretches the control across the width it is
+//! share, as wide as the widest labelled face, or with `optionWidth` content its own face's width,
+//! every option then growing by the same amount where it stretches; `fill` stretches the control across the width it is
 //! given, and where that is narrower than the options they wrap onto more rows, each row shared out
 //! evenly, so the control never overflows. An option may carry a dot, an icon and a count, stand as
 //! its icon alone, or be off on its own.
@@ -68,6 +69,17 @@ pub enum SegmentedSize {
     #[default]
     Sm,
     Md,
+}
+
+/// How wide each labelled option is (`optionWidth`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SegmentedOptionWidth {
+    /// Every labelled option as wide as the widest labelled face.
+    #[default]
+    Equal,
+    /// Each as wide as its own face, the same column either side of every label: for labels of
+    /// very different lengths.
+    Content,
 }
 
 /// One option: its value and label, and what it may carry.
@@ -209,6 +221,7 @@ pub struct Segmented<'a> {
     size: SegmentedSize,
     variant: SegmentedVariant,
     fill: bool,
+    option_width: SegmentedOptionWidth,
     disabled: bool,
     window: Option<Width>,
 }
@@ -224,6 +237,7 @@ impl<'a> Segmented<'a> {
             size: SegmentedSize::Sm,
             variant: SegmentedVariant::Track,
             fill: false,
+            option_width: SegmentedOptionWidth::Equal,
             disabled: false,
             window: None,
         }
@@ -247,6 +261,15 @@ impl<'a> Segmented<'a> {
     /// Stretches the control across the width it is given.
     pub fn fill(mut self, on: bool) -> Self {
         self.fill = on;
+        self
+    }
+
+    /// How wide each labelled option is: `Equal` (the widest label's share) or `Content` (its
+    /// own). With `fill`, or where the options wrap, every option grows by the same amount, so the
+    /// room around every label stays equal; md's grid cells below breakpoint-md stay equal either
+    /// way.
+    pub fn option_width(mut self, width: SegmentedOptionWidth) -> Self {
+        self.option_width = width;
         self
     }
 
@@ -308,7 +331,11 @@ impl<'a> Segmented<'a> {
 
     fn natural(&self, k: usize) -> u16 {
         let o = &self.options[k];
-        if o.alone() { o.face_width() + 2 } else { self.share() }
+        if o.alone() || self.option_width == SegmentedOptionWidth::Content {
+            o.face_width() + 2
+        } else {
+            self.share()
+        }
     }
 
     /// The control's own width on one row: its ends, the options and a cell between each two.

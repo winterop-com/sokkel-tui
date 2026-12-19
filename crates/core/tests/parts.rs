@@ -5,8 +5,8 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier};
 use sokkel_tui::text::{truncate, wrap};
 use sokkel_tui::{
-    Button, ButtonVariant, Charset, FieldEvent, FieldFocus, FieldState, FieldWords, IconPlace, Issue, Key, KeyPress,
-    Look, RequiredMark, Scheme, TextField, snapshot,
+    Button, ButtonVariant, Charset, FieldEvent, FieldFocus, FieldState, FieldWords, IconPlace, Issue, IssuePlacement,
+    Key, KeyPress, Look, RequiredMark, Scheme, TextField, snapshot,
 };
 
 fn look() -> Look {
@@ -230,6 +230,65 @@ fn an_issue_never_changes_the_height() {
     assert_eq!(state.mark_area(), Some(Rect::new(27, 1, 3, 1)));
     assert_eq!(refused.stops(), 2);
     assert_eq!(refused.mark_name().as_deref(), Some("Error: Not a schedule."));
+}
+
+#[test]
+fn issues_below_are_lines_under_the_control_with_no_mark() {
+    let look = look();
+    let field = TextField::new(&look, "Invite code")
+        .help("Eight characters.")
+        .issue_placement(IssuePlacement::Below)
+        .issues([Issue::critical("This code has expired.")
+            .detail("Ask ada for a new one.")
+            .action("Request")
+            .action("Help")]);
+    // The label, the control, the issue, its detail, its actions, the help.
+    assert_eq!(field.height(30), 6);
+    assert_eq!(field.stops(), 1, "no mark to stop on");
+    let mut state = FieldState::new("harbor-4812").focused(FieldFocus::Control);
+    let buf = draw(30, 6, |f| f.render_stateful_widget(&field, f.area(), &mut state));
+    assert_eq!(
+        row(&buf, 1),
+        format!("▏{:<28}▕", "harbor-4812"),
+        "the value's whole room"
+    );
+    assert_eq!(state.mark_area(), None);
+    assert_eq!(row(&buf, 2).trim_end(), "! This code has expired.");
+    assert_eq!(buf[(2, 2)].fg, look.terminal(look.color("critical-ink")));
+    assert_eq!(row(&buf, 3).trim_end(), "  Ask ada for a new one.");
+    assert_eq!(row(&buf, 4).trim_end(), "  Request  Help");
+    assert!(buf[(2, 4)].modifier.contains(Modifier::UNDERLINED));
+    assert!(
+        !buf[(9, 4)].modifier.contains(Modifier::UNDERLINED),
+        "the columns between plain"
+    );
+    assert_eq!(row(&buf, 5).trim_end(), "Eight characters.");
+    // Still said in the status line while the control has focus.
+    assert_eq!(field.tip(&state).as_deref(), Some("Error: This code has expired."));
+}
+
+#[test]
+fn a_reason_shuts_the_field_but_keeps_its_stop_and_says_it() {
+    let look = look();
+    let field = TextField::new(&look, "Host").reason(Some("Set by the project's owner."));
+    assert_eq!(field.stops(), 1);
+    assert_eq!(field.height(40), 3, "the label, the reason, the control");
+    let mut state = FieldState::new("api.example.org").focused(FieldFocus::Control);
+    assert_eq!(state.handle(&field, KeyPress::new(Key::Char('x'))), FieldEvent::Ignored);
+    assert_eq!(state.paste(&field, "x"), FieldEvent::Ignored);
+    assert_eq!(state.value(), "api.example.org");
+    assert_eq!(field.tip(&state).as_deref(), Some("Set by the project's owner."));
+    let buf = draw(42, 3, |f| {
+        f.render_stateful_widget(&field, Rect::new(1, 0, 40, 3), &mut state)
+    });
+    assert_eq!(row(&buf, 1).trim_end(), " Set by the project's owner.");
+    assert_eq!(
+        buf[(0, 2)].symbol(),
+        look.glyphs().ring_start,
+        "the ring beside the shut control"
+    );
+    assert_eq!(buf[(41, 2)].symbol(), look.glyphs().ring_end);
+    assert_eq!(state.cursor_position(), None, "no caret in a shut control");
 }
 
 #[test]

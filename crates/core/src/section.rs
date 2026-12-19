@@ -13,6 +13,12 @@
 //! then a blank row at regular. A critical box draws its top line heavy in `critical` (sokkel-tui's
 //! reading of the web's 2 px rule) and a warning mark before the title. Draw the section, then the
 //! body into [`Section::body`].
+//!
+//! The head wraps as the web's does. The actions stay at the end of the title's row while the title
+//! and its meta keep 20 columns (10rem) or their own width, whichever is less; else they go under
+//! the title (and the description), lined up at the head's end, onto more rows where they are wider
+//! than the head. The meta stays beside the title while the title keeps 12 columns (6rem) or its
+//! own width; else it drops to a row of its own under the title, cut with the ellipsis.
 
 use crate::button::Button;
 use crate::cells::by_density;
@@ -36,6 +42,24 @@ pub enum SectionTone {
     Plain,
     Graph,
     Critical,
+}
+
+/// Where the head's pieces stand: whether the meta and the actions keep the title's row, the
+/// actions' rows under it when they do not, and the rows it takes.
+struct HeadLayout {
+    /// Columns for the title and its meta on the title's row, after the mark.
+    room: u16,
+    meta_beside: bool,
+    /// The actions' rows under the title, each its actions by place; empty while they keep the
+    /// title's row.
+    action_rows: Vec<Vec<usize>>,
+    description: Vec<String>,
+}
+
+impl HeadLayout {
+    fn rows(&self) -> u16 {
+        1 + u16::from(!self.meta_beside) + self.description.len() as u16 + self.action_rows.len() as u16
+    }
 }
 
 /// A titled part of a page.
@@ -125,17 +149,60 @@ impl<'a> Section<'a> {
         if self.boxed() { self.pad_x() } else { 0 }
     }
 
-    fn description_lines(&self, width: u16) -> u16 {
+    /// The head's columns inside a section `width` wide.
+    fn head_width(&self, width: u16) -> u16 {
         let side = 2 * u16::from(self.boxed());
-        let room = width.saturating_sub(side + 2 * self.head_pad());
-        self.description
+        width.saturating_sub(side + 2 * self.head_pad())
+    }
+
+    fn mark_width(&self) -> u16 {
+        if self.tone == SectionTone::Critical { 2 } else { 0 }
+    }
+
+    /// The head laid out in `hw` columns.
+    fn head(&self, hw: u16) -> HeadLayout {
+        let title_w = text::width(&self.title) as u16;
+        let meta_w = self.meta.as_ref().map_or(0, |m| text::width(m) as u16);
+        let meta_gap = u16::from(self.meta.is_some());
+        let widths: Vec<u16> = self.actions.iter().map(Button::width).collect();
+        let acts_w = widths.iter().sum::<u16>() + (widths.len() as u16).saturating_sub(1);
+        let mark = self.mark_width();
+        let group_min = (title_w + meta_gap + meta_w).min(crate::cells::cols(160.0));
+        let beside = widths.is_empty() || mark + group_min + 1 + acts_w <= hw;
+        let room = hw.saturating_sub(mark + if beside && !widths.is_empty() { acts_w + 1 } else { 0 });
+        let meta_beside = self.meta.is_none() || title_w.min(crate::cells::cols(96.0)) + 1 + meta_w <= room;
+        // The actions' rows under the title: as many to a row as fit, a column apart.
+        let mut action_rows: Vec<Vec<usize>> = Vec::new();
+        if !beside {
+            let mut used = 0u16;
+            for (k, &w) in widths.iter().enumerate() {
+                match action_rows.last_mut() {
+                    Some(row) if used + 1 + w <= hw => {
+                        row.push(k);
+                        used += 1 + w;
+                    }
+                    _ => {
+                        action_rows.push(vec![k]);
+                        used = w;
+                    }
+                }
+            }
+        }
+        let description = self
+            .description
             .as_ref()
-            .map_or(0, |d| text::wrap(d, room as usize).len() as u16)
+            .map_or_else(Vec::new, |d| text::wrap(d, hw as usize));
+        HeadLayout {
+            room,
+            meta_beside,
+            action_rows,
+            description,
+        }
     }
 
     /// Rows above the body at `width` columns.
     fn top(&self, width: u16) -> u16 {
-        let head = 1 + self.description_lines(width);
+        let head = self.head(self.head_width(width)).rows();
         if self.boxed() {
             1 + head + 1
         } else {
@@ -179,23 +246,33 @@ impl<'a> Section<'a> {
         }
     }
 
-    /// Where each action lands in `area`, a column apart at the head's end, for focus stops.
+    /// Where each action lands in `area`, a column apart at the head's end (on the title's row,
+    /// or on rows of their own under the title where the head is narrow), for focus stops.
     pub fn action_areas(&self, area: Rect) -> Vec<Rect> {
         let side = u16::from(self.boxed());
-        let y = area.y + side;
-        let mut x = area.right().saturating_sub(side + self.head_pad());
-        let mut out: Vec<Rect> = self
-            .actions
-            .iter()
-            .rev()
-            .map(|b| {
-                x = x.saturating_sub(b.width());
-                let r = Rect::new(x, y, b.width(), 1);
+        let hw = self.head_width(area.width);
+        let head = self.head(hw);
+        let end = area.right().saturating_sub(side + self.head_pad());
+        let rows: Vec<(u16, Vec<usize>)> = if head.action_rows.is_empty() {
+            vec![(area.y + side, (0..self.actions.len()).collect())]
+        } else {
+            let first = area.y + side + head.rows() - head.action_rows.len() as u16;
+            head.action_rows
+                .iter()
+                .enumerate()
+                .map(|(k, r)| (first + k as u16, r.clone()))
+                .collect()
+        };
+        let mut out = vec![Rect::default(); self.actions.len()];
+        for (y, row) in rows {
+            let mut x = end;
+            for &k in row.iter().rev() {
+                let w = self.actions[k].width();
+                x = x.saturating_sub(w);
+                out[k] = Rect::new(x, y, w, 1);
                 x = x.saturating_sub(1);
-                r
-            })
-            .collect();
-        out.reverse();
+            }
+        }
         out
     }
 }
@@ -225,7 +302,8 @@ impl Widget for &Section<'_> {
             page
         };
         let side = u16::from(self.boxed());
-        let head_rows = 1 + self.description_lines(area.width);
+        let layout = self.head(self.head_width(area.width));
+        let head_rows = layout.rows();
         let rule_y;
         let bx = look.box_glyphs("radius-surface");
 
@@ -280,8 +358,6 @@ impl Widget for &Section<'_> {
         // The head: mark, title, meta, actions at its end, the description under them.
         let hx = area.x + side + self.head_pad();
         let hy = area.y + side;
-        let hw = area.width.saturating_sub(2 * (side + self.head_pad()));
-        let actions_w: u16 = self.actions.iter().map(|b| b.width() + 1).sum();
         let mut x = hx;
         if critical {
             let ink = paint("toneCritical.mark", "ink").unwrap_or_else(|| look.color("critical"));
@@ -295,25 +371,40 @@ impl Widget for &Section<'_> {
         };
         let title_ink = paint(title_key, "ink").unwrap_or_else(|| look.color("foreground"));
         let meta_w = self.meta.as_ref().map_or(0, |m| text::width(m) as u16 + 1);
-        let room = (hx + hw).saturating_sub(x + actions_w + meta_w);
+        let room = if layout.meta_beside {
+            layout.room.saturating_sub(meta_w)
+        } else {
+            layout.room
+        };
         let title = text::truncate(&self.title, room as usize, glyphs.ellipsis);
+        let group = x;
         buf.set_string(x, hy, &title, role.style(look).fg(t(title_ink)));
         x += text::width(&title) as u16;
         let quiet = TextRole::Help.style(look);
+        let mut y = hy + 1;
         if let Some(m) = &self.meta {
             let ink = paint("rest.meta", "ink").unwrap_or_else(|| look.color("muted-foreground"));
-            buf.set_string(x + 1, hy, m, quiet.fg(t(ink)));
+            if layout.meta_beside {
+                buf.set_string(x + 1, hy, m, quiet.fg(t(ink)));
+            } else {
+                // Dropped under the title, cut where it is wider still.
+                let m = text::truncate(m, layout.room as usize, glyphs.ellipsis);
+                if y < rule_y {
+                    buf.set_string(group, y, m, quiet.fg(t(ink)));
+                }
+                y += 1;
+            }
+        }
+        let ink = paint("rest.description", "ink").unwrap_or_else(|| look.color("muted-foreground"));
+        for l in &layout.description {
+            if y < rule_y {
+                buf.set_string(hx, y, l, quiet.fg(t(ink)));
+            }
+            y += 1;
         }
         for (b, r) in self.actions.iter().zip(self.action_areas(area)) {
-            b.render(r, buf);
-        }
-        if let Some(d) = &self.description {
-            let ink = paint("rest.description", "ink").unwrap_or_else(|| look.color("muted-foreground"));
-            for (i, l) in text::wrap(d, hw as usize).into_iter().enumerate() {
-                let y = hy + 1 + i as u16;
-                if y < rule_y {
-                    buf.set_string(hx, y, l, quiet.fg(t(ink)));
-                }
+            if r.y < rule_y {
+                b.render(r, buf);
             }
         }
 

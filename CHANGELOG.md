@@ -11,7 +11,30 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Breaking
+
+- `StatusTile` has a new public field, `detail_lines` (0 reads as 1, the default); code that builds
+  a `StatusTile` field by field breaks, `StatusTile::new` and its builders do not.
+
 ### Added
+
+- parts/segmented's `optionWidth`: `Segmented::option_width(SegmentedOptionWidth::Content)` sizes
+  each labelled option to its own label with a column either side; with `fill`, or where the
+  options wrap, every option grows by the same amount. `Equal`, the widest label's share, stays
+  the default.
+- parts/status-wall's `detailLines`: `StatusTile::detail_lines(2)` lets a long detail wrap onto a
+  second row before it is cut with the ellipsis; `StatusTile::height_at` gives the rows a tile
+  asks for at a width, which the wall's layout now uses.
+- parts/text-field's `issuePlacement` below: `TextField::issue_placement(IssuePlacement::Below)`
+  says each issue as a line under the control (its tone's mark and words in the tone's ink, its
+  detail and actions under it) in place of the mark, the help after them. And `reason`:
+  `TextField::reason` shuts the field, draws its words under the label, and keeps the control a
+  stop that says them in the status line, the focus ring beside it.
+- parts/section's head wraps as the web's pane header does: the meta drops under the title where
+  the title would keep less than 12 columns beside it, and the actions go under the title (and
+  the description), lined up at the head's end and onto more rows where they are wider than the
+  head, where the title would keep less than 20 columns or its own width; `Section::action_areas`
+  follows them.
 
 - parts/table's bar over an empty table: `Table::plain_bar` is the bar without a search (the web's
   bar on a table given no search: the count, the Columns button, the view switch and the sort

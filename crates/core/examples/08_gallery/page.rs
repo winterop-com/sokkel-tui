@@ -202,6 +202,23 @@ pub fn draw(f: &mut Frame, look: &Look) {
             2,
         ),
         ("fill", Section::new(look, "Last runs").meta("12").fill(12, 3), 4),
+        (
+            "actions under a title left too little room",
+            Section::new(look, "Recent runs of nightly-export")
+                .meta("3 of 12")
+                .actions([
+                    Button::new(look, "Retry failed").variant(ButtonVariant::Ghost),
+                    Button::new(look, "Cancel queued").variant(ButtonVariant::Ghost),
+                    Button::new(look, "All runs").variant(ButtonVariant::Ghost),
+                ]),
+            2,
+        ),
+        (
+            "meta under a title left too little room",
+            Section::new(look, "Failing hosts in the north hall")
+                .meta("2 of 40 hosts, since 14:12 today, in the north hall"),
+            2,
+        ),
     ];
     for (name, s, body) in &sections {
         let (r, ny) = cols.take(s.height(cols.w, *body));

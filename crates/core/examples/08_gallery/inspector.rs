@@ -10,8 +10,8 @@ use ratatui::{Frame, layout::Rect, style::Style};
 use sokkel_tui::{
     ComponentSection, FieldSize, Look, NumberField, NumberFocus, NumberState, PropertyGroup, Reference,
     ReferenceAnswer, ReferenceField, ReferenceFocus, ReferenceState, RequiredMark, SectionFocus, SectionState, Segment,
-    Segmented, SegmentedSize, SegmentedState, SegmentedVariant, SliderField, SliderFocus, SliderState, TextRole,
-    VectorField, VectorState,
+    Segmented, SegmentedOptionWidth, SegmentedSize, SegmentedState, SegmentedVariant, SliderField, SliderFocus,
+    SliderState, TextRole, VectorField, VectorState,
     popup::{Item, PopupRow},
     text,
 };
@@ -106,6 +106,21 @@ fn segmented(f: &mut Frame, look: &Look, c: &mut Column) {
             .size(SegmentedSize::Md)
             .fill(true)
             .value(Some("grid")),
+            SegmentedState::new(),
+        ),
+        (
+            "optionWidth content: each option as wide as its own label",
+            Segmented::new(
+                look,
+                "Size",
+                [
+                    Segment::new("xs", "XS"),
+                    Segment::new("md", "Medium"),
+                    Segment::new("xl", "Extra large"),
+                ],
+            )
+            .option_width(SegmentedOptionWidth::Content)
+            .value(Some("md")),
             SegmentedState::new(),
         ),
         (

@@ -59,8 +59,8 @@ use ratatui::{
     text::{Line, Span},
 };
 use sokkel_tui::{
-    Button, ButtonGroup, ButtonSize, ButtonVariant, Charset, Depth, FieldFocus, FieldState, IconPlace, Issue, Look,
-    RequiredMark, Scheme, TextField, TextRole, snapshot,
+    Button, ButtonGroup, ButtonSize, ButtonVariant, Charset, Depth, FieldFocus, FieldState, IconPlace, Issue,
+    IssuePlacement, Look, RequiredMark, Scheme, TextField, TextRole, snapshot,
 };
 
 mod assets;
@@ -372,6 +372,20 @@ fn draw_controls(f: &mut Frame, look: &Look) {
                 .help("Checking that the host answers."),
             FieldState::new("api.example.org/hooks").focused(FieldFocus::Control),
         ),
+        (
+            TextField::new(look, "Invite code")
+                .issue_placement(IssuePlacement::Below)
+                .issues([Issue::critical("This code has expired.")
+                    .detail("Ask ada for a new one.")
+                    .action("Request a code")]),
+            FieldState::new("harbor-4812"),
+        ),
+        (
+            TextField::new(look, "Retries")
+                .reason(Some("Set by the project's owner."))
+                .help("Each step tries this many times."),
+            FieldState::new("3").focused(FieldFocus::Control),
+        ),
     ];
     let mut states = Vec::new();
     let top = y;
@@ -426,8 +440,8 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 /// The sheets, and the rows each takes at 120 and at 80 columns: the one list of them, which
 /// `make specimens` reads from `08_gallery sheets`.
 const SHEETS: [(&str, u16, u16); 35] = [
-    ("controls", 51, 73),
-    ("page", 147, 198),
+    ("controls", 57, 84),
+    ("page", 158, 218),
     ("table", 340, 340),
     ("cards", 102, 102),
     ("overlays", 86, 140),
@@ -436,7 +450,7 @@ const SHEETS: [(&str, u16, u16); 35] = [
     ("simple", 148, 206),
     ("fields", 191, 309),
     ("content", 117, 199),
-    ("ops", 138, 174),
+    ("ops", 140, 176),
     ("chat", 239, 302),
     ("map", 148, 192),
     ("filters", 93, 94),
@@ -448,7 +462,7 @@ const SHEETS: [(&str, u16, u16); 35] = [
     ("dashboard", 46, 46),
     ("kiosk", 103, 103),
     ("work", 145, 145),
-    ("inspector", 85, 153),
+    ("inspector", 85, 158),
     ("form", 68, 96),
     ("panes", 52, 96),
     ("tree", 70, 137),

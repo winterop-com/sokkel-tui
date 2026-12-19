@@ -436,6 +436,35 @@ fn a_short_row_keeps_its_places_unless_fill_and_columns_caps_it() {
 }
 
 #[test]
+fn detail_lines_lets_the_detail_wrap_before_it_is_cut() {
+    let look = look();
+    let g = look.glyphs();
+    let detail = "Slow answers since 14:12 on the replica in the north hall";
+    let one = StatusTile::new("harbor", WallStatus::Degraded).detail(detail);
+    let two = one.clone().detail_lines(2);
+    assert_eq!(one.height_at(24), 5, "the box, name, status and one line of detail");
+    assert_eq!(two.height_at(24), 6, "a second line of detail");
+    assert_eq!(two.height_at(200), 5, "one line where it fits");
+    let wall = StatusWall::new(&look, [two]).tile_size(TileSize::Sm);
+    let mut st = WallState::default();
+    let mut buf = Buffer::empty(Rect::new(0, 0, 24, 8));
+    (&wall).render(Rect::new(0, 0, 24, 8), &mut buf, &mut st);
+    assert_eq!(st.tiles()[0].height, 6);
+    // 20 columns of room: the first line whole, the second cut with the ellipsis.
+    assert_eq!(
+        row(&buf, 3).trim_matches(|c| c == ' ' || c == '│'),
+        "Slow answers since"
+    );
+    let second = row(&buf, 4);
+    assert!(second.contains(g.ellipsis), "{second}");
+    assert!(
+        second
+            .trim_matches(|c| c == ' ' || c == '│')
+            .starts_with("14:12 on the")
+    );
+}
+
+#[test]
 fn a_tile_draws_its_status_rule_dot_word_figure_and_series() {
     let look = look();
     let g = look.glyphs();

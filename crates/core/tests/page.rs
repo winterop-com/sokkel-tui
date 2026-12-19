@@ -150,6 +150,45 @@ fn a_boxed_section_has_its_head_over_a_rule() {
 }
 
 #[test]
+fn a_narrow_head_drops_its_meta_and_then_its_actions_under_the_title() {
+    let look = look();
+    let actions = || {
+        [
+            Button::new(&look, "Retry failed").variant(ButtonVariant::Ghost),
+            Button::new(&look, "All runs").variant(ButtonVariant::Ghost),
+        ]
+    };
+    let wide = Section::new(&look, "Recent runs").meta("3 of 12").actions(actions());
+    // Wide: everything on the title's row.
+    assert_eq!(wide.height(80, 1), 7);
+    let (_, text) = draw(80, wide.height(80, 1), &wide);
+    let row1 = text.lines().nth(1).unwrap();
+    assert!(
+        row1.contains("Recent runs 3 of 12") && row1.contains("All runs"),
+        "{text}"
+    );
+    // 40 columns: the head's 34 cannot keep the actions (23) beside the title's 19, so they go
+    // under it, lined up at its end; the meta stays beside the title.
+    let mid = Section::new(&look, "Recent runs").meta("3 of 12").actions(actions());
+    let area = Rect::new(0, 0, 40, mid.height(40, 1));
+    assert_eq!(area.height, 8, "a row more for the actions");
+    let (_, text) = draw(40, area.height, &mid);
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[1].starts_with("│  Recent runs 3 of 12 "), "{text}");
+    assert!(lines[2].trim_end().ends_with("Retry failed   All runs   │"), "{text}");
+    let at = mid.action_areas(area);
+    assert_eq!(at[1].y, 2);
+    assert_eq!(at[1].right(), 37, "at the head's end");
+    // A meta that does not fit beside 12 columns of the title drops to a row of its own.
+    let narrow = Section::new(&look, "Failing hosts in the north hall").meta("2 of 40 hosts");
+    let (_, text) = draw(30, narrow.height(30, 1), &narrow);
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[1].starts_with("│  Failing hosts in the no…"), "{text}");
+    assert!(lines[2].starts_with("│  2 of 40 hosts"), "{text}");
+    assert!(lines[3].starts_with('├'));
+}
+
+#[test]
 fn compact_drops_the_padding_rows() {
     let look = look().with_density(sokkel_tui::Density::Compact);
     let s = Section::new(&look, "Recent runs");
