@@ -11,6 +11,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+## 0.45.0 (2026-12-19)
+
 ### Breaking
 
 - `StatusTile` has a new public field, `detail_lines` (0 reads as 1, the default); code that builds
@@ -60,6 +62,8 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   menu's button), and an empty table, its rows neither loading nor failed, whose bar would hold
   only the Columns button (no search, sort menu or view switch) draws no bar, its heads at the
   top; `Table::keep_bar(true)` keeps it there, as the web's `bar` true.
+- The contract pinned at sokkel-design bb0c8d6, contract 0.45.0 (from 43d785d): the resolved
+  tokens naming sokkel-ui 1409dc3 (no value changes).
 
 ## 0.44.0 (2026-12-18)
 
