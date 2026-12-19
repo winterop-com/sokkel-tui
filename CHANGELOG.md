@@ -15,6 +15,9 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 - `StatusTile` has a new public field, `detail_lines` (0 reads as 1, the default); code that builds
   a `StatusTile` field by field breaks, `StatusTile::new` and its builders do not.
+- `TaskState::chip` returns the state's color in the contract's `statuses` (`"pending"`,
+  `"running"`, `"warning"`, `"good"`, `"critical"`) and its dot's token, where it returned a
+  `ChipTone`: code reading the tone breaks.
 
 ### Added
 
@@ -35,7 +38,13 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   the description), lined up at the head's end and onto more rows where they are wider than the
   head, where the title would keep less than 20 columns or its own width; `Section::action_areas`
   follows them.
-
+- parts/chip's status variants (sokkel-design 43d785d): `Chip::status("pending")` wears the chip
+  variant the contract's `statuses` names for a status's color (`chip.status-pending`, a tone's
+  for good, critical, warning, info and neutral, neutral's for a color no map knows), from its
+  resolved opaque forms; a status chip has no selected paint and no remove button. The task
+  card's chip wears it: pending in `status-pending`'s own wash and ink (the neutral chip before,
+  which differed in the dark schemes) and executing in `status-running`'s, as the web's
+  `StatusChip`. The pin moves to sokkel-design 43d785d.
 - parts/table's bar over an empty table: `Table::plain_bar` is the bar without a search (the web's
   bar on a table given no search: the count, the Columns button, the view switch and the sort
   menu's button), and an empty table, its rows neither loading nor failed, whose bar would hold

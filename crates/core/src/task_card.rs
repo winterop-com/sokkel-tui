@@ -11,11 +11,10 @@
 //! bold in a cell) cut first, its id a column after it in `muted-foreground`, the state a column
 //! after that as a status chip ([`Chip`] with its dot, on `card`'s `flatOn` grounds), and the
 //! elapsed time at the row's end in its paint's `muted-foreground` as a clock (`4:07`, `1:04:07`).
-//! The chip's tone is the state's: paused `warning`, done `good`, failed `critical`, executing
-//! `info` (`status-running` and its ink are `info`'s in every theme), pending `neutral` (the
-//! contract resolves no chip paint for `status-pending`'s wash: asked); its dot is the state's
-//! color (`status-pending`, `status-running`, `warning`, `good`, `critical`). Executing's dot is
-//! drawn still: a held pulse (principle 21). The line is the
+//! The chip wears the state's status paint ([`Chip::status`]): pending `status-pending`, executing
+//! `status-running`, paused `warning`, done `good`, failed `critical`, as sokkel-ui's task states
+//! map them; its dot is that color (`status-pending`, `status-running`, `warning`, `good`,
+//! `critical`). Executing's dot is drawn still: a held pulse (principle 21). The line is the
 //! from end's glyph and name, `chevron-right` in `muted-foreground` a column either side, the to
 //! end's (glyphs.json has no arrow across). The facts are one wrapping line of terms in
 //! `muted-foreground` each a column before its value, two columns between facts. The actions are
@@ -25,7 +24,7 @@
 
 use crate::button::{Button, ButtonSize, ButtonVariant};
 use crate::cells::gap_rows;
-use crate::chip::{Chip, ChipTone};
+use crate::chip::Chip;
 use crate::dialog::{Confirm, Dialog, DialogWords};
 use crate::item_card::frame;
 use crate::keys::{Key, KeyPress, Pointer, PointerKind};
@@ -48,14 +47,15 @@ pub enum TaskState {
 }
 
 impl TaskState {
-    /// The state's chip tone and the color token of its dot.
-    pub fn chip(self) -> (ChipTone, &'static str) {
+    /// The state's color in the contract's `statuses`, whose chip it wears, and the color token
+    /// of its dot.
+    pub fn chip(self) -> (&'static str, &'static str) {
         match self {
-            TaskState::Pending => (ChipTone::Neutral, "status-pending"),
-            TaskState::Executing => (ChipTone::Info, "status-running"),
-            TaskState::Paused => (ChipTone::Warning, "warning"),
-            TaskState::Done => (ChipTone::Good, "good"),
-            TaskState::Failed => (ChipTone::Critical, "critical"),
+            TaskState::Pending => ("pending", "status-pending"),
+            TaskState::Executing => ("running", "status-running"),
+            TaskState::Paused => ("warning", "warning"),
+            TaskState::Done => ("good", "good"),
+            TaskState::Failed => ("critical", "critical"),
         }
     }
 }
@@ -295,10 +295,10 @@ impl<'a> TaskCard<'a> {
     /// The state as its status chip, standing on the card.
     pub fn state_chip(&self) -> Option<Chip<'a>> {
         let state = self.state?;
-        let (tone, dot) = state.chip();
+        let (color, dot) = state.chip();
         Some(
             Chip::new(self.look, self.words.state(state))
-                .tone(tone)
+                .status(color)
                 .dot(self.look.color(dot))
                 .on("card"),
         )
