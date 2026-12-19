@@ -118,7 +118,7 @@ the contract say so that it does?
   on a press let go on it, and a card's menu by the right button (proposal c87).
 - The inspector's parts, in preview (proposals c43, c44 and c45 read them in cells):
   - `segmented`: `Segmented`, the four looks (track, tint, outline, solid) on one row a line, the
-    options as wide as the widest labelled face, dots, icons, counts, an icon alone, an off option
+    options as wide as the widest labelled face (or each its own, `optionWidth` content), dots, icons, counts, an icon alone, an off option
     still a stop, the chosen one on its ground (reverse video without color), the focus ring in
     the cells either side, `fill`, wrapping onto even rows where the room is narrower, disabled out
     of the tab order, the hint in the status line, md's two-wide grid below breakpoint-md as the
@@ -296,6 +296,9 @@ the contract say so that it does?
   text, Enter a new line, Up and Down by lines); `inRow` (fields in a row share their description rows through
   `TextField::level`, so their controls stand level). `masked` (each character the bullet, proposal c6); `FieldState::paste`. `busy` (the text held as
   read only holds it, a spinner at the control's end, focus kept, Enter and Escape calling nothing).
+  `issuePlacement` below (each issue a line under the control in its tone's ink, its detail and
+  actions under it, no mark) and `reason` (shut, its words under the label, still a stop that says
+  them, the ring beside the control).
 - `focus` (step 2): stops named each frame in tab order, Tab and Shift+Tab round the top layer, a
   layer that keeps Tab inside and gives focus back on close, a press of the pointer focusing the
   stop under it, the ring on keyboard focus only, and whether the reader is typing.
@@ -308,7 +311,9 @@ the contract say so that it does?
   outside a shell, actions beside the title's foot or wrapped under it, items folding into More
   from the last with the primary kept, laid out by its own width; the aside (a tile before the
   block), the lead (a state at the actions' start, never folding), `wordsOnly`, `singleLine`.
-- `section` (step 3): boxed with its head over a joined rule, or flat; meta, description, actions;
+- `section` (step 3): boxed with its head over a joined rule, or flat; meta, description, actions
+  (the meta dropping under a title left less than 12 columns, the actions going under it, at the
+  head's end and wrapping, where it would keep less than 20);
   the critical and graph tones; `flush`; `fill` (the box takes the height given, its body scrolls with a scroller in its own
   column; `scrolled` keeps the offset in range).
 - `table` (step 4): the table variant: frame, head and its rule of tees, rows drawn only while in
@@ -545,7 +550,8 @@ the contract say so that it does?
 - `freshness`, `alert_ticker`, `status_wall`, `server_menu`, `run_timeline`, `tour`: the ops parts
   of contract e2ecabf, drawn as proposal c15 reads them (none has a `cells` note yet). Freshness by
   age with its dot; the alert ticker stepping on the app's clock, its slide by columns; the status
-  wall's tiles wrapping, their status rule, glow, figure, freshness and series; the server menu's
+  wall's tiles wrapping, their status rule, glow, figure, detail (on up to `detail_lines` rows),
+  freshness and series; the server menu's
   face (quiet, narrow) and its menu of state, facts, checks and actions; the run timeline's legend,
   ruler, lanes, now line and the chosen lane's handle shifting by keys and drag (a tick's step on
   Shift with an arrow where the terminal reports it, and on PageDown and PageUp, by `index.json`'s

@@ -267,7 +267,8 @@ fn tiles() -> Vec<StatusTile> {
             .caption("Object storage")
             .flag("Simulated")
             .value("0", Some("req/s"))
-            .detail("Not answering on larkspur.example.org")
+            .detail("Not answering on larkspur.example.org since the move to the north hall")
+            .detail_lines(2)
             .series(wave(2, 0.0))
             .updated_at(NOW - 7 * 60_000),
         StatusTile::new("sync-inventory", WallStatus::Unknown)

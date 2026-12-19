@@ -435,7 +435,9 @@ pub use schema_form::{
 pub use scroll::Scroll;
 pub use secret_field::{SecretEvent, SecretField, SecretFocus, SecretState, SecretWords};
 pub use section::{Section, SectionTone, SectionVariant};
-pub use segmented::{Segment, Segmented, SegmentedEvent, SegmentedSize, SegmentedState, SegmentedVariant};
+pub use segmented::{
+    Segment, Segmented, SegmentedEvent, SegmentedOptionWidth, SegmentedSize, SegmentedState, SegmentedVariant,
+};
 pub use select::{Select, SelectEvent, SelectOption, SelectState, SelectVariant};
 pub use series_scope_dialog::{
     SeriesAction, SeriesScope, SeriesScopeDialog, SeriesScopeEvent, SeriesScopeFocus, SeriesScopeState,
@@ -476,7 +478,9 @@ pub use table::{
 pub use tags_field::{Refusal, SuggestionList, TagsEvent, TagsField, TagsState, TagsWords};
 pub use task_card::{TaskAction, TaskCard, TaskCardWords, TaskEvent, TaskState};
 pub use text::{Cut, Plural, TextRole};
-pub use text_field::{FieldEvent, FieldFocus, FieldState, FieldWords, Issue, RequiredMark, TextField, Tone};
+pub use text_field::{
+    FieldEvent, FieldFocus, FieldState, FieldWords, Issue, IssuePlacement, RequiredMark, TextField, Tone,
+};
 pub use time_field::{Clock, TimeEvent, TimeField, TimeFocus, TimeList, TimeState, TimeWords};
 pub use time_zone::TimeZone;
 pub use title_slide::TitleSlide;

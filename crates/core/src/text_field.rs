@@ -9,8 +9,15 @@
 //! issue mark is one column, one from the control's end, and a stop of its own after the control;
 //! the value's room ends three columns before the end while it shows. Its issues are said in the
 //! status line while the field has focus ([`TextField::tip`]); the popover the mark opens is drawn
-//! last, over what lies below, with [`TextField::popover`]. The terminal shows one face, so `mono`
-//! and `numeric` draw as the rest do.
+//! last, over what lies below, with [`TextField::popover`]. With `issuePlacement` below
+//! ([`IssuePlacement::Below`]) there is no mark: each issue is a line under the control, its tone's
+//! mark and a column before its words in the tone's ink, its detail in `muted-foreground` and its
+//! actions underlined in `foreground` on the lines under it, indented to the words, all in the help
+//! role; the help and the fallback after them. A `reason` shuts the field as disabled draws it, its
+//! words on the rows under the label (and the description) in the help's ink, as the switch
+//! field's and the one-time code field's reason are; the control stays a stop that says the reason
+//! in the status line, its focus the ring beside the control. The terminal shows one face, so
+//! `mono` and `numeric` draw as the rest do.
 
 use crate::keys::{Key, KeyPress};
 use crate::look::{Look, Rgba};
@@ -93,6 +100,16 @@ pub enum RequiredMark {
     #[default]
     Star,
     Word,
+}
+
+/// Where a field's issues are said (`issuePlacement`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum IssuePlacement {
+    /// The issue mark at the control's end with its popover, so a form never changes height.
+    #[default]
+    Mark,
+    /// Each issue a line under the control, for a narrow place where the mark has no room.
+    Below,
 }
 
 /// Which of the field's stops has focus.
@@ -247,7 +264,7 @@ impl FieldState {
         }
         match self.focus {
             FieldFocus::None => FieldEvent::Ignored,
-            FieldFocus::Mark if key.is_press() && field.has_issues() => {
+            FieldFocus::Mark if key.is_press() && field.marked() => {
                 self.issue_open = !self.issue_open;
                 if self.issue_open {
                     FieldEvent::IssuesOpened
@@ -256,7 +273,7 @@ impl FieldState {
                 }
             }
             FieldFocus::Mark => FieldEvent::Ignored,
-            FieldFocus::Control if field.disabled || key.ctrl => FieldEvent::Ignored,
+            FieldFocus::Control if field.shut() || key.ctrl => FieldEvent::Ignored,
             // Busy: Enter and Escape call nothing until the work is done.
             FieldFocus::Control if field.busy.is_some() && (key.is(Key::Enter) || key.is(Key::Escape)) => {
                 FieldEvent::Ignored
@@ -308,7 +325,7 @@ impl FieldState {
     /// Text pasted at the cursor: control characters left out, and newlines too in a one-line
     /// input (a text area keeps them).
     pub fn paste(&mut self, field: &TextField, text: &str) -> FieldEvent {
-        if field.disabled || field.holds() || self.focus != FieldFocus::Control {
+        if field.shut() || field.holds() || self.focus != FieldFocus::Control {
             return FieldEvent::Ignored;
         }
         let keep = |c: char| !c.is_control() || (c == '\n' && field.multiline.is_some());
@@ -392,6 +409,14 @@ impl FieldState {
     }
 }
 
+/// What a line of the issues under the control says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BelowLine {
+    Text(Tone),
+    Detail,
+    Actions,
+}
+
 /// A labeled text input. Build it each frame and draw it with its [`FieldState`].
 #[derive(Debug, Clone)]
 pub struct TextField<'a> {
@@ -410,6 +435,9 @@ pub struct TextField<'a> {
     /// Work on the value under way, for this many ms: its text held, a spinner at the end.
     busy: Option<u64>,
     disabled: bool,
+    /// Why it cannot be used now: shut, yet a stop that says it.
+    reason: Option<String>,
+    placement: IssuePlacement,
     words: FieldWords,
     multiline: Option<(u16, u16)>,
     masked: bool,
@@ -436,6 +464,8 @@ impl<'a> TextField<'a> {
             read_only: false,
             busy: None,
             disabled: false,
+            reason: None,
+            placement: IssuePlacement::Mark,
             words: FieldWords::default(),
             multiline: None,
             masked: false,
@@ -524,6 +554,74 @@ impl<'a> TextField<'a> {
         self
     }
 
+    /// Why it cannot be used now, in the app's words (`reason`): the field is shut as disabled
+    /// draws it, its words on the rows under the label, and the control stays a stop that says
+    /// them in the status line. Prefer it to [`TextField::disabled`], which leaves the tab order.
+    pub fn reason(mut self, reason: Option<impl Into<String>>) -> Self {
+        self.reason = reason.map(Into::into);
+        self
+    }
+
+    /// Where the issues are said: the mark at the control's end (the default), or each a line
+    /// under the control.
+    pub fn issue_placement(mut self, placement: IssuePlacement) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    /// Shut: disabled, or by a reason.
+    fn shut(&self) -> bool {
+        self.disabled || self.reason.is_some()
+    }
+
+    /// Whether the issues stand behind the mark: an issue, placed at the mark.
+    fn marked(&self) -> bool {
+        self.has_issues() && self.placement == IssuePlacement::Mark
+    }
+
+    /// The reason's lines at `width` columns.
+    fn reason_lines(&self, width: u16) -> Vec<String> {
+        self.reason
+            .as_ref()
+            .map_or_else(Vec::new, |r| text::wrap(r, width.max(1) as usize))
+    }
+
+    /// The issues' lines under the control with `issuePlacement` below, at `width` columns: each
+    /// its tone (on the line its mark leads), whether it is an action's line, and its words.
+    fn below_lines(&self, width: u16) -> Vec<(Option<Tone>, BelowLine, String)> {
+        if self.placement != IssuePlacement::Below {
+            return Vec::new();
+        }
+        let room = width.saturating_sub(2).max(1) as usize;
+        let mut out = Vec::new();
+        for issue in &self.issues {
+            for (k, line) in text::wrap(&issue.text, room).into_iter().enumerate() {
+                out.push(((k == 0).then_some(issue.tone), BelowLine::Text(issue.tone), line));
+            }
+            if let Some(d) = &issue.detail {
+                for line in text::wrap(d, room) {
+                    out.push((None, BelowLine::Detail, line));
+                }
+            }
+            // The actions two columns apart, as many to a line as fit.
+            let mut line = String::new();
+            for a in &issue.actions {
+                let a = text::truncate(a, room, self.look.glyphs().ellipsis);
+                if !line.is_empty() && text::width(&line) + 2 + text::width(&a) > room {
+                    out.push((None, BelowLine::Actions, std::mem::take(&mut line)));
+                }
+                if !line.is_empty() {
+                    line.push_str("  ");
+                }
+                line.push_str(&a);
+            }
+            if !line.is_empty() {
+                out.push((None, BelowLine::Actions, line));
+            }
+        }
+        out
+    }
+
     /// A secret (a token, a password): each character drawn as the bullet, one column each, the
     /// value itself never on screen. One line. sokkel-tui's reading (proposal c6): the contract's
     /// text field has no masked input yet.
@@ -560,7 +658,7 @@ impl<'a> TextField<'a> {
         let mut s = crate::secret_field::SecretField::new(self.look, self.label.clone())
             .issues(self.issues.clone())
             .read_only(self.holds())
-            .disabled(self.disabled)
+            .disabled(self.shut())
             .bare(self.bare)
             .field_words(self.words.clone());
         if let Some(h) = &self.hint {
@@ -622,12 +720,13 @@ impl<'a> TextField<'a> {
         self.issues.iter().map(|i| i.tone).max()
     }
 
-    /// How many stops Tab makes in it: none disabled, the control, and the mark with an issue.
+    /// How many stops Tab makes in it: none disabled, the control (shut by a reason, still a stop
+    /// that says it), and the mark with an issue behind it.
     pub fn stops(&self) -> usize {
         if self.disabled {
             0
         } else {
-            1 + usize::from(self.has_issues())
+            1 + usize::from(self.marked() && self.reason.is_none())
         }
     }
 
@@ -653,7 +752,10 @@ impl<'a> TextField<'a> {
     /// What the status line says while the field has focus: its issues, on the control or the
     /// mark (principle 23).
     pub fn tip(&self, state: &FieldState) -> Option<String> {
-        (state.focus != FieldFocus::None).then(|| self.mark_name()).flatten()
+        if state.focus == FieldFocus::None {
+            return None;
+        }
+        self.reason.clone().or_else(|| self.mark_name())
     }
 
     /// The rows it takes at `width` columns, a text area at its fewest.
@@ -665,7 +767,9 @@ impl<'a> TextField<'a> {
         let lines = |t: &Option<String>| t.as_ref().map_or(0, |t| text::wrap(t, w).len());
         let control = self.multiline.map_or(1, |(rows, _)| rows);
         let description = self.in_row.map_or(lines(&self.description), |r| r as usize);
-        (1 + control as usize + description + lines(&self.help) + lines(&self.fallback)) as u16
+        let reason = self.reason_lines(width).len();
+        let below = self.below_lines(width).len();
+        (1 + description + reason + control as usize + below + lines(&self.help) + lines(&self.fallback)) as u16
     }
 
     /// The rows it takes at `width` columns holding `state`'s value: a text area grows with it.
@@ -674,7 +778,7 @@ impl<'a> TextField<'a> {
     }
 
     fn area_room(&self, width: u16) -> usize {
-        width.saturating_sub(2 + if self.has_issues() { 2 } else { 0 }) as usize
+        width.saturating_sub(2 + if self.marked() { 2 } else { 0 }) as usize
     }
 
     fn control_rows(&self, width: u16, state: &FieldState) -> u16 {
@@ -690,11 +794,11 @@ impl<'a> TextField<'a> {
     /// The issue popover, while it is open: draw it after everything else.
     pub fn popover<'f>(&'f self, state: &FieldState) -> Option<IssuePopover<'f, 'a>> {
         let anchor = state.mark_at?;
-        (state.issue_open && self.has_issues()).then(|| IssuePopover::new(self.look, &self.issues[..], anchor))
+        (state.issue_open && self.marked()).then(|| IssuePopover::new(self.look, &self.issues[..], anchor))
     }
 
     fn control_state(&self, focus: bool) -> &'static str {
-        if self.disabled {
+        if self.shut() {
             return "disabled";
         }
         match (self.worst(), focus) {
@@ -707,7 +811,8 @@ impl<'a> TextField<'a> {
         }
     }
 
-    /// A piece's color at rest, or faded while the field is disabled.
+    /// A piece's color at rest, or faded while the field is disabled (a reason shuts the control
+    /// alone: the label, the reason and the help stay legible).
     fn piece(&self, piece: &str, field: &str) -> Rgba {
         let key = format!("text-field.base.rest.{piece}");
         let c = if self.disabled {
@@ -780,7 +885,7 @@ impl<'a> TextField<'a> {
             state.cursor_at = Some(Position::new(start + col, rect.y + (at - state.top) as u16));
         }
         // The issue mark, in the first row's end.
-        if let Some(worst) = self.worst() {
+        if let Some(worst) = self.worst().filter(|_| self.marked()) {
             let mx = rect.right() - 3;
             let key = if worst == Tone::Warning { "warning" } else { "rest" };
             let mi = look
@@ -804,11 +909,11 @@ impl<'a> TextField<'a> {
         let t = |c: Rgba| look.terminal(c);
         // The control.
         if *y < area.bottom() {
-            let focus = state.focus == FieldFocus::Control && !self.disabled;
+            let focus = state.focus == FieldFocus::Control && !self.shut();
             let key = format!("text-field.base.{}.control", self.control_state(focus));
             let page = look.color("background");
             let field = |f: &str| {
-                let c = if self.disabled {
+                let c = if self.shut() {
                     look.faded(&key, f)
                 } else {
                     look.paint(&key, f)
@@ -842,7 +947,7 @@ impl<'a> TextField<'a> {
 
             // The mark: one column, one from the control's end; the value's room ends three
             // columns before the end while an issue shows.
-            let mark_w: u16 = if self.has_issues() { 2 } else { 0 };
+            let mark_w: u16 = if self.marked() { 2 } else { 0 };
             let busy_w: u16 = if self.busy.is_some() { 2 } else { 0 };
             let start = row.x + 1;
             let room = row.width.saturating_sub(2 + mark_w + busy_w) as usize;
@@ -894,7 +999,7 @@ impl<'a> TextField<'a> {
             }
 
             // The issue mark, inside the control's end.
-            if let Some(worst) = self.worst() {
+            if let Some(worst) = self.worst().filter(|_| self.marked()) {
                 // The glyph one column in from the end; the cells either side are its ring's.
                 let mx = row.right() - 3;
                 let mark_rest = if worst == Tone::Warning { "warning" } else { "rest" };
@@ -925,6 +1030,52 @@ impl<'a> TextField<'a> {
             }
         }
         if self.multiline.is_none() && *y < area.bottom() {
+            *y += 1;
+        }
+    }
+
+    /// The issues as lines under the control (`issuePlacement` below), from `*y`.
+    fn draw_below(&self, buf: &mut Buffer, area: Rect, y: &mut u16) {
+        let look = self.look;
+        let glyphs = look.glyphs();
+        let t = |c: Rgba| look.terminal(c);
+        let role = TextRole::Help.style(look);
+        let tone_ink = |tone: Tone| {
+            look.color(match tone {
+                Tone::Critical => "critical-ink",
+                Tone::Warning => "warning-ink",
+            })
+        };
+        for (lead, kind, line) in self.below_lines(area.width) {
+            if *y >= area.bottom() {
+                return;
+            }
+            if let Some(tone) = lead {
+                let g = match tone {
+                    Tone::Critical => glyphs.issue_critical,
+                    Tone::Warning => glyphs.issue_warning,
+                };
+                buf.set_string(area.x, *y, g, Style::new().fg(t(tone_ink(tone))));
+            }
+            let style = match kind {
+                BelowLine::Text(tone) => role.fg(t(tone_ink(tone))),
+                BelowLine::Detail => role.fg(t(self.piece("help", "ink"))),
+                BelowLine::Actions => role.fg(t(look.color("foreground"))).add_modifier(Modifier::UNDERLINED),
+            };
+            let room = area.width.saturating_sub(2) as usize;
+            if kind == BelowLine::Actions {
+                // Each action underlined on its own, the columns between them plain.
+                let mut x = area.x + 2;
+                for (k, part) in line.split("  ").enumerate() {
+                    if k > 0 {
+                        x += 2;
+                    }
+                    buf.set_stringn(x, *y, part, area.right().saturating_sub(x) as usize, style);
+                    x += text::width(part) as u16;
+                }
+            } else {
+                buf.set_stringn(area.x + 2, *y, line, room, style);
+            }
             *y += 1;
         }
     }
@@ -998,8 +1149,36 @@ impl StatefulWidget for &TextField<'_> {
         if let Some(rows) = self.in_row {
             y = (from + rows).min(area.bottom());
         }
+        let help = TextRole::Help.style(look).fg(t(self.piece("help", "ink")));
+        for line in self.reason_lines(area.width) {
+            if y >= area.bottom() {
+                return;
+            }
+            buf.set_stringn(area.x, y, line, area.width as usize, help);
+            y += 1;
+        }
 
+        let control_y = y;
         self.draw_control(buf, area, &mut y, state);
+        // Keyboard focus on a shut control: the ring beside it, as on a shut button.
+        if self.reason.is_some() && state.focus == FieldFocus::Control && control_y < area.bottom() {
+            let ring = look
+                .ring("text-field.base.focus.control", "ring")
+                .unwrap_or_else(|| look.color("ring"));
+            for row in control_y..y.max(control_y + 1).min(area.bottom()) {
+                crate::field_frame::draw_ring(
+                    look,
+                    buf,
+                    Rect {
+                        y: row,
+                        height: 1,
+                        ..area
+                    },
+                    ring,
+                );
+            }
+        }
+        self.draw_below(buf, area, &mut y);
         self.put_lines(buf, area, &mut y, &self.help, "help", TextRole::Help);
         self.put_lines(buf, area, &mut y, &self.fallback, "fallback", TextRole::Help);
     }

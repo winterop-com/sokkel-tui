@@ -21,7 +21,8 @@
 //!   caption or a flag; the name in the label role, after its icon; the status, its dot (10 px, one
 //!   column), a column (6 px) and its word in the label role in the status ink, unknown's dot
 //!   hollow in `faint`; the figure, the value in the statistic role and the unit after a column in
-//!   `muted-foreground`; the detail in the help role; then, pushed to the foot, the freshness at
+//!   `muted-foreground`; the detail in the help role, on up to `detail_lines` rows (one by
+//!   default), the last cut with the ellipsis; then, pushed to the foot, the freshness at
 //!   the line's end ([`crate::Freshness`]) and the series.
 //! - The glow (64 px, fading) is the glow paint's flat ground under the head's rows (the caption
 //!   and the name): a cell cannot fade, and the head is what 64 px covers. None while unknown. In
@@ -101,6 +102,9 @@ pub struct StatusTile {
     pub value: Option<String>,
     pub unit: Option<String>,
     pub detail: Option<String>,
+    /// How many lines the detail may take before it is cut with the ellipsis (`detailLines`); 0
+    /// reads as 1, the default.
+    pub detail_lines: u16,
     /// Readings over time, oldest first.
     pub series: Vec<f64>,
     pub flag: Option<String>,
@@ -141,6 +145,28 @@ impl StatusTile {
         self
     }
 
+    /// How many lines the detail may take before it is cut with the ellipsis (`detailLines`): 2
+    /// lets a long or translated detail wrap onto a second line.
+    pub fn detail_lines(mut self, lines: u16) -> Self {
+        self.detail_lines = lines;
+        self
+    }
+
+    /// The detail's lines in `room` columns: wrapped, at most `detail_lines`, the last cut with
+    /// the ellipsis where more would follow.
+    fn detail_text(&self, room: usize, ellipsis: &str) -> Vec<String> {
+        let Some(d) = &self.detail else {
+            return Vec::new();
+        };
+        let most = self.detail_lines.max(1) as usize;
+        let mut lines = text::wrap(d, room.max(1));
+        if lines.len() > most {
+            let rest = lines.split_off(most - 1).join(" ");
+            lines.push(text::truncate(&rest, room, ellipsis));
+        }
+        lines
+    }
+
     pub fn series(mut self, series: impl IntoIterator<Item = f64>) -> Self {
         self.series = series.into_iter().collect();
         self
@@ -169,12 +195,24 @@ impl StatusTile {
         self.value.is_some() || self.unit.is_some()
     }
 
-    /// The rows it asks for, its box included.
+    /// The rows it asks for, its box included, the detail on one line.
     pub fn height(&self) -> u16 {
+        self.height_at(u16::MAX)
+    }
+
+    /// The rows it asks for in a tile `width` columns wide, its box included: the detail takes up
+    /// to `detail_lines` of them where it wraps.
+    pub fn height_at(&self, width: u16) -> u16 {
+        let room = width.saturating_sub(4) as usize;
+        let detail = if self.detail_lines.max(1) == 1 {
+            u16::from(self.detail.is_some())
+        } else {
+            self.detail_text(room, "").len() as u16
+        };
         2 + u16::from(self.has_head_line())
             + 2
             + u16::from(self.has_figure())
-            + u16::from(self.detail.is_some())
+            + detail
             + u16::from(self.updated_at.is_some())
             + u16::from(!self.series.is_empty())
     }
@@ -333,7 +371,7 @@ impl<'a> StatusWall<'a> {
         let mut out = Vec::new();
         let mut y = area.y;
         for row in self.tiles.chunks(n) {
-            let h = row.iter().map(StatusTile::height).max().unwrap_or(0);
+            let h = row.iter().map(|t| t.height_at(w)).max().unwrap_or(0);
             for k in 0..row.len() {
                 out.push(Rect::new(area.x + k as u16 * (w + gap), y, w, h));
             }
@@ -595,13 +633,22 @@ impl<'a> StatusWall<'a> {
             }
             y += 1;
         }
-        if let (Some(d), true) = (&tile.detail, y < inner.bottom()) {
-            buf.set_string(
-                inner.x,
-                y,
-                text::truncate(d, room, glyphs.ellipsis),
-                TextRole::Help.style(look).fg(t(quiet("detail"))),
-            );
+        if tile.detail.is_some() {
+            let lines = if tile.detail_lines.max(1) == 1 {
+                tile.detail
+                    .iter()
+                    .map(|d| text::truncate(d, room, glyphs.ellipsis))
+                    .collect()
+            } else {
+                tile.detail_text(room, glyphs.ellipsis)
+            };
+            for line in lines {
+                if y >= inner.bottom() {
+                    break;
+                }
+                buf.set_string(inner.x, y, line, TextRole::Help.style(look).fg(t(quiet("detail"))));
+                y += 1;
+            }
         }
 
         // The foot: the series on the last row, the freshness over it.

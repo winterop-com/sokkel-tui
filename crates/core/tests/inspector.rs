@@ -12,8 +12,8 @@ use sokkel_tui::{
     ComponentSection, Key, KeyPress, Look, NumberEvent, NumberField, NumberFocus, NumberFormat, NumberHit, NumberState,
     NumberWords, Pointer, PointerKind, PropertyGroup, Reference, ReferenceEvent, ReferenceField, ReferenceFocus,
     ReferenceState, RowEvent, Scheme, SectionEvent, SectionFocus, SectionState, Segment, Segmented, SegmentedEvent,
-    SegmentedState, SegmentedVariant, SliderEvent, SliderField, SliderFocus, SliderState, VectorEvent, VectorField,
-    VectorState,
+    SegmentedOptionWidth, SegmentedState, SegmentedVariant, SliderEvent, SliderField, SliderFocus, SliderState,
+    VectorEvent, VectorField, VectorState,
     popup::{Item, PopupRow},
     read_number, snapshot, step_number, write_number,
 };
@@ -76,6 +76,26 @@ fn segmented_options_share_the_widest_face() {
         format!(" {}  All 42    Failed 1    Queued  {}", g.edge_start, g.edge_end)
     );
     assert_eq!(st.areas()[0], Rect::new(2, 0, 10, 1));
+}
+
+#[test]
+fn segmented_option_width_content_sizes_each_option_to_its_own_face() {
+    let look = look();
+    let s = runs(&look).option_width(SegmentedOptionWidth::Content);
+    // "All 42" 6, "Failed 1" 8, "Queued" 6, each with a column either side.
+    assert_eq!(s.width(), 8 + 10 + 8 + 2 + 2);
+    let mut st = SegmentedState::new();
+    buffer(40, 1, |f| f.render_stateful_widget(&s, Rect::new(0, 0, 40, 1), &mut st));
+    let widths: Vec<u16> = st.areas().iter().map(|r| r.width).collect();
+    assert_eq!(widths, vec![8, 10, 8]);
+    // Stretched, every option grows by the same amount, so the room around each label stays equal.
+    let filled = runs(&look).option_width(SegmentedOptionWidth::Content).fill(true);
+    buffer(40, 1, |f| {
+        f.render_stateful_widget(&filled, Rect::new(0, 0, 40, 1), &mut st)
+    });
+    let widths: Vec<u16> = st.areas().iter().map(|r| r.width).collect();
+    // 36 columns inside the frame's four cells, 26 taken: each grows by 3, the first by the odd one.
+    assert_eq!(widths, vec![12, 13, 11]);
 }
 
 #[test]
