@@ -6,8 +6,8 @@
 
 use ratatui::{Frame, layout::Rect, widgets::Widget};
 use sokkel_tui::{
-    BarGauge, ChartKind, ChartLine, ChartPanel, DashboardPanel, GaugeBar, Legend, Look, Series, TextRole, Threshold,
-    text,
+    BarGauge, ChartKind, ChartLine, ChartPanel, DashboardPanel, FigureFormat, GaugeBar, GaugePanel, HeatmapPanel,
+    Legend, Look, Series, TextRole, Threshold, text,
 };
 
 fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
@@ -52,6 +52,8 @@ fn panel<'a>(look: &'a Look, title: &str, subtitle: &str) -> DashboardPanel<'a> 
 enum Piece<'a> {
     Chart(Box<ChartPanel<'a>>),
     Gauge(Box<BarGauge<'a>>),
+    Dial(Box<GaugePanel<'a>>),
+    Heat(Box<HeatmapPanel<'a>>),
 }
 
 /// The panels, each with the rows it takes and the category its status line is said for.
@@ -265,6 +267,62 @@ fn bar_gauge(look: &Look) -> BarGauge<'_> {
     .unit("%")
 }
 
+/// Gauge panels: thresholds with a label, one band without thresholds, the app's format, and no
+/// figure; each with whether its words are said.
+fn gauge_panels(look: &Look) -> Vec<(GaugePanel<'_>, usize)> {
+    let scale = || {
+        [
+            Threshold::new(None, "good"),
+            Threshold::new(Some(70.0), "warning"),
+            Threshold::new(Some(90.0), "critical"),
+        ]
+    };
+    vec![
+        (
+            GaugePanel::new(DashboardPanel::new(look, "Disk on harbor"), Some(72.4))
+                .thresholds(scale())
+                .unit("%")
+                .label("harbor.example.org"),
+            1,
+        ),
+        (
+            GaugePanel::new(DashboardPanel::new(look, "Queue on juniper"), Some(140.0))
+                .range(0.0, 500.0)
+                .label("waiting runs"),
+            0,
+        ),
+        (
+            GaugePanel::new(DashboardPanel::new(look, "Uptime of larkspur"), Some(0.9987))
+                .range(0.0, 1.0)
+                .format(FigureFormat::new(|v| format!("{:.2} %", v * 100.0))),
+            1,
+        ),
+        (
+            GaugePanel::new(DashboardPanel::new(look, "Queue depth"), None)
+                .thresholds(scale())
+                .label("no data"),
+            0,
+        ),
+    ]
+}
+
+/// A heatmap panel: run durations by hour, the first bucket at the bottom, its scale from 0.
+fn heatmap_panel(look: &Look) -> HeatmapPanel<'_> {
+    let buckets = ["<10s", "10-30s", "30-60s", ">60s"];
+    let cells = (0..12).flat_map(|h| {
+        (0..4).map(move |b| {
+            let busy = if (3..9).contains(&h) { 6.0 } else { 1.0 };
+            (h, b, busy * (4 - b) as f64 + ((h * 5 + b * 3) % 4) as f64)
+        })
+    });
+    HeatmapPanel::new(
+        DashboardPanel::new(look, "Run durations").subtitle("by hour".to_string()),
+        (6..18).map(|h| format!("{h:02}")),
+        buckets,
+        cells,
+    )
+}
+
 pub fn draw(f: &mut Frame, look: &Look) {
     let area = f.area();
     f.buffer_mut().set_style(
@@ -283,6 +341,11 @@ pub fn draw(f: &mut Frame, look: &Look) {
     let mut panels = charts(look);
     // The bar gauge after the gauges.
     panels.insert(7, (Piece::Gauge(Box::new(bar_gauge(look))), 9, 1));
+    // The panels of their own: gauge panels and a heatmap panel.
+    for (dial, at) in gauge_panels(look) {
+        panels.push((Piece::Dial(Box::new(dial)), 0, at));
+    }
+    panels.push((Piece::Heat(Box::new(heatmap_panel(look))), 0, 2));
     let mut k = 0;
     while k < panels.len() {
         let row: Vec<usize> = if two && k + 1 < panels.len() {
@@ -293,6 +356,8 @@ pub fn draw(f: &mut Frame, look: &Look) {
         let tall = |i: usize| match &panels[i].0 {
             Piece::Chart(c) => c.height(col_w).max(panels[i].1),
             Piece::Gauge(g) => g.height(col_w),
+            Piece::Dial(g) => g.height(col_w),
+            Piece::Heat(g) => g.height(col_w),
         };
         let h = row.iter().map(|&i| tall(i)).max().unwrap_or(0);
         for (j, &i) in row.iter().enumerate() {
@@ -310,6 +375,18 @@ pub fn draw(f: &mut Frame, look: &Look) {
                         g.render(r, f.buffer_mut());
                     }
                     g.say(*at)
+                }
+                Piece::Dial(g) => {
+                    if r.bottom() <= area.bottom() {
+                        g.render(r, f.buffer_mut());
+                    }
+                    (*at == 1).then(|| g.say())
+                }
+                Piece::Heat(g) => {
+                    if r.bottom() <= area.bottom() {
+                        g.render(r, f.buffer_mut());
+                    }
+                    g.say_cell(*at, 0)
                 }
             };
             said.extend(words);

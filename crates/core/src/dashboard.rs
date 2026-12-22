@@ -3,8 +3,9 @@
 //!
 //! The parts carry no `cells` note yet; this is sokkel-tui's reading (its proposal, c4):
 //! - The grid is twelve columns of its own width, panels a column apart and rows a row apart (none
-//!   at compact). A span reads the grid's width, never the window's: wide from 1024 px (122
-//!   columns), tablet-wide from 640 px (76 columns), phone-wide below.
+//!   at compact). A span reads the grid's width, never the window's, as dashboard-grid's `cells`
+//!   note says: wide from 896 px (107 columns), tablet-wide from 672 px (80 columns), phone-wide
+//!   below.
 //! - A panel is a box on its ground in its edge, its head a row (the title, the subtitle a column
 //!   after it, the stale mark, the tools at its end) over a rule, its body padded two columns across
 //!   and a row down at regular (one and none at compact), its foot a rule and a row.
@@ -82,9 +83,9 @@ impl Span {
             Span::TwoThirds => 8,
             Span::Full => 12,
         };
-        if width >= cols(1024.0) {
+        if width >= cols(896.0) {
             named
-        } else if width >= cols(640.0) {
+        } else if width >= cols(672.0) {
             // Tablet-wide: a sixth takes a third, a quarter half, the rest the row.
             match self {
                 Span::Sixth => 4,
@@ -350,6 +351,39 @@ pub fn threshold_color(scale: &[Threshold], value: f64) -> Option<&str> {
         }
     }
     color
+}
+
+/// A figure as `formatValue` writes it (en-US): to `decimals` places, else none for a whole
+/// figure or one of 100 or more and one for any other.
+pub fn format_figure(value: f64, decimals: Option<usize>) -> String {
+    let places = decimals.unwrap_or(if value.abs() >= 100.0 || value.fract() == 0.0 {
+        0
+    } else {
+        1
+    });
+    format_value(value, places)
+}
+
+/// An app's own writing of a figure, unit and all (a part's `format`), in place of its decimals
+/// and unit.
+#[derive(Clone)]
+pub struct FigureFormat(std::rc::Rc<dyn Fn(f64) -> String>);
+
+impl FigureFormat {
+    pub fn new(write: impl Fn(f64) -> String + 'static) -> FigureFormat {
+        FigureFormat(std::rc::Rc::new(write))
+    }
+
+    /// The figure written.
+    pub fn write(&self, value: f64) -> String {
+        (self.0)(value)
+    }
+}
+
+impl std::fmt::Debug for FigureFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FigureFormat")
+    }
 }
 
 /// A value written as en-US writes it: thousands apart by commas, `decimals` after the point.
@@ -2091,7 +2125,9 @@ impl Default for LinkedPanel {
 }
 
 mod chart;
-pub use chart::{BarGauge, Bins, ChartKind, ChartPanel, ChartZoom, GaugeBar, ZoomEnd, ZoomGrab};
+pub use chart::{
+    BarGauge, Bins, ChartKind, ChartPanel, ChartZoom, FirstRow, GaugeBar, GaugePanel, HeatmapPanel, ZoomEnd, ZoomGrab,
+};
 
 /// The theme's order for series without a color of their own (parts/chart).
 pub const SERIES_ORDER: [&str; 8] = [
