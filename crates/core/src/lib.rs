@@ -107,6 +107,7 @@ pub mod camera_wall;
 pub mod cells;
 pub mod chapter_badge;
 mod chat;
+pub mod checkbox_field;
 pub mod chip;
 pub mod choice_list;
 pub mod clip_timeline;
@@ -179,6 +180,7 @@ pub mod picture_zones;
 pub mod playback_timeline;
 pub mod popup;
 pub mod problem;
+pub mod progress_cell;
 pub mod prompt;
 pub mod property_row;
 pub mod quote_slide;
@@ -186,6 +188,7 @@ pub mod rail;
 pub mod rating;
 pub mod reaction_bar;
 pub mod reference_field;
+pub mod refresh_control;
 pub mod repeat_field;
 pub mod repeated_group;
 pub mod run_timeline;
@@ -266,6 +269,7 @@ pub use camera_wall::{
 pub use chapter_badge::{
     ChapterBadge, ChapterBadgeWords, ChapterSegment, MediaChapter, chapter_index, chapter_segments,
 };
+pub use checkbox_field::{Checkbox, CheckboxField, CheckboxList, CheckboxTone, Quiet};
 pub use chip::{Chip, ChipEvent, ChipFace, ChipHue, ChipPart, ChipSize, ChipTone, ChipWords, Kind};
 pub use choice_list::{ChoiceList, ChoiceOption};
 pub use clip_timeline::{
@@ -411,6 +415,9 @@ pub use picture_zones::{
 pub use playback_timeline::{PlaybackEvent, PlaybackFocus, PlaybackState, PlaybackTimeline, PlaybackWords};
 pub use popup::{Item, MenuAlign, PopupRow};
 pub use problem::{Problem, ProblemTone, ProblemWords};
+pub use progress_cell::{
+    ProgressCell, ProgressState, ProgressTone, ProgressWords, progress_count_chars, progress_done, progress_share,
+};
 pub use prompt::{Prompt, PromptEvent, PromptFocus, PromptState, PromptWords};
 pub use property_row::{PropertyGroup, PropertyRow, RowEvent};
 pub use quote_slide::QuoteSlide;
@@ -426,6 +433,7 @@ pub use reaction_bar::{
 pub use reference_field::{
     Reference, ReferenceAnswer, ReferenceEvent, ReferenceField, ReferenceFocus, ReferenceState, ReferenceWords,
 };
+pub use refresh_control::{REFRESH_INTERVALS, RefreshControl, RefreshEvent, RefreshFocus, RefreshState, RefreshWords};
 pub use repeat_field::{
     Frequency, RepeatEnd, RepeatEvent, RepeatField, RepeatRule, RepeatState, RepeatStop, RepeatWords,
 };

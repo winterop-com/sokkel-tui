@@ -4394,6 +4394,31 @@ view partial for sokkel-tui as of 614ade1: a part whose marker stands in a sente
 every tag and keeps every word, a script's and a style's included, where the spec drops a script
 and a style with their content and draws what the sanitizer keeps in markdown's own looks.
 
+## (c118) The progress cell's quiet pieces
+
+progress-cell's `cells` note draws a quiet cell's pieces each in its faded form. The resolved
+paints give `faded.quiet` for rest's track, indicator and count only; good, done, zero and failed
+have none, and a cell has no opacity to fade them by. sokkel-tui draws a piece with no faded form
+in its state's own color with the terminal's dim attribute, which keeps its hue as the web's
+opacity does. Asked for: `faded.quiet` resolved for every state's piece, or that reading in the
+note.
+
+## (c119) The refresh control in cells
+
+refresh-control has no `cells` note. sokkel-tui reads it as its button group: one row, the
+updated words in the help role and `muted-foreground` (left out below `updatedFrom`, 76 columns,
+as the app gives the window's width), a column, then the group: ghost buttons touching, their
+dividers in the group's `border`, `edge-start` and `edge-end` in the group's edge at its ends.
+Refresh is `rotate-cw` (glyphs.json holds no `refresh-cw`; nf-cod-refresh is its Nerd Font form);
+a glyph cannot turn in a cell, so while refreshing the spinner's frames stand in its place, as a
+busy button's do. The pause is sokkel-tui's own pause glyph (`‖`, ASCII `=`, glyphs.json has no
+`pause` icon) and `play` while paused, pressed while paused. The interval is its words and
+`chevron-down` in `muted-foreground`, its words in `muted-foreground` while paused. The menu is
+the dropdown menu at the interval's end, at least 17 columns (144 px), its intervals radio rows
+closing on a choice. Each button's name is said in the status line while it has focus (the
+interval's as `Refresh every: 30s`), the cells form of its title. Asked for: a `cells` note
+reading so, and `pause` and `refresh-cw` in glyphs.json's icons.
+
 ## (c122) The dashboard row in cells
 
 `parts/dashboard-row` has no `cells` note. sokkel-tui draws it so:
