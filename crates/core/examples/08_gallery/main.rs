@@ -10,7 +10,7 @@
 //! 80 columns, for `make specimens`.
 //!
 //! With arguments it writes one sheet out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 08_gallery -- <controls|page|table|cards|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|plots|dashboard|kiosk|work|inspector|form|panes|tree|assets|dock|money|codes|schema|editor|slides|deck|rail> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
+//! cargo run --example 08_gallery -- <controls|page|table|cards|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|plots|dashboard|variables|kiosk|work|inspector|form|panes|tree|assets|dock|money|codes|schema|editor|slides|deck|rail> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
 //!
 //! `controls` is Button and TextField; `page` is PageState, PageHeader and Section; `table` is the
 //! table; `cards` its rows stacked as cards by where each column stands (`stack`); `overlays`
@@ -34,7 +34,8 @@
 //! time series (bars, a waterfall, gauges, a bar gauge, heatmaps, a donut, a funnel); `plots` the
 //! chart's kinds of the later round (a scatter, histograms, box plots, bullets, a range, a fan, a
 //! stream, a two-axis chart, linked panels, a candlestick); `dashboard`
-//! the stat tile's change and a panel's headline figure; `kiosk` the wall's frame; `work` the board
+//! the stat tile's change and a panel's headline figure; `variables` the variables bar and
+//! dashboard rows; `kiosk` the wall's frame; `work` the board
 //! and the toasts; `inspector` the scene editor's form parts, in preview; `form` the switch, the
 //! bare text field and the schema form in both layouts, in preview; `panes` a workspace
 //! pane's tab strip and the swatch picker, in preview; `tree` the tree, in preview; `assets` the asset
@@ -96,6 +97,7 @@ mod table;
 mod transit;
 mod tree;
 mod values;
+mod variables;
 mod video;
 mod work;
 
@@ -440,7 +442,7 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 
 /// The sheets, and the rows each takes at 120 and at 80 columns: the one list of them, which
 /// `make specimens` reads from `08_gallery sheets`.
-const SHEETS: [(&str, u16, u16); 36] = [
+const SHEETS: [(&str, u16, u16); 37] = [
     ("controls", 57, 84),
     ("page", 158, 218),
     ("table", 340, 340),
@@ -461,6 +463,7 @@ const SHEETS: [(&str, u16, u16); 36] = [
     ("charts", 131, 211),
     ("plots", 173, 289),
     ("dashboard", 46, 46),
+    ("variables", 47, 50),
     ("kiosk", 103, 103),
     ("work", 145, 145),
     ("inspector", 85, 158),
@@ -518,6 +521,7 @@ fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {
         "charts" => charts::draw(f, look),
         "plots" => plots::draw(f, look),
         "dashboard" => dashboard::draw(f, look),
+        "variables" => variables::draw(f, look),
         "kiosk" => kiosk::draw(f, look),
         "inspector" => inspector::draw(f, look),
         "form" => form::draw(f, look),
@@ -693,7 +697,7 @@ fn main() {
     }
     if args.len() < 7 {
         eprintln!(
-            "usage: cargo run --example 08_gallery -- <controls|page|table|cards|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|plots|dashboard|kiosk|work|inspector|form|panes|tree|assets|dock|money> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
+            "usage: cargo run --example 08_gallery -- <controls|page|table|cards|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|plots|dashboard|variables|kiosk|work|inspector|form|panes|tree|assets|dock|money> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]"
         );
         std::process::exit(2);
     }
