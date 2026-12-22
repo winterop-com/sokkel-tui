@@ -87,6 +87,19 @@ the contract say so that it does?
   across, the day under the pointer said. Not yet: radar, rose, rings, treemap, sunburst, sankey
   and parallel (not read in cells at a panel's size), the stat tile's arranged tools, the arranged
   grid's widget palette and its end drop zone.
+- `dashboard_row`: `DashboardRow` (proposal c122), a collapsible group of panels: the head a row,
+  the toggle padded a column each end (the ring's glyphs there on focus), `chevron-down` open or
+  `chevron-right` collapsed in `muted-foreground`, the title in the body role cut first, the count
+  (`dashboardRow.panels`) after it while collapsed, a `rule` in `border` to the app's actions
+  (`DashboardRow::actions`, `actions_area`); the grid under the head (`DashboardRowLayout::grid`)
+  gone while collapsed; Enter, Space or a press on the toggle opening or collapsing it.
+  `variables_bar`: `VariablesBar` (proposal c123), the dashboard's variables as one-row chips (the
+  label on `secondary` with `edge-start`, then a bare select on `field` with `chevron-down` and
+  `edge-end`, at least 12 columns, or a small switch), a column apart and wrapping, the end's
+  controls (the app's, in the columns it asks for) at the last line's end; focus the ring inset
+  in the select's first and the chip's end column, or the switch's own; the select's choices under
+  its start; Tab through the variables then out (`VariablesEvent::Leave`), Enter, Space or Down
+  opening, Space or Enter turning a toggle, a press on a chip. On the `variables` sheet.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
   page over the status line (or to the window's bottom edge with no foot), for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.
@@ -870,7 +883,7 @@ the contract say so that it does?
   drawn from a JSON Schema, in the grid or the inline rows (Ctrl+L), submitted by Ctrl+S.
 - `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
   the kiosk frame, full screen from the start; `--frame` draws one frame.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `plots`, `dashboard`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`, `assets`, `dock`, `money`, `slides`, `deck`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `plots`, `dashboard`, `variables`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`, `assets`, `dock`, `money`, `slides`, `deck`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

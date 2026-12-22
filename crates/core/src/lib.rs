@@ -30,7 +30,9 @@
 //! - [`side_panel`]: [`SidePanel`], the side panel's head (its tabs or its title) and its sizes, and
 //!   [`PanelStrip`], its tabs at the window's foot below md.
 //! - [`dashboard`]: the dashboard grid, [`DashboardPanel`], [`StatPanel`], [`TimeSeriesPanel`],
-//!   [`ChartPanel`] (the chart's other kinds in cells, proposal c36) and [`BarGauge`].
+//!   [`ChartPanel`] (the chart's other kinds in cells, proposal c36) and [`BarGauge`];
+//!   [`dashboard_row`] ([`DashboardRow`]), a collapsible group of panels, and [`variables_bar`]
+//!   ([`VariablesBar`]), the dashboard's variables across its top.
 //! - [`prompt`]: [`Prompt`], a dialog asking for one value.
 //! - [`palette`]: the command palette; [`settings`]: the settings dialog.
 //! - [`badge`] ([`Badge`]), [`chip`] ([`Chip`]), [`stat`] ([`Stat`]), [`group_label`]
@@ -117,6 +119,7 @@ pub mod composer;
 pub mod computed_field;
 pub mod countdown;
 pub mod dashboard;
+pub mod dashboard_row;
 pub mod date_field;
 pub mod deck;
 pub mod deck_player;
@@ -228,6 +231,7 @@ pub mod track;
 pub mod tree;
 pub mod tree_select;
 pub mod unfoldable;
+pub mod variables_bar;
 pub mod vector_field;
 pub mod video_follow;
 pub mod yes_no_field;
@@ -288,6 +292,7 @@ pub use countdown::{
     Countdown, CountdownShape, CountdownState, CountdownTone, CountdownWords, countdown_at, countdown_ms,
     countdown_text,
 };
+pub use dashboard_row::{DashboardRow, DashboardRowLayout, DashboardRowWords};
 pub use dashboard::{
     ArrangeWords, Arranged, BarGauge, Bins, Candle, ChartBand, ChartKind, ChartLayer, ChartLine, ChartMark, ChartPanel,
     ChartWords, ChartZoom, ColorMode, DashboardPanel, Fill, GaugeBar, Legend, LinkedPanel, PanelEvent, PanelFigure,
@@ -498,6 +503,7 @@ pub use tree::{
 };
 pub use tree_select::{LevelLoad, TreeEvent, TreeFocus, TreeNode, TreePopup, TreeSelect, TreeState, TreeWords};
 pub use unfoldable::Unfoldable;
+pub use variables_bar::{Variable, VariablesBar, VariablesEvent, VariablesLayout, VariablesState};
 pub use vector_field::{VectorEvent, VectorField, VectorState, VectorWords};
 pub use video_follow::{VideoFollow, VideoFollowEvent, VideoFollowState, VideoFollowWords};
 pub use yes_no_field::{YesNoEvent, YesNoField, YesNoFocus, YesNoState, YesNoWords};
