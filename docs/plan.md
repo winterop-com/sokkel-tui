@@ -86,6 +86,19 @@ the contract say so that it does?
   days in `shades` in `colors.value`'s token, one month a wall calendar, more running their weeks
   across, the day under the pointer said. Not yet: radar, rose, rings, treemap, sunburst, sankey
   and parallel (not read in cells at a panel's size) and the stat tile's arranged tools.
+- `dashboard_row`: `DashboardRow` (proposal c122), a collapsible group of panels: the head a row,
+  the toggle padded a column each end (the ring's glyphs there on focus), `chevron-down` open or
+  `chevron-right` collapsed in `muted-foreground`, the title in the body role cut first, the count
+  (`dashboardRow.panels`) after it while collapsed, a `rule` in `border` to the app's actions
+  (`DashboardRow::actions`, `actions_area`); the grid under the head (`DashboardRowLayout::grid`)
+  gone while collapsed; Enter, Space or a press on the toggle opening or collapsing it.
+  `variables_bar`: `VariablesBar` (proposal c123), the dashboard's variables as one-row chips (the
+  label on `secondary` with `edge-start`, then a bare select on `field` with `chevron-down` and
+  `edge-end`, at least 12 columns, or a small switch), a column apart and wrapping, the end's
+  controls (the app's, in the columns it asks for) at the last line's end; focus the ring inset
+  in the select's first and the chip's end column, or the switch's own; the select's choices under
+  its start; Tab through the variables then out (`VariablesEvent::Leave`), Enter, Space or Down
+  opening, Space or Enter turning a toggle, a press on a chip. On the `variables` sheet.
 - `dashboard_arrange` (proposals c124, c125): while arranging, each place's dashed outline over
   the panel's own box (`place_outline`, in `faint` while carried); the palette of widgets over the
   grid (`WidgetPalette`: one-row chips on `card` with their edges, icon and label, a column apart
@@ -481,6 +494,18 @@ the contract say so that it does?
   `Pointer::ctrl` and `Pointer::shift` carry what SGR reporting holds with a press, the right
   button is `PointerKind::RightPress`, and `Held` is the one drag threshold (a drag once the
   pointer leaves the pressed cell). `run` reads every event through the reader.
+- `progress_cell`, `checkbox_field`, `refresh_control` (contract 0.46.1, on the `checks` sheet):
+  `ProgressCell` as its `cells` note reads it (the track in `rule-heavy` over what the count
+  leaves, the share in the state's ground, `done/total` right-aligned in `countChars` columns,
+  `progress_share` for a column's sort, `say` for the status line; quiet in each piece's
+  `faded.quiet`, dimmed where the contract resolves none, proposal c118). `CheckboxField`,
+  `CheckboxList` and the bare `Checkbox` as theirs read them (the box, a column, the wrapping
+  label and description, the dot, quiet and struck through, the critical tone's box, hover, the
+  ring either side of the box, shut still a stop saying its reason, disabled passed over).
+  `RefreshControl` as proposal c119 reads it: the updated words from sm, a ghost button group
+  (refresh, the pause, the interval with its chevron) closed by the group's edge glyphs, the
+  spinner in the refresh mark's place while refreshing, the interval menu's radio rows closing
+  on a choice, each button's name in the status line.
 - `meter`, `rating`, `tags_field`, `notification_inbox`: four parts in preview (contract 0.37.2),
   drawn by their specs' `cells` notes (from proposal c9, in sokkel-design fda381b and 4309a15). The
   meter's label, value and `rule-heavy` track in its tone; the rating's stars, shown (a fraction
@@ -881,7 +906,7 @@ the contract say so that it does?
   drawn from a JSON Schema, in the grid or the inline rows (Ctrl+L), submitted by Ctrl+S.
 - `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
   the kiosk frame, full screen from the start; `--frame` draws one frame.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `plots`, `dashboard`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`, `assets`, `dock`, `money`, `slides`, `deck`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `plots`, `dashboard`, `variables`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`, `assets`, `dock`, `money`, `slides`, `deck`, `checks`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

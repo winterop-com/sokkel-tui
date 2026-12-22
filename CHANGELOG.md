@@ -13,6 +13,20 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- The contract pinned at sokkel-design 24bd62f, contract 0.46.1 (from b7774dd): progress-cell's
+  paints and markdown-view's `links.label`.
+- `ProgressCell` (sokkel-design `parts/progress-cell`): a bar and its count for a table's
+  progress column, `progress_share` for its sort, quiet in each piece's faded form.
+- `CheckboxField`, `CheckboxList` and `Checkbox` (`parts/checkbox-field`): the label and the
+  description wrapping, the dot, quiet, the critical tone, shut with a reason and disabled.
+- `RefreshControl` (`parts/refresh-control`): the updated words, refresh, the pause and the
+  interval menu (proposal c119).
+- The gallery's `checks` sheet.
+- `DashboardRow` (sokkel-design `parts/dashboard-row`, proposal c122): a collapsible group of a
+  dashboard's panels under a heading, its toggle, count, rule and actions, its grid laid under it.
+- `VariablesBar` (sokkel-design `parts/variables-bar`, proposal c123): the dashboard's variables as
+  labeled chips, a bare select or a small switch each, wrapping, with the app's end controls at the
+  last line's end. Both on the gallery's new `variables` sheet.
 - dashboard-arrange's edit mode and what an arranged grid draws besides the head's tools
   (proposals c124, c125): `DashboardEdit` (a draft behind Edit; Reset, Cancel and Done as the
   page header's buttons), `WidgetPalette`, `EndZone`, `place_outline`, `aim_line`, `arranged_aim`,
