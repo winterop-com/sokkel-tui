@@ -11,6 +11,12 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- `TimeRangePicker` (parts/time-range-picker), the range a dashboard covers: presets beside a
+  calendar picking a custom span over two months, the limits `min`, `max` and `max_days`, times on
+  either clock, Apply; as proposals c130 to c133 read it, on the gallery's `range` sheet.
+
 ## 0.46.0 (2026-12-19)
 
 ### Added

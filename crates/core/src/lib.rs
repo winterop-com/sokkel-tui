@@ -31,6 +31,8 @@
 //!   [`PanelStrip`], its tabs at the window's foot below md.
 //! - [`dashboard`]: the dashboard grid, [`DashboardPanel`], [`StatPanel`], [`TimeSeriesPanel`],
 //!   [`ChartPanel`] (the chart's other kinds in cells, proposal c36) and [`BarGauge`].
+//! - [`time_range_picker`]: [`TimeRangePicker`], the range a dashboard covers: presets beside a
+//!   calendar for a custom span.
 //! - [`prompt`]: [`Prompt`], a dialog asking for one value.
 //! - [`palette`]: the command palette; [`settings`]: the settings dialog.
 //! - [`badge`] ([`Badge`]), [`chip`] ([`Chip`]), [`stat`] ([`Stat`]), [`group_label`]
@@ -218,6 +220,7 @@ pub mod task_card;
 pub mod text;
 pub mod text_field;
 pub mod time_field;
+pub mod time_range_picker;
 pub mod time_zone;
 pub mod title_slide;
 pub mod toast;
@@ -482,6 +485,10 @@ pub use text_field::{
     FieldEvent, FieldFocus, FieldState, FieldWords, Issue, IssuePlacement, RequiredMark, TextField, Tone,
 };
 pub use time_field::{Clock, TimeEvent, TimeField, TimeFocus, TimeList, TimeState, TimeWords};
+pub use time_range_picker::{
+    Moment, RangeFocus, RangeHover, RangeLimits, RangePreset, TimeRangeEvent, TimeRangePicker, TimeRangeState,
+    TimeRangeValue, TimeRangeWords,
+};
 pub use time_zone::TimeZone;
 pub use title_slide::TitleSlide;
 pub use toast::{Toast, ToastEvent, ToastFocus, ToastPlace, ToastPriority, ToastStack, ToastType, ToastWords, Toaster};
