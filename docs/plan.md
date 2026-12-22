@@ -100,6 +100,19 @@ the contract say so that it does?
   in the select's first and the chip's end column, or the switch's own; the select's choices under
   its start; Tab through the variables then out (`VariablesEvent::Leave`), Enter, Space or Down
   opening, Space or Enter turning a toggle, a press on a chip. On the `variables` sheet.
+- `time_range_picker`: `TimeRangePicker`, the range a dashboard covers, as proposals c130 to c133
+  read it: the trigger (button outline at sm, the range's name and `chevron-down`), the popover at
+  its end with the presets column (the default presets named by `lastHours` and `lastDays`, an
+  app's relative, absolute and named ones; the chosen on `secondary`, one reaching outside `min`,
+  `max` or `max_days` turned off in `faint`, still a stop saying `longest`), the custom column from
+  sm (the heading with `longest`, two months side by side from md and one over the other below it,
+  a span picked as react-day-picker's range does: its ends on `primary`, the days between on
+  `muted`, the days past `min`, `max` and a first day's `max_days` reach shut), the start and end
+  time fields with `times` on either clock (Apply waiting for an end after the start), Apply; Tab
+  round the popover's stops, the calendar's keys on the day, Escape closing; the pointer on the
+  trigger, the presets, the chevrons, the days, the times and Apply, a press outside closing it. A
+  custom span written as `rangeLabel` writes it, or in the app's words (`range_label`). On the
+  `range` sheet.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
   page over the status line (or to the window's bottom edge with no foot), for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.

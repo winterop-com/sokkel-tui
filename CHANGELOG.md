@@ -20,6 +20,10 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   scale shown in `warning` from 0, `decimals` and `format`.
 - `BarGauge::format` and `ChartPanel::format` (`FigureFormat`); `format_figure`.
 
+- `TimeRangePicker` (parts/time-range-picker), the range a dashboard covers: presets beside a
+  calendar picking a custom span over two months, the limits `min`, `max` and `max_days`, times on
+  either clock, Apply; as proposals c130 to c133 read it, on the gallery's `range` sheet.
+
 ### Changed
 
 - `BarGauge`'s figures take `formatValue`'s places where `decimals` is left out (was 0), its
