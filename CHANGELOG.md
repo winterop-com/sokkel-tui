@@ -13,6 +13,19 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- `GaugePanel` (sokkel-design `parts/gauge-panel`): a panel type of its own, its label, `decimals`
+  left out as `formatValue` writes them, `format`, one band in the dial's color without
+  thresholds, no figure in the first step's color.
+- `HeatmapPanel` (`parts/heatmap-panel`): the first row at the bottom by default (`FirstRow`), the
+  scale shown in `warning` from 0, `decimals` and `format`.
+- `BarGauge::format` and `ChartPanel::format` (`FigureFormat`); `format_figure`.
+
+### Changed
+
+- `BarGauge`'s figures take `formatValue`'s places where `decimals` is left out (was 0), its
+  figure column is 5 wide at least, and a missing reading is the dash in the first step's color.
+- The dashboard grid's spans: wide from 107 columns (896 px) and tablet-wide from 80 (672 px), as
+  dashboard-grid's `cells` note says (were 122 and 76).
 - The contract pinned at sokkel-design 24bd62f, contract 0.46.1 (from b7774dd): progress-cell's
   paints and markdown-view's `links.label`.
 - `ProgressCell` (sokkel-design `parts/progress-cell`): a bar and its count for a table's
