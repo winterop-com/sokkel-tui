@@ -26,12 +26,12 @@ use sokkel_tui::app::{self, Chrome, Cx, Flow, Ran, ShellApp};
 use sokkel_tui::dashboard::{arranged_drag, arranged_step, grid};
 use sokkel_tui::dashboard_arrange::{aim_line, arranged_aim, place_outline};
 use sokkel_tui::{
-    Aim, ArrangeCarry, ArrangeEditWords, ArrangeWords, ButtonSize, Carried, CarryEvent, DashboardEdit, EditAction,
-    EndZone, PaletteEvent, PaletteWidget, WidgetPalette, Arranged, BannerTone, Cell, ChartLine, ColorMode, Column, ColumnWidth, Command, CommandGroup,
-    DashboardPanel, Fact, FocusId, Item, Key, KeyPress, Legend, Look, MenuEvent, MenuState, NoteTone, PageHeader,
-    PanelEvent, PanelRead, PanelTool, Pointer, PointerKind, Prompt, PromptEvent, PromptState, Rail, RailEntry,
-    RailFoot, RailGroup, Row, RowTone, Scheme, Series, Span, StatPanel, StatusLine, StatusTone, Table, TableState,
-    Threshold, TimeSeriesPanel, Tip, TopBar, snapshot,
+    Aim, ArrangeCarry, ArrangeCarryEvent, ArrangeEditWords, ArrangeWords, Arranged, BannerTone, ButtonSize, Carried,
+    Cell, ChartLine, ColorMode, Column, ColumnWidth, Command, CommandGroup, DashboardEdit, DashboardPanel, EditAction,
+    EndZone, Fact, FocusId, Item, Key, KeyPress, Legend, Look, MenuEvent, MenuState, NoteTone, PageHeader,
+    PaletteWidget, PanelEvent, PanelRead, PanelTool, Pointer, PointerKind, Prompt, PromptEvent, PromptState, Rail,
+    RailEntry, RailFoot, RailGroup, Row, RowTone, Scheme, Series, Span, StatPanel, StatusLine, StatusTone, Table,
+    TableState, Threshold, TimeSeriesPanel, Tip, TopBar, WidgetPalette, WidgetPaletteEvent, snapshot,
 };
 
 /// The success rate's scale: critical below 95, warning below 99, good from 99.
@@ -222,7 +222,9 @@ impl Overview {
 
     /// Add a panel of the palette's widget `k` at `at`, focus on its grip.
     fn add(&mut self, look: &Look, k: usize, at: usize, cx: &mut Cx) {
-        let Some(w) = widgets(look).into_iter().nth(k) else { return };
+        let Some(w) = widgets(look).into_iter().nth(k) else {
+            return;
+        };
         self.added += 1;
         let id = format!("{}-{}", w.id, self.added);
         let layout = self.edit.layout_mut();
@@ -300,7 +302,8 @@ impl Overview {
         }
         let focus = self.focused.as_ref().filter(|(k, _)| k == id).map(|(_, t)| *t);
         let hover = self.hovered.as_ref().filter(|(k, _)| k == id).map(|(_, t)| *t);
-        let carried = matches!(self.carry, Some(ArrangeCarry { what: Carried::Panel(f), .. }) if self.place(id) == Some(f));
+        let carried =
+            matches!(self.carry, Some(ArrangeCarry { what: Carried::Panel(f), .. }) if self.place(id) == Some(f));
         let tools = Arranged::new(span)
             .spans(OFFERED)
             .configurable(id == "hosts")
@@ -673,16 +676,17 @@ impl ShellApp for Overview {
         }
 
         // The tool with keyboard focus, and what the status line says of it.
-        self.focused = None;
+        let mut focused = None;
         if self.arranging() {
             for (id, _) in self.layout() {
                 for tool in TOOLS {
                     if cx.focus.ring(tool_id(id, tool)) {
-                        self.focused = Some((id.clone(), tool));
+                        focused = Some((id.clone(), tool));
                     }
                 }
             }
         }
+        self.focused = focused;
         self.tip = self
             .focused
             .as_ref()
@@ -717,8 +721,7 @@ impl ShellApp for Overview {
             }
             // An arranged panel stands in its dashed outline, its tools stops in the layout's order.
             if self.arranging() {
-                let carried =
-                    matches!(self.carry, Some(ArrangeCarry { what: Carried::Panel(f), .. }) if self.place(id) == Some(f));
+                let carried = matches!(self.carry, Some(ArrangeCarry { what: Carried::Panel(f), .. }) if self.place(id) == Some(f));
                 place_outline(look, f.buffer_mut(), r.intersection(area), carried);
                 let l = self.frame_of(look, id).layout(r);
                 for (tool, at) in TOOLS.into_iter().zip([l.grip, l.configure, l.size, l.remove]) {
@@ -836,8 +839,8 @@ impl ShellApp for Overview {
         if let Some(mut carry) = self.carry {
             let len = self.layout().len();
             match carry.key(key, len) {
-                CarryEvent::Moved => self.carry = Some(carry),
-                CarryEvent::Drop(to) => {
+                ArrangeCarryEvent::Moved => self.carry = Some(carry),
+                ArrangeCarryEvent::Drop(to) => {
                     self.carry = None;
                     match carry.what {
                         Carried::Panel(from) => {
@@ -849,15 +852,20 @@ impl ShellApp for Overview {
                         Carried::Widget(k) => self.add(cx.look, k, to, cx),
                     }
                 }
-                CarryEvent::Back => self.carry = None,
-                CarryEvent::Ignored => self.carry = Some(carry),
+                ArrangeCarryEvent::Back => self.carry = None,
+                ArrangeCarryEvent::Ignored => self.carry = Some(carry),
             }
             return Flow::Handled;
         }
         // The header's edit buttons.
-        if let Some(action) = [EditAction::Edit, EditAction::Reset, EditAction::Cancel, EditAction::Done]
-            .into_iter()
-            .find(|a| cx.focus.is(edit_id(*a)))
+        if let Some(action) = [
+            EditAction::Edit,
+            EditAction::Reset,
+            EditAction::Cancel,
+            EditAction::Done,
+        ]
+        .into_iter()
+        .find(|a| cx.focus.is(edit_id(*a)))
             && key.is_press()
         {
             self.press_edit(action, cx);
@@ -868,16 +876,16 @@ impl ShellApp for Overview {
             && let Some(k) = (0..widgets(cx.look).len()).find(|k| cx.focus.is(widget_id(*k)))
         {
             match self.palette(cx.look, None).key(k, key) {
-                PaletteEvent::Add(k) => {
+                WidgetPaletteEvent::Add(k) => {
                     let end = self.layout().len();
                     self.add(cx.look, k, end, cx);
                     return Flow::Handled;
                 }
-                PaletteEvent::Lift(k) => {
+                WidgetPaletteEvent::Lift(k) => {
                     self.carry = Some(ArrangeCarry::widget(k, self.layout().len()));
                     return Flow::Handled;
                 }
-                PaletteEvent::Ignored => {}
+                WidgetPaletteEvent::Ignored => {}
             }
         }
         if let Some((id, tool)) = self.layout().iter().find_map(|(id, _)| {
@@ -946,9 +954,11 @@ impl ShellApp for Overview {
                         self.dragged = Some((k, None));
                         return;
                     }
-                    let hit = self.layout().iter().zip(&self.panel_at).find_map(|((id, _), r)| {
-                        self.frame_of(cx.look, id).hit(*r, p.at).map(|t| (id.clone(), t))
-                    });
+                    let hit = self
+                        .layout()
+                        .iter()
+                        .zip(&self.panel_at)
+                        .find_map(|((id, _), r)| self.frame_of(cx.look, id).hit(*r, p.at).map(|t| (id.clone(), t)));
                     match hit {
                         Some((id, PanelTool::Grip)) => {
                             self.held = Some(id);
@@ -997,9 +1007,11 @@ impl ShellApp for Overview {
                 // widget its hover ground.
                 PointerKind::Move => {
                     self.widget_hover = palette.hit(self.palette_at, p.at);
-                    self.hovered = self.layout().iter().zip(&self.panel_at).find_map(|((id, _), r)| {
-                        self.frame_of(cx.look, id).hit(*r, p.at).map(|t| (id.clone(), t))
-                    });
+                    self.hovered = self
+                        .layout()
+                        .iter()
+                        .zip(&self.panel_at)
+                        .find_map(|((id, _), r)| self.frame_of(cx.look, id).hit(*r, p.at).map(|t| (id.clone(), t)));
                 }
                 _ => {}
             }

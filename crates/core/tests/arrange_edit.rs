@@ -6,9 +6,9 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use sokkel_tui::dashboard_arrange::{aim_line, arranged_aim, place_outline};
 use sokkel_tui::{
-    Aim, ArrangeCarry, ArrangeEditWords, Arranged, ButtonSize, Carried, CarryEvent, DashboardEdit, DashboardPanel,
-    EditAction, EndZone, Key, KeyPress, Look, PaletteEvent, PaletteWidget, PanelEvent, PanelTool, Scheme, Span,
-    WidgetPalette, snapshot,
+    Aim, ArrangeCarry, ArrangeCarryEvent, ArrangeEditWords, Arranged, ButtonSize, Carried, DashboardEdit,
+    DashboardPanel, EditAction, EndZone, Key, KeyPress, Look, PaletteWidget, PanelEvent, PanelTool, Scheme, Span,
+    WidgetPalette, WidgetPaletteEvent, snapshot,
 };
 
 fn look() -> Look {
@@ -49,13 +49,19 @@ fn the_palette_is_a_row_of_widgets_a_column_apart() {
     assert_eq!(p.height(30), 2);
     assert_eq!(p.rows(12), 2);
     let buf = draw(30, 2, |b| p.render(area, b));
-    assert_eq!(row(&buf, 0).trim_end(), " \u{258f}= Run log\u{2595}\u{2503}\u{258f}# Table\u{2595}\u{2503}");
-    assert_eq!(buf[(2, 0)].bg, look.fill("dashboard-arrange.base.rest.widget", "ground"));
+    assert_eq!(
+        row(&buf, 0).trim_end(),
+        " \u{258f}= Run log\u{2595}\u{2503}\u{258f}# Table\u{2595}\u{2503}"
+    );
+    assert_eq!(
+        buf[(2, 0)].bg,
+        look.fill("dashboard-arrange.base.rest.widget", "ground")
+    );
     assert_eq!(buf[(1, 0)].fg, look.fill("dashboard-arrange.base.rest.widget", "edge"));
     assert_eq!(p.tip(1).as_deref(), Some("Add Table"));
-    assert_eq!(p.key(0, key(Key::Enter)), PaletteEvent::Add(0));
-    assert_eq!(p.key(0, key(Key::Char(' '))), PaletteEvent::Lift(0));
-    assert_eq!(p.key(0, key(Key::Char('x'))), PaletteEvent::Ignored);
+    assert_eq!(p.key(0, key(Key::Enter)), WidgetPaletteEvent::Add(0));
+    assert_eq!(p.key(0, key(Key::Char(' '))), WidgetPaletteEvent::Lift(0));
+    assert_eq!(p.key(0, key(Key::Char('x'))), WidgetPaletteEvent::Ignored);
     assert_eq!(p.hit(area, Position::new(14, 0)), Some(1));
 }
 
@@ -66,9 +72,15 @@ fn the_end_is_a_dashed_place_with_its_words_and_takes_its_aimed_look() {
     let g = look.glyphs();
     assert_eq!(buf[(5, 0)].symbol(), g.dashed_across);
     assert_eq!(buf[(0, 1)].symbol(), g.dashed_down);
-    assert!(row(&buf, 1).contains("+ Drop here to add at the end"), "{}", row(&buf, 1));
+    assert!(
+        row(&buf, 1).contains("+ Drop here to add at the end"),
+        "{}",
+        row(&buf, 1)
+    );
     assert_eq!(buf[(5, 0)].fg, look.fill("dashboard-arrange.base.rest.end", "edge"));
-    let buf = draw(40, 3, |b| EndZone::new(&look).aimed(true).render(Rect::new(0, 0, 40, 3), b));
+    let buf = draw(40, 3, |b| {
+        EndZone::new(&look).aimed(true).render(Rect::new(0, 0, 40, 3), b)
+    });
     assert_eq!(buf[(5, 0)].fg, look.fill("dashboard-arrange.base.aimed.end", "edge"));
     assert_eq!(buf[(5, 1)].bg, look.fill("dashboard-arrange.base.aimed.end", "ground"));
 }
@@ -84,7 +96,10 @@ fn an_arranged_place_is_its_box_drawn_dashed() {
     let g = look.glyphs();
     assert_eq!(buf[(4, 0)].symbol(), g.dashed_across);
     assert_eq!(buf[(19, 2)].symbol(), g.dashed_down);
-    assert_eq!(buf[(4, 4)].fg, look.fill("dashboard-arrange.base.arranging.place", "outline"));
+    assert_eq!(
+        buf[(4, 4)].fg,
+        look.fill("dashboard-arrange.base.arranging.place", "outline")
+    );
     assert!(row(&buf, 1).contains("Hosts"));
 }
 
@@ -104,7 +119,9 @@ fn the_aim_is_beside_a_panel_by_its_half_or_the_end() {
     assert_eq!(arranged_aim(&areas, end, Position::new(10, 1)), None);
     assert_eq!(Aim::Panel { at: 1, after: true }.index(2), 2);
     let look = look();
-    let buf = draw(22, 4, |b| aim_line(&look, b, &areas, Aim::Panel { at: 1, after: false }));
+    let buf = draw(22, 4, |b| {
+        aim_line(&look, b, &areas, Aim::Panel { at: 1, after: false })
+    });
     assert_eq!(buf[(10, 0)].symbol(), look.glyphs().box_heavy.down);
     assert_eq!(buf[(10, 3)].fg, look.fill("dashboard-arrange.base.aimed.aim", "ground"));
 }
@@ -117,22 +134,22 @@ fn a_grip_picks_its_panel_up_and_the_arrows_carry_it() {
     assert_eq!(p.key(PanelTool::Grip, key(Key::Char(' '))), PanelEvent::Lift);
     let mut c = ArrangeCarry::panel(1);
     assert_eq!(c.aim(4), None);
-    assert_eq!(c.key(key(Key::Right), 4), CarryEvent::Moved);
+    assert_eq!(c.key(key(Key::Right), 4), ArrangeCarryEvent::Moved);
     assert_eq!(c.aim(4), Some(Aim::Panel { at: 2, after: true }));
     c.key(key(Key::Up), 4);
     c.key(key(Key::Left), 4);
     assert_eq!(c.aim(4), Some(Aim::Panel { at: 0, after: false }));
-    assert_eq!(c.key(key(Key::Left), 4), CarryEvent::Ignored);
-    assert_eq!(c.key(key(Key::Char(' ')), 4), CarryEvent::Drop(0));
-    assert_eq!(c.key(key(Key::Escape), 4), CarryEvent::Back);
+    assert_eq!(c.key(key(Key::Left), 4), ArrangeCarryEvent::Ignored);
+    assert_eq!(c.key(key(Key::Char(' ')), 4), ArrangeCarryEvent::Drop(0));
+    assert_eq!(c.key(key(Key::Escape), 4), ArrangeCarryEvent::Back);
     // A widget starts at the end and lands at any place up to it.
     let mut w = ArrangeCarry::widget(0, 3);
     assert_eq!(w.what, Carried::Widget(0));
     assert_eq!(w.aim(3), Some(Aim::End));
-    assert_eq!(w.key(key(Key::Down), 3), CarryEvent::Ignored);
+    assert_eq!(w.key(key(Key::Down), 3), ArrangeCarryEvent::Ignored);
     w.key(key(Key::Up), 3);
     assert_eq!(w.aim(3), Some(Aim::Panel { at: 2, after: false }));
-    assert_eq!(w.key(key(Key::Enter), 3), CarryEvent::Drop(2));
+    assert_eq!(w.key(key(Key::Enter), 3), ArrangeCarryEvent::Drop(2));
 }
 
 #[test]
@@ -150,14 +167,14 @@ fn edit_mode_holds_the_edits_in_a_draft() {
     };
     assert_eq!(names(&e), vec![EditAction::Edit]);
     e.press(EditAction::Edit);
-    assert_eq!(
-        names(&e),
-        vec![EditAction::Reset, EditAction::Cancel, EditAction::Done]
-    );
+    assert_eq!(names(&e), vec![EditAction::Reset, EditAction::Cancel, EditAction::Done]);
     assert!(e.is_default());
     // Reset is shut while the layout is the default, its reason the words.
     let reset = e.actions(&look, ButtonSize::Sm, &words).remove(0).1;
-    assert_eq!(reset.tip().map(|t| t.words).as_deref(), Some("The dashboard is as it comes."));
+    assert_eq!(
+        reset.tip().map(|t| t.words).as_deref(),
+        Some("The dashboard is as it comes.")
+    );
     e.layout_mut().swap(0, 1);
     assert!(e.changed());
     assert_eq!(e.kept(), &kept[..]);

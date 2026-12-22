@@ -100,7 +100,7 @@ the contract say so that it does?
   its start; Tab through the variables then out (`VariablesEvent::Leave`), Enter, Space or Down
   opening, Space or Enter turning a toggle, a press on a chip. On the `variables` sheet.
 - `dashboard_arrange` (proposals c124, c125): while arranging, each place's dashed outline over
-  the panel's own box (`place_outline`, in `faint` while carried); the palette of widgets over the
+  the panel's own box (`place_outline`, the place faded whole in `faint` and dim while carried); the palette of widgets over the
   grid (`WidgetPalette`: one-row chips on `card` with their edges, icon and label, a column apart
   and wrapping, Enter adding at the end, Space picking one up, `Add {widget}` in the status line);
   the end after the last panel (`EndZone`, three rows dashed with `plus` and its words, primary

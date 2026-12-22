@@ -4473,8 +4473,9 @@ sokkel-tui draws the rest so:
 - **The outline.** A dashed outline 2 px outside a panel is no cell, and panels stand a column and
   a row apart at regular only (none at compact). The place's outline is the panel's own box drawn
   dashed while arranging: `dashed-across` and `dashed-down` with the box's corners by
-  `radius-surface`, in the outline's color (`border-strong`). A panel carried by the keyboard has
-  its outline in `faint`, the cells form of its place at 40 percent.
+  `radius-surface`, in the outline's color (`border-strong`). A panel carried by the keyboard is
+  faded whole, every cell in `faint` and dim (as asset-grid's dragged tile is), the cells form of
+  its place at 40 percent.
 - **The palette.** Over the grid, a blank row under it at regular (12 px) and none at compact. A
   widget is one row (32 px) on `card`, `edge-start` and `edge-end` in `border-strong` in its pad
   columns (10 px), its icon in `muted-foreground`, a column, its label in the body role; a column

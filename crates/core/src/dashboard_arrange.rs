@@ -99,7 +99,8 @@ impl ArrangeEditWords {
 }
 
 /// Draw the place's dashed outline over the panel's own box at `area` while arranging: its edge
-/// dashed in `border-strong` (in `faint` while `carried`).
+/// dashed in `border-strong`. While `carried` the whole place is faded, as the asset grid's dragged
+/// tile is: every cell in `faint` and dim (the place at 40 percent).
 pub fn place_outline(look: &Look, buf: &mut Buffer, area: Rect, carried: bool) {
     let r = area.intersection(buf.area);
     if r.width < 2 || r.height < 2 {
@@ -107,12 +108,9 @@ pub fn place_outline(look: &Look, buf: &mut Buffer, area: Rect, carried: bool) {
     }
     let g = look.glyphs();
     let b = look.box_glyphs("radius-surface");
-    let color = if carried {
-        look.color("faint")
-    } else {
-        look.ring("dashboard-arrange.base.arranging.place", "outline")
-            .unwrap_or_else(|| look.color("border-strong"))
-    };
+    let color = look
+        .ring("dashboard-arrange.base.arranging.place", "outline")
+        .unwrap_or_else(|| look.color("border-strong"));
     let fg = look.terminal(color);
     let mut put = |x: u16, y: u16, s: &str| {
         if let Some(c) = buf.cell_mut((x, y)) {
@@ -132,6 +130,14 @@ pub fn place_outline(look: &Look, buf: &mut Buffer, area: Rect, carried: bool) {
     put(right, r.y, b.top_end);
     put(r.x, bottom, b.bottom_start);
     put(right, bottom, b.bottom_end);
+    if carried {
+        let faint = look.terminal(look.color("faint"));
+        for y in r.top()..r.bottom() {
+            for x in r.left()..r.right() {
+                buf[(x, y)].set_fg(faint).modifier.insert(ratatui::style::Modifier::DIM);
+            }
+        }
+    }
 }
 
 /// Where a carried panel or widget lands.
@@ -201,7 +207,7 @@ pub enum Carried {
 
 /// What a key did to a carry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CarryEvent {
+pub enum ArrangeCarryEvent {
     Ignored,
     /// The aim moved: draw again.
     Moved,
@@ -240,9 +246,9 @@ impl ArrangeCarry {
     }
 
     /// A key while carrying, among `len` panels.
-    pub fn key(&mut self, key: KeyPress, len: usize) -> CarryEvent {
+    pub fn key(&mut self, key: KeyPress, len: usize) -> ArrangeCarryEvent {
         if key.ctrl || key.alt {
-            return CarryEvent::Ignored;
+            return ArrangeCarryEvent::Ignored;
         }
         let last = match self.what {
             Carried::Panel(_) => len.saturating_sub(1),
@@ -251,16 +257,16 @@ impl ArrangeCarry {
         match key.key {
             Key::Left | Key::Up if self.to > 0 => {
                 self.to -= 1;
-                CarryEvent::Moved
+                ArrangeCarryEvent::Moved
             }
             Key::Right | Key::Down if self.to < last => {
                 self.to += 1;
-                CarryEvent::Moved
+                ArrangeCarryEvent::Moved
             }
-            Key::Left | Key::Up | Key::Right | Key::Down => CarryEvent::Ignored,
-            Key::Enter | Key::Char(' ') => CarryEvent::Drop(self.to),
-            Key::Escape => CarryEvent::Back,
-            _ => CarryEvent::Ignored,
+            Key::Left | Key::Up | Key::Right | Key::Down => ArrangeCarryEvent::Ignored,
+            Key::Enter | Key::Char(' ') => ArrangeCarryEvent::Drop(self.to),
+            Key::Escape => ArrangeCarryEvent::Back,
+            _ => ArrangeCarryEvent::Ignored,
         }
     }
 
@@ -309,7 +315,7 @@ impl PaletteWidget {
 
 /// What a key or a press did on the palette.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PaletteEvent {
+pub enum WidgetPaletteEvent {
     Ignored,
     /// Add a panel of this widget at the end (`onAdd`).
     Add(usize),
@@ -395,14 +401,14 @@ impl<'a> WidgetPalette<'a> {
     }
 
     /// A key on the widget `k`: Enter adds it at the end, Space picks it up.
-    pub fn key(&self, k: usize, key: KeyPress) -> PaletteEvent {
+    pub fn key(&self, k: usize, key: KeyPress) -> WidgetPaletteEvent {
         if k >= self.widgets.len() || key.ctrl || key.alt {
-            return PaletteEvent::Ignored;
+            return WidgetPaletteEvent::Ignored;
         }
         match key.key {
-            Key::Enter => PaletteEvent::Add(k),
-            Key::Char(' ') => PaletteEvent::Lift(k),
-            _ => PaletteEvent::Ignored,
+            Key::Enter => WidgetPaletteEvent::Add(k),
+            Key::Char(' ') => WidgetPaletteEvent::Lift(k),
+            _ => WidgetPaletteEvent::Ignored,
         }
     }
 
@@ -443,14 +449,7 @@ impl<'a> WidgetPalette<'a> {
                 st = st.add_modifier(Modifier::REVERSED);
             }
             let room = end.saturating_sub(x + 1) as usize;
-            put(
-                buf,
-                x + 1,
-                y,
-                end,
-                &text::truncate(&w.label, room, glyphs.ellipsis),
-                st,
-            );
+            put(buf, x + 1, y, end, &text::truncate(&w.label, room, glyphs.ellipsis), st);
             if self.focus == Some(k) {
                 let ring = look
                     .ring("dashboard-arrange.base.focus.widget", "outline")
