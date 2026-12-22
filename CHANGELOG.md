@@ -11,6 +11,18 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- The contract pinned at sokkel-design 24bd62f, contract 0.46.1 (from b7774dd): progress-cell's
+  paints and markdown-view's `links.label`.
+- `ProgressCell` (sokkel-design `parts/progress-cell`): a bar and its count for a table's
+  progress column, `progress_share` for its sort, quiet in each piece's faded form.
+- `CheckboxField`, `CheckboxList` and `Checkbox` (`parts/checkbox-field`): the label and the
+  description wrapping, the dot, quiet, the critical tone, shut with a reason and disabled.
+- `RefreshControl` (`parts/refresh-control`): the updated words, refresh, the pause and the
+  interval menu (proposal c119).
+- The gallery's `checks` sheet.
+
 ## 0.46.0 (2026-12-19)
 
 ### Added

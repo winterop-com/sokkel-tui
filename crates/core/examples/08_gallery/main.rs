@@ -68,6 +68,7 @@ mod calendar;
 mod cards;
 mod charts;
 mod chat;
+mod checks;
 mod codes;
 mod content;
 mod dashboard;
@@ -439,7 +440,7 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 
 /// The sheets, and the rows each takes at 120 and at 80 columns: the one list of them, which
 /// `make specimens` reads from `08_gallery sheets`.
-const SHEETS: [(&str, u16, u16); 35] = [
+const SHEETS: [(&str, u16, u16); 36] = [
     ("controls", 57, 84),
     ("page", 158, 218),
     ("table", 340, 340),
@@ -475,6 +476,7 @@ const SHEETS: [(&str, u16, u16); 35] = [
     ("slides", 144, 248),
     ("deck", 96, 136),
     ("rail", 58, 88),
+    ("checks", 45, 82),
 ];
 
 /// The sheet drawn off screen, `cols` by `rows`.
@@ -530,6 +532,7 @@ fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {
         "slides" => slides::draw(f, look),
         "deck" => deck::draw(f, look),
         "rail" => rail::draw(f, look),
+        "checks" => checks::draw(f, look),
         _ => draw_controls(f, look),
     }
 }
