@@ -11,6 +11,15 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- `sub_nav`: `SubNav`, the second column beside the rail (parts/sub-nav), as proposal c126
+  reads it in cells: its width in columns from 240 px (192 to 400), the title or the search and
+  the actions in its top row, the app's content under them, the edge in `primary` while hovered,
+  focused or dragged, its keys (two columns a step, Home, End, Enter, a double click), a drag, and
+  with `folds` a fold by a drag past `foldBelow` or Left at the narrowest, the closed edge opening
+  it again, each said in the status line; not drawn below `from`. On the `rail` sheet.
+
 ## 0.46.0 (2026-12-19)
 
 ### Added

@@ -4394,6 +4394,36 @@ view partial for sokkel-tui as of 614ade1: a part whose marker stands in a sente
 every tag and keeps every word, a script's and a style's included, where the spec drops a script
 and a style with their content and draws what the sanitizer keeps in markdown's own looks.
 
+## (c126) The sub navigation column in cells
+
+sokkel-design's sub-nav has no `cells` note. sokkel-tui draws it (`SubNav`) as the rail's cells and
+`cells.rules` read the rest of the frame:
+
+1. **Widths.** px to columns (`cells.pxPerColumn`): 240 is 29, 192 is 23, 400 is 48; an arrow's
+   16 px step is two columns, `foldBelow`'s 96 px is 11. The column's last column is its edge.
+2. **The edge.** As the rail's: `scroll-track` in the column's `border-strong` edge at rest, and
+   `scroll-thumb` in `primary` (the edge's ground) while hovered, focused or dragged, down the
+   column's full height. The edge's 8 px hit area is that one column.
+3. **Padding and the top row.** A column of padding each side (padX 8); padY and the gap (12) a
+   blank row at regular and none at compact. The top row's title is the group label two columns
+   in (8, 4 and 4 px); a search and a title share what the actions leave, the actions' columns at
+   the row's end. The search and the actions are the app's, drawn in the rooms the layout gives.
+4. **Folded.** The web's closed edge is a handle on a zero-wide column. A cell needs a place to
+   take focus and show it, so sokkel-tui keeps one column for it while folded: the track glyph in
+   `border-strong`, `scroll-thumb` in `primary` while focused, a stop whose Enter, Space or Right
+   opens the column. The pointer passes it by. With no fold (no `onOpenChange`) a closed column
+   takes no column.
+5. **Folding.** The column's 0.4 opacity while a drag would fold it is drawn as the column's
+   `faded.folding` ink over every cell of it, the app's content included (`SubNav::finish`), its
+   rule in the faded edge.
+6. **A held key.** A terminal reports a held key's repeats as presses. So that a held Left stops at
+   the narrowest, a Left within 400 ms of the one before it does not fold; a new press does.
+7. **What is said.** `words.resize` (or `words.show` folded) is the status line's tip while the
+   edge has focus; `words.folded` and `words.unfolded` are said once there as the edge folds or
+   opens the column, the cells form of the live region.
+
+Asked for: a `cells` note for sub-nav saying these, or other readings where they differ.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

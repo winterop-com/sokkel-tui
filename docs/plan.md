@@ -369,6 +369,16 @@ the contract say so that it does?
   is neither a lead nor an end value, end values at the end of the title's line before its
   actions and menu (at most half the line, the title giving way), and a line each for the rest,
   their values two columns after the column of names (sokkel-design 9cecb2b).
+- `sub_nav`: `SubNav`, the second column beside the rail (parts/sub-nav), as proposal c126 reads
+  it in cells: 29 columns by default (23 to 48), on `sidebar` with the edge at its end (the track
+  glyph in `border-strong`, `scroll-thumb` in `primary` while hovered, focused or dragged); the top
+  row's title (a group label), a search's room and the actions' columns, the app's content under
+  it (`SubNavLayout`); the edge's keys (two columns a step, Home, End, Enter) and a double click
+  putting the default back; a drag, and with `folds` a fold by a drag under `foldBelow` (faded
+  while it would fold, `SubNav::finish`) or by Left at the narrowest (not a held key's repeat), the
+  closed edge a one-column stop opening it with Enter, Space or Right; `words.folded` and
+  `words.unfolded` said once (`SubNavEvent::said`), the edge's name its tip; not drawn below
+  `from` (`SubNav::window`). On the `rail` sheet.
 - `rail`, `top_bar`, `status_line`, `shell` (step 5): the rail's head, groups, entries (icon,
   label, count, unread dot, the active bar, a description under it, parents folding their
   children under their labels, a status dot in a tone; collapsed, a parent's children in a flyout beside the rail, which
