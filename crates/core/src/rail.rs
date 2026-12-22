@@ -569,6 +569,7 @@ pub struct Rail<'a> {
     view: RailView,
     back_focused: bool,
     active_style: RailActiveStyle,
+    ribbon: bool,
     hover: Option<Position>,
     fold_focused: Option<(usize, usize)>,
     more_focused: Option<(usize, usize)>,
@@ -601,6 +602,7 @@ impl<'a> Rail<'a> {
             view: RailView::Body,
             back_focused: false,
             active_style: RailActiveStyle::Bar,
+            ribbon: false,
             hover: None,
             fold_focused: None,
             more_focused: None,
@@ -612,6 +614,16 @@ impl<'a> Rail<'a> {
     /// wash alone.
     pub fn active_style(mut self, style: RailActiveStyle) -> Self {
         self.active_style = style;
+        self
+    }
+
+    /// An editor's ribbon (`ribbon`): its presses switch a column beside it (a [`crate::SubNav`])
+    /// and carry the selection. A press while active wears the active paints of its form (the
+    /// icon entry's or strip tile's wash, an expanded row's wash and bar) in place of the pressed
+    /// ones, and no place, nor a parent holding it, is marked as shown, whatever its `active`
+    /// says: with the column folded nothing is marked.
+    pub fn ribbon(mut self, on: bool) -> Self {
+        self.ribbon = on;
         self
     }
 
@@ -1375,9 +1387,15 @@ impl Widget for &Rail<'_> {
                 // The place shown wears the wash and the bar (the wash alone with activeStyle
                 // wash); a pressed entry neither, its icon alone in the accent (sidebar-primary) and
                 // its label foreground at 450; a parent unfolded over the place shown is holding.
-                let (place, pressed) = (entry.is_place_shown(), entry.is_pressed());
+                // In a ribbon a press while active wears the place's paints, and no place, nor a
+                // parent holding it, is marked.
+                let (place, pressed) = if self.ribbon {
+                    (entry.is_pressed(), false)
+                } else {
+                    (entry.is_place_shown(), entry.is_pressed())
+                };
                 let expanded = self.rows_expanded();
-                let holding = expanded && entry.parent == Some(true) && Rail::holds_active(group, e);
+                let holding = !self.ribbon && expanded && entry.parent == Some(true) && Rail::holds_active(group, e);
                 let row_at = layout.entries.iter().find(|(k, _)| *k == (g, e)).map(|(_, r)| *r);
                 let hovered = expanded && self.hover.is_some_and(|p| row_at.is_some_and(|r| r.contains(p)));
                 let state = match (place, pressed, holding, hovered) {
@@ -1406,7 +1424,7 @@ impl Widget for &Rail<'_> {
                         .set_fg(look.token("ring"));
                 }
                 let st = TextRole::Body.style(look).fg(t(ei));
-                let st = if entry.active || holding {
+                let st = if place || pressed || holding {
                     st.patch(TextRole::Label.style(look))
                 } else {
                     st
@@ -1458,7 +1476,7 @@ impl Widget for &Rail<'_> {
                         };
                         let label_st = TextRole::Help.style(look).fg(t(quiet)).bg(t(eg));
                         // The strip entry's label at 450, active or pressed.
-                        let label_st = if entry.active {
+                        let label_st = if place || pressed {
                             label_st.patch(TextRole::Label.style(look)).fg(t(quiet))
                         } else {
                             label_st

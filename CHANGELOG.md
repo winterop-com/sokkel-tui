@@ -19,17 +19,9 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 - `HeatmapPanel` (`parts/heatmap-panel`): the first row at the bottom by default (`FirstRow`), the
   scale shown in `warning` from 0, `decimals` and `format`.
 - `BarGauge::format` and `ChartPanel::format` (`FigureFormat`); `format_figure`.
-
 - `TimeRangePicker` (parts/time-range-picker), the range a dashboard covers: presets beside a
   calendar picking a custom span over two months, the limits `min`, `max` and `max_days`, times on
   either clock, Apply; as proposals c130 to c133 read it, on the gallery's `range` sheet.
-
-### Changed
-
-- `BarGauge`'s figures take `formatValue`'s places where `decimals` is left out (was 0), its
-  figure column is 5 wide at least, and a missing reading is the dash in the first step's color.
-- The dashboard grid's spans: wide from 107 columns (896 px) and tablet-wide from 80 (672 px), as
-  dashboard-grid's `cells` note says (were 122 and 76).
 - The contract pinned at sokkel-design 24bd62f, contract 0.46.1 (from b7774dd): progress-cell's
   paints and markdown-view's `links.label`.
 - `ProgressCell` (sokkel-design `parts/progress-cell`): a bar and its count for a table's
@@ -50,6 +42,23 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   focused or dragged, its keys (two columns a step, Home, End, Enter, a double click), a drag, and
   with `folds` a fold by a drag past `foldBelow` or Left at the narrowest, the closed edge opening
   it again, each said in the status line; not drawn below `from`. On the `rail` sheet.
+- `MarkdownView::link_label` (parts/markdown-view `links.label`): the words a `[[link]]` with no
+  label of its own shows, and a note embed drawn as its framed link; its target still opened and
+  said.
+- `Rail::ribbon` (parts/rail `ribbon`): a press while active wears the active paints of its form,
+  and no place, nor a parent holding it, is marked as shown.
+- `SwitchField::rows`: the rows a switch field takes at a width.
+
+### Changed
+
+- `BarGauge`'s figures take `formatValue`'s places where `decimals` is left out (was 0), its
+  figure column is 5 wide at least, and a missing reading is the dash in the first step's color.
+- The dashboard grid's spans: wide from 107 columns (896 px) and tablet-wide from 80 (672 px), as
+  dashboard-grid's `cells` note says (were 122 and 76).
+- `SwitchField`: a long label and a reason wrap onto the rows under them instead of being cut to
+  one row, the note after the label's last line (or under it), the switch centered down the rows
+  and a press anywhere on them turning it; given one row it cuts as before. A shut field's label
+  keeps its ink: the track alone says it cannot be turned.
 
 ## 0.46.0 (2026-12-19)
 
