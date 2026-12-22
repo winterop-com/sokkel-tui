@@ -10,7 +10,7 @@
 //! 80 columns, for `make specimens`.
 //!
 //! With arguments it writes one sheet out as SVG and text, cell for cell, for `make specimens`:
-//! cargo run --example 08_gallery -- <controls|page|table|cards|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|plots|dashboard|variables|kiosk|work|inspector|form|panes|tree|assets|dock|money|codes|schema|editor|slides|deck|rail> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
+//! cargo run --example 08_gallery -- <controls|page|table|cards|overlays|palette|values|simple|fields|content|ops|chat|map|filters|transit|calendar|video|charts|plots|dashboard|variables|kiosk|work|inspector|form|panes|tree|assets|dock|money|codes|schema|editor|slides|deck|rail|range> <theme> <light|dark> <cols> <rows> <out-without-extension> [ascii] [nocolor]
 //!
 //! `controls` is Button and TextField; `page` is PageState, PageHeader and Section; `table` is the
 //! table; `cards` its rows stacked as cards by where each column stands (`stack`); `overlays`
@@ -49,7 +49,8 @@
 //! a stand-in for the app's picture, in preview; `deck` the deck in the audience's view, timed with
 //! captions, in the presenter's view and the deck player's narration row, in preview; `rail` the rail
 //! as an app's own list (a chat app's sidebar: sentence titles, open icons and their fold buttons,
-//! entry menus, the wash alone) in its states.
+//! entry menus, the wash alone) in its states, and the sub navigation column beside a page; `range` the time range picker,
+//! its trigger and its popover open.
 
 use ratatui::{
     Frame, Terminal,
@@ -90,6 +91,7 @@ mod palette;
 mod panes;
 mod plots;
 mod rail;
+mod range;
 mod schema;
 mod simple;
 mod slides;
@@ -442,7 +444,7 @@ fn draw_controls(f: &mut Frame, look: &Look) {
 
 /// The sheets, and the rows each takes at 120 and at 80 columns: the one list of them, which
 /// `make specimens` reads from `08_gallery sheets`.
-const SHEETS: [(&str, u16, u16); 37] = [
+const SHEETS: [(&str, u16, u16); 38] = [
     ("controls", 57, 84),
     ("page", 158, 218),
     ("table", 340, 340),
@@ -460,7 +462,7 @@ const SHEETS: [(&str, u16, u16); 37] = [
     ("transit", 115, 127),
     ("calendar", 74, 126),
     ("video", 197, 180),
-    ("charts", 131, 211),
+    ("charts", 161, 278),
     ("plots", 173, 289),
     ("dashboard", 46, 46),
     ("variables", 47, 50),
@@ -478,8 +480,9 @@ const SHEETS: [(&str, u16, u16); 37] = [
     ("editor", 64, 101),
     ("slides", 144, 248),
     ("deck", 96, 136),
-    ("rail", 58, 88),
+    ("rail", 94, 140),
     ("checks", 45, 82),
+    ("range", 46, 65),
 ];
 
 /// The sheet drawn off screen, `cols` by `rows`.
@@ -537,6 +540,7 @@ fn draw_sheet(f: &mut Frame, sheet: &str, look: &Look) {
         "deck" => deck::draw(f, look),
         "rail" => rail::draw(f, look),
         "checks" => checks::draw(f, look),
+        "range" => range::draw(f, look),
         _ => draw_controls(f, look),
     }
 }

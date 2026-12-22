@@ -24,7 +24,8 @@
 //! - [`section`]: [`Section`], a titled part of a page.
 //! - [`table`]: [`Table`], the one table.
 //! - [`toast`]: [`Toaster`] and [`ToastStack`], short notes over the page's end corner.
-//! - [`rail`], [`top_bar`], [`status_line`]: the frame's parts, and [`shell`] where they go.
+//! - [`rail`], [`top_bar`], [`status_line`]: the frame's parts, and [`shell`] where they go;
+//!   [`sub_nav`] ([`SubNav`]), the second column beside the rail.
 //! - [`dialog`], [`menu`], [`select`]: the overlays, over the popup [`popup`] they share.
 //! - [`banner`]: [`Banner`], a state that holds, across the top of the content.
 //! - [`side_panel`]: [`SidePanel`], the side panel's head (its tabs or its title) and its sizes, and
@@ -36,6 +37,8 @@
 //!   [`dashboard_arrange`]: an arranged grid's palette ([`WidgetPalette`]), its end
 //!   ([`EndZone`]), each place's outline, the aim of a carried panel or widget
 //!   ([`ArrangeCarry`]), and edit mode ([`DashboardEdit`]).
+//! - [`time_range_picker`]: [`TimeRangePicker`], the range a dashboard covers: presets beside a
+//!   calendar for a custom span.
 //! - [`prompt`]: [`Prompt`], a dialog asking for one value.
 //! - [`palette`]: the command palette; [`settings`]: the settings dialog.
 //! - [`badge`] ([`Badge`]), [`chip`] ([`Chip`]), [`stat`] ([`Stat`]), [`group_label`]
@@ -220,6 +223,7 @@ pub mod status;
 pub mod status_line;
 pub mod status_wall;
 pub mod steps_slide;
+pub mod sub_nav;
 pub mod swatch_picker;
 pub mod switch;
 pub mod table;
@@ -228,6 +232,7 @@ pub mod task_card;
 pub mod text;
 pub mod text_field;
 pub mod time_field;
+pub mod time_range_picker;
 pub mod time_zone;
 pub mod title_slide;
 pub mod toast;
@@ -302,9 +307,9 @@ pub use countdown::{
 };
 pub use dashboard::{
     ArrangeWords, Arranged, BarGauge, Bins, Candle, ChartBand, ChartKind, ChartLayer, ChartLine, ChartMark, ChartPanel,
-    ChartWords, ChartZoom, ColorMode, DashboardPanel, Fill, GaugeBar, Legend, LinkedPanel, PanelEvent, PanelFigure,
-    PanelLayout, PanelRead, PanelTool, PanelWords, Points, Series, Span, StatPanel, Threshold, TimeSeriesPanel,
-    ZoomEnd, ZoomGrab,
+    ChartWords, ChartZoom, ColorMode, DashboardPanel, FigureFormat, Fill, FirstRow, GaugeBar, GaugePanel, HeatmapPanel,
+    Legend, LinkedPanel, PanelEvent, PanelFigure, PanelLayout, PanelRead, PanelTool, PanelWords, Points, Series, Span,
+    StatPanel, Threshold, TimeSeriesPanel, ZoomEnd, ZoomGrab,
 };
 pub use dashboard_arrange::{
     Aim, ArrangeCarry, ArrangeCarryEvent, ArrangeEditWords, Carried, DashboardEdit, EditAction, EndZone, PaletteWidget,
@@ -489,6 +494,7 @@ pub use status::Status;
 pub use status_line::{Fact, NoteTone, ServerFact, StatusLine};
 pub use status_wall::{StatusTile, StatusWall, TileSize, WallEvent, WallState, WallStatus, WallWords};
 pub use steps_slide::{StepState, StepsLater, StepsSlide, step_states};
+pub use sub_nav::{SubNav, SubNavEvent, SubNavFrom, SubNavLayout, SubNavState, SubNavWords};
 pub use swatch_picker::{Swatch, SwatchEvent, SwatchPicker, SwatchSize, SwatchState};
 pub use switch::{Switch, SwitchField, SwitchSize, SwitchWords};
 pub use table::{
@@ -503,6 +509,10 @@ pub use text_field::{
     FieldEvent, FieldFocus, FieldState, FieldWords, Issue, IssuePlacement, RequiredMark, TextField, Tone,
 };
 pub use time_field::{Clock, TimeEvent, TimeField, TimeFocus, TimeList, TimeState, TimeWords};
+pub use time_range_picker::{
+    Moment, RangeFocus, RangeHover, RangeLimits, RangePreset, TimeRangeEvent, TimeRangePicker, TimeRangeState,
+    TimeRangeValue, TimeRangeWords,
+};
 pub use time_zone::TimeZone;
 pub use title_slide::TitleSlide;
 pub use toast::{Toast, ToastEvent, ToastFocus, ToastPlace, ToastPriority, ToastStack, ToastType, ToastWords, Toaster};

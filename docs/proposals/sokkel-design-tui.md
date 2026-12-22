@@ -4508,6 +4508,119 @@ The web's held layout while a save settles is the app's: it keeps what Done give
 
 Asked for: `pencil` and `rotate-ccw` in glyphs.json's icons, with their Nerd Font forms.
 
+## (c126) The sub navigation column in cells
+
+sokkel-design's sub-nav has no `cells` note. sokkel-tui draws it (`SubNav`) as the rail's cells and
+`cells.rules` read the rest of the frame:
+
+1. **Widths.** px to columns (`cells.pxPerColumn`): 240 is 29, 192 is 23, 400 is 48; an arrow's
+   16 px step is two columns, `foldBelow`'s 96 px is 11. The column's last column is its edge.
+2. **The edge.** As the rail's: `scroll-track` in the column's `border-strong` edge at rest, and
+   `scroll-thumb` in `primary` (the edge's ground) while hovered, focused or dragged, down the
+   column's full height. The edge's 8 px hit area is that one column.
+3. **Padding and the top row.** A column of padding each side (padX 8); padY and the gap (12) a
+   blank row at regular and none at compact. The top row's title is the group label two columns
+   in (8, 4 and 4 px); a search and a title share what the actions leave, the actions' columns at
+   the row's end. The search and the actions are the app's, drawn in the rooms the layout gives.
+4. **Folded.** The web's closed edge is a handle on a zero-wide column. A cell needs a place to
+   take focus and show it, so sokkel-tui keeps one column for it while folded: the track glyph in
+   `border-strong`, `scroll-thumb` in `primary` while focused, a stop whose Enter, Space or Right
+   opens the column. The pointer passes it by. With no fold (no `onOpenChange`) a closed column
+   takes no column.
+5. **Folding.** The column's 0.4 opacity while a drag would fold it is drawn as the column's
+   `faded.folding` ink over every cell of it, the app's content included (`SubNav::finish`), its
+   rule in the faded edge.
+6. **A held key.** A terminal reports a held key's repeats as presses. So that a held Left stops at
+   the narrowest, a Left within 400 ms of the one before it does not fold; a new press does.
+7. **What is said.** `words.resize` (or `words.show` folded) is the status line's tip while the
+   edge has focus; `words.folded` and `words.unfolded` are said once there as the edge folds or
+   opens the column, the cells form of the live region.
+
+Asked for: a `cells` note for sub-nav saying these, or other readings where they differ.
+
+## (c130) The time range picker's trigger and popover in cells
+
+parts/time-range-picker has no `cells` note. sokkel-tui draws it as its date field, select and
+buttons are drawn:
+
+1. **The trigger.** parts/button outline at sm: the range's name, then `chevron-down` in
+   `muted-foreground`. glyphs.json has no `calendar-range` icon, so the trigger leads with none.
+   Asked for: `calendar-range` in glyphs.json, or the note saying the trigger leads with no icon.
+2. **The popover.** A box on `popover` in its `border-strong` edge at `radius-surface`, its end
+   level with the trigger's end, under the trigger, over it where the window has no room under.
+   No padding of its own: the presets column and the custom column fill it.
+3. **The presets.** A column of 19 (160 px), the `rule` in `border` down its last column, the rules
+   across the custom column meeting it in a tee. A preset a row (32 px is one row), its name a
+   column in, cut with the ellipsis; the chosen one on `secondary` in the label role (reverse
+   video without color); hover on `hover`'s flat ground; focus the focus ring in the row's own end
+   columns (the outline has no offset); a preset turned off in `faint` (its paint is an opacity),
+   still a stop, the status line saying `longest` while it has focus where it is too long.
+4. **The custom column**, from sm (76 columns of window); below it the popover holds the presets
+   alone. Its rows: the heading (`custom` in the label role at its start, `longest` at its end, both
+   in the heading's `muted-foreground`), the months, with times a `rule` row and the two time
+   fields side by side a column apart, then the foot: a `rule` row and Apply (parts/button default
+   at sm) at its end, a column in. 10 px over the heading and the foot's 8 px are no blank row.
+
+Asked for: that reading as the part's `cells` note.
+
+## (c131) A span in the calendar in cells
+
+The custom column's calendar is the date field's (c12): each month 22 columns (the month's name
+in the label role between its chevrons, the weekdays' short names in `muted-foreground`, a row a
+week, a day two columns right-aligned with a column between that holds the focused day's ring).
+Two months side by side two columns apart (16 px) from md (90 columns of window), else one over
+the other a row apart; `‹` at the first month's top start and `›` at the last top end (one over
+the other: the first month's), as react-day-picker sets its nav across the months.
+
+The span: its first and last day on `picked`'s `primary` in `primary-foreground` and the label
+role, the days between on `muted` in `foreground`, the column between two days of the span on
+`muted` too so a week of it reads as one band; without color the ends in reverse video and the
+days between underlined, as they are in sixteen colors, where `muted` and `popover` share a color. Today on the date field's today ground, a shut day in `faint` (dim
+without color), hover on the date field's hover ground. A day turned off by `maxDays` once a first
+day is picked is drawn shut as a day past `max` is.
+
+Picking follows react-day-picker's range (sokkel-ui's calendar): the first pick is a one-day span;
+a day before its first starts it there, after it ends it there; the same day again clears it; a
+span past `maxDays` starts afresh from the day picked. A one-day span applies (with times, while
+its end is after its start).
+
+Asked for: that reading in the note, and whether a one-day span is meant to apply, or Apply waits
+for a second pick.
+
+## (c132) The time range picker's keys in cells
+
+The spec's keys as written: Enter or Space on the trigger opening the popover with focus on the
+chosen preset (the first for a custom span); Tab through the presets, the two chevrons, the day,
+the time fields' own stops (input, then the clock) and Apply; Enter or Space applying a preset, a
+chevron paging both months a month, Enter or Space on Apply applying; the calendar's keys on the
+day (the arrows a day or a week, PageUp and PageDown a month, Home and End the week's ends, past
+`min` and `max` the focus stopping at the bound), the months following the focused day; Escape
+closing without applying, focus back on the trigger (a time field's open list closing first).
+
+Two readings:
+
+1. **Tab at the ends.** A terminal popover is a layer: Tab past Apply goes round to the first
+   preset and Shift+Tab past the first preset to Apply, as the palette and dialogs do; the web's
+   popover lets focus leave. Asked for: the note saying so.
+2. **The chevrons' words.** An icon alone says its name in the status line (principle 23); the
+   spec has no word for them, react-day-picker says its own (Go to the Previous Month).
+   sokkel-tui says `Previous month` and `Next month` as its own words. Asked for: `previousMonth`
+   and `nextMonth` in the words (or the calendar's).
+
+## (c133) The time range picker's span written, and the spinner
+
+1. **The span written.** `words.range` is the app's (appText): a custom span written in its
+   locale. sokkel-tui writes it in English by default as sokkel-ui's `rangeLabel` does (`Oct 3 to
+   Oct 17, 2026`; `Oct 3, 09:00 to Oct 17, 2026, 17:30`; `Oct 3, 2026, 09:00 to 17:30` within one
+   day; on a 12-hour clock `09:00 AM`), its short month names its own words, and takes the app's
+   (`TimeRangePicker::range_label`). Asked for: the short month names in the words, or a note that
+   a renderer without a locale library writes them so.
+2. **The spinner.** A terminal never fetches the calendar, so the popover is never loading by
+   itself. `loading` is kept for an app that reads its limits late: the spinner in the spinner's
+   `muted-foreground` in the middle of the months' place, which keeps its size, and the chevrons
+   and the day are no stops while it shows. Asked for: nothing, unless the spec wants loading
+   left to the web.
+
 ## (d) Where it lives
 
 The proposals land in sokkel-design, as egui's did. sokkel-tui embeds the resolved file at a pinned

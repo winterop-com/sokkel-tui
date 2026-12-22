@@ -47,7 +47,7 @@ the contract say so that it does?
   to what opened a layer when it closes. The rail's edge is a stop after its entries.
 - `table`'s cells take a state the app names in a tone (`Cell::toned`, `StatusTone`: good,
   warning, critical, info, quiet), for health states the run vocabulary lacks (proposal c7).
-- `dashboard`: the grid (spans of twelve by its own width), `DashboardPanel` (head with subtitle,
+- `dashboard`: the grid (spans of twelve by its own width, wide from 107 columns and tablet-wide from 80), `DashboardPanel` (head with subtitle,
   stale mark and tools, the body padded or flush, the foot; loading, empty, failed with Retry and
   stale kept apart) and `StatPanel` (value and unit, thresholds inking or filling, the change, a
   sparkline, a meter toward a target, no data) and `TimeSeriesPanel` (lines in braille, one
@@ -99,6 +99,19 @@ the contract say so that it does?
   in the select's first and the chip's end column, or the switch's own; the select's choices under
   its start; Tab through the variables then out (`VariablesEvent::Leave`), Enter, Space or Down
   opening, Space or Enter turning a toggle, a press on a chip. On the `variables` sheet.
+- `time_range_picker`: `TimeRangePicker`, the range a dashboard covers, as proposals c130 to c133
+  read it: the trigger (button outline at sm, the range's name and `chevron-down`), the popover at
+  its end with the presets column (the default presets named by `lastHours` and `lastDays`, an
+  app's relative, absolute and named ones; the chosen on `secondary`, one reaching outside `min`,
+  `max` or `max_days` turned off in `faint`, still a stop saying `longest`), the custom column from
+  sm (the heading with `longest`, two months side by side from md and one over the other below it,
+  a span picked as react-day-picker's range does: its ends on `primary`, the days between on
+  `muted`, the days past `min`, `max` and a first day's `max_days` reach shut), the start and end
+  time fields with `times` on either clock (Apply waiting for an end after the start), Apply; Tab
+  round the popover's stops, the calendar's keys on the day, Escape closing; the pointer on the
+  trigger, the presets, the chevrons, the days, the times and Apply, a press outside closing it. A
+  custom span written as `rangeLabel` writes it, or in the app's words (`range_label`). On the
+  `range` sheet.
 - `dashboard_arrange` (proposals c124, c125): while arranging, each place's dashed outline over
   the panel's own box (`place_outline`, the place faded whole in `faint` and dim while carried); the palette of widgets over the
   grid (`WidgetPalette`: one-row chips on `card` with their edges, icon and label, a column apart
@@ -393,6 +406,16 @@ the contract say so that it does?
   is neither a lead nor an end value, end values at the end of the title's line before its
   actions and menu (at most half the line, the title giving way), and a line each for the rest,
   their values two columns after the column of names (sokkel-design 9cecb2b).
+- `sub_nav`: `SubNav`, the second column beside the rail (parts/sub-nav), as proposal c126 reads
+  it in cells: 29 columns by default (23 to 48), on `sidebar` with the edge at its end (the track
+  glyph in `border-strong`, `scroll-thumb` in `primary` while hovered, focused or dragged); the top
+  row's title (a group label), a search's room and the actions' columns, the app's content under
+  it (`SubNavLayout`); the edge's keys (two columns a step, Home, End, Enter) and a double click
+  putting the default back; a drag, and with `folds` a fold by a drag under `foldBelow` (faded
+  while it would fold, `SubNav::finish`) or by Left at the narrowest (not a held key's repeat), the
+  closed edge a one-column stop opening it with Enter, Space or Right; `words.folded` and
+  `words.unfolded` said once (`SubNavEvent::said`), the edge's name its tip; not drawn below
+  `from` (`SubNav::window`). On the `rail` sheet.
 - `rail`, `top_bar`, `status_line`, `shell` (step 5): the rail's head, groups, entries (icon,
   label, count, unread dot, the active bar, a description under it, parents folding their
   children under their labels, a status dot in a tone; collapsed, a parent's children in a flyout beside the rail, which
@@ -494,6 +517,14 @@ the contract say so that it does?
   `Pointer::ctrl` and `Pointer::shift` carry what SGR reporting holds with a press, the right
   button is `PointerKind::RightPress`, and `Held` is the one drag threshold (a drag once the
   pointer leaves the pressed cell). `run` reads every event through the reader.
+- The dashboard's panels of their own (contract 0.46.1, on the `charts` sheet): `GaugePanel`
+  (parts/gauge-panel's `cells`: the figure, the label, a blank row, the meter, the band, one in the
+  dial's color without thresholds, and the ends; no figure the dash in the first step's color)
+  and `HeatmapPanel` (the heatmap kind with the panel's defaults: `FirstRow::Bottom`, the scale
+  shown in `warning` from 0, `[x, y, figure]` cells summed). `BarGauge`'s figure column five
+  wide at least and its missing reading in the first step's color. `decimals` left out writes
+  `formatValue`'s places (`format_figure`), and `FigureFormat` is an app's `format`. The grid's
+  spans wide from 107 columns and tablet-wide from 80, as dashboard-grid's `cells` note says.
 - `progress_cell`, `checkbox_field`, `refresh_control` (contract 0.46.1, on the `checks` sheet):
   `ProgressCell` as its `cells` note reads it (the track in `rule-heavy` over what the count
   leaves, the share in the state's ground, `done/total` right-aligned in `countChars` columns,
