@@ -12,7 +12,7 @@ publish = false
 [workspace.dependencies]
 # The code editor's find bar: a pattern with a lookaround or a backreference, as the web's
 # ECMAScript patterns have them (a pattern without them runs on the regex crate, linear in time).
-fancy-regex = "0.20"
+fancy-regex = "0.21"
 # A time zone by name (the IANA database: the system's own, bundled only where a platform has none).
 jiff = "1.1"
 pulldown-cmark = { version = "0.13", default-features = false }
