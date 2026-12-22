@@ -24,7 +24,8 @@
 //! - [`section`]: [`Section`], a titled part of a page.
 //! - [`table`]: [`Table`], the one table.
 //! - [`toast`]: [`Toaster`] and [`ToastStack`], short notes over the page's end corner.
-//! - [`rail`], [`top_bar`], [`status_line`]: the frame's parts, and [`shell`] where they go.
+//! - [`rail`], [`top_bar`], [`status_line`]: the frame's parts, and [`shell`] where they go;
+//!   [`sub_nav`] ([`SubNav`]), the second column beside the rail.
 //! - [`dialog`], [`menu`], [`select`]: the overlays, over the popup [`popup`] they share.
 //! - [`banner`]: [`Banner`], a state that holds, across the top of the content.
 //! - [`side_panel`]: [`SidePanel`], the side panel's head (its tabs or its title) and its sizes, and
@@ -216,6 +217,7 @@ pub mod status;
 pub mod status_line;
 pub mod status_wall;
 pub mod steps_slide;
+pub mod sub_nav;
 pub mod swatch_picker;
 pub mod switch;
 pub mod table;
@@ -481,6 +483,7 @@ pub use status::Status;
 pub use status_line::{Fact, NoteTone, ServerFact, StatusLine};
 pub use status_wall::{StatusTile, StatusWall, TileSize, WallEvent, WallState, WallStatus, WallWords};
 pub use steps_slide::{StepState, StepsLater, StepsSlide, step_states};
+pub use sub_nav::{SubNav, SubNavEvent, SubNavFrom, SubNavLayout, SubNavState, SubNavWords};
 pub use swatch_picker::{Swatch, SwatchEvent, SwatchPicker, SwatchSize, SwatchState};
 pub use switch::{Switch, SwitchField, SwitchSize, SwitchWords};
 pub use table::{

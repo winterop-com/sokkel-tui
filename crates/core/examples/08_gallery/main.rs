@@ -49,7 +49,7 @@
 //! a stand-in for the app's picture, in preview; `deck` the deck in the audience's view, timed with
 //! captions, in the presenter's view and the deck player's narration row, in preview; `rail` the rail
 //! as an app's own list (a chat app's sidebar: sentence titles, open icons and their fold buttons,
-//! entry menus, the wash alone) in its states.
+//! entry menus, the wash alone) in its states, and the sub navigation column beside a page.
 
 use ratatui::{
     Frame, Terminal,
@@ -478,7 +478,7 @@ const SHEETS: [(&str, u16, u16); 37] = [
     ("editor", 64, 101),
     ("slides", 144, 248),
     ("deck", 96, 136),
-    ("rail", 58, 88),
+    ("rail", 94, 140),
     ("checks", 45, 82),
 ];
 
