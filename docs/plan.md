@@ -164,8 +164,9 @@ the contract say so that it does?
   - `switch`: `Switch` and `SwitchField`, sokkel-ui's switch, which the contract has no part for
     yet (proposal c46): the track (`spacing-switch-width`) on `primary` or `input`, the thumb a
     `status-dot` at its end, focus, shut, Enter or Space; the field's label, note, reason, issues,
-    and what it does in the status line. `TextField::bare` and `ColorField::bare` for a row that
-    names the control.
+    and what it does in the status line; the label and the reason wrapping onto the rows under
+    them (`SwitchField::rows`), the switch centered down them, a shut label keeping its ink.
+    `TextField::bare` and `ColorField::bare` for a row that names the control.
   - `schema_form`: `SchemaForm` (proposal c47), the grid (two columns from 64, short fields one
     each, a nested object's box with its legend) and the inline rows (property rows, a component
     section per object), strings, long text, numbers (scrubbed inline), choices, switches, the
@@ -422,7 +423,9 @@ the contract say so that it does?
   `own_page`, `ShellApp::fold`), an entry's menu from its more button (`RailEntry::actions`,
   `ShellApp::rail_action`, `rail.actions`) and the wash alone (`RailActiveStyle::Wash`); the
   sentence title in the entries' icon column and the fold button's state said in words
-  (`foldingRail.unfold` and `foldingRail.fold`, c116 as sokkel-design dc8852e answered it). A side panel (`ShellApp::panel_width`/`panel`, `Shell::panel`: from lg a
+  (`foldingRail.unfold` and `foldingRail.fold`, c116 as sokkel-design dc8852e answered it). An editor's
+  ribbon (`Rail::ribbon`): a press while active wears the active paints of its form, and no place
+  or parent holding it is marked. A side panel (`ShellApp::panel_width`/`panel`, `Shell::panel`: from lg a
   column at the window's end on the `sidebar` ground behind an edge, level with the top bar, a
   sheet over the page under the scrim below it), its head (`SidePanel`: tabs or a title,
   `ShellApp::panel_tabs`; its end keeping 6 columns for the toggle, 1 in the sheet; tabs as pane
@@ -588,7 +591,9 @@ the contract say so that it does?
   contract resolves a `status-pending` wash), its actions and confirm; the sortable grid moving cards by keys and
   drag, by the whole card or by its grip (`SortHandle::Grip`), and a card of a grid with a `kind`
   carried out to a target elsewhere (`SortEvent::Carry`, `Drop`, `SortableGrid::drag_data`;
-  proposal c93); the board item panel with its checklist. On the `content` sheet. Not yet: syntax
+  proposal c93); the board item panel with its checklist. The words a `[[link]]` with no label of
+  its own shows, and a note embed drawn as its framed link (`links.label`,
+  `MarkdownView::link_label`). On the `content` sheet. Not yet: syntax
   highlighting beyond a small reader, diagrams and math drawn (their source shows), images.
 - `freshness`, `alert_ticker`, `status_wall`, `server_menu`, `run_timeline`, `tour`: the ops parts
   of contract e2ecabf, drawn as proposal c15 reads them (none has a `cells` note yet). Freshness by

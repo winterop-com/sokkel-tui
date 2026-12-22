@@ -467,7 +467,7 @@ const SHEETS: [(&str, u16, u16); 37] = [
     ("kiosk", 103, 103),
     ("work", 145, 145),
     ("inspector", 85, 158),
-    ("form", 68, 96),
+    ("form", 74, 102),
     ("panes", 52, 96),
     ("tree", 70, 137),
     ("assets", 72, 87),

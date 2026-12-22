@@ -3,9 +3,10 @@
 //! and Recent, titled as written; the conversation shown on its wash alone. Then the same list in
 //! its states: keyboard focus on a more button and on a fold button, the pointer over a row, an
 //! entry's menu open under its row, and the rail collapsed; last, the default looks beside it
-//! (caps titles, the bar, chevrons) for comparison. Under them the sub navigation column beside
-//! a page: a tree of folders under its title; a search with an action; its edge focused; a drag
-//! past its fold; folded, its closed edge focused.
+//! (caps titles, the bar, chevrons) for comparison, and an editor's ribbon whose press carries the
+//! selection. Under them the sub navigation column beside a page: a tree of folders under its
+//! title; a search with an action; its edge focused; a drag past its fold; folded, its closed edge
+//! focused.
 
 use ratatui::{
     Frame,
@@ -120,6 +121,24 @@ fn rail<'a>(look: &'a Look) -> Rail<'a> {
         })
 }
 
+/// An editor's ribbon: Home a place, shown; Pages, Search and Tags presses that switch the column
+/// beside it, Pages pressed.
+fn ribbon<'a>(look: &'a Look) -> Rail<'a> {
+    let g = look.glyphs();
+    Rail::new(look, "T", "Tidevann")
+        .groups([RailGroup::new(
+            None,
+            [
+                RailEntry::new("Home").icon(icon(look, "⌂", "H")).active(),
+                RailEntry::new("Pages").icon(g.table).press().active(),
+                RailEntry::new("Search").icon(icon(look, "⌕", "/")).press(),
+                RailEntry::new("Tags").icon("#").press(),
+            ],
+        )])
+        .collapsed(true, false)
+        .ribbon(true)
+}
+
 /// The same places in the default looks: caps titles, the bar, chevrons, no menus.
 fn plain<'a>(look: &'a Look) -> Rail<'a> {
     let groups = groups(look, true)
@@ -191,6 +210,13 @@ fn panels(look: &Look) -> Vec<Panel<'_>> {
             words: "Collapsed: icons, rules for titles.",
             rail: rail(look).collapsed(true, true),
             width: Rail::new(look, "T", "").collapsed(true, true).width(),
+            menu: None,
+            hover: None,
+        },
+        Panel {
+            words: "A ribbon: Pages pressed, Home not marked.",
+            rail: ribbon(look),
+            width: ribbon(look).width(),
             menu: None,
             hover: None,
         },

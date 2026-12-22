@@ -918,6 +918,33 @@ fn a_link_between_notes_takes_the_glyph_sets_chevron() {
 }
 
 #[test]
+fn links_label_gives_a_link_without_words_of_its_own_the_apps() {
+    let look = look();
+    let tree = MarkdownTree::parse(
+        "See [[runbooks/sync-inventory]], [[runbooks/sync-inventory#Retries]], [[runbooks/x|the steps]] and [[nowhere]].\n\n![[runbooks/sync-inventory]]\n",
+    );
+    let view = MarkdownView::new(&look, &tree).link_label(|target, heading| match (target, heading) {
+        ("runbooks/sync-inventory", None) => Some("Sync inventory".into()),
+        ("runbooks/sync-inventory", Some(h)) => Some(format!("Sync inventory: {h}")),
+        ("runbooks/x", _) => Some("never asked".into()),
+        _ => Some(String::new()),
+    });
+    let mut st = MarkdownState::new();
+    let buf = draw_md(&view, &mut st, 120, 6);
+    let all = snapshot::text(&buf);
+    assert!(
+        row(&buf, 0).contains("See Sync inventory, Sync inventory: Retries, the steps and nowhere."),
+        "{all}"
+    );
+    assert!(!all.contains("never asked"), "{all}");
+    // The embed drawn as its framed link takes the app's words too.
+    assert!(all.lines().skip(1).any(|l| l.contains("Sync inventory")), "{all}");
+    // The link still opens its target, which the status line says.
+    view.handle(&mut st, KeyPress::new(Key::Tab));
+    assert_eq!(view.tip(&st).as_deref(), Some("runbooks/sync-inventory"));
+}
+
+#[test]
 fn mentions_of_the_people_given_are_chips_the_readers_own_on_the_warning_wash() {
     let look = look();
     let tree = MarkdownTree::parse(

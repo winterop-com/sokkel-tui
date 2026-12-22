@@ -101,6 +101,48 @@ fn a_switch_field_draws_its_label_note_and_switch_at_the_end() {
     assert_eq!(buf[(38, 0)].symbol(), look.glyphs().status_dot);
 }
 
+#[test]
+fn a_long_label_and_reason_wrap_beside_the_switch() {
+    let look = look();
+    let field = SwitchField::new(&look, true, "Keep the failed runs of every nightly job for a month")
+        .note("default")
+        .reason(Some(
+            "Only grace can change this setting while the harbor project is locked",
+        ));
+    // 30 columns: the switch's 4 and a column leave 25 for the words.
+    assert_eq!(field.rows(30), 6);
+    let buf = buffer(30, 6, |f| f.render_widget(&field, Rect::new(0, 0, 30, 6)));
+    let rows: Vec<String> = text(&buf).lines().map(|l| l.trim_end().to_string()).collect();
+    assert_eq!(rows[0], "Keep the failed runs of");
+    assert_eq!(rows[1], "every nightly job for a");
+    assert!(rows[2].starts_with("month default "), "{}", rows[2]);
+    assert_eq!(rows[3], "Only grace can change");
+    // The switch centered down the rows, at the end.
+    assert_eq!(buf[(29, 2)].symbol(), " ");
+    assert_eq!(buf[(28, 2)].symbol(), look.glyphs().status_dot);
+    // Shut, the label keeps its ink; the reason is muted.
+    assert_eq!(buf[(0, 0)].fg, look.token("foreground"));
+    assert_eq!(buf[(0, 3)].fg, look.token("muted-foreground"));
+    // A press anywhere on its rows would turn it, were it not shut.
+    let open = SwitchField::new(&look, true, "Keep the failed runs of every nightly job for a month");
+    let press = Pointer::new(PointerKind::Press, Position::new(3, 2));
+    assert!(open.pointer(Rect::new(0, 0, 30, 6), press));
+    assert!(!open.pointer(
+        Rect::new(0, 0, 30, 6),
+        Pointer::new(PointerKind::Press, Position::new(3, 3))
+    ));
+}
+
+#[test]
+fn a_switch_field_given_one_row_cuts_its_label() {
+    let look = look();
+    let field = SwitchField::new(&look, false, "Keep the failed runs of every nightly job");
+    let buf = buffer(30, 1, |f| f.render_widget(&field, Rect::new(0, 0, 30, 1)));
+    let row = text(&buf);
+    assert!(row.starts_with("Keep the failed runs of"), "{row}");
+    assert!(row.contains('…'), "{row}");
+}
+
 // The bare text field.
 
 #[test]

@@ -817,6 +817,56 @@ fn a_pressed_entry_shows_the_accent_on_its_icon_alone_with_no_wash_and_no_bar() 
 }
 
 #[test]
+fn in_a_ribbon_a_press_while_active_is_marked_and_no_place_is() {
+    for scheme in [Scheme::Dark, Scheme::Light] {
+        let look = Look::new("tidevann", scheme).unwrap();
+        let t = |c| look.terminal(c);
+        let paint = |key: &str, field: &str| look.paint(&format!("rail.base.{key}"), field).unwrap();
+        let frame = t(paint("rest.frame", "ground"));
+
+        // Expanded: Details wears the place's bar and wash, Runs (the place shown) neither.
+        let r = pressed_rail(&look).ribbon(true);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 29, 8));
+        (&r).render(buf.area, &mut buf);
+        let (lx, y) = find(&buf, "Details");
+        assert_eq!(buf[(0, y)].symbol(), "▌", "the bar");
+        assert_eq!(buf[(5, y)].bg, t(paint("active.entry", "ground")));
+        assert_eq!(buf[(lx, y)].fg, t(paint("active.entry", "ink")));
+        assert_ne!(
+            buf[(lx - 2, y)].fg,
+            t(paint("pressed.entryIcon", "ink")),
+            "not the accent"
+        );
+        let (_, runs) = find(&buf, "Runs");
+        assert_ne!(buf[(0, runs)].symbol(), "▌");
+        assert!((0..28).all(|x| buf[(x, runs)].bg == frame), "the place unmarked");
+
+        // Collapsed: the icon entry's wash on the press, none on the place.
+        let r = pressed_rail(&look).collapsed(true, true).ribbon(true);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 7, 8));
+        (&r).render(buf.area, &mut buf);
+        let (_, y) = find(&buf, "=");
+        assert_eq!(buf[(1, y)].bg, t(paint("active.entry", "ground")));
+        let (_, runs) = find(&buf, ">");
+        assert!((0..6).all(|x| buf[(x, runs)].bg == frame));
+
+        // Nothing pressed (the column folded): nothing is marked.
+        let r = Rail::new(&look, "T", "Tidevann")
+            .groups([RailGroup::new(
+                Some("Workspace"),
+                [
+                    RailEntry::new("Runs").icon(">").active(),
+                    RailEntry::new("Details").icon("=").press(),
+                ],
+            )])
+            .ribbon(true);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 29, 8));
+        (&r).render(buf.area, &mut buf);
+        assert!(lines(&buf).iter().all(|l| !l.contains('▌')), "{:?}", lines(&buf));
+    }
+}
+
+#[test]
 fn a_pressed_entry_is_no_place_the_folds_follow() {
     let pressed = RailEntry::new("Details").press().active();
     assert!(pressed.is_pressed() && !pressed.is_place_shown());

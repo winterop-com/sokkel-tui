@@ -46,6 +46,19 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   focused or dragged, its keys (two columns a step, Home, End, Enter, a double click), a drag, and
   with `folds` a fold by a drag past `foldBelow` or Left at the narrowest, the closed edge opening
   it again, each said in the status line; not drawn below `from`. On the `rail` sheet.
+- `MarkdownView::link_label` (parts/markdown-view `links.label`): the words a `[[link]]` with no
+  label of its own shows, and a note embed drawn as its framed link; its target still opened and
+  said.
+- `Rail::ribbon` (parts/rail `ribbon`): a press while active wears the active paints of its form,
+  and no place, nor a parent holding it, is marked as shown.
+- `SwitchField::rows`: the rows a switch field takes at a width.
+
+### Changed
+
+- `SwitchField`: a long label and a reason wrap onto the rows under them instead of being cut to
+  one row, the note after the label's last line (or under it), the switch centered down the rows
+  and a press anywhere on them turning it; given one row it cuts as before. A shut field's label
+  keeps its ink: the track alone says it cannot be turned.
 
 ## 0.46.0 (2026-12-19)
 
