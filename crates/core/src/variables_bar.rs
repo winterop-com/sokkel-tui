@@ -172,9 +172,7 @@ impl<'a> VariablesBar<'a> {
     }
 
     fn switch(&self, on: bool, focused: bool) -> Switch<'a> {
-        Switch::new(self.look, on, "")
-            .size(SwitchSize::Sm)
-            .focused(focused)
+        Switch::new(self.look, on, "").size(SwitchSize::Sm).focused(focused)
     }
 
     /// The chips and the end in `area`, wrapping a row at a time.

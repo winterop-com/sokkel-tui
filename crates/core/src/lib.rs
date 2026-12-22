@@ -292,13 +292,13 @@ pub use countdown::{
     Countdown, CountdownShape, CountdownState, CountdownTone, CountdownWords, countdown_at, countdown_ms,
     countdown_text,
 };
-pub use dashboard_row::{DashboardRow, DashboardRowLayout, DashboardRowWords};
 pub use dashboard::{
     ArrangeWords, Arranged, BarGauge, Bins, Candle, ChartBand, ChartKind, ChartLayer, ChartLine, ChartMark, ChartPanel,
     ChartWords, ChartZoom, ColorMode, DashboardPanel, Fill, GaugeBar, Legend, LinkedPanel, PanelEvent, PanelFigure,
     PanelLayout, PanelRead, PanelTool, PanelWords, Points, Series, Span, StatPanel, Threshold, TimeSeriesPanel,
     ZoomEnd, ZoomGrab,
 };
+pub use dashboard_row::{DashboardRow, DashboardRowLayout, DashboardRowWords};
 pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, DateState, DateWords, Day};
 pub use deck::{
     Deck, DeckAction, DeckCaption, DeckCue, DeckEvent, DeckSlide, DeckState, DeckStop, DeckView, DeckWords, caption_at,

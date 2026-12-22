@@ -80,7 +80,14 @@ fn bars(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     let mut y = y0;
     heading(f, look, x, y, "Variables bar");
     y += 2;
-    note(f, look, x, y, w, "rest: selects and a toggle, the end's controls at the end");
+    note(
+        f,
+        look,
+        x,
+        y,
+        w,
+        "rest: selects and a toggle, the end's controls at the end",
+    );
     y += 1;
     y += bar(f, look, x, y, w, &VariablesState::default(), false) + 1;
     note(f, look, x, y, w, "focus on Job, then on the Retries toggle");
@@ -127,7 +134,14 @@ fn rows(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     let mut y = y0;
     heading(f, look, x, y, "Dashboard row");
     y += 2;
-    note(f, look, x, y, w, "open, with an action at the head's end, over its grid");
+    note(
+        f,
+        look,
+        x,
+        y,
+        w,
+        "open, with an action at the head's end, over its grid",
+    );
     y += 1;
     let add = Button::new(look, "Add panel")
         .variant(ButtonVariant::Ghost)
@@ -158,7 +172,10 @@ fn rows(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
             "collapsed, keyboard focus",
             DashboardRow::new(look, "Errors").count(1).open(false).focused(true),
         ),
-        ("open, the pointer on the toggle", DashboardRow::new(look, "Throughput").hovered(true)),
+        (
+            "open, the pointer on the toggle",
+            DashboardRow::new(look, "Throughput").hovered(true),
+        ),
     ];
     for (what, r) in &cases {
         note(f, look, x, y, w, what);
@@ -169,7 +186,14 @@ fn rows(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
         y += 2;
     }
     let narrow = w.min(30);
-    note(f, look, x, y, w, &format!("{narrow} columns: the title cut before the rule"));
+    note(
+        f,
+        look,
+        x,
+        y,
+        w,
+        &format!("{narrow} columns: the title cut before the rule"),
+    );
     y += 1;
     let long = DashboardRow::new(look, "Runs by project and job")
         .count(12)

@@ -170,12 +170,9 @@ impl<'a> DashboardRow<'a> {
         let actions_w = self.actions.min(head.width.saturating_sub(6));
         let actions = Rect::new(head.right() - actions_w, head.y, actions_w, head.height);
         // The toggle narrows before the rule: it keeps what the actions and a column leave.
-        let room = head
-            .width
-            .saturating_sub(if actions_w > 0 { actions_w + 1 } else { 0 });
+        let room = head.width.saturating_sub(if actions_w > 0 { actions_w + 1 } else { 0 });
         let toggle = Rect::new(head.x, head.y, self.toggle_width().min(room), head.height);
-        let grid = (self.open && area.height > 1)
-            .then(|| Rect::new(area.x, area.y + 1, area.width, area.height - 1));
+        let grid = (self.open && area.height > 1).then(|| Rect::new(area.x, area.y + 1, area.width, area.height - 1));
         DashboardRowLayout {
             head,
             toggle,
@@ -241,11 +238,7 @@ impl Widget for &DashboardRow<'_> {
         }
         .unwrap_or_else(|| look.color("foreground"));
         let end = l.toggle.right().saturating_sub(1);
-        let chevron = if self.open {
-            glyphs.chevron_down
-        } else {
-            glyphs.chevron
-        };
+        let chevron = if self.open { glyphs.chevron_down } else { glyphs.chevron };
         put(buf, l.toggle.x + 1, y, end, chevron, Style::new().fg(t(quiet)));
         let x = l.toggle.x + 3;
         let count = self.count_words();

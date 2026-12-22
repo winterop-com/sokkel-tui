@@ -40,10 +40,7 @@ fn an_open_row_is_its_toggle_and_a_rule_over_its_grid() {
     assert_eq!(buf[(13, 0)].symbol(), "\u{2500}");
     assert_eq!(buf[(29, 0)].symbol(), "\u{2500}");
     assert_eq!(buf[(30, 0)].symbol(), " ");
-    assert_eq!(
-        buf[(13, 0)].fg,
-        look.fill("dashboard-row.base.rest.rule", "ground")
-    );
+    assert_eq!(buf[(13, 0)].fg, look.fill("dashboard-row.base.rest.rule", "ground"));
     let l = r.layout(Rect::new(0, 0, 40, 10));
     assert_eq!(l.actions, Rect::new(31, 0, 9, 1));
     assert_eq!(l.grid, Some(Rect::new(0, 1, 40, 9)));
@@ -136,7 +133,10 @@ fn the_bar_wraps_and_keeps_its_end_at_the_last_lines_end() {
     assert_eq!(l.end, vec![Rect::new(22, 1, 8, 1)]);
     assert_eq!(l.rows, 2);
     // Where the end does not fit after the chips, a line of its own.
-    assert_eq!(bar(&look).end([20]).layout(Rect::new(0, 0, 30, 5)).end, vec![Rect::new(10, 2, 20, 1)]);
+    assert_eq!(
+        bar(&look).end([20]).layout(Rect::new(0, 0, 30, 5)).end,
+        vec![Rect::new(10, 2, 20, 1)]
+    );
 }
 
 #[test]
@@ -156,7 +156,10 @@ fn keys_open_a_select_choose_and_turn_a_toggle() {
     assert_eq!(s.open, None);
     assert_eq!(b.handle(&mut s, KeyPress::new(Key::Tab)), VariablesEvent::Moved);
     assert_eq!(s.focus, Some(1));
-    assert_eq!(b.handle(&mut s, KeyPress::new(Key::Char(' '))), VariablesEvent::Turned(1, true));
+    assert_eq!(
+        b.handle(&mut s, KeyPress::new(Key::Char(' '))),
+        VariablesEvent::Turned(1, true)
+    );
     assert_eq!(b.handle(&mut s, KeyPress::new(Key::Tab)), VariablesEvent::Leave(true));
     assert_eq!(s.focus, None);
 }
@@ -181,6 +184,9 @@ fn a_press_opens_a_select_chooses_and_turns_a_toggle_by_its_label() {
         b.pointer(&mut s, window, area, press(list.x + 3, 4)),
         VariablesEvent::Chose(0, 2)
     );
-    assert_eq!(b.pointer(&mut s, window, area, press(24, 0)), VariablesEvent::Turned(1, true));
+    assert_eq!(
+        b.pointer(&mut s, window, area, press(24, 0)),
+        VariablesEvent::Turned(1, true)
+    );
     assert_eq!(s.focus, Some(1));
 }
