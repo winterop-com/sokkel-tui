@@ -47,7 +47,7 @@ the contract say so that it does?
   to what opened a layer when it closes. The rail's edge is a stop after its entries.
 - `table`'s cells take a state the app names in a tone (`Cell::toned`, `StatusTone`: good,
   warning, critical, info, quiet), for health states the run vocabulary lacks (proposal c7).
-- `dashboard`: the grid (spans of twelve by its own width), `DashboardPanel` (head with subtitle,
+- `dashboard`: the grid (spans of twelve by its own width, wide from 107 columns and tablet-wide from 80), `DashboardPanel` (head with subtitle,
   stale mark and tools, the body padded or flush, the foot; loading, empty, failed with Retry and
   stale kept apart) and `StatPanel` (value and unit, thresholds inking or filling, the change, a
   sparkline, a meter toward a target, no data) and `TimeSeriesPanel` (lines in braille, one
@@ -87,6 +87,19 @@ the contract say so that it does?
   across, the day under the pointer said. Not yet: radar, rose, rings, treemap, sunburst, sankey
   and parallel (not read in cells at a panel's size), the stat tile's arranged tools, the arranged
   grid's widget palette and its end drop zone.
+- `dashboard_row`: `DashboardRow` (proposal c122), a collapsible group of panels: the head a row,
+  the toggle padded a column each end (the ring's glyphs there on focus), `chevron-down` open or
+  `chevron-right` collapsed in `muted-foreground`, the title in the body role cut first, the count
+  (`dashboardRow.panels`) after it while collapsed, a `rule` in `border` to the app's actions
+  (`DashboardRow::actions`, `actions_area`); the grid under the head (`DashboardRowLayout::grid`)
+  gone while collapsed; Enter, Space or a press on the toggle opening or collapsing it.
+  `variables_bar`: `VariablesBar` (proposal c123), the dashboard's variables as one-row chips (the
+  label on `secondary` with `edge-start`, then a bare select on `field` with `chevron-down` and
+  `edge-end`, at least 12 columns, or a small switch), a column apart and wrapping, the end's
+  controls (the app's, in the columns it asks for) at the last line's end; focus the ring inset
+  in the select's first and the chip's end column, or the switch's own; the select's choices under
+  its start; Tab through the variables then out (`VariablesEvent::Leave`), Enter, Space or Down
+  opening, Space or Enter turning a toggle, a press on a chip. On the `variables` sheet.
 - `time_range_picker`: `TimeRangePicker`, the range a dashboard covers, as proposals c130 to c133
   read it: the trigger (button outline at sm, the range's name and `chevron-down`), the popover at
   its end with the presets column (the default presets named by `lastHours` and `lastDays`, an
@@ -382,6 +395,16 @@ the contract say so that it does?
   is neither a lead nor an end value, end values at the end of the title's line before its
   actions and menu (at most half the line, the title giving way), and a line each for the rest,
   their values two columns after the column of names (sokkel-design 9cecb2b).
+- `sub_nav`: `SubNav`, the second column beside the rail (parts/sub-nav), as proposal c126 reads
+  it in cells: 29 columns by default (23 to 48), on `sidebar` with the edge at its end (the track
+  glyph in `border-strong`, `scroll-thumb` in `primary` while hovered, focused or dragged); the top
+  row's title (a group label), a search's room and the actions' columns, the app's content under
+  it (`SubNavLayout`); the edge's keys (two columns a step, Home, End, Enter) and a double click
+  putting the default back; a drag, and with `folds` a fold by a drag under `foldBelow` (faded
+  while it would fold, `SubNav::finish`) or by Left at the narrowest (not a held key's repeat), the
+  closed edge a one-column stop opening it with Enter, Space or Right; `words.folded` and
+  `words.unfolded` said once (`SubNavEvent::said`), the edge's name its tip; not drawn below
+  `from` (`SubNav::window`). On the `rail` sheet.
 - `rail`, `top_bar`, `status_line`, `shell` (step 5): the rail's head, groups, entries (icon,
   label, count, unread dot, the active bar, a description under it, parents folding their
   children under their labels, a status dot in a tone; collapsed, a parent's children in a flyout beside the rail, which
@@ -483,6 +506,26 @@ the contract say so that it does?
   `Pointer::ctrl` and `Pointer::shift` carry what SGR reporting holds with a press, the right
   button is `PointerKind::RightPress`, and `Held` is the one drag threshold (a drag once the
   pointer leaves the pressed cell). `run` reads every event through the reader.
+- The dashboard's panels of their own (contract 0.46.1, on the `charts` sheet): `GaugePanel`
+  (parts/gauge-panel's `cells`: the figure, the label, a blank row, the meter, the band, one in the
+  dial's color without thresholds, and the ends; no figure the dash in the first step's color)
+  and `HeatmapPanel` (the heatmap kind with the panel's defaults: `FirstRow::Bottom`, the scale
+  shown in `warning` from 0, `[x, y, figure]` cells summed). `BarGauge`'s figure column five
+  wide at least and its missing reading in the first step's color. `decimals` left out writes
+  `formatValue`'s places (`format_figure`), and `FigureFormat` is an app's `format`. The grid's
+  spans wide from 107 columns and tablet-wide from 80, as dashboard-grid's `cells` note says.
+- `progress_cell`, `checkbox_field`, `refresh_control` (contract 0.46.1, on the `checks` sheet):
+  `ProgressCell` as its `cells` note reads it (the track in `rule-heavy` over what the count
+  leaves, the share in the state's ground, `done/total` right-aligned in `countChars` columns,
+  `progress_share` for a column's sort, `say` for the status line; quiet in each piece's
+  `faded.quiet`, dimmed where the contract resolves none, proposal c118). `CheckboxField`,
+  `CheckboxList` and the bare `Checkbox` as theirs read them (the box, a column, the wrapping
+  label and description, the dot, quiet and struck through, the critical tone's box, hover, the
+  ring either side of the box, shut still a stop saying its reason, disabled passed over).
+  `RefreshControl` as proposal c119 reads it: the updated words from sm, a ghost button group
+  (refresh, the pause, the interval with its chevron) closed by the group's edge glyphs, the
+  spinner in the refresh mark's place while refreshing, the interval menu's radio rows closing
+  on a choice, each button's name in the status line.
 - `meter`, `rating`, `tags_field`, `notification_inbox`: four parts in preview (contract 0.37.2),
   drawn by their specs' `cells` notes (from proposal c9, in sokkel-design fda381b and 4309a15). The
   meter's label, value and `rule-heavy` track in its tone; the rating's stars, shown (a fraction
@@ -883,7 +926,7 @@ the contract say so that it does?
   drawn from a JSON Schema, in the grid or the inline rows (Ctrl+L), submitted by Ctrl+S.
 - `crates/core/examples/10_wall.rs` (`cargo run --example 10_wall`): Tidevann's operations wall in
   the kiosk frame, full screen from the start; `--frame` draws one frame.
-- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `plots`, `dashboard`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`, `assets`, `dock`, `money`, `slides`, `deck`), every part in its variants and states, in
+- `crates/core/examples/08_gallery/`: browsed in the terminal with no arguments; the parts sheets (`controls`, `page`, `table`, `overlays`, `palette`, `values`, `simple`, `fields`, `content`, `ops`, `chat`, `map`, `filters`, `transit`, `calendar`, `video`, `charts`, `plots`, `dashboard`, `variables`, `kiosk`, `work`, `inspector`, `form`, `panes`, `tree`, `assets`, `dock`, `money`, `slides`, `deck`, `checks`), every part in its variants and states, in
   color, in ASCII and without color.
 
 ## What comes next, in order

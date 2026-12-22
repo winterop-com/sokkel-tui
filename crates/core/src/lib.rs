@@ -24,13 +24,16 @@
 //! - [`section`]: [`Section`], a titled part of a page.
 //! - [`table`]: [`Table`], the one table.
 //! - [`toast`]: [`Toaster`] and [`ToastStack`], short notes over the page's end corner.
-//! - [`rail`], [`top_bar`], [`status_line`]: the frame's parts, and [`shell`] where they go.
+//! - [`rail`], [`top_bar`], [`status_line`]: the frame's parts, and [`shell`] where they go;
+//!   [`sub_nav`] ([`SubNav`]), the second column beside the rail.
 //! - [`dialog`], [`menu`], [`select`]: the overlays, over the popup [`popup`] they share.
 //! - [`banner`]: [`Banner`], a state that holds, across the top of the content.
 //! - [`side_panel`]: [`SidePanel`], the side panel's head (its tabs or its title) and its sizes, and
 //!   [`PanelStrip`], its tabs at the window's foot below md.
 //! - [`dashboard`]: the dashboard grid, [`DashboardPanel`], [`StatPanel`], [`TimeSeriesPanel`],
-//!   [`ChartPanel`] (the chart's other kinds in cells, proposal c36) and [`BarGauge`].
+//!   [`ChartPanel`] (the chart's other kinds in cells, proposal c36) and [`BarGauge`];
+//!   [`dashboard_row`] ([`DashboardRow`]), a collapsible group of panels, and [`variables_bar`]
+//!   ([`VariablesBar`]), the dashboard's variables across its top.
 //! - [`time_range_picker`]: [`TimeRangePicker`], the range a dashboard covers: presets beside a
 //!   calendar for a custom span.
 //! - [`prompt`]: [`Prompt`], a dialog asking for one value.
@@ -107,6 +110,7 @@ pub mod camera_wall;
 pub mod cells;
 pub mod chapter_badge;
 mod chat;
+pub mod checkbox_field;
 pub mod chip;
 pub mod choice_list;
 pub mod clip_timeline;
@@ -119,6 +123,7 @@ pub mod composer;
 pub mod computed_field;
 pub mod countdown;
 pub mod dashboard;
+pub mod dashboard_row;
 pub mod date_field;
 pub mod deck;
 pub mod deck_player;
@@ -178,6 +183,7 @@ pub mod picture_zones;
 pub mod playback_timeline;
 pub mod popup;
 pub mod problem;
+pub mod progress_cell;
 pub mod prompt;
 pub mod property_row;
 pub mod quote_slide;
@@ -185,6 +191,7 @@ pub mod rail;
 pub mod rating;
 pub mod reaction_bar;
 pub mod reference_field;
+pub mod refresh_control;
 pub mod repeat_field;
 pub mod repeated_group;
 pub mod run_timeline;
@@ -212,6 +219,7 @@ pub mod status;
 pub mod status_line;
 pub mod status_wall;
 pub mod steps_slide;
+pub mod sub_nav;
 pub mod swatch_picker;
 pub mod switch;
 pub mod table;
@@ -231,6 +239,7 @@ pub mod track;
 pub mod tree;
 pub mod tree_select;
 pub mod unfoldable;
+pub mod variables_bar;
 pub mod vector_field;
 pub mod video_follow;
 pub mod yes_no_field;
@@ -265,6 +274,7 @@ pub use camera_wall::{
 pub use chapter_badge::{
     ChapterBadge, ChapterBadgeWords, ChapterSegment, MediaChapter, chapter_index, chapter_segments,
 };
+pub use checkbox_field::{Checkbox, CheckboxField, CheckboxList, CheckboxTone, Quiet};
 pub use chip::{Chip, ChipEvent, ChipFace, ChipHue, ChipPart, ChipSize, ChipTone, ChipWords, Kind};
 pub use choice_list::{ChoiceList, ChoiceOption};
 pub use clip_timeline::{
@@ -293,10 +303,11 @@ pub use countdown::{
 };
 pub use dashboard::{
     ArrangeWords, Arranged, BarGauge, Bins, Candle, ChartBand, ChartKind, ChartLayer, ChartLine, ChartMark, ChartPanel,
-    ChartWords, ChartZoom, ColorMode, DashboardPanel, Fill, GaugeBar, Legend, LinkedPanel, PanelEvent, PanelFigure,
-    PanelLayout, PanelRead, PanelTool, PanelWords, Points, Series, Span, StatPanel, Threshold, TimeSeriesPanel,
-    ZoomEnd, ZoomGrab,
+    ChartWords, ChartZoom, ColorMode, DashboardPanel, FigureFormat, Fill, FirstRow, GaugeBar, GaugePanel, HeatmapPanel,
+    Legend, LinkedPanel, PanelEvent, PanelFigure, PanelLayout, PanelRead, PanelTool, PanelWords, Points, Series, Span,
+    StatPanel, Threshold, TimeSeriesPanel, ZoomEnd, ZoomGrab,
 };
+pub use dashboard_row::{DashboardRow, DashboardRowLayout, DashboardRowWords};
 pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, DateState, DateWords, Day};
 pub use deck::{
     Deck, DeckAction, DeckCaption, DeckCue, DeckEvent, DeckSlide, DeckState, DeckStop, DeckView, DeckWords, caption_at,
@@ -409,6 +420,9 @@ pub use picture_zones::{
 pub use playback_timeline::{PlaybackEvent, PlaybackFocus, PlaybackState, PlaybackTimeline, PlaybackWords};
 pub use popup::{Item, MenuAlign, PopupRow};
 pub use problem::{Problem, ProblemTone, ProblemWords};
+pub use progress_cell::{
+    ProgressCell, ProgressState, ProgressTone, ProgressWords, progress_count_chars, progress_done, progress_share,
+};
 pub use prompt::{Prompt, PromptEvent, PromptFocus, PromptState, PromptWords};
 pub use property_row::{PropertyGroup, PropertyRow, RowEvent};
 pub use quote_slide::QuoteSlide;
@@ -424,6 +438,7 @@ pub use reaction_bar::{
 pub use reference_field::{
     Reference, ReferenceAnswer, ReferenceEvent, ReferenceField, ReferenceFocus, ReferenceState, ReferenceWords,
 };
+pub use refresh_control::{REFRESH_INTERVALS, RefreshControl, RefreshEvent, RefreshFocus, RefreshState, RefreshWords};
 pub use repeat_field::{
     Frequency, RepeatEnd, RepeatEvent, RepeatField, RepeatRule, RepeatState, RepeatStop, RepeatWords,
 };
@@ -471,6 +486,7 @@ pub use status::Status;
 pub use status_line::{Fact, NoteTone, ServerFact, StatusLine};
 pub use status_wall::{StatusTile, StatusWall, TileSize, WallEvent, WallState, WallStatus, WallWords};
 pub use steps_slide::{StepState, StepsLater, StepsSlide, step_states};
+pub use sub_nav::{SubNav, SubNavEvent, SubNavFrom, SubNavLayout, SubNavState, SubNavWords};
 pub use swatch_picker::{Swatch, SwatchEvent, SwatchPicker, SwatchSize, SwatchState};
 pub use switch::{Switch, SwitchField, SwitchSize, SwitchWords};
 pub use table::{
@@ -505,6 +521,7 @@ pub use tree::{
 };
 pub use tree_select::{LevelLoad, TreeEvent, TreeFocus, TreeNode, TreePopup, TreeSelect, TreeState, TreeWords};
 pub use unfoldable::Unfoldable;
+pub use variables_bar::{Variable, VariablesBar, VariablesEvent, VariablesLayout, VariablesState};
 pub use vector_field::{VectorEvent, VectorField, VectorState, VectorWords};
 pub use video_follow::{VideoFollow, VideoFollowEvent, VideoFollowState, VideoFollowWords};
 pub use yes_no_field::{YesNoEvent, YesNoField, YesNoFocus, YesNoState, YesNoWords};

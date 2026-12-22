@@ -4394,6 +4394,107 @@ view partial for sokkel-tui as of 614ade1: a part whose marker stands in a sente
 every tag and keeps every word, a script's and a style's included, where the spec drops a script
 and a style with their content and draws what the sanitizer keeps in markdown's own looks.
 
+## (c118) The progress cell's quiet pieces
+
+progress-cell's `cells` note draws a quiet cell's pieces each in its faded form. The resolved
+paints give `faded.quiet` for rest's track, indicator and count only; good, done, zero and failed
+have none, and a cell has no opacity to fade them by. sokkel-tui draws a piece with no faded form
+in its state's own color with the terminal's dim attribute, which keeps its hue as the web's
+opacity does. Asked for: `faded.quiet` resolved for every state's piece, or that reading in the
+note.
+
+## (c119) The refresh control in cells
+
+refresh-control has no `cells` note. sokkel-tui reads it as its button group: one row, the
+updated words in the help role and `muted-foreground` (left out below `updatedFrom`, 76 columns,
+as the app gives the window's width), a column, then the group: ghost buttons touching, their
+dividers in the group's `border`, `edge-start` and `edge-end` in the group's edge at its ends.
+Refresh is `rotate-cw` (glyphs.json holds no `refresh-cw`; nf-cod-refresh is its Nerd Font form);
+a glyph cannot turn in a cell, so while refreshing the spinner's frames stand in its place, as a
+busy button's do. The pause is sokkel-tui's own pause glyph (`‖`, ASCII `=`, glyphs.json has no
+`pause` icon) and `play` while paused, pressed while paused. The interval is its words and
+`chevron-down` in `muted-foreground`, its words in `muted-foreground` while paused. The menu is
+the dropdown menu at the interval's end, at least 17 columns (144 px), its intervals radio rows
+closing on a choice. Each button's name is said in the status line while it has focus (the
+interval's as `Refresh every: 30s`), the cells form of its title. Asked for: a `cells` note
+reading so, and `pause` and `refresh-cw` in glyphs.json's icons.
+
+## (c122) The dashboard row in cells
+
+`parts/dashboard-row` has no `cells` note. sokkel-tui draws it so:
+
+- The head is one row (28 px). The toggle is padded a column at each end, as an unfoldable's row
+  is, its pad columns holding `focus-ring-start` and `focus-ring-end` in `ring` while it has
+  keyboard focus (the web's outline round the toggle); then `chevron-down` while open and
+  `chevron-right` while collapsed in `muted-foreground` (the quarter turn), a column, the title in
+  the body role (`text.sm` at 450 is not bold in a cell), and while collapsed the count a column
+  after it (`dashboardRow.panels`) in `muted-foreground`. The toggle narrows before the rule: the
+  title is cut with the ellipsis first, the count kept.
+- A column after the toggle, `rule` in `border` (the rule's ground drawn as the glyph's ink) to a
+  column before the actions, which are the app's in the columns it asks for.
+- The grid starts on the row under the head: 6 px is no blank row by `cells.rules`. A dense grid
+  draws as any grid (dashboard-grid's `cells` note already says so).
+- Hover puts the toggle's words in `foreground`; with no color the ring's glyphs still show focus.
+- The status line says the title, and the count while collapsed, while the toggle has focus.
+
+Asked for: that reading as the part's `cells` note.
+
+## (c123) The variables bar in cells
+
+`parts/variables-bar` has no `cells` note. sokkel-tui draws it so:
+
+- A chip is one row: `density.control-sm` is a row, and below md a finger's height is still a row.
+  The label stands on `secondary` padded a column each side, in `muted-foreground` in the body role,
+  with `edge-start` in the chip's `border` edge in its first pad column. The label's 1px rule is the
+  meeting of `secondary` and the control's `field` ground: a cell has no hairline down, and a
+  glyph there would take a column of the label's.
+- A select is the bare trigger on `field`: a column, the chosen label, a column, `chevron-down` in
+  `muted-foreground`, then the chip's end pad column with `edge-end`. Its least width, 96 px, is 12
+  columns from its first column to the chip's end. Its focus ring is inset
+  (`variables-bar.base.focus.select`): `focus-ring-start` and `focus-ring-end` in `ring` in the
+  select's first column and the chip's end column. The choices are the select's popup under the
+  select, its rows lined up with the chosen label (`alignItemWithTrigger` off).
+- A toggle is a column, the small switch (`spacing-switch-width-sm`, 3 columns) and the chip's end
+  column; its focus the switch's own ring in those two columns. A press anywhere on the chip turns
+  it, the label being the switch's.
+- Chips stand a column apart (6 px) and wrap onto the next row. The end's controls are the app's in
+  the columns it asks for, a column apart, at the end of the last line, or on a line of their own
+  where they do not fit after the last chip.
+- Tab goes through the variables in order, then on to the end's controls; the status line says a
+  focused select's label and its choice (`Project: harbor`), a toggle's label.
+
+Asked for: that reading as the part's `cells` note.
+
+## (c126) The sub navigation column in cells
+
+sokkel-design's sub-nav has no `cells` note. sokkel-tui draws it (`SubNav`) as the rail's cells and
+`cells.rules` read the rest of the frame:
+
+1. **Widths.** px to columns (`cells.pxPerColumn`): 240 is 29, 192 is 23, 400 is 48; an arrow's
+   16 px step is two columns, `foldBelow`'s 96 px is 11. The column's last column is its edge.
+2. **The edge.** As the rail's: `scroll-track` in the column's `border-strong` edge at rest, and
+   `scroll-thumb` in `primary` (the edge's ground) while hovered, focused or dragged, down the
+   column's full height. The edge's 8 px hit area is that one column.
+3. **Padding and the top row.** A column of padding each side (padX 8); padY and the gap (12) a
+   blank row at regular and none at compact. The top row's title is the group label two columns
+   in (8, 4 and 4 px); a search and a title share what the actions leave, the actions' columns at
+   the row's end. The search and the actions are the app's, drawn in the rooms the layout gives.
+4. **Folded.** The web's closed edge is a handle on a zero-wide column. A cell needs a place to
+   take focus and show it, so sokkel-tui keeps one column for it while folded: the track glyph in
+   `border-strong`, `scroll-thumb` in `primary` while focused, a stop whose Enter, Space or Right
+   opens the column. The pointer passes it by. With no fold (no `onOpenChange`) a closed column
+   takes no column.
+5. **Folding.** The column's 0.4 opacity while a drag would fold it is drawn as the column's
+   `faded.folding` ink over every cell of it, the app's content included (`SubNav::finish`), its
+   rule in the faded edge.
+6. **A held key.** A terminal reports a held key's repeats as presses. So that a held Left stops at
+   the narrowest, a Left within 400 ms of the one before it does not fold; a new press does.
+7. **What is said.** `words.resize` (or `words.show` folded) is the status line's tip while the
+   edge has focus; `words.folded` and `words.unfolded` are said once there as the edge folds or
+   opens the column, the cells form of the live region.
+
+Asked for: a `cells` note for sub-nav saying these, or other readings where they differ.
+
 ## (c130) The time range picker's trigger and popover in cells
 
 parts/time-range-picker has no `cells` note. sokkel-tui draws it as its date field, select and

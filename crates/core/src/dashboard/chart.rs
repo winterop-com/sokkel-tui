@@ -58,8 +58,8 @@
 //!   ink.
 
 use super::{
-    Candle, ChartBand, ChartLayer, ChartLine, ChartWords, DashboardPanel, Legend, LinkedPanel, PanelRead, Points,
-    SERIES_ORDER, Series, Threshold, format_value, threshold_color,
+    Candle, ChartBand, ChartLayer, ChartLine, ChartWords, DashboardPanel, FigureFormat, Legend, LinkedPanel, PanelRead,
+    Points, SERIES_ORDER, Series, Threshold, format_figure, format_value, threshold_color,
 };
 
 mod bands;
@@ -833,6 +833,9 @@ pub struct ChartPanel<'a> {
     targets: Vec<ChartLine>,
     unit: Option<String>,
     decimals: usize,
+    /// `decimals` left out: `formatValue`'s own places (a heatmap panel's), not 0.
+    auto_decimals: bool,
+    format: Option<FigureFormat>,
     /// The least step between the value axis' figures (`minStep`); one step of the last place
     /// `decimals` writes when `None`.
     min_step: Option<f64>,
@@ -913,6 +916,8 @@ impl<'a> ChartPanel<'a> {
             targets: Vec::new(),
             unit: None,
             decimals: 0,
+            auto_decimals: false,
+            format: None,
             min_step: None,
             right_min_step: None,
             min: None,
@@ -1187,8 +1192,15 @@ impl<'a> ChartPanel<'a> {
 
     /// Places each figure is written with. The value axis never writes a figure closer than one
     /// step of the last place (1 for 0, 0.1 for 1) unless [`ChartPanel::min_step`] says another.
+    /// The app's own writing of each figure, unit and all, in place of `decimals` and `unit`.
+    pub fn format(mut self, format: FigureFormat) -> Self {
+        self.format = Some(format);
+        self
+    }
+
     pub fn decimals(mut self, decimals: usize) -> Self {
         self.decimals = decimals;
+        self.auto_decimals = false;
         self
     }
 
@@ -1386,7 +1398,11 @@ impl<'a> ChartPanel<'a> {
     }
 
     fn figure(&self, v: f64) -> String {
-        format_value(v, self.decimals)
+        match &self.format {
+            Some(f) => f.write(v),
+            None if self.auto_decimals => format_figure(v, None),
+            None => format_value(v, self.decimals),
+        }
     }
 
     /// The value axis' least step (its start's on a two-axis chart): `min_step`, else one step of
@@ -1406,6 +1422,9 @@ impl<'a> ChartPanel<'a> {
     }
 
     fn with_unit(&self, v: f64) -> String {
+        if self.format.is_some() {
+            return self.figure(v);
+        }
         match &self.unit {
             Some(u) => format!("{} {u}", self.figure(v)),
             None => self.figure(v),
@@ -2668,7 +2687,8 @@ pub struct BarGauge<'a> {
     thresholds: Vec<Threshold>,
     color: String,
     unit: Option<String>,
-    decimals: usize,
+    decimals: Option<usize>,
+    format: Option<FigureFormat>,
 }
 
 impl<'a> BarGauge<'a> {
@@ -2681,7 +2701,8 @@ impl<'a> BarGauge<'a> {
             thresholds: Vec::new(),
             color: SERIES_ORDER[0].to_string(),
             unit: None,
-            decimals: 0,
+            decimals: None,
+            format: None,
         }
     }
 
@@ -2707,8 +2728,16 @@ impl<'a> BarGauge<'a> {
         self
     }
 
+    /// The places each figure is written with; left out, none for a whole figure or one of 100
+    /// or more, else one.
     pub fn decimals(mut self, decimals: usize) -> Self {
-        self.decimals = decimals;
+        self.decimals = Some(decimals);
+        self
+    }
+
+    /// The app's own writing of each figure, unit and all, in place of `decimals` and `unit`.
+    pub fn format(mut self, format: FigureFormat) -> Self {
+        self.format = Some(format);
         self
     }
 
@@ -2722,10 +2751,11 @@ impl<'a> BarGauge<'a> {
     }
 
     fn written(&self, v: Option<f64>, missing: &str) -> String {
-        match (v, &self.unit) {
-            (Some(v), Some(u)) => format!("{}{u}", format_value(v, self.decimals)),
-            (Some(v), None) => format_value(v, self.decimals),
-            (None, _) => missing.to_string(),
+        match (v, &self.format, &self.unit) {
+            (Some(v), Some(f), _) => f.write(v),
+            (Some(v), None, Some(u)) => format!("{}{u}", format_figure(v, self.decimals)),
+            (Some(v), None, None) => format_figure(v, self.decimals),
+            (None, _, _) => missing.to_string(),
         }
     }
 
@@ -2769,7 +2799,8 @@ impl Widget for &BarGauge<'_> {
             .iter()
             .map(|b| self.written(b.value, glyphs.missing))
             .collect();
-        let fig_w = figures.iter().map(|f| text::width(f)).max().unwrap_or(0) as u16;
+        // The figure's column: 5 at least (the web's min-w-10), right-aligned.
+        let fig_w = figures.iter().map(|f| text::width(f)).max().unwrap_or(0).max(5) as u16;
         let track_x = body.x + name_w + 1;
         let track_w = body.width.saturating_sub(name_w + fig_w + 2);
         // The track in the meter's track paint: blocks, or its rule as the meter draws it where
@@ -2815,7 +2846,14 @@ impl Widget for &BarGauge<'_> {
                     },
                 );
             }
-            let ink = if b.value.is_some() { tone } else { inks.quiet };
+            // A missing reading's dash in the first step's color (noData), else the bars' color.
+            let ink = if b.value.is_some() {
+                tone
+            } else {
+                self.thresholds
+                    .first()
+                    .map_or(fallback, |t| token_or(look, &t.color, fallback))
+            };
             let f = &figures[k];
             buf.set_string(
                 body.right().saturating_sub(text::width(f) as u16),
@@ -2824,5 +2862,386 @@ impl Widget for &BarGauge<'_> {
                 help.fg(t(ink)),
             );
         }
+    }
+}
+
+/// One figure on a scale in the dashboard panel's frame (sokkel-design `parts/gauge-panel`,
+/// sokkel-ui's `GaugePanel`), as its `cells` note reads it: no dial for any shape, in its place
+/// down the body the figure in the statistic role in its step's color (the unit a column after
+/// it), the label in `muted-foreground`, a blank row, the stat tile's meter (`rule-heavy` filled
+/// to the figure in its step's color, the meter's track past it), the band (the steps' colors as a
+/// row of `rule`, one band in the dial's color without thresholds) and the scale's ends. Where the
+/// body is short the blank row goes first, then the label, the band and the ends. A missing
+/// figure is the missing glyph in the first step's color over an empty track.
+#[derive(Debug, Clone)]
+pub struct GaugePanel<'a> {
+    frame: DashboardPanel<'a>,
+    value: Option<f64>,
+    min: f64,
+    max: f64,
+    thresholds: Vec<Threshold>,
+    color: String,
+    unit: Option<String>,
+    decimals: Option<usize>,
+    format: Option<FigureFormat>,
+    label: Option<String>,
+}
+
+impl<'a> GaugePanel<'a> {
+    /// A gauge of `value` (`None` writes the dash over an empty track) in `frame`.
+    pub fn new(frame: DashboardPanel<'a>, value: Option<f64>) -> GaugePanel<'a> {
+        GaugePanel {
+            frame,
+            value,
+            min: 0.0,
+            max: 100.0,
+            thresholds: Vec::new(),
+            color: SERIES_ORDER[0].to_string(),
+            unit: None,
+            decimals: None,
+            format: None,
+            label: None,
+        }
+    }
+
+    /// Where the scale starts and ends; 0 and 100 by default.
+    pub fn range(mut self, min: f64, max: f64) -> Self {
+        (self.min, self.max) = (min, max);
+        self
+    }
+
+    pub fn thresholds(mut self, scale: impl IntoIterator<Item = Threshold>) -> Self {
+        self.thresholds = scale.into_iter().collect();
+        self
+    }
+
+    /// The figure's and the band's color token without thresholds (`chart-2`).
+    pub fn color(mut self, token: impl Into<String>) -> Self {
+        self.color = token.into();
+        self
+    }
+
+    pub fn unit(mut self, unit: impl Into<String>) -> Self {
+        self.unit = Some(unit.into());
+        self
+    }
+
+    /// The places the figure is written with; left out, none for a whole figure or one of 100 or
+    /// more, else one.
+    pub fn decimals(mut self, decimals: usize) -> Self {
+        self.decimals = Some(decimals);
+        self
+    }
+
+    /// The app's own writing of the figure, unit and all, in place of `decimals` and `unit`.
+    pub fn format(mut self, format: FigureFormat) -> Self {
+        self.format = Some(format);
+        self
+    }
+
+    /// A word under the figure: what it measures or for whom.
+    pub fn label(mut self, words: impl Into<String>) -> Self {
+        self.label = Some(words.into());
+        self
+    }
+
+    pub fn frame(&self) -> &DashboardPanel<'a> {
+        &self.frame
+    }
+
+    fn range_held(&self) -> (f64, f64) {
+        let (lo, hi) = (self.min, self.max);
+        (lo, if hi <= lo { lo + 1.0 } else { hi })
+    }
+
+    /// A figure as written: by `format`, else with `decimals`.
+    fn figure(&self, v: f64) -> String {
+        match &self.format {
+            Some(f) => f.write(v),
+            None => format_figure(v, self.decimals),
+        }
+    }
+
+    /// The figure with its unit, as the status line says it.
+    fn with_unit(&self, v: f64) -> String {
+        match (&self.format, &self.unit) {
+            (None, Some(u)) => format!("{} {u}", self.figure(v)),
+            _ => self.figure(v),
+        }
+    }
+
+    fn rows(&self) -> Vec<&'static str> {
+        let mut rows = vec!["figure", "label", "gap", "track", "band", "ends"];
+        if self.label.as_deref().is_none_or(str::is_empty) {
+            rows.retain(|r| *r != "label");
+        }
+        rows
+    }
+
+    /// The rows its panel takes at `width` columns.
+    pub fn height(&self, width: u16) -> u16 {
+        frame_rows(&self.frame, width) + self.rows().len() as u16
+    }
+
+    /// What the status line says for it (the tooltip, principle 23): the label, else the panel's
+    /// title, and the figure.
+    pub fn say(&self) -> String {
+        let name = self.label.clone().unwrap_or_else(|| self.frame.title.clone());
+        let figure = self
+            .value
+            .map_or(self.frame.look.glyphs().missing.to_string(), |v| self.with_unit(v));
+        format!("{name}  {figure}")
+    }
+
+    /// The color the figure takes: its step's, else the panel's color; a missing figure the first
+    /// step's.
+    fn tone(&self, look: &Look) -> Rgba {
+        let fallback = token_or(look, &self.color, look.color("foreground"));
+        let step = match self.value {
+            Some(v) => threshold_color(&self.thresholds, v),
+            None => self.thresholds.first().map(|t| t.color.as_str()),
+        };
+        step.map_or(fallback, |c| token_or(look, c, fallback))
+    }
+}
+
+impl Widget for &GaugePanel<'_> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        (&self.frame).render(area, buf);
+        if self.frame.read != PanelRead::Content {
+            return;
+        }
+        let b = self.frame.layout(area).body;
+        if b.width < 4 || b.height == 0 || b.bottom() > buf.area.bottom() || b.right() > buf.area.right() {
+            return;
+        }
+        let look = self.frame.look;
+        let t = |c: Rgba| look.terminal(c);
+        let inks = Inks::of(&self.frame);
+        let help = inks.help(look);
+        let glyphs = look.glyphs();
+        let (lo, hi) = self.range_held();
+        let tone = self.tone(look);
+        let band_color = token_or(look, &self.color, inks.quiet);
+        let mut rows = self.rows();
+        for drop in ["gap", "label", "band", "ends"] {
+            if rows.len() as u16 > b.height {
+                rows.retain(|r| *r != drop);
+            }
+        }
+        let top = b.y + b.height.saturating_sub(rows.len() as u16) / 2;
+        let w = b.width;
+        let at = |v: f64| (((v - lo) / (hi - lo)).clamp(0.0, 1.0) * w as f64).round() as u16;
+        for (y, row) in (top..).zip(rows) {
+            match row {
+                "figure" => {
+                    let words = self.value.map_or(glyphs.missing.to_string(), |v| self.figure(v));
+                    let unit = match (&self.format, &self.unit, self.value) {
+                        (None, Some(u), Some(_)) => u.clone(),
+                        _ => String::new(),
+                    };
+                    let width = text::width(&words) + if unit.is_empty() { 0 } else { text::width(&unit) + 1 };
+                    let x = b.x + b.width.saturating_sub(width as u16) / 2;
+                    let stat = TextRole::Statistic.style(look).bg(t(inks.ground)).fg(t(tone));
+                    buf.set_string(x, y, &words, stat);
+                    if !unit.is_empty() {
+                        buf.set_string(x + text::width(&words) as u16 + 1, y, unit, help.fg(t(inks.quiet)));
+                    }
+                }
+                "label" => {
+                    let label = self.label.as_deref().unwrap_or("");
+                    let n = text::truncate(label, w as usize, glyphs.ellipsis);
+                    let x = b.x + b.width.saturating_sub(text::width(&n) as u16) / 2;
+                    let ink = look.paint("gauge-panel.base.rest.label", "ink").unwrap_or(inks.quiet);
+                    buf.set_string(x, y, n, help.fg(t(ink)));
+                }
+                "track" => {
+                    let fill = self.value.map_or(0, at);
+                    let track = look
+                        .fill_ink("meter.base.rest.track")
+                        .unwrap_or_else(|| look.color("muted"));
+                    for k in 0..w {
+                        let (glyph, c) = if k < fill {
+                            (glyphs.heavy_rule, tone)
+                        } else if look.depth() == Depth::None {
+                            (glyphs.rule, track)
+                        } else {
+                            (glyphs.heavy_rule, track)
+                        };
+                        buf[(b.x + k, y)].set_symbol(glyph).set_fg(t(c)).set_bg(t(inks.ground));
+                    }
+                }
+                "band" => {
+                    for k in 0..w {
+                        let v = lo + (k as f64 + 0.5) / w as f64 * (hi - lo);
+                        let c =
+                            threshold_color(&self.thresholds, v).map_or(band_color, |c| token_or(look, c, inks.quiet));
+                        buf[(b.x + k, y)]
+                            .set_symbol(glyphs.rule)
+                            .set_fg(t(c))
+                            .set_bg(t(inks.ground));
+                    }
+                }
+                "ends" => {
+                    let (a, z) = (self.figure(lo), self.figure(hi));
+                    buf.set_string(b.x, y, &a, help.fg(t(inks.quiet)));
+                    let zw = text::width(&z) as u16;
+                    buf.set_string(b.right().saturating_sub(zw), y, z, help.fg(t(inks.quiet)));
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Where a heatmap panel draws the first of its rows (`firstRow`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FirstRow {
+    /// At the bottom, as on a value axis.
+    #[default]
+    Bottom,
+    /// At the top, as in a table.
+    Top,
+}
+
+/// Figures by two categories in the dashboard panel's frame (sokkel-design `parts/heatmap-panel`,
+/// sokkel-ui's `HeatmapPanel`): the chart's heatmap kind ([`ChartKind::Heatmap`], as its `cells`
+/// note reads it) with the panel's own defaults: the first of `y` at the bottom, the scale shown,
+/// in `warning`, from 0 to the largest figure, each figure written with `formatValue`'s places.
+#[derive(Debug, Clone)]
+pub struct HeatmapPanel<'a> {
+    chart: ChartPanel<'a>,
+    y: Vec<String>,
+    figures: Vec<Vec<Option<f64>>>,
+    first_row: FirstRow,
+}
+
+impl<'a> HeatmapPanel<'a> {
+    /// The figures `cells`, each `(x index, y index, figure)`, over the categories `x` along and
+    /// `y` down; several for one pair are summed.
+    pub fn new(
+        frame: DashboardPanel<'a>,
+        x: impl IntoIterator<Item = impl Into<String>>,
+        y: impl IntoIterator<Item = impl Into<String>>,
+        cells: impl IntoIterator<Item = (usize, usize, f64)>,
+    ) -> HeatmapPanel<'a> {
+        let x: Vec<String> = x.into_iter().map(Into::into).collect();
+        let y: Vec<String> = y.into_iter().map(Into::into).collect();
+        let mut figures = vec![vec![None; x.len()]; y.len()];
+        for (i, j, v) in cells {
+            if let Some(cell) = figures.get_mut(j).and_then(|r| r.get_mut(i)) {
+                *cell = Some(cell.unwrap_or(0.0) + v);
+            }
+        }
+        let mut chart = ChartPanel::new(frame, ChartKind::Heatmap, x)
+            .show_scale(true)
+            .scale(["warning"])
+            .range(Some(0.0), None);
+        chart.auto_decimals = true;
+        let mut panel = HeatmapPanel {
+            chart,
+            y,
+            figures,
+            first_row: FirstRow::Bottom,
+        };
+        panel.relay();
+        panel
+    }
+
+    /// The chart's series in the order drawn: the first of `y` at the bottom, or at the top.
+    fn relay(&mut self) {
+        let mut rows: Vec<Series> = self
+            .y
+            .iter()
+            .zip(&self.figures)
+            .map(|(name, values)| Series {
+                name: name.clone(),
+                values: values.clone(),
+                color: None,
+                dashed: false,
+            })
+            .collect();
+        if self.first_row == FirstRow::Bottom {
+            rows.reverse();
+        }
+        self.chart.series = rows;
+    }
+
+    pub fn first_row(mut self, first: FirstRow) -> Self {
+        self.first_row = first;
+        self.relay();
+        self
+    }
+
+    pub fn unit(mut self, unit: impl Into<String>) -> Self {
+        self.chart = self.chart.unit(unit);
+        self
+    }
+
+    /// The places each figure is written with; left out, `formatValue`'s own.
+    pub fn decimals(mut self, decimals: usize) -> Self {
+        self.chart = self.chart.decimals(decimals);
+        self
+    }
+
+    /// The app's own writing of each figure, unit and all.
+    pub fn format(mut self, format: FigureFormat) -> Self {
+        self.chart = self.chart.format(format);
+        self
+    }
+
+    /// The scale's color token, or several stepped through; `warning` by default.
+    pub fn scale(mut self, tokens: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.chart = self.chart.scale(tokens);
+        self
+    }
+
+    /// The scale's row under the axis; shown by default.
+    pub fn show_scale(mut self, on: bool) -> Self {
+        self.chart = self.chart.show_scale(on);
+        self
+    }
+
+    /// The chart it draws, for what the chart's heatmap kind answers.
+    pub fn chart(&self) -> &ChartPanel<'a> {
+        &self.chart
+    }
+
+    pub fn frame(&self) -> &DashboardPanel<'a> {
+        self.chart.frame()
+    }
+
+    /// The rows its panel takes at `width` columns.
+    pub fn height(&self, width: u16) -> u16 {
+        self.chart.height(width)
+    }
+
+    /// The cell under a pointer: its index along `x` and its index in `y`.
+    pub fn cell_at(&self, area: Rect, at: Position) -> Option<(usize, usize)> {
+        let (i, row) = self.chart.cell_at(area, at)?;
+        if row >= self.y.len() {
+            return None;
+        }
+        let j = match self.first_row {
+            FirstRow::Top => row,
+            FirstRow::Bottom => self.y.len() - 1 - row,
+        };
+        Some((i, j))
+    }
+
+    /// What the status line says for a cell, by its indices along `x` and in `y`: the category
+    /// and the row, then the figure (`08, Mon  12`).
+    pub fn say_cell(&self, x: usize, y: usize) -> Option<String> {
+        let row = match self.first_row {
+            FirstRow::Top => y,
+            FirstRow::Bottom => self.y.len().checked_sub(1 + y)?,
+        };
+        self.chart.say_cell(x, row)
+    }
+}
+
+impl Widget for &HeatmapPanel<'_> {
+    fn render(self, area: Rect, buf: &mut Buffer) {
+        (&self.chart).render(area, buf);
     }
 }

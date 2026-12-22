@@ -13,9 +13,43 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ### Added
 
+- `GaugePanel` (sokkel-design `parts/gauge-panel`): a panel type of its own, its label, `decimals`
+  left out as `formatValue` writes them, `format`, one band in the dial's color without
+  thresholds, no figure in the first step's color.
+- `HeatmapPanel` (`parts/heatmap-panel`): the first row at the bottom by default (`FirstRow`), the
+  scale shown in `warning` from 0, `decimals` and `format`.
+- `BarGauge::format` and `ChartPanel::format` (`FigureFormat`); `format_figure`.
+
 - `TimeRangePicker` (parts/time-range-picker), the range a dashboard covers: presets beside a
   calendar picking a custom span over two months, the limits `min`, `max` and `max_days`, times on
   either clock, Apply; as proposals c130 to c133 read it, on the gallery's `range` sheet.
+
+### Changed
+
+- `BarGauge`'s figures take `formatValue`'s places where `decimals` is left out (was 0), its
+  figure column is 5 wide at least, and a missing reading is the dash in the first step's color.
+- The dashboard grid's spans: wide from 107 columns (896 px) and tablet-wide from 80 (672 px), as
+  dashboard-grid's `cells` note says (were 122 and 76).
+- The contract pinned at sokkel-design 24bd62f, contract 0.46.1 (from b7774dd): progress-cell's
+  paints and markdown-view's `links.label`.
+- `ProgressCell` (sokkel-design `parts/progress-cell`): a bar and its count for a table's
+  progress column, `progress_share` for its sort, quiet in each piece's faded form.
+- `CheckboxField`, `CheckboxList` and `Checkbox` (`parts/checkbox-field`): the label and the
+  description wrapping, the dot, quiet, the critical tone, shut with a reason and disabled.
+- `RefreshControl` (`parts/refresh-control`): the updated words, refresh, the pause and the
+  interval menu (proposal c119).
+- The gallery's `checks` sheet.
+- `DashboardRow` (sokkel-design `parts/dashboard-row`, proposal c122): a collapsible group of a
+  dashboard's panels under a heading, its toggle, count, rule and actions, its grid laid under it.
+- `VariablesBar` (sokkel-design `parts/variables-bar`, proposal c123): the dashboard's variables as
+  labeled chips, a bare select or a small switch each, wrapping, with the app's end controls at the
+  last line's end. Both on the gallery's new `variables` sheet.
+- `sub_nav`: `SubNav`, the second column beside the rail (parts/sub-nav), as proposal c126
+  reads it in cells: its width in columns from 240 px (192 to 400), the title or the search and
+  the actions in its top row, the app's content under them, the edge in `primary` while hovered,
+  focused or dragged, its keys (two columns a step, Home, End, Enter, a double click), a drag, and
+  with `folds` a fold by a drag past `foldBelow` or Left at the narrowest, the closed edge opening
+  it again, each said in the status line; not drawn below `from`. On the `rail` sheet.
 
 ## 0.46.0 (2026-12-19)
 

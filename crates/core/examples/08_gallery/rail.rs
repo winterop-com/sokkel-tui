@@ -3,7 +3,9 @@
 //! and Recent, titled as written; the conversation shown on its wash alone. Then the same list in
 //! its states: keyboard focus on a more button and on a fold button, the pointer over a row, an
 //! entry's menu open under its row, and the rail collapsed; last, the default looks beside it
-//! (caps titles, the bar, chevrons) for comparison.
+//! (caps titles, the bar, chevrons) for comparison. Under them the sub navigation column beside
+//! a page: a tree of folders under its title; a search with an action; its edge focused; a drag
+//! past its fold; folded, its closed edge focused.
 
 use ratatui::{
     Frame,
@@ -11,7 +13,8 @@ use ratatui::{
     style::Style,
 };
 use sokkel_tui::{
-    Charset, Look, Rail, RailActiveStyle, RailEntry, RailFoot, RailGroup, RailTitleStyle, TextRole,
+    Button, ButtonVariant, Charset, FieldState, Look, Pointer, PointerKind, Rail, RailActiveStyle, RailEntry, RailFoot,
+    RailGroup, RailTitleStyle, SubNav, SubNavState, TextField, TextRole, Tree, TreeNode, TreeViewState,
     menu::MenuState,
     popup::{Item, PopupRow},
     text,
@@ -253,6 +256,8 @@ pub fn draw(f: &mut Frame, look: &Look) {
         }
         x += w + 3;
     }
+    y += note_rows + TALL + 3;
+    sub_navs(f, look, x0, y);
     for (m, anchor) in menus {
         let state = MenuState {
             open: true,
@@ -260,5 +265,127 @@ pub fn draw(f: &mut Frame, look: &Look) {
             sub: None,
         };
         m.render(area, anchor, f.buffer_mut(), &state);
+    }
+}
+
+/// The rows a sub navigation column takes on this sheet.
+pub const SUB_NAV_TALL: u16 = 12;
+
+/// Tidevann's folders, for the column's content.
+fn folders(look: &Look) -> Vec<TreeNode> {
+    let g = look.glyphs();
+    let leaf = |id: &str, label: &str, meta: &str| TreeNode::leaf(id, label).meta(meta.to_string());
+    vec![
+        TreeNode::branch(
+            "harbor",
+            "harbor",
+            [
+                leaf("harbor/exports", "exports", "214"),
+                TreeNode::branch(
+                    "harbor/shared",
+                    "shared",
+                    [leaf("harbor/shared/reports", "reports", "18")],
+                ),
+            ],
+        )
+        .icon(g.table),
+        TreeNode::branch("juniper", "juniper", [leaf("juniper/index", "index", "6")]).icon(g.table),
+        TreeNode::branch("larkspur", "larkspur", [leaf("larkspur/digests", "digests", "52")]).icon(g.table),
+    ]
+}
+
+/// The sub navigation column in its states, each beside a page's first columns.
+fn sub_navs(f: &mut Frame, look: &Look, x0: u16, y0: u16) {
+    let area = f.area();
+    if y0 < area.bottom() {
+        let style = TextRole::SectionTitle.style(look).fg(look.token("foreground"));
+        f.buffer_mut().set_string(x0, y0, "Sub nav", style);
+    }
+    let note_rows = 2;
+    let page = 6;
+    let w = SubNav::new(look).widths().1 + page;
+    let (mut x, mut y) = (x0, y0 + 2);
+    for k in 0..5 {
+        if x > x0 && x + w > area.right().saturating_sub(1) {
+            x = x0;
+            y += note_rows + SUB_NAV_TALL + 2;
+        }
+        let words = [
+            "Folders: a tree under its title.",
+            "A search with an action beside it.",
+            "Focus on its edge.",
+            "Dragged past its fold: a release folds it.",
+            "Folded: its closed edge focused.",
+        ][k];
+        note(f, look, x, y, w, words);
+        let r = Rect::new(x, y + note_rows, w, SUB_NAV_TALL);
+        if r.bottom() > area.bottom() || r.right() > area.right() {
+            x += w + 3;
+            continue;
+        }
+        f.buffer_mut().set_style(
+            r,
+            Style::new().bg(look.token("background")).fg(look.token("foreground")),
+        );
+        let mut nav = SubNav::new(look).folds(true);
+        nav = match k {
+            1 => nav.label("Pages").search(true).actions(3),
+            _ => nav.title("Folders"),
+        };
+        nav = nav.edge_focused(k == 2 || k == 4);
+        let mut st = SubNavState::new();
+        if k == 4 {
+            st.open = false;
+        }
+        if k == 3 {
+            let l = nav.layout(r, &st);
+            let edge = l.edge.unwrap_or_default();
+            nav.pointer(
+                &mut st,
+                &l,
+                Pointer::new(PointerKind::Press, Position::new(edge.x, edge.y)),
+            );
+            nav.pointer(
+                &mut st,
+                &l,
+                Pointer::new(PointerKind::Drag, Position::new(r.x + 8, edge.y)),
+            );
+        }
+        let l = nav.layout(r, &st);
+        f.render_stateful_widget(&nav, r, &mut st);
+        if st.open {
+            let tree = Tree::new(look, "Folders", folders(look))
+                .selected(["harbor/exports"])
+                .on_surface("sidebar");
+            let mut ts = TreeViewState::new();
+            ts.expand("harbor");
+            ts.expand("harbor/shared");
+            f.render_stateful_widget(&tree, l.content, &mut ts);
+        }
+        if let Some(s) = l.search {
+            let field = TextField::new(look, "Search pages")
+                .bare(true)
+                .placeholder("Search pages");
+            let mut fs = FieldState::new("");
+            f.render_stateful_widget(&field, s, &mut fs);
+        }
+        if let Some(a) = l.actions {
+            let add = Button::icon(look, "+", "New page").variant(ButtonVariant::Ghost);
+            f.render_widget(
+                &add,
+                Rect {
+                    x: a.right().saturating_sub(add.width()),
+                    width: add.width(),
+                    ..a
+                },
+            );
+        }
+        nav.finish(f.buffer_mut(), &l, &st);
+        let style = TextRole::Body.style(look).fg(look.token("foreground"));
+        f.buffer_mut().set_string(l.rest.x + 1, l.rest.y + 1, "exports", style);
+        if k == 2 || k == 4 {
+            note(f, look, x, r.bottom(), w, &format!("Status line: {}", nav.tip(&st)));
+        }
+        x += w + 3;
     }
 }
