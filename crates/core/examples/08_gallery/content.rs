@@ -30,7 +30,7 @@ fn heading(f: &mut Frame, look: &Look, x: u16, y: u16, words: &str) {
 const NOTE: &str = "# nightly-export
 
 The export runs at **02:00** on `harbor.example.org` and writes to the *juniper* bucket. \
-See [the runbook](https://docs.example.org/runbook) or [[Exports#Retries]].
+See [the runbook](https://docs.example.org/runbook), [[Runbook#Retries]] or [[Exports#Retries]].
 
 > [!warning] Retries
 > A failed run is retried twice, then @grace is paged. #oncall
@@ -66,6 +66,7 @@ fn markdown(f: &mut Frame, look: &Look, x: u16, y0: u16, w: u16) -> u16 {
     ];
     let view = MarkdownView::new(look, &tree)
         .missing_notes(["Exports"])
+        .link_label(|target, heading| (target == "Runbook").then(|| format!("Runbook: {}", heading.unwrap_or("all"))))
         .mentions(people.clone(), Some("u1"), true);
     let mut st = MarkdownState::new();
     st.area = Rect::new(x, y0 + 2, w, 40);

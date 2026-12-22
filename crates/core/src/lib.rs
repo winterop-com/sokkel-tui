@@ -380,7 +380,7 @@ pub use map_tools::{
 };
 pub use markdown_tree::{Block, BlockLines, CalloutKind, EmbedKind, Footnote, Inline, ListItem, MarkdownTree};
 pub use markdown_view::{
-    FrontmatterMode, InlineCode, MarkdownEvent, MarkdownScale, MarkdownState, MarkdownView, MarkdownWords,
+    FrontmatterMode, InlineCode, LinkLabel, MarkdownEvent, MarkdownScale, MarkdownState, MarkdownView, MarkdownWords,
     MeasureAlign, Slot,
 };
 pub use mention_list::{

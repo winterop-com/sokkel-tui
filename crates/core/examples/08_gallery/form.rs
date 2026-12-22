@@ -134,12 +134,22 @@ fn blocks(f: &mut Frame, look: &Look, x: u16, mut y: u16, w: u16) -> u16 {
         SwitchField::new(look, false, "Keep failed runs").focused(true),
         SwitchField::new(look, true, "Send digest").reason(Some("Only grace can change this")),
         SwitchField::new(look, false, "Notify ada").issues([Issue::critical("Turn this on for a nightly job")]),
+        SwitchField::new(
+            look,
+            false,
+            "Keep the failed runs of every nightly job for a month before removing them",
+        )
+        .note("default")
+        .reason(Some(
+            "Only grace can change this while the harbor project is locked for its audit",
+        )),
     ];
     for sf in &fields {
-        if y + sf.height() <= f.area().bottom() {
-            f.render_widget(sf, Rect::new(x + 1, y, w - 2, sf.height()));
+        let h = sf.rows(w - 2);
+        if y + h <= f.area().bottom() {
+            f.render_widget(sf, Rect::new(x + 1, y, w - 2, h));
         }
-        y += sf.height() + 1;
+        y += h + 1;
     }
     heading(f, look, x, y, "Bare text field");
     y += 2;

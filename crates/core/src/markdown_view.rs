@@ -306,6 +306,20 @@ struct Ctx {
     prose_w: u16,
 }
 
+/// The words a `[[link]]` with no label of its own shows (`links.label`): the app's, from the
+/// link's target and heading. `None` or empty words keep the link's own.
+#[derive(Clone)]
+pub struct LinkLabel<'a>(std::rc::Rc<LabelFn<'a>>);
+
+/// What `links.label` asks: the target and the heading, giving the words or none.
+type LabelFn<'a> = dyn Fn(&str, Option<&str>) -> Option<String> + 'a;
+
+impl std::fmt::Debug for LinkLabel<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("LinkLabel")
+    }
+}
+
 /// A markdown view. Build it each frame over the tree and draw it with its state.
 #[derive(Debug, Clone)]
 pub struct MarkdownView<'a> {
@@ -326,6 +340,7 @@ pub struct MarkdownView<'a> {
     parts: HashMap<String, u16>,
     embeds: HashMap<String, u16>,
     missing: HashSet<String>,
+    label: Option<LinkLabel<'a>>,
     live: bool,
     highlight: Option<String>,
     mentions: Vec<MentionPerson>,
@@ -356,6 +371,7 @@ impl<'a> MarkdownView<'a> {
             parts: HashMap::new(),
             embeds: HashMap::new(),
             missing: HashSet::new(),
+            label: None,
             live: true,
             highlight: None,
             mentions: Vec::new(),
@@ -449,6 +465,24 @@ impl<'a> MarkdownView<'a> {
     pub fn missing_notes<S: Into<String>>(mut self, notes: impl IntoIterator<Item = S>) -> Self {
         self.missing = notes.into_iter().map(Into::into).collect();
         self
+    }
+
+    /// The words a `[[link]]` with no label of its own shows, and a note embed drawn as its framed
+    /// link (`links.label`): such as a note's title for its path. A link with a label of its own
+    /// (`[[target|words]]`) keeps it, and `None` or empty words keep the link's own. The words are
+    /// drawn as text; the link still opens, and says in the status line, its target.
+    pub fn link_label(mut self, label: impl Fn(&str, Option<&str>) -> Option<String> + 'a) -> Self {
+        self.label = Some(LinkLabel(std::rc::Rc::new(label)));
+        self
+    }
+
+    /// A link's words: its own label, else the app's, else its target and heading.
+    fn link_words(&self, target: &str, heading: Option<&str>, label: Option<&str>) -> String {
+        let given = match (label, &self.label) {
+            (None, Some(f)) => (f.0)(target, heading).filter(|w| !w.is_empty()),
+            _ => None,
+        };
+        wiki_words(target, heading, label.or(given.as_deref()), self.glyphs().chevron)
     }
 
     /// False draws every link as its words, for a text set inside something pressed as a whole.
@@ -813,7 +847,7 @@ impl<'a> MarkdownView<'a> {
                     ));
                 } else {
                     // The note's link in a frame.
-                    let words = wiki_words(target, heading.as_deref(), None, self.glyphs().chevron);
+                    let words = self.link_words(target, heading.as_deref(), None);
                     let w = (text::width(&words) as u16 + 4).min(ctx.w);
                     let edge = self.paint("base.rest.embedFrame", "edge", "border");
                     let b = look.box_glyphs("radius-surface");
@@ -1362,7 +1396,7 @@ impl<'a> MarkdownView<'a> {
                     self.text_runs(&s, quiet, None, out);
                 }
                 Inline::WikiLink { target, heading, label } => {
-                    let words = wiki_words(target, heading.as_deref(), label.as_deref(), self.glyphs().chevron);
+                    let words = self.link_words(target, heading.as_deref(), label.as_deref());
                     if self.live {
                         let k = c.stops.len();
                         c.stops.push(Stop {

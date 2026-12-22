@@ -24,11 +24,15 @@
 //!   ground (sixteen colors) the track is drawn as without color, the dot and `rule`, in `faint`.
 //! - **Keys.** Enter or Space turns it, as a button is pressed; a press of the pointer on it too.
 //!
-//! The switch field is one row: the label in the body role (`text.sm`), a note after it a column
-//! on in `faint` (`default` for a setting left at its default), and the switch at the row's end. A
-//! press anywhere on the row turns it, as the web's label does. What it does (`explain`) is said in
-//! the status line while it has focus, in place of the web's help mark and tooltip; a `reason`
-//! shuts it and is said on a row of its own under the label, in `muted-foreground`.
+//! The switch field is a row: the label in the body role (`text.sm`), wrapping onto the rows under
+//! it where it does not fit before the switch, a note after it a column on in `faint` (`default`
+//! for a setting left at its default; under the label's last line where it does not fit after
+//! it), and the switch at the row's end, centered down the rows as the web centers it. A press
+//! anywhere on the rows turns it, as the web's label does. What it does (`explain`) is said in the
+//! status line while it has focus, in place of the web's help mark and tooltip; a `reason` shuts
+//! it and is said on the rows under the label, wrapping, in `muted-foreground`. Shut, the label
+//! keeps its ink: the track alone says the switch cannot be turned. Given fewer rows than it
+//! takes ([`SwitchField::rows`]), the last row drawn is cut with the ellipsis.
 
 use crate::keys::{KeyPress, Pointer, PointerKind};
 use crate::look::{Depth, Look};
@@ -261,9 +265,42 @@ impl<'a> SwitchField<'a> {
         self.switch.disabled || self.reason.is_some()
     }
 
-    /// Its rows: one, and one more for a reason.
+    /// Its rows where nothing wraps: one, and one more for a reason. [`SwitchField::rows`] says
+    /// them at a width.
     pub fn height(&self) -> u16 {
         1 + u16::from(self.reason.is_some())
+    }
+
+    /// Its rows at `width` columns: the label's lines (and the note's, where it does not fit after
+    /// the label), then the reason's.
+    pub fn rows(&self, width: u16) -> u16 {
+        let (label, note, reason) = self.lines(width);
+        (label.len() + usize::from(note.is_some_and(|(row, _)| row >= label.len())) + reason.len()).max(1) as u16
+    }
+
+    /// The columns the words take before the switch (and its mark), a column apart from it.
+    fn room(&self, width: u16) -> u16 {
+        let mark_w: u16 = if self.issues.is_empty() { 0 } else { 2 };
+        width.saturating_sub(self.switch.width() + mark_w + 1)
+    }
+
+    /// The label's lines, the note's row and column, and the reason's lines, at `width`.
+    #[allow(clippy::type_complexity)]
+    fn lines(&self, width: u16) -> (Vec<String>, Option<(usize, u16)>, Vec<String>) {
+        let room = self.room(width).max(1) as usize;
+        let label = text::wrap(&self.switch.label, room);
+        let label = if label.is_empty() { vec![String::new()] } else { label };
+        let note = self.note.as_ref().map(|note| {
+            let last = label.len() - 1;
+            let used = text::width(&label[last]) + 1;
+            if used + text::width(note) <= room {
+                (last, used as u16)
+            } else {
+                (label.len(), 0)
+            }
+        });
+        let reason = self.reason.as_ref().map(|r| text::wrap(r, room)).unwrap_or_default();
+        (label, note, reason)
     }
 
     /// Whether `key` turns it.
@@ -271,9 +308,10 @@ impl<'a> SwitchField<'a> {
         key.is_press() && !self.shut()
     }
 
-    /// Whether a press on its row (drawn at `area`) turns it: the whole row is its label.
+    /// Whether a press on its rows (drawn at `area`) turns it: the whole field is its label.
     pub fn pointer(&self, area: Rect, p: Pointer) -> bool {
-        p.kind == PointerKind::Press && !self.shut() && Rect { height: 1, ..area }.contains(p.at)
+        let rows = self.rows(area.width).min(area.height);
+        p.kind == PointerKind::Press && !self.shut() && Rect { height: rows, ..area }.contains(p.at)
     }
 
     /// What the status line says while it has focus: its issues, else what it does, else its
@@ -305,14 +343,17 @@ impl Widget for &SwitchField<'_> {
         }
         let look = self.switch.look;
         let glyphs = look.glyphs();
-        let y = area.y;
+        let (label, note, reason) = self.lines(area.width);
+        let rows = self.rows(area.width).min(area.height);
         let sw = self.switch.width();
         let worst = self.issues.iter().map(|i| i.tone).max();
         let mark_w: u16 = if worst.is_some() { 2 } else { 0 };
-        // The switch at the row's end, a column before the mark while one shows.
+        // The switch at the row's end, a column before the mark while one shows, centered down
+        // the rows.
+        let sy = area.y + (rows - 1) / 2;
         let sx = area.right().saturating_sub(sw + mark_w + 1);
         let switch = self.switch.clone().disabled(self.shut());
-        switch.render(Rect::new(sx, y, sw, 1), buf);
+        switch.render(Rect::new(sx, sy, sw, 1), buf);
         if let Some(worst) = worst {
             let (g, ink) = match worst {
                 Tone::Critical => (glyphs.issue_critical, "critical-ink"),
@@ -320,37 +361,44 @@ impl Widget for &SwitchField<'_> {
             };
             buf.set_string(
                 area.right() - 2,
-                y,
+                sy,
                 g,
                 Style::new().fg(look.token(ink)).add_modifier(Modifier::BOLD),
             );
         }
-        let room = sx.saturating_sub(area.x + 1) as usize;
-        let ink = if self.shut() { "muted-foreground" } else { "foreground" };
-        let label = text::truncate(&self.switch.label, room, glyphs.ellipsis);
-        buf.set_stringn(area.x, y, &label, room, TextRole::Body.style(look).fg(look.token(ink)));
-        let used = text::width(&label) + 1;
-        if let Some(note) = &self.note
-            && used + text::width(note) <= room
-        {
-            buf.set_string(
-                area.x + used as u16,
-                y,
-                note,
-                TextRole::Help.style(look).fg(look.token("faint")),
-            );
-        }
-        if let Some(reason) = &self.reason
-            && y + 1 < area.bottom()
-        {
-            let r = text::truncate(reason, room, glyphs.ellipsis);
-            buf.set_stringn(
-                area.x,
-                y + 1,
-                r,
-                room,
-                TextRole::Help.style(look).fg(look.token("muted-foreground")),
-            );
+        let room = self.room(area.width) as usize;
+        // Each line in its style; the last row given cut with the ellipsis where more follow.
+        let label_style = TextRole::Body.style(look).fg(look.token("foreground"));
+        let note_style = TextRole::Help.style(look).fg(look.token("faint"));
+        let reason_style = TextRole::Help.style(look).fg(look.token("muted-foreground"));
+        let mut lines: Vec<(String, Style)> = label.into_iter().map(|l| (l, label_style)).collect();
+        let note_row = note.map(|(row, x)| {
+            if row >= lines.len() {
+                lines.push((String::new(), label_style));
+            }
+            (row, x)
+        });
+        lines.extend(reason.into_iter().map(|l| (l, reason_style)));
+        let more = lines.len() > rows as usize;
+        for (k, (line, style)) in lines.iter().take(rows as usize).enumerate() {
+            let y = area.y + k as u16;
+            // A label or a reason going on past the last row: what is left of it cut short.
+            let cut = more && k + 1 == rows as usize && lines[k + 1].1 == *style;
+            let mut words = line.clone();
+            if cut {
+                let rest: Vec<&str> = lines[k..]
+                    .iter()
+                    .take_while(|(_, st)| st == style)
+                    .map(|(l, _)| l.as_str())
+                    .collect();
+                words = text::truncate(&rest.join(" "), room, glyphs.ellipsis);
+            }
+            buf.set_stringn(area.x, y, &words, room, *style);
+            if let (false, Some((row, x)), Some(n)) = (cut, note_row, &self.note)
+                && row == k
+            {
+                buf.set_stringn(area.x + x, y, n, room.saturating_sub(x as usize), note_style);
+            }
         }
     }
 }
