@@ -459,6 +459,9 @@ pub enum PanelEvent {
     Move {
         later: bool,
     },
+    /// Enter or Space on the grip picked the panel up, to carry it by the arrows
+    /// ([`crate::ArrangeCarry::panel`]).
+    Lift,
     /// The configure tool: the app opens what configures the panel (its `onConfigure`).
     Configure,
     /// Open the size menu ([`DashboardPanel::size_menu`]) at its button.
@@ -867,7 +870,8 @@ impl<'a> DashboardPanel<'a> {
     /// A key on the tool with focus: Enter or Space on expand opens the expanded dialog; Enter,
     /// Space or Down on the menu's button opens the menu; Enter or Space on Retry retries. On an
     /// arranged grid's grip `,` and `.` move the panel a place earlier and later, as the arrows do
-    /// (Left and Up earlier, Right and Down later; C35); Enter or Space on configure configures;
+    /// (Left and Up earlier, Right and Down later; C35), and Enter or Space pick it up to carry
+    /// ([`PanelEvent::Lift`]); Enter or Space on configure configures;
     /// Enter, Space or Down on the size button opens its menu; Enter or Space on remove removes the
     /// panel.
     pub fn key(&self, tool: PanelTool, key: crate::keys::KeyPress) -> PanelEvent {
@@ -878,6 +882,7 @@ impl<'a> DashboardPanel<'a> {
             PanelTool::Menu if key.is_press() || down => PanelEvent::Menu,
             PanelTool::Retry if key.is_press() => PanelEvent::Retry,
             PanelTool::Action(k) if key.is_press() => PanelEvent::Action(k),
+            PanelTool::Grip if self.arranging().is_some() && key.is_press() => PanelEvent::Lift,
             PanelTool::Grip if self.arranging().is_some() && !key.shift => {
                 let later = key.place_move().or(match key.key {
                     Key::Left | Key::Up if !key.ctrl && !key.alt => Some(false),

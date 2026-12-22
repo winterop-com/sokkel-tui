@@ -11,6 +11,14 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
 
 ## Unreleased
 
+### Added
+
+- dashboard-arrange's edit mode and what an arranged grid draws besides the head's tools
+  (proposals c124, c125): `DashboardEdit` (a draft behind Edit; Reset, Cancel and Done as the
+  page header's buttons), `WidgetPalette`, `EndZone`, `place_outline`, `aim_line`, `arranged_aim`,
+  `ArrangeCarry` and `PanelEvent::Lift` (Enter or Space on a grip picking its panel up to carry by
+  the arrows). 09_dashboard edits its panels so.
+
 ## 0.46.0 (2026-12-19)
 
 ### Added

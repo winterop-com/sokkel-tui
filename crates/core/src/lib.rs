@@ -30,7 +30,10 @@
 //! - [`side_panel`]: [`SidePanel`], the side panel's head (its tabs or its title) and its sizes, and
 //!   [`PanelStrip`], its tabs at the window's foot below md.
 //! - [`dashboard`]: the dashboard grid, [`DashboardPanel`], [`StatPanel`], [`TimeSeriesPanel`],
-//!   [`ChartPanel`] (the chart's other kinds in cells, proposal c36) and [`BarGauge`].
+//!   [`ChartPanel`] (the chart's other kinds in cells, proposal c36) and [`BarGauge`];
+//!   [`dashboard_arrange`]: an arranged grid's palette ([`WidgetPalette`]), its end
+//!   ([`EndZone`]), each place's outline, the aim of a carried panel or widget
+//!   ([`ArrangeCarry`]), and edit mode ([`DashboardEdit`]).
 //! - [`prompt`]: [`Prompt`], a dialog asking for one value.
 //! - [`palette`]: the command palette; [`settings`]: the settings dialog.
 //! - [`badge`] ([`Badge`]), [`chip`] ([`Chip`]), [`stat`] ([`Stat`]), [`group_label`]
@@ -117,6 +120,7 @@ pub mod composer;
 pub mod computed_field;
 pub mod countdown;
 pub mod dashboard;
+pub mod dashboard_arrange;
 pub mod date_field;
 pub mod deck;
 pub mod deck_player;
@@ -287,6 +291,10 @@ pub use computed_field::{ComputedField, ComputedWords};
 pub use countdown::{
     Countdown, CountdownShape, CountdownState, CountdownTone, CountdownWords, countdown_at, countdown_ms,
     countdown_text,
+};
+pub use dashboard_arrange::{
+    Aim, ArrangeCarry, ArrangeEditWords, Carried, CarryEvent, DashboardEdit, EditAction, EndZone, PaletteEvent,
+    PaletteWidget, WidgetPalette,
 };
 pub use dashboard::{
     ArrangeWords, Arranged, BarGauge, Bins, Candle, ChartBand, ChartKind, ChartLayer, ChartLine, ChartMark, ChartPanel,

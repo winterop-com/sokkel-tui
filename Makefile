@@ -99,7 +99,7 @@ specimens:
 	done
 	for s in "dark 120 40" "light 120 40" "dark 80 40" "light 80 40"; do \
 		for d in color ansi16; do \
-			for k in "moved ." "size tab enter" "sixth tab enter home enter esc"; do \
+			for k in "moved ." "size tab enter" "sixth tab enter home enter esc" "carry enter right right" "widget shift-tab space up"; do \
 				set -- $$s; m=$$1; c=$$2; r=$$3; set -- $$k; name=$$1; shift; \
 				out=specimens/dashboard-$$m-$$c-$$d-arrange-$$name; \
 				target/debug/examples/09_dashboard $$m $$d arrange --frame $$c $$r $$out "$$@" || exit 1; \

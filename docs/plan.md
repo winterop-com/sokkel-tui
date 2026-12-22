@@ -85,8 +85,19 @@ the contract say so that it does?
   window said (`say_window`, `Mon to Fri`). The calendar (`ChartKind::Calendar`): a heatmap of
   days in `shades` in `colors.value`'s token, one month a wall calendar, more running their weeks
   across, the day under the pointer said. Not yet: radar, rose, rings, treemap, sunburst, sankey
-  and parallel (not read in cells at a panel's size), the stat tile's arranged tools, the arranged
-  grid's widget palette and its end drop zone.
+  and parallel (not read in cells at a panel's size) and the stat tile's arranged tools.
+- `dashboard_arrange` (proposals c124, c125): while arranging, each place's dashed outline over
+  the panel's own box (`place_outline`, in `faint` while carried); the palette of widgets over the
+  grid (`WidgetPalette`: one-row chips on `card` with their edges, icon and label, a column apart
+  and wrapping, Enter adding at the end, Space picking one up, `Add {widget}` in the status line);
+  the end after the last panel (`EndZone`, three rows dashed with `plus` and its words, primary
+  while aimed); the aim of a carried panel or widget (`aim_line`, `box.heavy`'s line down in
+  `primary` beside the panel, by which half the pointer is over, `arranged_aim`); Enter or Space on
+  a grip picking its panel up (`PanelEvent::Lift`) to carry by the arrows (`ArrangeCarry`), Space
+  or Enter putting it down, Escape putting it back. Edit mode (`DashboardEdit`): the edits in a
+  draft, Edit, and while editing Reset (shut with `isDefault`), Cancel and Done as the page
+  header's buttons (`DashboardEdit::actions`). 09_dashboard draws them all: Edit in its header, the
+  palette's widgets adding panels.
 - Full screen (`ShellState::kiosk`, `ShellApp::kiosk` to start in it): no rail and no top bar, the
   page over the status line (or to the window's bottom edge with no foot), for a wall display; the palette's Full screen and the settings' Frame
   turn it on, Escape leaves it.
