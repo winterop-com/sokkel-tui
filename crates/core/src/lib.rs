@@ -33,7 +33,10 @@
 //! - [`dashboard`]: the dashboard grid, [`DashboardPanel`], [`StatPanel`], [`TimeSeriesPanel`],
 //!   [`ChartPanel`] (the chart's other kinds in cells, proposal c36) and [`BarGauge`];
 //!   [`dashboard_row`] ([`DashboardRow`]), a collapsible group of panels, and [`variables_bar`]
-//!   ([`VariablesBar`]), the dashboard's variables across its top.
+//!   ([`VariablesBar`]), the dashboard's variables across its top;
+//!   [`dashboard_arrange`]: an arranged grid's palette ([`WidgetPalette`]), its end
+//!   ([`EndZone`]), each place's outline, the aim of a carried panel or widget
+//!   ([`ArrangeCarry`]), and edit mode ([`DashboardEdit`]).
 //! - [`time_range_picker`]: [`TimeRangePicker`], the range a dashboard covers: presets beside a
 //!   calendar for a custom span.
 //! - [`prompt`]: [`Prompt`], a dialog asking for one value.
@@ -123,6 +126,7 @@ pub mod composer;
 pub mod computed_field;
 pub mod countdown;
 pub mod dashboard;
+pub mod dashboard_arrange;
 pub mod dashboard_row;
 pub mod date_field;
 pub mod deck;
@@ -306,6 +310,10 @@ pub use dashboard::{
     ChartWords, ChartZoom, ColorMode, DashboardPanel, FigureFormat, Fill, FirstRow, GaugeBar, GaugePanel, HeatmapPanel,
     Legend, LinkedPanel, PanelEvent, PanelFigure, PanelLayout, PanelRead, PanelTool, PanelWords, Points, Series, Span,
     StatPanel, Threshold, TimeSeriesPanel, ZoomEnd, ZoomGrab,
+};
+pub use dashboard_arrange::{
+    Aim, ArrangeCarry, ArrangeCarryEvent, ArrangeEditWords, Carried, DashboardEdit, EditAction, EndZone, PaletteWidget,
+    WidgetPalette, WidgetPaletteEvent,
 };
 pub use dashboard_row::{DashboardRow, DashboardRowLayout, DashboardRowWords};
 pub use date_field::{Calendar, CalendarHit, DateEvent, DateField, DateFocus, DateState, DateWords, Day};

@@ -42,6 +42,11 @@ sokkel-tui = { git = "https://github.com/winterop-com/sokkel-tui", tag = "v0.2.0
   focused or dragged, its keys (two columns a step, Home, End, Enter, a double click), a drag, and
   with `folds` a fold by a drag past `foldBelow` or Left at the narrowest, the closed edge opening
   it again, each said in the status line; not drawn below `from`. On the `rail` sheet.
+- dashboard-arrange's edit mode and what an arranged grid draws besides the head's tools
+  (proposals c124, c125): `DashboardEdit` (a draft behind Edit; Reset, Cancel and Done as the
+  page header's buttons), `WidgetPalette`, `EndZone`, `place_outline`, `aim_line`, `arranged_aim`,
+  `ArrangeCarry` and `PanelEvent::Lift` (Enter or Space on a grip picking its panel up to carry by
+  the arrows). 09_dashboard edits its panels so.
 - `MarkdownView::link_label` (parts/markdown-view `links.label`): the words a `[[link]]` with no
   label of its own shows, and a note embed drawn as its framed link; its target still opened and
   said.

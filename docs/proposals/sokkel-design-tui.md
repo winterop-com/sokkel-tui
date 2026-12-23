@@ -4465,6 +4465,49 @@ Asked for: that reading as the part's `cells` note.
 
 Asked for: that reading as the part's `cells` note.
 
+## (c124) An arranged dashboard's outline, palette, end and aim in cells
+
+`parts/dashboard-arrange` has no `cells` note; C35 read the head's tools into dashboard-panel's.
+sokkel-tui draws the rest so:
+
+- **The outline.** A dashed outline 2 px outside a panel is no cell, and panels stand a column and
+  a row apart at regular only (none at compact). The place's outline is the panel's own box drawn
+  dashed while arranging: `dashed-across` and `dashed-down` with the box's corners by
+  `radius-surface`, in the outline's color (`border-strong`). A panel carried by the keyboard is
+  faded whole, every cell in `faint` and dim (as asset-grid's dragged tile is), the cells form of
+  its place at 40 percent.
+- **The palette.** Over the grid, a blank row under it at regular (12 px) and none at compact. A
+  widget is one row (32 px) on `card`, `edge-start` and `edge-end` in `border-strong` in its pad
+  columns (10 px), its icon in `muted-foreground`, a column, its label in the body role; a column
+  apart (8 px), wrapping. Hover is `hover`'s flat ground; keyboard focus `focus-ring-start` and
+  `focus-ring-end` in `ring` beside it. Its title (`Add {widget}`) is said in the status line on
+  focus.
+- **The end.** Three rows across the grid (56 px): a dashed box in `border-strong` with `plus`, a
+  column and `words.end` centered in `muted-foreground`; aimed, the edge in `primary`, the ground
+  `primary/5`'s flat form, the words in `foreground`.
+- **The aim.** `box.heavy`'s `down` in `primary` the panel's rows tall, in the column before the
+  panel or after it (the column between panels; 6 px outside reads a column), by which half the
+  pointer is over. glyphs.json has no glyph named for a landing line down; a `drop-line-down`
+  (`┃`, ASCII `|`) is asked for.
+- **The keyboard.** Enter or Space on a grip picks its panel up; the arrows move the aim a place,
+  Space or Enter put it down and `moved` is said; Escape puts it back. A widget's Space picks it up
+  at the end; Enter adds it at the end. A drag on a grip still carries the panel over the others
+  live (C35), so no preview card follows the pointer: the grid moving is where it lands.
+
+Asked for: that reading as the part's `cells` note, and the glyph.
+
+## (c125) Dashboard edit mode in cells
+
+The edit buttons are parts/button at sm in the page header's actions: Edit (outline), and while
+editing Reset (ghost; shut with `isDefault` as its reason, said in the status line on focus),
+Cancel (outline) and Done (default, `check` before its words). glyphs.json has no pencil (Edit's
+icon) and no turning-back arrow (Reset's, `rotate-ccw`): sokkel-tui draws Edit and Reset as their
+words alone. The draft is plain data (`DashboardEdit`): Done hands the edits back to save where
+they differ from the kept layout, Cancel throws them away, Reset puts the default in the draft.
+The web's held layout while a save settles is the app's: it keeps what Done gives back.
+
+Asked for: `pencil` and `rotate-ccw` in glyphs.json's icons, with their Nerd Font forms.
+
 ## (c126) The sub navigation column in cells
 
 sokkel-design's sub-nav has no `cells` note. sokkel-tui draws it (`SubNav`) as the rail's cells and

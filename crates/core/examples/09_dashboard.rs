@@ -8,23 +8,30 @@
 //! Keys: the runtime's (Ctrl+K, `,`, `?`, Tab); `r` retries the failed panel; `d` drops the connection
 //! and brings it back (a banner, the panels marked stale); `t` opens the token prompt (a secret
 //! field; an empty token is turned down); `x`, or a press on its expand tool, expands Runs per hour
-//! over the page; `a` arranges the panels under the tiles (a grip, a size menu and remove in each
-//! head, configure on Hosts too, Tab reaching them: `,` and `.` or the arrows on a grip move its
-//! panel a place, a press and a drag on it carry the panel over the others, Enter on the size
-//! button opens the widths the grid offers, Enter on remove takes the panel away; the palette's Reset the layout brings them back); the wheel,
-//! PageUp and PageDown scroll the page. Ctrl+Q quits.
+//! over the page; the header's Edit (or `a`) arranges the panels under the tiles in a draft, Reset,
+//! Cancel and Done in its place: each panel in its dashed outline, a grip, a size menu and remove
+//! in each head, configure on Hosts too, Tab reaching them: `,` and `.` or the arrows on a grip move
+//! its panel a place, Enter or Space on it pick the panel up to carry by the arrows (Enter or Space
+//! put it down, Escape back), a press and a drag on it carry the panel over the others, Enter on
+//! the size button opens the widths the grid offers, Enter on remove takes the panel away. The
+//! palette of widgets over the panels adds one at the end on Enter or a press, or where it is
+//! carried by Space and the arrows, or dragged onto the panels or the end; Done keeps the edits,
+//! Cancel throws them away, Reset (and the command palette's Reset the layout) puts the panels as
+//! they come. The wheel, PageUp and PageDown scroll the page. Ctrl+Q quits.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::widgets::Widget;
 use sokkel_tui::app::{self, Chrome, Cx, Flow, Ran, ShellApp};
 use sokkel_tui::dashboard::{arranged_drag, arranged_step, grid};
+use sokkel_tui::dashboard_arrange::{aim_line, arranged_aim, place_outline};
 use sokkel_tui::{
-    ArrangeWords, Arranged, BannerTone, Cell, ChartLine, ColorMode, Column, ColumnWidth, Command, CommandGroup,
-    DashboardPanel, Fact, FocusId, Item, Key, KeyPress, Legend, Look, MenuEvent, MenuState, NoteTone, PageHeader,
-    PanelEvent, PanelRead, PanelTool, Pointer, PointerKind, Prompt, PromptEvent, PromptState, Rail, RailEntry,
-    RailFoot, RailGroup, Row, RowTone, Scheme, Series, Span, StatPanel, StatusLine, StatusTone, Table, TableState,
-    Threshold, TimeSeriesPanel, Tip, TopBar, snapshot,
+    Aim, ArrangeCarry, ArrangeCarryEvent, ArrangeEditWords, ArrangeWords, Arranged, BannerTone, ButtonSize, Carried,
+    Cell, ChartLine, ColorMode, Column, ColumnWidth, Command, CommandGroup, DashboardEdit, DashboardPanel, EditAction,
+    EndZone, Fact, FocusId, Item, Key, KeyPress, Legend, Look, MenuEvent, MenuState, NoteTone, PageHeader,
+    PaletteWidget, PanelEvent, PanelRead, PanelTool, Pointer, PointerKind, Prompt, PromptEvent, PromptState, Rail,
+    RailEntry, RailFoot, RailGroup, Row, RowTone, Scheme, Series, Span, StatPanel, StatusLine, StatusTone, Table,
+    TableState, Threshold, TimeSeriesPanel, Tip, TopBar, WidgetPalette, WidgetPaletteEvent, snapshot,
 };
 
 /// The success rate's scale: critical below 95, warning below 99, good from 99.
@@ -58,8 +65,29 @@ const TOOLS: [PanelTool; 4] = [
 /// The widths the grid offers its panels, the size menu's rows.
 const OFFERED: [Span; 4] = [Span::Third, Span::Half, Span::TwoThirds, Span::Full];
 
-/// A panel's title, by its id.
+/// The kinds of panel the palette offers: its id, label, icon and the width a new one starts at.
+fn widgets(look: &Look) -> Vec<PaletteWidget> {
+    let g = look.glyphs();
+    vec![
+        PaletteWidget::new("log", "Run log", g.menu, Span::Third),
+        PaletteWidget::new("table", "Table", g.table, Span::Half),
+        PaletteWidget::new("schedule", "Schedule", g.clock, Span::Third),
+    ]
+}
+
+/// The panels a new dashboard starts with, as the edit mode keeps them.
+fn panels() -> Vec<(String, Span)> {
+    PANELS.iter().map(|(id, span)| (id.to_string(), *span)).collect()
+}
+
+/// A panel's title, by its id; a panel added from the palette by its widget's label.
 fn title(id: &str) -> &'static str {
+    match id.split('-').next().unwrap_or(id) {
+        "log" => return "Run log",
+        "table" => return "Table",
+        "schedule" => return "Schedule",
+        _ => {}
+    }
     match id {
         "hosts" => "Hosts",
         "latency" => "p95 latency",
@@ -78,6 +106,16 @@ fn rows(id: &str) -> u16 {
         "runs" => 16,
         _ => 8,
     }
+}
+
+/// The focus of one of the header's edit buttons.
+fn edit_id(action: EditAction) -> FocusId {
+    FocusId::new("edit").child(action as u64)
+}
+
+/// The focus of one of the palette's widgets.
+fn widget_id(k: usize) -> FocusId {
+    FocusId::new("palette").child(k as u64)
 }
 
 /// The focus of one of a panel's arranged tools.
@@ -106,17 +144,34 @@ struct Overview {
     expanded: bool,
     runs_at: Rect,
     /// The panels under the tiles in the reader's order and widths.
-    layout: Vec<(&'static str, Span)>,
-    /// The panels are being arranged: each head holds its grip, size and remove.
-    arranging: bool,
+    /// The layout in edit mode: the panels under the tiles in the reader's order and widths, kept,
+    /// and while editing (the panels arranged: each head holds its grip, size and remove) a draft.
+    edit: DashboardEdit<(String, Span)>,
+    /// A panel or a widget carried by the keyboard, and where it lands.
+    carry: Option<ArrangeCarry>,
+    /// A widget carried by the pointer, and where it would land.
+    dragged: Option<(usize, Option<Aim>)>,
+    /// The palette's widget under the pointer.
+    widget_hover: Option<usize>,
+    /// Where the palette and the end were last drawn.
+    palette_at: Rect,
+    end_at: Option<Rect>,
+    /// Where the header's edit buttons were last drawn.
+    edit_at: Vec<(EditAction, Rect)>,
+    /// Panels added from the palette, for their ids.
+    added: usize,
+    /// The header's edit button with keyboard focus, as last drawn.
+    edit_focus: Option<EditAction>,
+    /// Focus goes to the first grip on the first frame (`arrange`).
+    start_on_grip: bool,
     /// The arranged tool with keyboard focus, as last drawn.
-    focused: Option<(&'static str, PanelTool)>,
+    focused: Option<(String, PanelTool)>,
     /// A grip held by a press, by its panel.
-    held: Option<&'static str>,
+    held: Option<String>,
     /// The arranged tool under the pointer.
-    hovered: Option<(&'static str, PanelTool)>,
+    hovered: Option<(String, PanelTool)>,
     /// A panel's size menu while it is open, and where its button stands.
-    sizing: Option<(&'static str, MenuState, Rect)>,
+    sizing: Option<(String, MenuState, Rect)>,
     /// Where each panel was last drawn, in the layout's order.
     panel_at: Vec<Rect>,
     /// What the last move said, until the next key; else the focused tool's name.
@@ -130,8 +185,73 @@ impl Overview {
         base + swing * ((self.now as f64 / 1500.0) + phase).sin()
     }
 
+    /// The page's head, its edit buttons its actions: Edit, or Reset, Cancel and Done.
     fn header<'a>(&self, look: &'a Look) -> PageHeader<'a> {
-        PageHeader::new(look, "Overview").description("Every job's runs today, and the hosts they run on.")
+        let words = ArrangeEditWords::default();
+        let buttons = self
+            .edit
+            .actions(look, ButtonSize::Sm, &words)
+            .into_iter()
+            .map(|(action, b)| b.focused(self.edit_focus == Some(action)));
+        PageHeader::new(look, "Overview")
+            .description("Every job's runs today, and the hosts they run on.")
+            .actions(buttons)
+    }
+
+    /// Whether the panels are being arranged: while editing.
+    fn arranging(&self) -> bool {
+        self.edit.editing()
+    }
+
+    /// The palette over the panels while arranging.
+    fn palette<'a>(&self, look: &'a Look, focus: Option<usize>) -> WidgetPalette<'a> {
+        WidgetPalette::new(look, widgets(look))
+            .focus(focus)
+            .hover(self.widget_hover)
+    }
+
+    /// The layout drawn: the draft while editing.
+    fn layout(&self) -> &[(String, Span)] {
+        self.edit.layout()
+    }
+
+    /// The place of a panel in the layout, by its id.
+    fn place(&self, id: &str) -> Option<usize> {
+        self.layout().iter().position(|(k, _)| k == id)
+    }
+
+    /// Add a panel of the palette's widget `k` at `at`, focus on its grip.
+    fn add(&mut self, look: &Look, k: usize, at: usize, cx: &mut Cx) {
+        let Some(w) = widgets(look).into_iter().nth(k) else {
+            return;
+        };
+        self.added += 1;
+        let id = format!("{}-{}", w.id, self.added);
+        let layout = self.edit.layout_mut();
+        let at = at.min(layout.len());
+        layout.insert(at, (id.clone(), w.span));
+        cx.focus.set(tool_id(&id, PanelTool::Grip));
+    }
+
+    /// Where a carried panel or widget lands, by the keyboard or the pointer.
+    fn aim(&self) -> Option<Aim> {
+        let len = self.layout().len();
+        self.carry
+            .and_then(|c| c.aim(len))
+            .or_else(|| self.dragged.and_then(|(_, aim)| aim))
+    }
+
+    /// One of the header's edit buttons pressed: Edit starts a draft; Done keeps it (an app would
+    /// save what it gives back here); Cancel throws it away; Reset puts the panels as they come.
+    fn press_edit(&mut self, action: EditAction, cx: &mut Cx) {
+        let _saved = self.edit.press(action);
+        if matches!(action, EditAction::Done | EditAction::Cancel) {
+            self.carry = None;
+            self.dragged = None;
+            cx.focus.set(edit_id(EditAction::Edit));
+        } else if action == EditAction::Edit {
+            cx.focus.set(edit_id(EditAction::Done));
+        }
     }
 
     fn tiles<'a>(&self, look: &'a Look) -> Vec<StatPanel<'a>> {
@@ -166,7 +286,7 @@ impl Overview {
         let tile_w = ((width + 1) * Span::Sixth.columns(width) / 12).saturating_sub(1);
         let th = tiles.iter().map(|t| t.height_at(tile_w)).max().unwrap_or(6);
         let mut spans: Vec<(Span, u16)> = tiles.iter().map(|_| (Span::Sixth, th)).collect();
-        spans.extend(self.layout.iter().map(|(id, span)| (*span, rows(id))));
+        spans.extend(self.layout().iter().map(|(id, span)| (*span, rows(id))));
         spans
     }
 
@@ -174,18 +294,20 @@ impl Overview {
     /// its head (and configure on hosts, the one panel here the app configures), the focused one
     /// ringed, a held grip lit, the one under the pointer on its hover paint.
     fn dressed<'a>(&self, id: &str, p: DashboardPanel<'a>) -> DashboardPanel<'a> {
-        let Some(span) = self.layout.iter().find(|(k, _)| *k == id).map(|(_, s)| *s) else {
+        let Some(span) = self.layout().iter().find(|(k, _)| k == id).map(|(_, s)| *s) else {
             return p;
         };
-        if !self.arranging {
+        if !self.arranging() {
             return p;
         }
-        let focus = self.focused.filter(|(k, _)| *k == id).map(|(_, t)| t);
-        let hover = self.hovered.filter(|(k, _)| *k == id).map(|(_, t)| t);
+        let focus = self.focused.as_ref().filter(|(k, _)| k == id).map(|(_, t)| *t);
+        let hover = self.hovered.as_ref().filter(|(k, _)| k == id).map(|(_, t)| *t);
+        let carried =
+            matches!(self.carry, Some(ArrangeCarry { what: Carried::Panel(f), .. }) if self.place(id) == Some(f));
         let tools = Arranged::new(span)
             .spans(OFFERED)
             .configurable(id == "hosts")
-            .held(self.held == Some(id));
+            .held(self.held.as_deref() == Some(id) || carried);
         p.arranged(tools).focus(focus).hover(hover)
     }
 
@@ -195,17 +317,22 @@ impl Overview {
     }
 
     /// Answer a key on one of the arranged tools.
-    fn arranged_key(&mut self, id: &'static str, tool: PanelTool, key: KeyPress, cx: &mut Cx) -> Flow {
+    fn arranged_key(&mut self, id: &str, tool: PanelTool, key: KeyPress, cx: &mut Cx) -> Flow {
         let panel = self.frame_of(cx.look, id);
-        let Some(from) = self.layout.iter().position(|(k, _)| *k == id) else {
+        let Some(from) = self.place(id) else {
             return Flow::Ignored;
         };
+        let len = self.layout().len();
         match panel.key(tool, key) {
             PanelEvent::Move { later } => {
-                if let Some(to) = arranged_step(from, later, self.layout.len()) {
-                    sokkel_tui::move_item(&mut self.layout, from, to);
-                    self.said = Some(ArrangeWords::default().moved(title(id), to + 1, self.layout.len()));
+                if let Some(to) = arranged_step(from, later, len) {
+                    sokkel_tui::move_item(self.edit.layout_mut(), from, to);
+                    self.said = Some(ArrangeWords::default().moved(title(id), to + 1, len));
                 }
+                Flow::Handled
+            }
+            PanelEvent::Lift => {
+                self.carry = Some(ArrangeCarry::panel(from));
                 Flow::Handled
             }
             PanelEvent::Size => {
@@ -220,15 +347,15 @@ impl Overview {
                     highlight,
                     sub: None,
                 };
-                self.sizing = Some((id, state, at));
+                self.sizing = Some((id.to_string(), state, at));
                 Flow::Handled
             }
             // The app's configure (its onConfigure): nothing here to configure.
             PanelEvent::Configure => Flow::Handled,
             PanelEvent::Remove => {
-                self.layout.remove(from);
+                self.edit.layout_mut().remove(from);
                 // Focus goes on to the grip of the panel now in its place, else the one before.
-                if let Some((next, _)) = self.layout.get(from).or_else(|| self.layout.last()) {
+                if let Some((next, _)) = self.layout().get(from).or_else(|| self.layout().last()) {
                     cx.focus.set(tool_id(next, PanelTool::Grip));
                 }
                 Flow::Handled
@@ -347,6 +474,8 @@ impl Overview {
                 None => PanelRead::Failed(Some("harbor.example.org answered 502".into())),
             }),
             "cancelled" => p.subtitle("this week").read(PanelRead::Empty),
+            // A panel added from the palette: nothing read for it yet.
+            id if id.contains('-') => p.subtitle("today").read(PanelRead::Empty),
             _ => p.subtitle("next 24 hours").stale("since 11:58").foot("5 schedules"),
         };
         self.dressed(id, p)
@@ -499,14 +628,46 @@ impl ShellApp for Overview {
 
     fn page(&mut self, f: &mut Frame, page: Rect, cx: &mut Cx) {
         let look = cx.look;
+        // The header's edit buttons with keyboard focus, and the palette's widget.
+        self.edit_focus = self
+            .edit
+            .actions(look, ButtonSize::Sm, &ArrangeEditWords::default())
+            .into_iter()
+            .map(|(a, _)| a)
+            .find(|a| cx.focus.ring(edit_id(*a)));
+        let widget_focus = (0..widgets(look).len()).find(|k| cx.focus.ring(widget_id(*k)));
         let header = self.header(look);
         let hh = header.height(page.width);
-        f.render_widget(&header, Rect { height: hh, ..page });
-        let area = Rect {
+        let head = Rect { height: hh, ..page };
+        f.render_widget(&header, head);
+        let hl = header.layout(head);
+        let actions = self.edit.actions(look, ButtonSize::Sm, &ArrangeEditWords::default());
+        self.edit_at = hl
+            .actions
+            .iter()
+            .filter_map(|(k, r)| actions.get(*k).map(|(a, _)| (*a, *r)))
+            .collect();
+        for (a, r) in &self.edit_at {
+            cx.focus.stop(edit_id(*a), *r);
+        }
+        let mut area = Rect {
             y: page.y + hh + 1,
             height: page.height.saturating_sub(hh + 1),
             ..page
         };
+
+        // While arranging, the palette over the panels: its widgets are stops before them.
+        if self.arranging() {
+            let palette = self.palette(look, widget_focus);
+            let ph = palette.height(area.width);
+            self.palette_at = Rect { height: ph, ..area };
+            palette.render(self.palette_at, f.buffer_mut());
+            for (k, r) in palette.layout(self.palette_at).into_iter().enumerate() {
+                cx.focus.stop(widget_id(k), r);
+            }
+            area.y += ph;
+            area.height = area.height.saturating_sub(ph);
+        }
 
         let tiles = self.tiles(look);
         let rects = grid(look, area, &self.spans(look, area.width));
@@ -515,27 +676,35 @@ impl ShellApp for Overview {
         }
 
         // The tool with keyboard focus, and what the status line says of it.
-        self.focused = None;
-        if self.arranging {
-            for (id, _) in &self.layout {
+        let mut focused = None;
+        if self.arranging() {
+            for (id, _) in self.layout() {
                 for tool in TOOLS {
                     if cx.focus.ring(tool_id(id, tool)) {
-                        self.focused = Some((id, tool));
+                        focused = Some((id.clone(), tool));
                     }
                 }
             }
         }
+        self.focused = focused;
         self.tip = self
             .focused
-            .and_then(|(id, tool)| self.frame_of(look, id).tip(Some(tool)));
+            .as_ref()
+            .and_then(|(id, tool)| self.frame_of(look, id).tip(Some(*tool)))
+            .or_else(|| widget_focus.and_then(|k| self.palette(look, None).tip(k)))
+            .or_else(|| {
+                let focus = self.edit_focus?;
+                let (_, b) = actions.iter().find(|(a, _)| *a == focus)?;
+                b.tip().map(|t| t.words)
+            });
 
         // The panels under the tiles, in the reader's order.
         let panels = &rects[tiles.len()..];
         self.panel_at = panels.to_vec();
-        let layout = self.layout.clone();
+        let layout = self.layout().to_vec();
         for ((id, _), r) in layout.iter().zip(panels) {
             let r = *r;
-            match *id {
+            match id.as_str() {
                 "hosts" => self.hosts(f, r, area, look),
                 "latency" => (&self.latency(look)).render(r.intersection(area), f.buffer_mut()),
                 "runs" => {
@@ -550,8 +719,10 @@ impl ShellApp for Overview {
                     }
                 }
             }
-            // An arranged panel's tools are stops, in the layout's order.
-            if self.arranging {
+            // An arranged panel stands in its dashed outline, its tools stops in the layout's order.
+            if self.arranging() {
+                let carried = matches!(self.carry, Some(ArrangeCarry { what: Carried::Panel(f), .. }) if self.place(id) == Some(f));
+                place_outline(look, f.buffer_mut(), r.intersection(area), carried);
                 let l = self.frame_of(look, id).layout(r);
                 for (tool, at) in TOOLS.into_iter().zip([l.grip, l.configure, l.size, l.remove]) {
                     if let Some(at) = at.filter(|at| area.contains(at.as_position())) {
@@ -560,13 +731,47 @@ impl ShellApp for Overview {
                 }
             }
         }
+
+        // While arranging, the end after the last panel, and where a carried thing lands.
+        self.end_at = None;
+        if self.arranging() {
+            let bottom = rects.iter().map(|r| r.bottom()).max().unwrap_or(area.y);
+            let y = bottom + sokkel_tui::cells::by_density(look, 1, 0);
+            let end = Rect::new(area.x, y, area.width, EndZone::ROWS);
+            let aim = self.aim();
+            EndZone::new(look)
+                .aimed(aim == Some(Aim::End))
+                .render(end.intersection(area), f.buffer_mut());
+            self.end_at = Some(end);
+            if let Some(aim) = aim {
+                let panels = self.panel_at.clone();
+                aim_line(look, f.buffer_mut(), &panels, aim);
+            }
+        }
+        if self.start_on_grip {
+            self.start_on_grip = false;
+            if let Some((id, _)) = self.layout().first() {
+                cx.focus.set(tool_id(id, PanelTool::Grip));
+            }
+        }
     }
+
     fn page_rows(&self, look: &Look, width: u16) -> Option<u16> {
         let hh = self.header(look).height(width);
-        let area = Rect::new(0, hh + 1, width, 0);
+        let palette = if self.arranging() {
+            self.palette(look, None).height(width)
+        } else {
+            0
+        };
+        let area = Rect::new(0, hh + 1 + palette, width, 0);
+        let end = if self.arranging() {
+            sokkel_tui::cells::by_density(look, 1, 0) + EndZone::ROWS
+        } else {
+            0
+        };
         grid(look, area, &self.spans(look, area.width))
             .iter()
-            .map(|r| r.bottom())
+            .map(|r| r.bottom() + end)
             .max()
     }
 
@@ -584,8 +789,14 @@ impl ShellApp for Overview {
     fn command(&mut self, id: &str) -> Ran {
         match id {
             "retry" => self.retrying = Some(self.now),
-            "arrange" => self.arranging = !self.arranging,
-            "reset" => self.layout = PANELS.to_vec(),
+            // Arrange edits the panels; again keeps the edits, as Done does.
+            "arrange" if self.arranging() => {
+                self.edit.done();
+                self.carry = None;
+            }
+            "arrange" => self.edit.edit(),
+            "reset" if self.arranging() => self.edit.reset(),
+            "reset" => self.edit.change(panels()),
             _ => {}
         }
         Ran::Done
@@ -595,12 +806,13 @@ impl ShellApp for Overview {
         // What the last move said stands until the next key.
         self.said = None;
         if let Some((id, mut state, at)) = self.sizing.take() {
-            let panel = self.frame_of(cx.look, id);
+            let panel = self.frame_of(cx.look, &id);
             match panel.size_menu().handle(&mut state, key) {
                 MenuEvent::Action(row, None) => {
-                    if let (Some(span), Some(entry)) =
-                        (panel.size_at(row), self.layout.iter_mut().find(|(k, _)| *k == id))
-                    {
+                    if let (Some(span), Some(entry)) = (
+                        panel.size_at(row),
+                        self.edit.layout_mut().iter_mut().find(|(k, _)| *k == id),
+                    ) {
                         entry.1 = span;
                     }
                 }
@@ -623,12 +835,65 @@ impl ShellApp for Overview {
             self.prompted(event, state);
             return Flow::Handled;
         }
-        if let Some((id, tool)) = self.layout.iter().find_map(|(id, _)| {
+        // A carried panel or widget takes the arrows, Space, Enter and Escape.
+        if let Some(mut carry) = self.carry {
+            let len = self.layout().len();
+            match carry.key(key, len) {
+                ArrangeCarryEvent::Moved => self.carry = Some(carry),
+                ArrangeCarryEvent::Drop(to) => {
+                    self.carry = None;
+                    match carry.what {
+                        Carried::Panel(from) => {
+                            if let Some((id, _)) = self.layout().get(from).cloned() {
+                                sokkel_tui::move_item(self.edit.layout_mut(), from, to);
+                                self.said = Some(ArrangeWords::default().moved(title(&id), to + 1, len));
+                            }
+                        }
+                        Carried::Widget(k) => self.add(cx.look, k, to, cx),
+                    }
+                }
+                ArrangeCarryEvent::Back => self.carry = None,
+                ArrangeCarryEvent::Ignored => self.carry = Some(carry),
+            }
+            return Flow::Handled;
+        }
+        // The header's edit buttons.
+        if let Some(action) = [
+            EditAction::Edit,
+            EditAction::Reset,
+            EditAction::Cancel,
+            EditAction::Done,
+        ]
+        .into_iter()
+        .find(|a| cx.focus.is(edit_id(*a)))
+            && key.is_press()
+        {
+            self.press_edit(action, cx);
+            return Flow::Handled;
+        }
+        // The palette's widgets: Enter adds at the end, Space picks one up.
+        if self.arranging()
+            && let Some(k) = (0..widgets(cx.look).len()).find(|k| cx.focus.is(widget_id(*k)))
+        {
+            match self.palette(cx.look, None).key(k, key) {
+                WidgetPaletteEvent::Add(k) => {
+                    let end = self.layout().len();
+                    self.add(cx.look, k, end, cx);
+                    return Flow::Handled;
+                }
+                WidgetPaletteEvent::Lift(k) => {
+                    self.carry = Some(ArrangeCarry::widget(k, self.layout().len()));
+                    return Flow::Handled;
+                }
+                WidgetPaletteEvent::Ignored => {}
+            }
+        }
+        if let Some((id, tool)) = self.layout().iter().find_map(|(id, _)| {
             TOOLS
                 .into_iter()
-                .find(|t| self.arranging && cx.focus.is(tool_id(id, *t)))
-                .map(|t| (*id, t))
-        }) && self.arranged_key(id, tool, key, cx) == Flow::Handled
+                .find(|t| self.arranging() && cx.focus.is(tool_id(id, *t)))
+                .map(|t| (id.clone(), t))
+        }) && self.arranged_key(&id, tool, key, cx) == Flow::Handled
         {
             return Flow::Handled;
         }
@@ -658,10 +923,10 @@ impl ShellApp for Overview {
     fn pointer(&mut self, p: Pointer, cx: &mut Cx) {
         // The size menu takes presses while it is open.
         if let Some((id, mut state, at)) = self.sizing.take() {
-            let panel = self.frame_of(cx.look, id);
+            let panel = self.frame_of(cx.look, &id);
             if let MenuEvent::Action(row, None) = panel.size_menu().pointer(&mut state, cx.window, at, p)
                 && let Some(span) = panel.size_at(row)
-                && let Some(entry) = self.layout.iter_mut().find(|(k, _)| *k == id)
+                && let Some(entry) = self.edit.layout_mut().iter_mut().find(|(k, _)| *k == id)
             {
                 entry.1 = span;
             }
@@ -670,50 +935,83 @@ impl ShellApp for Overview {
             }
             return;
         }
-        // A press on a grip holds it; a drag carries its panel over the others, live.
-        if self.arranging && self.prompt.is_none() && !self.expanded {
+        // The header's edit buttons.
+        if p.kind == PointerKind::Press
+            && self.prompt.is_none()
+            && !self.expanded
+            && let Some((action, _)) = self.edit_at.iter().find(|(_, r)| r.contains(p.at)).copied()
+        {
+            self.press_edit(action, cx);
+            return;
+        }
+        // A press on a grip holds it; a drag carries its panel over the others, live. A press on
+        // a widget holds it: let go on it adds it at the end, dragged it lands where it is let go.
+        if self.arranging() && self.prompt.is_none() && !self.expanded {
+            let palette = self.palette(cx.look, None);
             match p.kind {
                 PointerKind::Press => {
+                    if let Some(k) = palette.hit(self.palette_at, p.at) {
+                        self.dragged = Some((k, None));
+                        return;
+                    }
                     let hit = self
-                        .layout
+                        .layout()
                         .iter()
                         .zip(&self.panel_at)
-                        .find_map(|((id, _), r)| self.frame_of(cx.look, id).hit(*r, p.at).map(|t| (*id, t)));
+                        .find_map(|((id, _), r)| self.frame_of(cx.look, id).hit(*r, p.at).map(|t| (id.clone(), t)));
                     match hit {
                         Some((id, PanelTool::Grip)) => {
                             self.held = Some(id);
                             return;
                         }
                         Some((id, tool @ (PanelTool::Configure | PanelTool::Size | PanelTool::Remove))) => {
-                            self.arranged_key(id, tool, KeyPress::new(Key::Enter), cx);
+                            self.arranged_key(&id, tool, KeyPress::new(Key::Enter), cx);
                             return;
                         }
                         _ => {}
                     }
                 }
                 PointerKind::Drag => {
-                    if let Some(id) = self.held {
-                        let from = self.layout.iter().position(|(k, _)| *k == id);
-                        if let Some((from, to)) =
-                            from.and_then(|f| arranged_drag(&self.panel_at, f, p.at).map(|t| (f, t)))
+                    if let Some((k, _)) = self.dragged {
+                        self.dragged = Some((k, arranged_aim(&self.panel_at, self.end_at, p.at)));
+                        return;
+                    }
+                    if let Some(id) = self.held.clone() {
+                        let len = self.layout().len();
+                        if let Some((from, to)) = self
+                            .place(&id)
+                            .and_then(|f| arranged_drag(&self.panel_at, f, p.at).map(|t| (f, t)))
                         {
-                            sokkel_tui::move_item(&mut self.layout, from, to);
-                            self.said = Some(ArrangeWords::default().moved(title(id), to + 1, self.layout.len()));
+                            sokkel_tui::move_item(self.edit.layout_mut(), from, to);
+                            self.said = Some(ArrangeWords::default().moved(title(&id), to + 1, len));
                         }
                         return;
                     }
+                }
+                PointerKind::Release if self.dragged.is_some() => {
+                    let (k, aim) = self.dragged.take().expect("a widget held");
+                    let len = self.layout().len();
+                    match aim {
+                        Some(aim) => self.add(cx.look, k, aim.index(len), cx),
+                        // Let go where it was pressed: a press adds it at the end.
+                        None if palette.hit(self.palette_at, p.at) == Some(k) => self.add(cx.look, k, len, cx),
+                        None => {}
+                    }
+                    return;
                 }
                 PointerKind::Release if self.held.is_some() => {
                     self.held = None;
                     return;
                 }
-                // The tool under the pointer takes its hover paint, remove its destructive one.
+                // The tool under the pointer takes its hover paint, remove its destructive one; a
+                // widget its hover ground.
                 PointerKind::Move => {
+                    self.widget_hover = palette.hit(self.palette_at, p.at);
                     self.hovered = self
-                        .layout
+                        .layout()
                         .iter()
                         .zip(&self.panel_at)
-                        .find_map(|((id, _), r)| self.frame_of(cx.look, id).hit(*r, p.at).map(|t| (*id, t)));
+                        .find_map(|((id, _), r)| self.frame_of(cx.look, id).hit(*r, p.at).map(|t| (id.clone(), t)));
                 }
                 _ => {}
             }
@@ -801,8 +1099,16 @@ fn overview() -> Overview {
         failed: false,
         expanded: false,
         runs_at: Rect::default(),
-        layout: PANELS.to_vec(),
-        arranging: false,
+        edit: DashboardEdit::new(panels()).default_layout(panels()),
+        carry: None,
+        dragged: None,
+        widget_hover: None,
+        palette_at: Rect::default(),
+        end_at: None,
+        edit_at: Vec::new(),
+        edit_focus: None,
+        added: 0,
+        start_on_grip: false,
         focused: None,
         held: None,
         hovered: None,
@@ -832,14 +1138,18 @@ fn main() -> std::io::Result<()> {
         let keys: Vec<KeyPress> = args[at + 4..].iter().filter_map(|k| KeyPress::named(k)).collect();
         // `arrange` starts with the panels arranged, focus on the first grip; `hover` puts the
         // pointer over the first panel's remove.
-        let app = Overview {
-            arranging: args.iter().any(|a| a == "arrange"),
+        let arrange = args.iter().any(|a| a == "arrange");
+        let mut app = Overview {
+            start_on_grip: arrange,
             hovered: args
                 .iter()
                 .any(|a| a == "hover")
-                .then_some(("hosts", PanelTool::Remove)),
+                .then_some(("hosts".to_string(), PanelTool::Remove)),
             ..overview()
         };
+        if arrange {
+            app.edit.edit();
+        }
         let buf = app::shot(app, look.clone(), size, |_| {}, &keys);
         let out = &args[at + 3];
         std::fs::write(format!("{out}.svg"), snapshot::svg_in(&buf, &look))?;

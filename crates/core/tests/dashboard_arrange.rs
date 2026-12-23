@@ -73,11 +73,8 @@ fn the_grip_moves_on_comma_and_period_and_the_arrows() {
     assert_eq!(key(Key::Up), PanelEvent::Move { later: false });
     assert_eq!(key(Key::Right), PanelEvent::Move { later: true });
     assert_eq!(key(Key::Down), PanelEvent::Move { later: true });
-    assert_eq!(
-        key(Key::Enter),
-        PanelEvent::Ignored,
-        "no pick-up: every move is a place"
-    );
+    assert_eq!(key(Key::Enter), PanelEvent::Lift, "Enter picks the panel up");
+    assert_eq!(key(Key::Char(' ')), PanelEvent::Lift, "and so does Space");
     assert_eq!(p.key(PanelTool::Size, KeyPress::new(Key::Down)), PanelEvent::Size);
     assert_eq!(p.key(PanelTool::Size, KeyPress::new(Key::Char(' '))), PanelEvent::Size);
     assert_eq!(p.key(PanelTool::Remove, KeyPress::new(Key::Enter)), PanelEvent::Remove);
